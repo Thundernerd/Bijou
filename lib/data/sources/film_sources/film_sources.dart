@@ -160,24 +160,115 @@ class FilmSession {
   void warmUp() => movy.warmUp();
 
   /// Looks up what [s] has: once, or again after it found nothing.
-  Future<void> scrape(FilmSourceState s) {
+  ///
+  /// [rush]: every source is being asked at the same time ([firstHitAll], [bestHitAll]), and
+  /// this says when to stop. A source that comes back with nothing in that rush is asked once
+  /// more, by itself, once the rush is over: what opening it in the Sources menu does, and what
+  /// worked (the user, 2026-12-13: "a lot of sources show up as dead, but if i manually click
+  /// them it works fine"). Sixty-odd lookups at once, each source's links being checked and the
+  /// film already playing slow the slower sites past their time, and a site that limits how
+  /// often it is asked turns some away. It shows as still looking until that second answer; [rush]
+  /// saying stop by then (the player gone, a link picked by hand) leaves it at the first.
+  Future<void> scrape(FilmSourceState s, {bool Function()? rush}) {
     final scraper = s.source.scraper;
     if (scraper == null || s.state == FilmState.ready) return Future.value();
     return _scraping[s] ??= () async {
       s.state = FilmState.trying;
       _changed();
-      try {
-        final found = await scraper(_query).timeout(const Duration(seconds: 30));
-        final seen = <String>{};
-        final unique = [for (final f in found) if (f.url.startsWith('http') && seen.add(f.url)) f];
-        s.links = [for (var i = 0; i < unique.length; i++) FilmLink._(s.source, 'Link ${i + 1}', audio: unique[i].audio, found: unique[i])];
-      } catch (_) {
-        s.links = const [];
+      List<FilmLink> links;
+      if (rush == null) {
+        links = await _lookUp(s, scraper, const Duration(seconds: 30));
+      } else {
+        _rushing++;
+        try {
+          links = await _lookUp(s, scraper, _rushLimit);
+        } finally {
+          if (--_rushing == 0) _rushOver();
+        }
+        if (links.isEmpty && !rush()) {
+          await _afterRush();
+          if (!rush()) {
+            await _againTurn();
+            try {
+              links = await _lookUp(s, scraper, const Duration(seconds: 30));
+            } finally {
+              _againDone();
+            }
+          }
+        }
       }
-      s.state = s.links.isEmpty ? FilmState.dead : FilmState.ready;
+      s.links = links;
+      s.state = links.isEmpty ? FilmState.dead : FilmState.ready;
       _scraping.remove(s);
       _changed();
     }();
+  }
+
+  /// One lookup of [s]: its links, none when it fails or takes longer than [limit].
+  Future<List<FilmLink>> _lookUp(FilmSourceState s, Scraper scraper, Duration limit) async {
+    try {
+      final found = await scraper(_query).timeout(limit);
+      final seen = <String>{};
+      final unique = [for (final f in found) if (f.url.startsWith('http') && seen.add(f.url)) f];
+      return [for (var i = 0; i < unique.length; i++) FilmLink._(s.source, 'Link ${i + 1}', audio: unique[i].audio, found: unique[i])];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  // ── a second ask after the rush (scrape's rush) ──
+
+  /// How long a lookup in the rush may take: longer than one by itself (nothing waits on any one
+  /// source then, and a slow site is slower still in the crowd).
+  static const _rushLimit = Duration(seconds: 40);
+
+  /// A source that found nothing waits for the rush to be over before it is asked again, but
+  /// no longer than this (a site that never answers keeps the rush going until [_rushLimit]).
+  static const _rushWait = Duration(seconds: 10);
+
+  /// Second asks out at once, so they are not a rush of their own.
+  static const _againAtOnce = 4;
+
+  int _rushing = 0;
+  Completer<void>? _rushEnd;
+  int _againOut = 0;
+  final _againQueue = <Completer<void>>[];
+
+  void _rushOver() {
+    final end = _rushEnd;
+    _rushEnd = null;
+    if (end != null && !end.isCompleted) end.complete();
+  }
+
+  Future<void> _afterRush() {
+    if (_rushing == 0) return Future.value();
+    final waited = Completer<void>();
+    final clock = Timer(_rushWait, () {
+      if (!waited.isCompleted) waited.complete();
+    });
+    (_rushEnd ??= Completer<void>()).future.then((_) {
+      clock.cancel();
+      if (!waited.isCompleted) waited.complete();
+    });
+    return waited.future;
+  }
+
+  Future<void> _againTurn() {
+    if (_againOut < _againAtOnce) {
+      _againOut++;
+      return Future.value();
+    }
+    final turn = Completer<void>();
+    _againQueue.add(turn);
+    return turn.future;
+  }
+
+  void _againDone() {
+    if (_againQueue.isNotEmpty) {
+      _againQueue.removeAt(0).complete(); // (the turn passes on: as many out as before)
+    } else {
+      _againOut--;
+    }
   }
 
   /// Gets [l] ready to play: asks Movy's server, or checks the stream really serves video
@@ -267,7 +358,8 @@ class FilmSession {
   /// whichever source, is the one. No more links are tried after it, but the lookups still
   /// running carry on, so their links come into the Sources menu while it plays. Also carries
   /// on after a link that didn't work out: that one is given up first ([giveUp]), and links that
-  /// already answered are used at once.
+  /// already answered are used at once. A source that finds nothing in the rush is asked once
+  /// more after it ([scrape]'s rush), so nothing is given up for having been asked in a crowd.
   Future<FilmLink?> firstHitAll({required bool Function() stop}) {
     final won = Completer<FilmLink?>();
     void finish(FilmLink? l) {
@@ -275,7 +367,7 @@ class FilmSession {
     }
 
     Future<void> lane(FilmSourceState s) async {
-      await scrape(s);
+      await scrape(s, rush: stop);
       if (won.isCompleted || stop()) return finish(null);
       var tried = 0;
       for (final l in s.links) {
@@ -304,7 +396,8 @@ class FilmSession {
   /// the smallest above). Of two the same size, the one that answered first. With nothing
   /// answered when [wait] is up, the first that does. Links that had already answered count
   /// from the start, so carrying on after a link that didn't play ([wait] zero) takes the best
-  /// of those at once.
+  /// of those at once. A source that finds nothing in the rush is asked once more after it, as
+  /// in [firstHitAll].
   Future<FilmLink?> bestHitAll({required bool Function() stop, int? lines, int enough = 20, Duration wait = const Duration(seconds: 5)}) {
     final won = Completer<FilmLink?>();
     final ready = <FilmLink>[];
@@ -337,7 +430,7 @@ class FilmSession {
     }
 
     Future<void> lane(FilmSourceState s) async {
-      await scrape(s);
+      await scrape(s, rush: stop);
       if (won.isCompleted || stop()) return finish(null);
       final own = [for (final l in s.links) if (!(s.isMovy && l.audio != null) && l.state != FilmState.dead) l];
       // (the size each says it is; a sort that keeps the source's own order among equals)

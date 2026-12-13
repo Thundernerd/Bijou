@@ -62,6 +62,7 @@ const _headers = {
   'Referer': 'https://www.movy.sx/',
   'Origin': 'https://www.movy.sx',
   'Accept': '*/*',
+  'Accept-Language': '*',
 };
 
 const _m32 = 0xFFFFFFFF;
@@ -165,10 +166,11 @@ const List<_Shard> _shards = [
 ];
 
 Future<String> _get(String url, Duration timeout) async {
-  final rq = http.Request('GET', Uri.parse(url))..headers.addAll(_headers);
+  final uri = Uri.parse(url);
+  final rq = http.Request('GET', uri)..headers.addAll(_headers);
   final res = await netClient.send(rq).timeout(timeout);
   final r = await http.Response.fromStream(res).timeout(timeout);
-  if (r.statusCode != 200) throw http.ClientException('HTTP ${r.statusCode}', Uri.parse(url));
+  if (r.statusCode != 200) throw http.ClientException('HTTP ${r.statusCode}', uri);
   return r.body;
 }
 
