@@ -37,7 +37,8 @@ enum _Sort {
   added('Recently added', Icons.schedule_rounded),
   title('Title A–Z', Icons.sort_by_alpha_rounded),
   year('Release year', Icons.calendar_today_rounded),
-  rating('Rating', Icons.star_rounded);
+  rating('Rating', Icons.star_rounded),
+  watched('Last watched', Icons.history_rounded);
 
   const _Sort(this.label, this.icon);
   final String label;
@@ -125,8 +126,25 @@ class _MyListPageState extends State<MyListPage> {
         list.sort((a, b) => (b.media.year ?? '').compareTo(a.media.year ?? ''));
       case _Sort.rating:
         list.sort((a, b) => b.media.rating.compareTo(a.media.rating));
+      case _Sort.watched:
+        _sortByLastWatched(list);
     }
     return list;
+  }
+
+  /// Most recently played first; never played last, by date added.
+  void _sortByLastWatched(List<SavedTitle> list) {
+    final seen = <String, DateTime>{};
+    for (final e in WatchProgress.entries.value) {
+      final t = seen[e.media.key];
+      if (t == null || e.updated.isAfter(t)) seen[e.media.key] = e.updated;
+    }
+    list.sort((a, b) {
+      final ta = seen[a.media.key], tb = seen[b.media.key];
+      if (ta != null && tb != null) return tb.compareTo(ta);
+      if (ta != null || tb != null) return ta != null ? -1 : 1;
+      return b.added.compareTo(a.added);
+    });
   }
 
   void _toggleSelect(String key) => setState(() {
