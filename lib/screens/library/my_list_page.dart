@@ -10,6 +10,7 @@ import '../../core/nav.dart';
 import '../../core/theme.dart';
 import '../../core/lean.dart';
 import '../../data/app_settings.dart';
+import '../../data/catalog/latest_release.dart';
 import '../../data/catalog/tmdb.dart';
 import '../../data/playback/watch_progress.dart';
 import '../../dpad/dpad_traversal.dart' show DpadStart;
@@ -38,7 +39,8 @@ enum _Sort {
   title('Title A–Z', Icons.sort_by_alpha_rounded),
   year('Release year', Icons.calendar_today_rounded),
   rating('Rating', Icons.star_rounded),
-  watched('Last watched', Icons.history_rounded);
+  watched('Last watched', Icons.history_rounded),
+  released('Recently released', Icons.new_releases_rounded);
 
   const _Sort(this.label, this.icon);
   final String label;
@@ -128,6 +130,8 @@ class _MyListPageState extends State<MyListPage> {
         list.sort((a, b) => b.media.rating.compareTo(a.media.rating));
       case _Sort.watched:
         _sortByLastWatched(list);
+      case _Sort.released:
+        _sortByLatestRelease(list, all);
     }
     return list;
   }
@@ -144,6 +148,23 @@ class _MyListPageState extends State<MyListPage> {
       if (ta != null && tb != null) return tb.compareTo(ta);
       if (ta != null || tb != null) return ta != null ? -1 : 1;
       return b.added.compareTo(a.added);
+    });
+  }
+
+  /// Newest release first, then upcoming ones soonest first, then titles without a date.
+  void _sortByLatestRelease(List<SavedTitle> list, List<SavedTitle> all) {
+    LatestRelease.refresh([for (final s in all) s.media]);
+    final now = DateTime.now();
+    int rank(DateTime? d) => d == null ? 2 : (d.isAfter(now) ? 1 : 0);
+    list.sort((a, b) {
+      final da = LatestRelease.of(a.media), db = LatestRelease.of(b.media);
+      final ra = rank(da), rb = rank(db);
+      if (ra != rb) return ra.compareTo(rb);
+      return switch (ra) {
+        0 => db!.compareTo(da!),
+        1 => da!.compareTo(db!),
+        _ => b.added.compareTo(a.added),
+      };
     });
   }
 
@@ -171,7 +192,7 @@ class _MyListPageState extends State<MyListPage> {
     final top = Layout.windowChrome(context) + (phone ? 12 : 24);
 
     return ListenableBuilder(
-      listenable: Listenable.merge([MyList.items, WatchProgress.entries, AppSettings.myListGrid, AppSettings.myListSort]),
+      listenable: Listenable.merge([MyList.items, WatchProgress.entries, AppSettings.myListGrid, AppSettings.myListSort, LatestRelease.dates]),
       builder: (context, _) {
         final all = MyList.items.value;
         // unfinished only: finished titles count as "not started" again here
@@ -688,24 +709,35 @@ class _SortMenu extends StatelessWidget {
           ),
         ),
     ],
-    builder: (context, controller, _) => Pressable(
-      tooltip: 'Sort',
-      onTap: () => controller.isOpen ? controller.close() : controller.open(),
-      builder: (context, hovered, _) => AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        height: 40,
-        padding: EdgeInsets.symmetric(horizontal: compact ? 11 : 14),
-        decoration: BoxDecoration(borderRadius: BorderRadius.circular(20), color: VyseColors.ink.withValues(alpha: hovered ? .12 : .06)),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(sort.icon, size: 17),
-          if (!compact) ...[
-            const SizedBox(width: 7),
-            Text(sort.label, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
-            const SizedBox(width: 2),
-            Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: VyseColors.textDim),
-          ],
-        ]),
-      ),
+    builder: (context, controller, _) => ValueListenableBuilder<bool>(
+      valueListenable: LatestRelease.busy,
+      builder: (context, busy, _) {
+        final syncing = busy && sort == _Sort.released;
+        return Pressable(
+          tooltip: syncing ? 'Checking for new episodes…' : 'Sort',
+          onTap: () => controller.isOpen ? controller.close() : controller.open(),
+          builder: (context, hovered, _) => AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            height: 40,
+            padding: EdgeInsets.symmetric(horizontal: compact ? 11 : 14),
+            decoration: BoxDecoration(borderRadius: BorderRadius.circular(20), color: VyseColors.ink.withValues(alpha: hovered ? .12 : .06)),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              syncing
+                  ? SizedBox.square(dimension: 17, child: Padding(
+                      padding: const EdgeInsets.all(1.5),
+                      child: CircularProgressIndicator(strokeWidth: 2, color: VyseColors.accent),
+                    ))
+                  : Icon(sort.icon, size: 17),
+              if (!compact) ...[
+                const SizedBox(width: 7),
+                Text(sort.label, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                const SizedBox(width: 2),
+                Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: VyseColors.textDim),
+              ],
+            ]),
+          ),
+        );
+      },
     ),
   );
 }
