@@ -195,7 +195,7 @@ class PlayerPage extends StatefulWidget {
   final Media media;
   final MiniSession? _session;
 
-  /// Played from outside the catalogue (a link, a download, an IPTV film): its stream,
+  /// Played from outside the catalogue (a link, a download): its stream,
   /// subtitles and episodes, with your progress going back to it instead of VyseTV's history.
   final OutsidePlayback? server;
 
@@ -2016,7 +2016,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     _toSources(ep);
   }
 
-  // ── from outside the catalogue (a link, a download, an IPTV film) ──
+  // ── from outside the catalogue (a link, a download) ──
 
   Future<void> _loadServer(int id) async {
     final ServerStream stream;

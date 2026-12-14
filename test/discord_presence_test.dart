@@ -414,7 +414,7 @@ void main() {
       expect(act(snap(section: 'home'))['details'], 'Browsing Home');
       expect(act(snap(section: 'tv'))['details'], 'Browsing TV Shows');
       expect(act(snap(section: 'search'))['details'], 'Searching');
-      expect(act(snap(section: 'manga', settings: true))['details'], 'In Settings');
+      expect(act(snap(section: 'anime', settings: true))['details'], 'In Settings');
       final a = act(snap());
       expect(a['type'], 0);
       expect(a['status_display_type'], 0);
@@ -591,13 +591,13 @@ void main() {
       await wait(t, const Duration(seconds: 1));
       expect(d.activities, hasLength(1));
       d.quit();
-      state.value = snap(section: 'manga');
+      state.value = snap(section: 'anime');
       await wait(t, const Duration(seconds: 6));
       expect(p.linked.value, isFalse);
       d.running = true;
       await wait(t, const Duration(seconds: 20));
       expect(d.opened, 2);
-      expect(d.activities.last!['details'], 'Browsing Manga');
+      expect(d.activities.last!['details'], 'Browsing Anime');
       await p.stop();
     });
 
