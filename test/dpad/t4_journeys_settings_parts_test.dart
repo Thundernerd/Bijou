@@ -69,13 +69,13 @@ void main() {
     for (final tab in settingsTabs) {
       expect(find.descendant(of: find.byType(ProfilePage), matching: find.widgetWithText(Pressable, tab)), findsWidgets, reason: tab);
     }
-    for (final old in ['Danger Zone', 'LAN Sync', 'Subtitles', 'Debrid', 'Usenet', 'Telegram', 'AI Translation']) {
+    for (final old in ['Danger Zone', 'LAN Sync', 'Subtitles', 'Debrid', 'Usenet', 'AI Translation']) {
       expect(find.descendant(of: find.byType(ProfilePage), matching: find.widgetWithText(Pressable, old)), findsNothing, reason: '$old is no tab now');
     }
     const parts = {
       'Account': ['Profile and sign-in'],
       'Playback': ['Subtitles'],
-      'Sources': ['Built-in sources', 'Addons', 'Debrid', 'Usenet', 'Telegram'],
+      'Sources': ['Built-in sources', 'Addons', 'Debrid', 'Usenet'],
       'Reading': ['WebNovel reader', 'AI translation'],
       'Devices & backup': ['LAN Sync', 'Backup & Restore'],
       'About': ['About VyseTV', 'Danger zone'],

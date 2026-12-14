@@ -72,9 +72,6 @@ dependencies:
   video_player_avplay: 0.8.23
   crypto: ^3.0.5
   pointycastle: 4.0.0
-  # Telegram: a pure-Dart MTProto client (no native library, every platform). Pinned: its
-  # repository is gone, pub keeps this version. docs/telegram/RESEARCH.md, lib/data/telegram/.
-  mtflute: 0.5.0
   # Edit on your phone: the QR code a TV shows
   qr_flutter: ^4.1.0
   screen_brightness: ^2.1.11

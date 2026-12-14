@@ -46,7 +46,6 @@ import '../../core/accent.dart';
 import '../../core/compat.dart' show reorderTo;
 import '../../core/layout.dart';
 import '../../core/nav_sections.dart';
-import '../telegram/telegram_settings.dart';
 import '../../core/platform/smooth_motion.dart';
 import '../../data/downloads/download_folder.dart';
 import '../../data/downloads/downloads.dart' show Downloads;
@@ -205,7 +204,6 @@ class _ProfilePageState extends State<ProfilePage> {
                 _Part('Addons', 'Stremio addons and plugins for catalogs, sources and subtitles. Synced with your account', Icons.extension_outlined, (_) => const _AddonsTab()),
                 _Part('Debrid', 'Stream torrents from a debrid service instead of peer to peer. Saved on this device', Icons.cloud_download_outlined, (_) => const _DebridTab()),
                 _Part('Usenet', 'Your own Usenet providers and Newznab indexers. Saved on this device', Icons.newspaper_outlined, (_) => const _UsenetTab()),
-                _Part('Telegram', 'Videos from your Telegram chats and channels. Saved on this device', Icons.chat_bubble_outline_rounded, (_) => const TelegramSettingsView()),
               ]),
             _Tab.reading => _Parts(tab: 'Reading', open: _askedOf(_Tab.reading), parts: [
                 _Part('WebNovel reader', 'Theme, font, tap navigation and auto-scroll defaults', Icons.history_edu_outlined, (_) => const _WebNovelSection()),

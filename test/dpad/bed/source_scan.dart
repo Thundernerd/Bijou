@@ -84,8 +84,6 @@ const _phases = <(String, int)>[
   // backup and AI translation as Settings is
   ('lib/screens/novel/', 7),
   ('lib/screens/radio/', 7),
-  // Stream from Telegram (2026-12-10): a section of its own, as Manga and Music are
-  ('lib/screens/telegram/', 7),
   ('lib/screens/profile/lan_sync_settings.dart', 8),
   ('lib/screens/profile/backup_settings.dart', 8),
   ('lib/screens/profile/ai_translation_settings.dart', 8),

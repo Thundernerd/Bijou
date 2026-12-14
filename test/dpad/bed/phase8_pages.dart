@@ -39,7 +39,6 @@ const movedTabs = {
   'Sources': ('Sources', 'Built-in sources'),
   'Debrid': ('Sources', 'Debrid'),
   'Usenet': ('Sources', 'Usenet'),
-  'Telegram': ('Sources', 'Telegram'),
   'Subtitles': ('Playback', 'Subtitles'),
   'AI Translation': ('Reading', 'AI translation'),
   'LAN Sync': ('Devices & backup', 'LAN Sync'),
