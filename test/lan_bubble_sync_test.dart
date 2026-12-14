@@ -14,11 +14,9 @@ import 'package:vyse_tv/data/music/music_library.dart';
 import 'package:vyse_tv/data/novel/novel_library.dart';
 import 'package:vyse_tv/data/playback/watch_progress.dart';
 import 'package:vyse_tv/data/profiles/profiles.dart';
-import 'package:vyse_tv/data/radio/radio_library.dart';
 import 'package:vyse_tv/models/iptv/iptv_models.dart';
 import 'package:vyse_tv/models/iptv/m3u_models.dart';
 import 'package:vyse_tv/models/music/music_track.dart';
-import 'package:vyse_tv/models/radio/radio_station.dart';
 import 'package:vyse_tv/screens/profile/lan_sync_settings.dart';
 import 'package:vyse_tv/services/iptv/iptv_controller.dart';
 import 'package:vyse_tv/services/iptv/iptv_settings.dart';
@@ -655,9 +653,6 @@ void main() {
           'iptv_settings',
           'iptv_portals',
           'iptv_m3u',
-          'radio_fav',
-          'radio_custom',
-          'radio_recents',
           'audiobooks',
           for (final s in MusicLibrary.syncSources) s.kind,
         ];
@@ -702,7 +697,6 @@ void main() {
         await NovelSourcesPrefs.reload();
         await LiveFavorites.reload();
         await IptvSettings.initialize();
-        await RadioLibrary.reload();
         await MusicLibrary.reload();
 
         final firstSite = MangaSites.all.first;
@@ -770,12 +764,6 @@ void main() {
         );
         await M3uStore.saveAll([smallM3u, hugeM3u]);
 
-        final rFav = RadioStation.custom(name: 'LoFi', streamUrl: 'http://127.0.0.1:1/lofi');
-        final rCustom = RadioStation.custom(name: 'My Stream', streamUrl: 'http://127.0.0.1:1/mine', genre: 'Chill');
-        await RadioLibrary.setFavorite(rFav, true);
-        await RadioLibrary.addCustom(rCustom);
-        await RadioLibrary.recordRecent(rCustom);
-
         await prefsA.setString(
           'audiobooks.recents',
           json.encode([
@@ -806,9 +794,6 @@ void main() {
           SyncSource(kind: 'iptv_settings', snapshot: IptvSettings.syncSnapshot, apply: IptvSettings.syncApply, changes: IptvSettings.changeNotifier, remoteWinsFirst: true),
           SyncSource(kind: 'iptv_portals', snapshot: IptvStore.syncSnapshot, apply: IptvStore.syncApply, changes: IptvStore.changes),
           SyncSource(kind: 'iptv_m3u', snapshot: M3uStore.syncSnapshot, apply: M3uStore.syncApply, changes: M3uStore.changes),
-          SyncSource(kind: 'radio_fav', snapshot: RadioLibrary.syncSnapshot, apply: RadioLibrary.syncApply, changes: RadioLibrary.favorites),
-          SyncSource(kind: 'radio_custom', snapshot: RadioLibrary.syncCustomSnapshot, apply: RadioLibrary.syncCustomApply, changes: RadioLibrary.custom),
-          SyncSource(kind: 'radio_recents', snapshot: RadioLibrary.syncRecentsSnapshot, apply: RadioLibrary.syncRecentsApply, changes: RadioLibrary.recents),
           SyncSource(kind: 'audiobooks', snapshot: AudiobookPlayer.syncSnapshot, apply: AudiobookPlayer.syncApply, changes: AudiobookPlayer.syncRevision),
           ...MusicLibrary.syncSources,
         ];
@@ -837,7 +822,6 @@ void main() {
           LiveFavorites.debugReset();
           await NovelSourcesPrefs.reload();
           await IptvSettings.initialize();
-          await RadioLibrary.reload();
           await MusicLibrary.reload();
           await IptvController.instance.reloadFromStorage();
 
@@ -858,15 +842,6 @@ void main() {
           }
           for (final e in (captured['iptv_m3u'] ?? {}).entries) {
             await M3uStore.syncApply(e.key, e.value);
-          }
-          for (final e in (captured['radio_fav'] ?? {}).entries) {
-            await RadioLibrary.syncApply(e.key, e.value);
-          }
-          for (final e in (captured['radio_custom'] ?? {}).entries) {
-            await RadioLibrary.syncCustomApply(e.key, e.value);
-          }
-          for (final e in (captured['radio_recents'] ?? {}).entries) {
-            await RadioLibrary.syncRecentsApply(e.key, e.value);
           }
           for (final e in (captured['audiobooks'] ?? {}).entries) {
             await AudiobookPlayer.syncApply(e.key, e.value);
@@ -890,9 +865,6 @@ void main() {
           expect(IptvController.instance.verified.map((v) => v.credKey), contains(portal.credKey));
           expect(IptvController.instance.isFavoritePortal(portal.key), isTrue);
           expect(IptvController.instance.m3uPlaylists.map((p) => p.id), containsAll(['small_1', 'huge_1']));
-          expect(RadioLibrary.favorites.value.map((s) => s.id), contains(rFav.id));
-          expect(RadioLibrary.custom.value.map((s) => s.id), contains(rCustom.id));
-          expect(RadioLibrary.recents.value.map((s) => s.id), contains(rCustom.id));
           expect((await AudiobookPlayer.syncSnapshot()).containsKey('book-uuid-1'), isTrue);
           expect(MusicLibrary.isLiked('trk_1'), isTrue);
           expect(MusicLibrary.history.value.map((h) => h.track.id), contains('trk_1'));
@@ -901,8 +873,6 @@ void main() {
           await LiveFavorites.syncApply(favCh1.key, null);
           await IptvStore.syncApply('p:${portal.credKey}', null);
           await M3uStore.syncApply('small_1', null);
-          await RadioLibrary.syncCustomApply(rCustom.id, null);
-          await RadioLibrary.syncRecentsApply(rCustom.id, null);
           await AudiobookPlayer.syncApply('book-uuid-1', null);
           await MusicLibrary.syncSources.last.apply('trk_1', null);
           await IptvController.instance.reloadFromStorage();
@@ -911,8 +881,6 @@ void main() {
           expect(IptvController.instance.verified, isEmpty);
           expect(IptvController.instance.isFavoritePortal(portal.key), isFalse);
           expect(IptvController.instance.m3uPlaylists.map((p) => p.id), ['huge_1']);
-          expect(RadioLibrary.custom.value, isEmpty);
-          expect(RadioLibrary.recents.value, isEmpty);
           expect(await AudiobookPlayer.syncSnapshot(), isEmpty);
           expect(MusicLibrary.history.value, isEmpty);
         } finally {

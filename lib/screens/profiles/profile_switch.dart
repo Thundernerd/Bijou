@@ -19,8 +19,6 @@ import '../../data/manga/manga_library.dart' show MangaFavorites, MangaHistory;
 import '../../data/manga/sites/site_list.dart' show MangaSites;
 import '../../data/merge/cross_source_merge.dart' show MergedMangaLinks, MergedNovelLinks;
 import '../../data/novel/novel_library.dart' show NovelFavorites, NovelHistory, NovelReaderSettings, NovelSourcesPrefs;
-import '../../data/radio/radio_library.dart' show RadioLibrary;
-import '../../data/radio/radio_player.dart' show RadioPlayer;
 import '../../data/translation/translation_settings.dart' show AiTranslationSettings;
 import '../../data/music/music_library.dart';
 import '../../data/music/music_player.dart';
@@ -39,7 +37,6 @@ Future<void> switchProfile(String id) async {
   await Future.wait([
     MusicPlayer.stopIfAny().catchError((Object _) {}),
     AudiobookPlayer.stopIfAny().catchError((Object _) {}),
-    RadioPlayer.stopIfAny().catchError((Object _) {}),
   ]);
   // no syncing while the data changes hands
   AccountSync.pause();
@@ -66,7 +63,6 @@ Future<void> switchProfile(String id) async {
       NovelReaderSettings.reload(),
       MergedNovelLinks.reload(),
       MergedMangaLinks.reload(),
-      RadioLibrary.reload(),
       AiTranslationSettings.reload(),
       LiveFavorites.reload(),
       AudiobookPlayer.reloadRecents(),

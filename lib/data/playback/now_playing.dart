@@ -24,8 +24,6 @@ import '../audiobooks/audiobook_player.dart';
 import '../music/music_library.dart';
 import '../music/music_player.dart';
 import '../music/yt_music.dart' show sizedArt;
-import '../radio/radio_library.dart';
-import '../radio/radio_player.dart';
 import 'audio_focus.dart';
 
 abstract final class NowPlaying {
@@ -52,13 +50,11 @@ abstract final class NowPlaying {
     // (the players are made when first played: followed from when they first take the sound)
     AudioFocus.owner.addListener(_ownerChanged);
     MusicLibrary.likesListenable.addListener(_schedule);
-    RadioLibrary.favorites.addListener(_schedule);
     _ownerChanged();
   }
 
   static MusicPlayer? _music;
   static AudiobookPlayer? _book;
-  static RadioPlayer? _radio;
 
   static void _ownerChanged() {
     final o = AudioFocus.owner.value;
@@ -74,19 +70,15 @@ abstract final class NowPlaying {
         ..duration.addListener(_schedule)
         ..position.addListener(_moved);
     }
-    if (o is RadioPlayer && !identical(o, _radio)) {
-      _radio = o..addListener(_schedule);
-    }
     _schedule();
   }
 
-  /// What is shown now: the song, book, or radio station that has the sound. (Anything else, Live TV or a
+  /// What is shown now: the song or book that has the sound. (Anything else, Live TV or a
   /// video, takes the notification away; it comes back when the song plays again.)
   static Object? get _shown {
     final o = AudioFocus.owner.value;
     if (o is MusicPlayer && o.current != null) return o;
     if (o is AudiobookPlayer && o.book != null) return o;
-    if (o is RadioPlayer && o.current != null) return o;
     return null;
   }
 
@@ -133,13 +125,10 @@ abstract final class NowPlaying {
     if (s is MusicPlayer) {
       key = _itemsKey(['m', for (final t in s.queue) t.id]);
       state = _musicState(s, withItems: key != _itemsSent);
-    } else if (s is AudiobookPlayer) {
-      key = _itemsKey(['b', s.book?.uuid, s.chapters.length]);
-      state = _bookState(s, withItems: key != _itemsSent);
     } else {
-      final r = s as RadioPlayer;
-      key = _itemsKey(['r', r.current?.id, r.liveTrack]);
-      state = _radioState(r, withItems: key != _itemsSent);
+      final b = s as AudiobookPlayer;
+      key = _itemsKey(['b', b.book?.uuid, b.chapters.length]);
+      state = _bookState(b, withItems: key != _itemsSent);
     }
     _itemsSent = key;
     _cleared = false;
@@ -224,37 +213,6 @@ abstract final class NowPlaying {
     };
   }
 
-  static Map<String, Object?> _radioState(RadioPlayer r, {required bool withItems}) {
-    final st = r.current!;
-    final artist = r.liveTrack?.trim().isNotEmpty == true ? r.liveTrack!.trim() : st.subtitle;
-    return {
-      'kind': 'music',
-      if (withItems)
-        'items': [
-          {
-            'id': st.id,
-            'title': st.name,
-            'artist': artist,
-            'album': 'Live Radio',
-            'art': st.displayArt,
-            'durationMs': 0,
-          },
-        ],
-      'index': 0,
-      'playing': r.playing || r.loading,
-      'buffering': r.buffering || r.loading,
-      'positionMs': 0,
-      'durationMs': 0,
-      'speed': 1.0,
-      'canNext': r.hasNext,
-      'canPrevious': r.hasPrev,
-      'liked': RadioLibrary.isFavorite(st.id),
-      'repeat': 0,
-      'shuffle': false,
-      if (r.error != null) 'error': r.error,
-    };
-  }
-
   // ── what was pressed out there ──
 
   static bool _pausedForFocus = false;
@@ -265,26 +223,24 @@ abstract final class NowPlaying {
     final s = _shown;
     final music = s is MusicPlayer ? s : null;
     final book = s is AudiobookPlayer ? s : null;
-    final radio = s is RadioPlayer ? s : null;
     final arg = call.arguments;
     switch (call.method) {
       case 'play':
         _pausedForFocus = false;
         if (music != null && !music.playing) _go(music.toggle());
         if (book != null && !book.playing) _go(book.toggle());
-        if (radio != null && !radio.playing) _go(radio.toggle());
       case 'pause':
         _pausedForFocus = false;
-        _pause(music, book, radio);
+        _pause(music, book);
       case 'toggle':
         _pausedForFocus = false;
-        _go(music?.toggle() ?? book?.toggle() ?? radio?.toggle());
+        _go(music?.toggle() ?? book?.toggle());
       case 'skipTo':
         if (arg is int) _go(music?.jumpTo(arg) ?? book?.jumpToChapter(arg));
       case 'next':
-        _go(music?.next() ?? book?.nextChapter() ?? radio?.next());
+        _go(music?.next() ?? book?.nextChapter());
       case 'previous':
-        _go(music?.previous() ?? book?.previousChapter() ?? radio?.previous());
+        _go(music?.previous() ?? book?.previousChapter());
       case 'seek':
         if (arg is num) _go(music?.seek(Duration(milliseconds: arg.toInt())) ?? book?.seek(Duration(milliseconds: arg.toInt())));
       case 'seekBy':
@@ -295,8 +251,6 @@ abstract final class NowPlaying {
       case 'like':
         final t = music?.current;
         if (t != null) MusicLibrary.setLiked(t, !MusicLibrary.isLiked(t.id));
-        final st = radio?.current;
-        if (st != null) unawaited(RadioLibrary.toggleFavorite(st));
       case 'repeat':
         if (music != null && arg is int) {
           final want = switch (arg) {
@@ -315,9 +269,9 @@ abstract final class NowPlaying {
       case 'noisy':
         // (headphones pulled out: before the sound comes out of the speaker)
         _pausedForFocus = false;
-        _pause(music, book, radio);
+        _pause(music, book);
       case 'focus':
-        _focus('$arg', music, book, radio);
+        _focus('$arg', music, book);
     }
     // (what is shown takes what really happened)
     _schedule();
@@ -328,33 +282,30 @@ abstract final class NowPlaying {
     if (action != null) unawaited(action.catchError((Object _) {}));
   }
 
-  static void _pause(MusicPlayer? music, AudiobookPlayer? book, RadioPlayer? radio) {
+  static void _pause(MusicPlayer? music, AudiobookPlayer? book) {
     if (music != null && (music.playing || music.resolving)) music.pause();
     if (book != null && (book.playing || book.loading)) book.pause();
-    if (radio != null && (radio.playing || radio.loading)) radio.pause();
   }
 
   /// The phone's sound went elsewhere: a call, another app's music. For good, a pause; for a
   /// while, a pause that plays on when it comes back.
-  static void _focus(String what, MusicPlayer? music, AudiobookPlayer? book, RadioPlayer? radio) {
+  static void _focus(String what, MusicPlayer? music, AudiobookPlayer? book) {
     final playing =
         (music != null && (music.playing || music.resolving)) ||
-        (book != null && (book.playing || book.loading)) ||
-        (radio != null && (radio.playing || radio.loading));
+        (book != null && (book.playing || book.loading));
     switch (what) {
       case 'loss':
         _pausedForFocus = false;
-        _pause(music, book, radio);
+        _pause(music, book);
       case 'transient':
         if (!playing) return;
         _pausedForFocus = true;
-        _pause(music, book, radio);
+        _pause(music, book);
       case 'gain':
         if (!_pausedForFocus) return;
         _pausedForFocus = false;
         if (music != null && !music.playing) _go(music.toggle());
         if (book != null && !book.playing) _go(book.toggle());
-        if (radio != null && !radio.playing) _go(radio.toggle());
     }
   }
 
@@ -372,7 +323,6 @@ abstract final class NowPlaying {
     if (_started) {
       AudioFocus.owner.removeListener(_ownerChanged);
       MusicLibrary.likesListenable.removeListener(_schedule);
-      RadioLibrary.favorites.removeListener(_schedule);
     }
     for (final p in [?_music]) {
       p
@@ -386,13 +336,9 @@ abstract final class NowPlaying {
         ..duration.removeListener(_schedule)
         ..position.removeListener(_moved);
     }
-    for (final p in [?_radio]) {
-      p.removeListener(_schedule);
-    }
     _started = false;
     _music = null;
     _book = null;
-    _radio = null;
     _queued = false;
     _cleared = true;
     _itemsSent = null;

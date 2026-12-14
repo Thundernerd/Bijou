@@ -5,13 +5,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/core/nav.dart';
-import 'package:vyse_tv/data/radio/radio_player.dart';
 import 'package:vyse_tv/screens/novel/novel_details_page.dart';
 import 'package:vyse_tv/screens/novel/novel_reader_page.dart';
 import 'package:vyse_tv/screens/novel/novel_sources_page.dart';
 import 'package:vyse_tv/screens/novel/novels_page.dart';
 import 'package:vyse_tv/screens/profile/profile_page.dart';
-import 'package:vyse_tv/screens/radio/radio_page.dart';
 
 import '../harness.dart';
 import 'fake_fork.dart';
@@ -45,13 +43,6 @@ Future<void> openNovelReader(WidgetTester t) async {
   )));
   await Bed.settle(t);
   await Bed.realIo(t, until: () => find.textContaining('Paragraph 1.').evaluate().isNotEmpty);
-  await Bed.settle(t);
-}
-
-/// Radio, its stations loaded.
-Future<void> openRadio(WidgetTester t) async {
-  await Bed.push(t, const RadioPage());
-  await Bed.realIo(t, until: () => find.textContaining('Groove Salad').evaluate().isNotEmpty);
   await Bed.settle(t);
 }
 
@@ -94,11 +85,6 @@ final Map<String, Future<void> Function(WidgetTester t)> forkLooks = {
     await openNovelReader(t);
     await tapOn(t, find.byTooltip('AI translation'));
   },
-  'radio': openRadio,
-  'radio_playing': (t) async {
-    showFakeStation();
-    await openRadio(t);
-  },
   'settings_lan': (t) => openSettingsTab(t, 'LAN Sync'),
   'settings_backup': (t) => openSettingsTab(t, 'Backup & Restore'),
   'settings_ai': (t) => openSettingsTab(t, 'AI Translation'),
@@ -120,10 +106,4 @@ Future<void> openSettingsTab(WidgetTester t, String tab) async {
     await t.tap(find.descendant(of: find.byType(ProfilePage), matching: find.text(part)).last);
     await Bed.settle(t, rounds: 4);
   }
-}
-
-/// Puts the radio back to nothing playing (after a test that showed a station).
-Future<void> stopRadio(WidgetTester t) async {
-  unawaited(RadioPlayer.instance.stop());
-  await Bed.settle(t, rounds: 2);
 }

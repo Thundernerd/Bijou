@@ -7,7 +7,6 @@ import '../core/theme.dart';
 import '../data/music/music_library.dart';
 import '../data/audiobooks/audiobook_player.dart';
 import '../data/music/music_player.dart';
-import '../data/radio/radio_player.dart';
 import '../dpad/dpad_root.dart' show DpadBackScope;
 import '../models/music/music_track.dart';
 import '../screens/music/music_detail_pages.dart' show playTracks;
@@ -143,7 +142,7 @@ class _TrackSelectionHostState extends State<TrackSelectionHost> {
   // (shell.dart: 68 above the foot on a phone, 20 on a computer, about 64 tall).
   double _bottom(BuildContext context) {
     if (LayoutFrame.of(context) != null) return 14;
-    final playing = MusicPlayer.instance.current != null || AudiobookPlayer.instance.book != null || RadioPlayer.instance.current != null;
+    final playing = MusicPlayer.instance.current != null || AudiobookPlayer.instance.book != null;
     if (Layout.isPhone(context)) return MediaQuery.paddingOf(context).bottom + (playing ? 142 : 90);
     return playing ? 96 : 20;
   }
@@ -152,7 +151,7 @@ class _TrackSelectionHostState extends State<TrackSelectionHost> {
   Widget build(BuildContext context) => _SelectionScope(
     notifier: _selection,
     child: ListenableBuilder(
-      listenable: Listenable.merge([_selection, MusicPlayer.instance, AudiobookPlayer.instance, RadioPlayer.instance]),
+      listenable: Listenable.merge([_selection, MusicPlayer.instance, AudiobookPlayer.instance]),
       child: widget.child,
       builder: (context, page) => PopScope(
         canPop: !_selection.on,

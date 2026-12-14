@@ -45,7 +45,6 @@ import '../manga/manga_page.dart';
 import '../novel/novels_page.dart';
 import '../audiobooks/audiobooks_page.dart';
 import '../music/music_shell.dart';
-import '../radio/radio_page.dart';
 import '../profile/profile_page.dart';
 import '../search/search_page.dart';
 import '../servers/servers_page.dart';
@@ -89,7 +88,6 @@ Widget _tabRoot(NavItem item) => switch (item.id) {
       'novels' => const NovelsPage(),
       'music' => const MusicShell(),
       'audiobooks' => const AudiobooksPage(),
-      'radio' => const RadioPage(),
       'live' => const LiveTvPage(),
       _ => _PlaceholderPage(item: item),
     };
@@ -473,12 +471,6 @@ class _AppShellState extends State<AppShell> {
     }
   }
 
-  /// The now-playing bar, out of the way of the Radio page's own card while it shows.
-  Widget _nowPlaying() => ValueListenableBuilder<int>(
-    valueListenable: RadioMiniBar.pagesOpen,
-    builder: (context, open, _) => ActiveMiniPlayer(radioOnScreen: _current == 'radio' || open > 0),
-  );
-
   @override
   Widget build(BuildContext context) {
     final phone = Layout.isPhone(context);
@@ -599,7 +591,7 @@ class _AppShellState extends State<AppShell> {
         // not would size the whole Stack to itself.)
         if (!PlatformDetector.isTV()) ...[
           if (phone)
-            Positioned(left: 8, right: 8, bottom: 68 + MediaQuery.paddingOf(context).bottom, child: DpadRegion(node: _nowRegion, child: _nowPlaying()))
+            Positioned(left: 8, right: 8, bottom: 68 + MediaQuery.paddingOf(context).bottom, child: DpadRegion(node: _nowRegion, child: const ActiveMiniPlayer()))
           // Music on a desktop has its own player bar along the bottom
           else if (!(_current == 'music' && Layout.of(context) == FormFactor.desktop))
             Positioned(
@@ -609,7 +601,7 @@ class _AppShellState extends State<AppShell> {
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 560),
-                  child: DpadRegion(node: _nowRegion, child: _nowPlaying()),
+                  child: DpadRegion(node: _nowRegion, child: const ActiveMiniPlayer()),
                 ),
               ),
             ),

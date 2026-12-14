@@ -1,6 +1,6 @@
 // The pages that came with WizardOfXerox's fork as a phone draws them (pictures in
 // docs/dpad/pictures/fork): Novels (the tab, a source, its filters, Sources, a novel, the
-// reader and its sheets), Radio, and Settings > LAN Sync, Backup & Restore and AI Translation.
+// reader and its sheets), and Settings > LAN Sync, Backup & Restore and AI Translation.
 // Nothing may overflow, and a pushed page has one Back, never two.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,7 +11,7 @@ import 'harness.dart';
 
 void main() {
   setUpAll(() async {
-    await Bed.boot(as: TargetPlatform.android, route: fakeRadio);
+    await Bed.boot(as: TargetPlatform.android);
     await installFakeNovels();
   });
 
@@ -24,7 +24,6 @@ void main() {
       });
       expect(bad, isEmpty, reason: 'overflows on $name');
       expect(find.text('Back').evaluate().length, lessThanOrEqualTo(1), reason: '$name shows Back twice');
-      if (name == 'radio_playing') await stopRadio(t);
     }, variant: OnScreens([Screens.phone]));
   }
 }

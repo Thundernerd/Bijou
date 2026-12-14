@@ -19,7 +19,6 @@ import 'data/manga/sites/site_list.dart' show MangaSites;
 import 'data/merge/cross_source_merge.dart' show MergedMangaLinks, MergedNovelLinks;
 import 'data/novel/local_epub.dart';
 import 'data/novel/novel_library.dart' show NovelFavorites, NovelHistory, NovelReaderSettings, NovelSourcesPrefs;
-import 'data/radio/radio_library.dart' show RadioLibrary;
 import 'data/translation/local_model_manager.dart' show LocalModelManager;
 import 'data/translation/translation_settings.dart' show AiTranslationSettings;
 import 'data/app_settings.dart';
@@ -187,7 +186,6 @@ Future<void> _prepare() async {
     NovelReaderSettings.reload(),
     MergedNovelLinks.reload(),
     MergedMangaLinks.reload(),
-    RadioLibrary.reload(),
     AiTranslationSettings.reload(),
     LocalModelManager.instance.refresh(),
     Debrid.initialize(),
@@ -268,9 +266,6 @@ Future<void> _prepare() async {
     ),
     SyncSource(kind: 'iptv_portals', snapshot: IptvStore.syncSnapshot, apply: IptvStore.syncApply, changes: IptvStore.changes),
     SyncSource(kind: 'iptv_m3u', snapshot: M3uStore.syncSnapshot, apply: M3uStore.syncApply, changes: M3uStore.changes),
-    SyncSource(kind: 'radio_fav', snapshot: RadioLibrary.syncSnapshot, apply: RadioLibrary.syncApply, changes: RadioLibrary.favorites),
-    SyncSource(kind: 'radio_custom', snapshot: RadioLibrary.syncCustomSnapshot, apply: RadioLibrary.syncCustomApply, changes: RadioLibrary.custom),
-    SyncSource(kind: 'radio_recents', snapshot: RadioLibrary.syncRecentsSnapshot, apply: RadioLibrary.syncRecentsApply, changes: RadioLibrary.recents),
     SyncSource(kind: 'novel_merged', snapshot: MergedNovelLinks.syncSnapshot, apply: MergedNovelLinks.syncApply, changes: MergedNovelLinks.revision),
     SyncSource(kind: 'manga_merged', snapshot: MergedMangaLinks.syncSnapshot, apply: MergedMangaLinks.syncApply, changes: MergedMangaLinks.revision),
     SyncSource(
