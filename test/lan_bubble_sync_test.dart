@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vyse_tv/data/account/account_sync.dart' show SyncSource;
-import 'package:vyse_tv/data/audiobooks/audiobook_player.dart';
 import 'package:vyse_tv/data/lan_sync/lan_bubble_sync.dart';
 import 'package:vyse_tv/data/lan_sync/lan_sync_models.dart';
 import 'package:vyse_tv/data/live_tv/live_favorites.dart';
@@ -653,7 +652,6 @@ void main() {
           'iptv_settings',
           'iptv_portals',
           'iptv_m3u',
-          'audiobooks',
           for (final s in MusicLibrary.syncSources) s.kind,
         ];
 
@@ -764,18 +762,6 @@ void main() {
         );
         await M3uStore.saveAll([smallM3u, hugeM3u]);
 
-        await prefsA.setString(
-          'audiobooks.recents',
-          json.encode([
-            {
-              'book': {'uuid': 'book-uuid-1', 'title': 'Dune', 'author': 'Frank Herbert'},
-              'chapter': 3,
-              'ms': 42000,
-              'chapterTitle': 'Chapter 3',
-            },
-          ]),
-        );
-
         final track = MusicTrack.fromJson(const {
           'id': 'trk_1',
           'title': 'Night Drive',
@@ -794,7 +780,6 @@ void main() {
           SyncSource(kind: 'iptv_settings', snapshot: IptvSettings.syncSnapshot, apply: IptvSettings.syncApply, changes: IptvSettings.changeNotifier, remoteWinsFirst: true),
           SyncSource(kind: 'iptv_portals', snapshot: IptvStore.syncSnapshot, apply: IptvStore.syncApply, changes: IptvStore.changes),
           SyncSource(kind: 'iptv_m3u', snapshot: M3uStore.syncSnapshot, apply: M3uStore.syncApply, changes: M3uStore.changes),
-          SyncSource(kind: 'audiobooks', snapshot: AudiobookPlayer.syncSnapshot, apply: AudiobookPlayer.syncApply, changes: AudiobookPlayer.syncRevision),
           ...MusicLibrary.syncSources,
         ];
 
@@ -843,9 +828,6 @@ void main() {
           for (final e in (captured['iptv_m3u'] ?? {}).entries) {
             await M3uStore.syncApply(e.key, e.value);
           }
-          for (final e in (captured['audiobooks'] ?? {}).entries) {
-            await AudiobookPlayer.syncApply(e.key, e.value);
-          }
           for (final s in MusicLibrary.syncSources) {
             for (final e in (captured[s.kind] ?? {}).entries) {
               await s.apply(e.key, e.value);
@@ -865,7 +847,6 @@ void main() {
           expect(IptvController.instance.verified.map((v) => v.credKey), contains(portal.credKey));
           expect(IptvController.instance.isFavoritePortal(portal.key), isTrue);
           expect(IptvController.instance.m3uPlaylists.map((p) => p.id), containsAll(['small_1', 'huge_1']));
-          expect((await AudiobookPlayer.syncSnapshot()).containsKey('book-uuid-1'), isTrue);
           expect(MusicLibrary.isLiked('trk_1'), isTrue);
           expect(MusicLibrary.history.value.map((h) => h.track.id), contains('trk_1'));
 
@@ -873,7 +854,6 @@ void main() {
           await LiveFavorites.syncApply(favCh1.key, null);
           await IptvStore.syncApply('p:${portal.credKey}', null);
           await M3uStore.syncApply('small_1', null);
-          await AudiobookPlayer.syncApply('book-uuid-1', null);
           await MusicLibrary.syncSources.last.apply('trk_1', null);
           await IptvController.instance.reloadFromStorage();
 
@@ -881,7 +861,6 @@ void main() {
           expect(IptvController.instance.verified, isEmpty);
           expect(IptvController.instance.isFavoritePortal(portal.key), isFalse);
           expect(IptvController.instance.m3uPlaylists.map((p) => p.id), ['huge_1']);
-          expect(await AudiobookPlayer.syncSnapshot(), isEmpty);
           expect(MusicLibrary.history.value, isEmpty);
         } finally {
           await nodeA.dispose();

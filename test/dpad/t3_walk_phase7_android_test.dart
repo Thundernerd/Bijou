@@ -1,5 +1,5 @@
 // T3 for phase 7 at a TV's size and on a phone: Music (the plain page: its own frame is for
-// wide windows), Manga and Audiobooks, with their players and the reader, walked with arrows only.
+// wide windows) and Manga, with their players and the reader, walked with arrows only.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -15,7 +15,6 @@ void main() {
 
   for (final page in phase7Pages.entries) {
     testWidgets(page.key, (t) async {
-      if (cannotBeBuiltHere(page.key)) return;
       await page.value(t);
       await Bed.dpadMode(t);
       await Bed.settle(t, rounds: 2);

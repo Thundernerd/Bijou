@@ -4,7 +4,7 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE"/>
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE"/>
-    <!-- music and audiobooks playing on with the screen off or the app closed (nowplaying/) -->
+    <!-- music playing on with the screen off or the app closed (nowplaying/) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
@@ -55,7 +55,7 @@
                 <data android:scheme="vysetv"/>
             </intent-filter>
         </activity>
-        <!-- Music and audiobooks outside the app on phones and tablets: the media notification,
+        <!-- Music outside the app on phones and tablets: the media notification,
              the lock screen, headset, Bluetooth, car and watch buttons (nowplaying/). Exported:
              those controllers are other apps and the system, bound through Media3's session. -->
         <service

@@ -45,21 +45,18 @@ class PlayerNative extends PlayerBase {
   /// ([setVisible] no-ops via [audioOnly]), no subtitle plumbing, no
   /// display-mode handling.
   ///
-  /// VyseTV: [secondary] uses the second audio core
-  /// (`vyse/mpv_audio_player_2`), so audiobooks keep their own loaded
-  /// track next to music's.
   /// [listener] uses the listener core (`vyse/mpv_audio_listener`), which decodes a video's sound to a
   /// file for subtitle sync by ear and plays nothing out loud.
-  PlayerNative.audio({bool secondary = false, bool listener = false})
+  PlayerNative.audio({bool listener = false})
     : methodChannel = MethodChannel(
         listener
             ? 'vyse/mpv_audio_listener'
-            : (secondary ? 'vyse/mpv_audio_player_2' : 'vyse/mpv_audio_player'),
+            : 'vyse/mpv_audio_player',
       ),
       eventChannel = EventChannel(
         listener
             ? 'vyse/mpv_audio_listener/events'
-            : (secondary ? 'vyse/mpv_audio_player_2/events' : 'vyse/mpv_audio_player/events'),
+            : 'vyse/mpv_audio_player/events',
       ),
       audioOnly = true,
       _hardwareDecoding = true;

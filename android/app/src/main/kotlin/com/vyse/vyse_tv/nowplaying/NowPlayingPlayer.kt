@@ -15,11 +15,11 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 
 /**
- * VyseTV: what music or an audiobook plays, as a Media3 player the media session shows
+ * VyseTV: what music plays, as a Media3 player the media session shows
  * (NowPlayingService). It plays nothing itself: its state is what the app's Dart said
  * (NowPlayingBridge), and what it is asked to do goes back to the app.
  *
- * The playlist is the real one: the queue of songs, or the book's chapters. So next and
+ * The playlist is the real one: the queue of songs. So next and
  * previous, a song picked from the queue on a watch or in a car, and "previous restarts the
  * song past its first seconds" all come out as the app's own jumps.
  */
@@ -37,7 +37,6 @@ class NowPlayingPlayer(looper: Looper) : SimpleBasePlayer(looper) {
         .setPlaybackState(Player.STATE_IDLE)
         .build()
     }
-    val book = s.kind == "book"
     val index = s.index.coerceIn(0, s.items.size - 1)
     val playlist = s.items.mapIndexed { i, item ->
       val durationMs = if (i == index && s.durationMs > 0) s.durationMs else item.durationMs
@@ -45,7 +44,7 @@ class NowPlayingPlayer(looper: Looper) : SimpleBasePlayer(looper) {
         .setMediaItem(
           MediaItem.Builder()
             .setMediaId(item.id)
-            .setMediaMetadata(metadata(item, book))
+            .setMediaMetadata(metadata(item))
             .build(),
         )
         .setDurationUs(if (durationMs > 0) durationMs * 1000 else C.TIME_UNSET)
@@ -68,11 +67,7 @@ class NowPlayingPlayer(looper: Looper) : SimpleBasePlayer(looper) {
     )
     if (s.canNext) commands.addAll(Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
     if (s.canPrevious) commands.add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
-    if (book) {
-      commands.add(Player.COMMAND_SET_SPEED_AND_PITCH)
-    } else {
-      commands.addAll(Player.COMMAND_SET_REPEAT_MODE, Player.COMMAND_SET_SHUFFLE_MODE)
-    }
+    commands.addAll(Player.COMMAND_SET_REPEAT_MODE, Player.COMMAND_SET_SHUFFLE_MODE)
     val position = currentPositionMs(s)
     return State.Builder()
       .setAvailableCommands(commands.build())
@@ -96,20 +91,19 @@ class NowPlayingPlayer(looper: Looper) : SimpleBasePlayer(looper) {
       .setPlaybackParameters(PlaybackParameters(s.speed))
       .setRepeatMode(s.repeat)
       .setShuffleModeEnabled(s.shuffle)
-      // (a book's skips are half a minute, as its buttons; a song's ten seconds)
-      .setSeekBackIncrementMs(if (book) 30_000 else 10_000)
-      .setSeekForwardIncrementMs(if (book) 30_000 else 10_000)
+      .setSeekBackIncrementMs(10_000)
+      .setSeekForwardIncrementMs(10_000)
       .build()
   }
 
-  private fun metadata(item: NowPlayingBridge.Item, book: Boolean): MediaMetadata =
+  private fun metadata(item: NowPlayingBridge.Item): MediaMetadata =
     MediaMetadata.Builder()
       .setTitle(item.title)
       .setDisplayTitle(item.title)
       .setArtist(item.artist.ifBlank { null })
       .setAlbumTitle(item.album.ifBlank { null })
       .setArtworkUri(item.art?.let(Uri::parse))
-      .setMediaType(if (book) MediaMetadata.MEDIA_TYPE_AUDIO_BOOK_CHAPTER else MediaMetadata.MEDIA_TYPE_MUSIC)
+      .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
       .setIsPlayable(true)
       .setIsBrowsable(false)
       .build()
@@ -163,7 +157,7 @@ class NowPlayingPlayer(looper: Looper) : SimpleBasePlayer(looper) {
   override fun handleRelease(): ListenableFuture<*> = Futures.immediateVoidFuture()
 
   companion object {
-    /** Where the song or chapter is now: as last said, and on from there while it plays. */
+    /** Where the song is now: as last said, and on from there while it plays. */
     fun currentPositionMs(s: NowPlayingBridge.State): Long {
       var at = s.positionMs
       if (s.playing && !s.buffering) at += ((SystemClock.elapsedRealtime() - s.positionAt) * s.speed).toLong()

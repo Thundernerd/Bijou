@@ -1,15 +1,13 @@
-// T4 for phase 7: journeys through Music (its own frame and its players), the audiobook player
+// T4 for phase 7: journeys through Music (its own frame and its players)
 // and the manga reader with arrows, OK and Back only. Nothing plays in the bed (no YouTube
-// Music, no audio engine): the players have a song or a book, a queue and all their controls.
+// Music, no audio engine): the players have a song, a queue and all their controls.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vyse_tv/data/audiobooks/audiobook_player.dart';
 import 'package:vyse_tv/data/music/music_player.dart';
 import 'package:vyse_tv/dpad/dpad_root.dart';
 import 'package:vyse_tv/dpad/dpad_seek.dart';
 import 'package:vyse_tv/dpad/input_mode_tracker.dart';
-import 'package:vyse_tv/screens/audiobooks/audiobook_player_page.dart';
 import 'package:vyse_tv/screens/manga/manga_reader_page.dart';
 import 'package:vyse_tv/screens/music/music_pages.dart';
 import 'package:vyse_tv/screens/music/music_shell.dart';
@@ -169,45 +167,6 @@ void main() {
     await Bed.back(t);
     expect(find.byType(MusicPlayerPage), findsNothing, reason: 'its controls never hide, so one Back closes the player');
     expect(Bed.focused(), isNot('nothing'));
-    await quiet(t);
-  }, variant: screen);
-
-  testWidgets('the audiobook player: a D-pad is put on its controls; chapters beside them; Back closes', (t) async {
-    await phase7Pages['Audiobooks, the player']!(t);
-    expect(find.byType(AudiobookPlayerPage), findsOneWidget);
-    expect(_label(), 'audiobook player');
-    await Bed.dpadMode(t);
-    await Bed.settle(t, rounds: 2);
-    expect(Bed.focused(), isNot('nothing'), reason: 'a D-pad taking over is put straight on the controls');
-    for (var i = 0; i < 6 && !Bed.focused().contains('_Chapters'); i++) {
-      await Bed.right(t);
-    }
-    expect(Bed.focused(), contains('_Chapters'), reason: 'Right from the controls reaches the chapter list');
-    await Bed.down(t, times: 2);
-    final chapter = AudiobookPlayer.instance.chapter;
-    await Bed.ok(t);
-    await Bed.settle(t, rounds: 2);
-    expect(AudiobookPlayer.instance.chapter, isNot(chapter), reason: 'OK on a chapter goes to it');
-    await Bed.left(t, times: 6);
-    expect(Bed.focused(), isNot(contains('_Chapters')));
-
-    // Speed is a list that opens from a button drawn as a chip: the button is the stop, and
-    // OK opens its list
-    final speed = find.byWidgetPredicate((w) => w is PopupMenuButton<double>);
-    final speedNode = Focus.of(t.element(find.descendant(of: speed, matching: find.byType(IgnorePointer)).first));
-    speedNode.requestFocus();
-    await Bed.settle(t, rounds: 2);
-    expect(speedNode.hasPrimaryFocus, isTrue, reason: 'the button itself takes focus, not the chip drawn on it');
-    await Bed.ok(t);
-    await Bed.settle(t, rounds: 2);
-    expect(find.byWidgetPredicate((w) => w is PopupMenuItem<double>), findsWidgets, reason: 'OK opens the list of speeds');
-    await Bed.down(t);
-    await Bed.back(t);
-    await Bed.settle(t, rounds: 2);
-    expect(find.byWidgetPredicate((w) => w is PopupMenuItem<double>), findsNothing, reason: 'Back closes the list and only the list');
-    expect(find.byType(AudiobookPlayerPage), findsOneWidget);
-    await Bed.back(t);
-    expect(find.byType(AudiobookPlayerPage), findsNothing);
     await quiet(t);
   }, variant: screen);
 

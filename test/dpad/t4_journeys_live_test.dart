@@ -10,7 +10,7 @@ import 'package:vyse_tv/dpad/input_mode_tracker.dart';
 import 'package:vyse_tv/screens/home/home_page.dart';
 import 'package:vyse_tv/screens/live_tv/live_tv_player_page.dart';
 import 'package:vyse_tv/screens/live_tv/portal_browser_player.dart';
-import 'package:vyse_tv/widgets/audiobook_widgets.dart' show SeekBar;
+import 'package:vyse_tv/widgets/playback_widgets.dart' show SeekBar;
 import 'package:vyse_tv/widgets/common.dart';
 
 import 'bed/walker.dart';

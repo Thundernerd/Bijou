@@ -81,8 +81,6 @@ bool FlutterWindow::OnCreate() {
   MpvPlayerPluginRegisterWithRegistrar(flutter_controller_->engine()->GetRegistrarForPlugin("MpvPlayerPlugin"));
   MpvAudioPlayerPluginRegisterWithRegistrar(
       flutter_controller_->engine()->GetRegistrarForPlugin("MpvAudioPlayerPlugin"));
-  MpvAudio2PlayerPluginRegisterWithRegistrar(
-      flutter_controller_->engine()->GetRegistrarForPlugin("MpvAudio2PlayerPlugin"));
   MpvAudioListenerPluginRegisterWithRegistrar(
       flutter_controller_->engine()->GetRegistrarForPlugin("MpvAudioListenerPlugin"));
 

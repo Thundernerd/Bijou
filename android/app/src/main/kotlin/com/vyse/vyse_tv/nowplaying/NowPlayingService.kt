@@ -29,10 +29,10 @@ import com.vyse.vyse_tv.MainActivity
 import com.vyse.vyse_tv.R
 
 /**
- * VyseTV: music and audiobooks outside the app on a phone or tablet (see NowPlayingBridge).
+ * VyseTV: music outside the app on a phone or tablet (see NowPlayingBridge).
  *
  * A Media3 session over [NowPlayingPlayer]: Media3 posts the media notification (artwork, play
- * and pause, previous and next, the seek bar; a heart for a song, half-minute skips for a book),
+ * and pause, previous and next, the seek bar; a heart for a song),
  * makes this a foreground service while something plays (so Android keeps the app's process,
  * and its players, running with the screen off or the app closed), and takes the lock screen's,
  * headset's, Bluetooth's, car's and watch's buttons.
@@ -127,18 +127,6 @@ class NowPlayingService : MediaSessionService() {
 
   private fun buttons(s: NowPlayingBridge.State?): List<CommandButton> = when {
     s == null -> emptyList()
-    s.kind == "book" -> listOf(
-      CommandButton.Builder(CommandButton.ICON_SKIP_BACK_30)
-        .setDisplayName("Back 30 seconds")
-        .setSessionCommand(BACK)
-        .setSlots(CommandButton.SLOT_BACK)
-        .build(),
-      CommandButton.Builder(CommandButton.ICON_SKIP_FORWARD_30)
-        .setDisplayName("Forward 30 seconds")
-        .setSessionCommand(FORWARD)
-        .setSlots(CommandButton.SLOT_FORWARD)
-        .build(),
-    )
     s.liked != null -> listOf(
       CommandButton.Builder(if (s.liked) CommandButton.ICON_HEART_FILLED else CommandButton.ICON_HEART_UNFILLED)
         .setDisplayName(if (s.liked) "Remove from Liked songs" else "Add to Liked songs")
@@ -152,8 +140,6 @@ class NowPlayingService : MediaSessionService() {
   private inner class Callback : MediaSession.Callback {
     override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
       val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
-        .add(BACK)
-        .add(FORWARD)
         .add(LIKE)
         .build()
       return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
@@ -169,14 +155,6 @@ class NowPlayingService : MediaSessionService() {
       args: Bundle,
     ): ListenableFuture<SessionResult> {
       when (customCommand.customAction) {
-        ACTION_BACK -> {
-          NowPlayingBridge.optimistic { it.copy(positionMs = (it.positionMs - 30_000).coerceAtLeast(0)) }
-          NowPlayingBridge.send("seekBy", -30)
-        }
-        ACTION_FORWARD -> {
-          NowPlayingBridge.optimistic { it.copy(positionMs = it.positionMs + 30_000) }
-          NowPlayingBridge.send("seekBy", 30)
-        }
         ACTION_LIKE -> {
           NowPlayingBridge.optimistic { it.copy(liked = it.liked?.not()) }
           NowPlayingBridge.send("like")
@@ -213,7 +191,7 @@ class NowPlayingService : MediaSessionService() {
     if (hasFocus) return
     val attributes = AudioAttributes.Builder()
       .setUsage(AudioAttributes.USAGE_MEDIA)
-      .setContentType(if (s.kind == "book") AudioAttributes.CONTENT_TYPE_SPEECH else AudioAttributes.CONTENT_TYPE_MUSIC)
+      .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
       .build()
     hasFocus = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
@@ -301,11 +279,7 @@ class NowPlayingService : MediaSessionService() {
 
   companion object {
     private const val CHANNEL_ID = "vyse_now_playing"
-    private const val ACTION_BACK = "vyse.back30"
-    private const val ACTION_FORWARD = "vyse.forward30"
     private const val ACTION_LIKE = "vyse.like"
-    private val BACK = SessionCommand(ACTION_BACK, Bundle.EMPTY)
-    private val FORWARD = SessionCommand(ACTION_FORWARD, Bundle.EMPTY)
     private val LIKE = SessionCommand(ACTION_LIKE, Bundle.EMPTY)
   }
 }

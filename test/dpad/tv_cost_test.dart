@@ -148,7 +148,7 @@ void main() {
   });
   final tv = OnScreens([Screens.tv]);
 
-  for (final id in const ['home', 'discover', 'search', 'movies', 'tv', 'top', 'list', 'history', 'anime', 'live', 'downloads', 'servers', 'manga', 'music', 'audiobooks']) {
+  for (final id in const ['home', 'discover', 'search', 'movies', 'tv', 'top', 'list', 'history', 'anime', 'live', 'downloads', 'servers', 'manga', 'music']) {
     testWidgets('cost: $id', (t) => asTv(() async {
       await Bed.pumpShell(t);
       if (id != 'home') await Bed.openSection(t, id);

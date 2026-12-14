@@ -12,7 +12,7 @@ import '../../data/music/yt_music.dart';
 import '../../data/music/music_player.dart';
 import '../../models/music/music_track.dart';
 import '../../dpad/input_mode_tracker.dart';
-import '../../widgets/audiobook_widgets.dart' show TvNowPlaying;
+import '../../widgets/playback_widgets.dart' show TvNowPlaying;
 import '../../widgets/common.dart';
 import '../../widgets/media_rows.dart';
 import '../../widgets/music_widgets.dart';
@@ -152,7 +152,7 @@ class _MusicPageState extends State<MusicPage> {
               ),
             ),
             // on a TV, the song playing (no bar floats over the pages there)
-            SliverPadding(padding: EdgeInsets.fromLTRB(inset, 0, right, 0), sliver: const SliverToBoxAdapter(child: TvNowPlaying(books: false))),
+            SliverPadding(padding: EdgeInsets.fromLTRB(inset, 0, right, 0), sliver: const SliverToBoxAdapter(child: TvNowPlaying())),
             SliverPadding(
               padding: EdgeInsets.fromLTRB(inset, 0, right, _suggestions.isNotEmpty && _text.text.trim().isNotEmpty ? 10 : 26),
               sliver: SliverToBoxAdapter(

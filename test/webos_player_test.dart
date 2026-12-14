@@ -170,20 +170,20 @@ void main() {
   test('on an LG TV the app asks for this player, for video and for music', () async {
     final video = Player();
     final music = Player.audio();
-    final book = Player.audio(secondary: true);
+    final listener = Player.audio(listener: true);
     addTearDown(() async {
       await video.dispose();
       await music.dispose();
-      await book.dispose();
+      await listener.dispose();
     });
     expect(video, isA<PlayerWebos>());
     expect(video.playerType, 'webos');
     expect(video.mpvCore, isFalse);
     expect((music as PlayerWebos).slot, 1);
-    expect((book as PlayerWebos).slot, 2);
+    expect((listener as PlayerWebos).slot, 2);
     expect(music.audioOnly, isTrue);
     // three players, three of the TV's slots: the film's is never taken by a song
-    expect({(video as PlayerWebos).slot, music.slot, book.slot}, hasLength(3));
+    expect({(video as PlayerWebos).slot, music.slot, listener.slot}, hasLength(3));
   });
 
   group('what the TV is told when a video opens', () {

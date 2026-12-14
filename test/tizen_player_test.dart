@@ -282,17 +282,17 @@ void main() {
   test('on a Samsung TV the app asks for this player, for video and for music', () async {
     final video = Player();
     final music = Player.audio();
-    final book = Player.audio(secondary: true);
+    final listener = Player.audio(listener: true);
     addTearDown(() async {
       await video.dispose();
       await music.dispose();
-      await book.dispose();
+      await listener.dispose();
     });
     expect(video, isA<PlayerTizen>());
     expect(video.playerType, 'tizen');
     expect(video.mpvCore, isFalse);
     expect((music as PlayerTizen).audioOnly, isTrue);
-    expect((book as PlayerTizen).slot, 2);
+    expect((listener as PlayerTizen).slot, 2);
   });
 
   group('what the TV is given', () {

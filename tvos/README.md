@@ -56,7 +56,7 @@ the app and registered by hand (`tvos/Runner/AppDelegate.swift`):
 
 | What | From |
 |---|---|
-| The player (mpv: video, music, audiobooks) | the iPhone's, `ios/Runner/MpvPlayer`, with MPVKit at the iPhone's revision |
+| The player (mpv: video, music, subtitle sync) | the iPhone's, `ios/Runner/MpvPlayer`, with MPVKit at the iPhone's revision |
 | Settings (`shared_preferences`), network state (`connectivity_plus`) | copies of the locked versions, made by `tool/tvos/vendor_plugins.py` |
 | Paths, device and app info | ports from upstream (`tvos/Runner/Plugins`) |
 | Sign-ins and keys | `KeychainPlugin.swift`: the Keychain, which the system never clears |

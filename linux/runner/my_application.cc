@@ -109,12 +109,10 @@ static void my_application_activate(GApplication* application) {
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
 
   // The mpv player: video (Wayland plane, or a texture on X11) and two
-  // audio-only cores (music, audiobooks).
+  // audio-only cores (music and subtitle sync).
   mpv_plugin_register_with_registrar(fl_plugin_registry_get_registrar_for_plugin(FL_PLUGIN_REGISTRY(view), "MpvPlugin"));
   mpv_audio_plugin_register_with_registrar(
       fl_plugin_registry_get_registrar_for_plugin(FL_PLUGIN_REGISTRY(view), "MpvAudioPlugin"));
-  mpv_audio2_plugin_register_with_registrar(
-      fl_plugin_registry_get_registrar_for_plugin(FL_PLUGIN_REGISTRY(view), "MpvAudio2Plugin"));
   mpv_audio_listener_plugin_register_with_registrar(
       fl_plugin_registry_get_registrar_for_plugin(FL_PLUGIN_REGISTRY(view), "MpvAudioListenerPlugin"));
 

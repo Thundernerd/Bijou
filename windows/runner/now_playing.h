@@ -12,7 +12,7 @@
 #include <vector>
 
 // What is playing, in Windows' own media box (the one beside the volume when a media key is
-// pressed, and in the notification area's quick settings): the song or audiobook chapter, its
+// pressed, and in the notification area's quick settings): the song, its
 // cover, play and pause, previous and next. The keyboard's media keys, a headset's
 // buttons and a Bluetooth speaker's come through the same way, whether VyseTV is in front or not.
 //

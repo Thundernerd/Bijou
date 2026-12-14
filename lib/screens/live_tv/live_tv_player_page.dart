@@ -20,7 +20,7 @@ import '../../data/app_settings.dart';
 import '../../dpad/dpad_picture.dart';
 import '../../dpad/dpad_traversal.dart';
 import '../../dpad/input_mode_tracker.dart';
-import '../../widgets/audiobook_widgets.dart' show SeekBar;
+import '../../widgets/playback_widgets.dart' show SeekBar;
 import '../../widgets/common.dart';
 import '../../widgets/section_chrome.dart';
 import '../player/picture_shape.dart';

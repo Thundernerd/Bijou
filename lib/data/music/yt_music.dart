@@ -556,7 +556,7 @@ class YtMusic {
     final page = _s(_dig(browse, ['browseEndpointContextSupportedConfigs', 'browseEndpointContextMusicConfig', 'pageType']));
     final kind = switch (page) {
       'MUSIC_PAGE_TYPE_ARTIST' || 'MUSIC_PAGE_TYPE_USER_CHANNEL' || 'MUSIC_PAGE_TYPE_LIBRARY_ARTIST' => YtKind.artist,
-      'MUSIC_PAGE_TYPE_ALBUM' || 'MUSIC_PAGE_TYPE_AUDIOBOOK' => YtKind.album,
+      'MUSIC_PAGE_TYPE_ALBUM' => YtKind.album,
       'MUSIC_PAGE_TYPE_PLAYLIST' => YtKind.playlist,
       _ => id.startsWith('UC') ? YtKind.artist : (id.startsWith('MPRE') ? YtKind.album : (id.startsWith('VL') ? YtKind.playlist : YtKind.unknown)),
     };

@@ -26,20 +26,17 @@ import UIKit
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     // The mpv player (Runner/MpvPlayer): video + PiP, and two audio-only cores
-    // (music, audiobooks).
+    // (music and subtitle sync).
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "MpvPlayerPlugin") {
       MpvPlayerPlugin.register(with: registrar)
     }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "MpvAudioPlayerPlugin") {
       MpvAudioPlayerPlugin.register(with: registrar)
     }
-    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "MpvAudio2PlayerPlugin") {
-      MpvAudioPlayerPlugin.registerSecondary(with: registrar)
-    }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "MpvAudioListenerPlugin") {
       MpvAudioPlayerPlugin.registerListener(with: registrar)
     }
-    // VyseTV: music and audiobooks on the lock screen and in Control Center (NowPlayingCenter)
+    // VyseTV: music on the lock screen and in Control Center (NowPlayingCenter)
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "VyseNowPlaying") {
       NowPlayingCenter.register(with: registrar)
     }

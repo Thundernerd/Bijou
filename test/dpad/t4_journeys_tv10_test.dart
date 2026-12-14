@@ -1,7 +1,5 @@
 // The tenth round from testers' TVs (2026-11-21). docs/dpad/PLAN.md note 99 has the round.
 //
-// 2. "Audiobooks section, long pressing doesn't remove or clear the continue listening section,
-//    nor does X'ing them out one at a time."
 // 3. "The anime section, people are having issues scrolling down on their remote to get to
 //    episodes."
 // 5. "On skip buttons on playback in profile, whether Credits is ( ✅ or X'd ) an onscreen pop up
@@ -15,7 +13,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/core/platform/platform_detector.dart';
 import 'package:vyse_tv/data/anime/anilist.dart';
 import 'package:vyse_tv/data/app_settings.dart';
-import 'package:vyse_tv/data/audiobooks/audiobook_player.dart';
 import 'package:vyse_tv/data/playback/player_engine.dart';
 import 'package:vyse_tv/data/sources/film_sources/common.dart';
 import 'package:vyse_tv/data/sources/film_sources/film_sources.dart';
@@ -27,7 +24,6 @@ import 'package:vyse_tv/screens/player/player_page.dart';
 import 'package:vyse_tv/widgets/common.dart' show Pressable;
 
 import 'bed/fake_anilist.dart' show fakeAniList;
-import 'bed/phase7_pages.dart';
 import 'harness.dart';
 
 void main() {
@@ -37,14 +33,6 @@ void main() {
     await TvDetectionService.getInstance(forceTv: true);
   });
   final tv = OnScreens([Screens.tv]);
-
-  /// Holds OK down for a moment, as on a remote.
-  Future<void> holdOk(WidgetTester t) async {
-    await t.sendKeyDownEvent(LogicalKeyboardKey.enter);
-    await t.pump(const Duration(milliseconds: 600));
-    await t.sendKeyUpEvent(LogicalKeyboardKey.enter);
-    await Bed.settle(t, rounds: 2);
-  }
 
   // ── 3. an anime's episodes ──
 
@@ -85,49 +73,6 @@ void main() {
     await Bed.up(t);
     expect(Bed.focused(), contains("'Episodes'"), reason: 'and Up goes back to the tabs');
   }, variant: tv);
-
-  // ── 2. Audiobooks: Continue listening ──
-
-  testWidgets('Continue listening: holding OK on a book takes it off the row, and the ring goes to the one beside it', (t) async {
-    final books = AudiobookPlayer.instance.recents.value;
-    addTearDown(() => AudiobookPlayer.instance.recents.value = books);
-    await phase7Pages['Audiobooks']!(t);
-    for (var i = 0; i < 6 && !Bed.focused().contains('BookCard'); i++) {
-      await Bed.down(t);
-    }
-    expect(Bed.focused(), contains('Continue listening'));
-    final held = AudiobookPlayer.instance.recents.value.firstWhere((r) => Bed.focused().contains(r.book.title));
-    await holdOk(t);
-    final left = AudiobookPlayer.instance.recents.value;
-    expect(left, hasLength(books.length - 1));
-    expect(left.where((r) => r.book.uuid == held.book.uuid), isEmpty, reason: 'the book held, and only it');
-    expect(find.byType(DetailsPage), findsNothing);
-    expect(Bed.focused(), allOf(contains('Continue listening'), contains(left.single.book.title)), reason: 'on to the book beside it');
-    await Bed.picture(t, 'tv10/books_removed');
-    await holdOk(t);
-    expect(AudiobookPlayer.instance.recents.value, isEmpty);
-    expect(find.text('Continue listening'), findsNothing, reason: 'the row goes with its last book');
-    expect(Bed.focused(), isNot('nothing'));
-    await t.pump(const Duration(seconds: 3));
-  }, variant: tv);
-
-  testWidgets('a book taken off Continue listening while it is open stays off when paused or closed, and comes back when played', (t) async {
-    final player = AudiobookPlayer.instance;
-    final books = player.recents.value;
-    addTearDown(() {
-      player.book = null;
-      player.recents.value = books;
-    });
-    final open = books.first.book;
-    player.book = open; // (as if it were playing: the bed has no audio engine)
-    await player.forget(open);
-    expect(player.recents.value.where((r) => r.book.uuid == open.uuid), isEmpty);
-    player.pause();
-    expect(player.recents.value.where((r) => r.book.uuid == open.uuid), isEmpty, reason: 'pausing it saved it straight back');
-    await player.toggle();
-    expect(player.recents.value.first.book.uuid, open.uuid, reason: 'played again: it is being listened to');
-    await player.stop();
-  });
 
   // ── 5. the next episode, over the credits and at the end ──
 

@@ -1,24 +1,23 @@
 // T4 for the second round of TV feedback (a tester's 55" TCL, 2026-11-17): the manga reader (it
 // ran out of memory, and the remote's keys turned chapters), the picture shaking when the audio
-// track changed with an upscaler on, the Skip buttons, Music's player on a TV, and an audiobook
-// giving way to a song. The bed is told it is a TV, as in phase 11.
+// track changed with an upscaler on, the Skip buttons, and Music's player on a TV. The bed
+// is told it is a TV, as in phase 11.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/core/nav.dart';
 import 'package:vyse_tv/data/app_settings.dart';
-import 'package:vyse_tv/data/audiobooks/audiobook_player.dart';
 import 'package:vyse_tv/data/playback/intro_db.dart';
 import 'package:vyse_tv/mpv/mpv.dart' as pz;
 import 'package:vyse_tv/dpad/dpad_seek.dart';
 import 'package:vyse_tv/core/platform/platform_detector.dart';
 import 'package:vyse_tv/screens/manga/manga_reader_page.dart';
 import 'package:vyse_tv/screens/music/music_player_page.dart';
-import 'package:vyse_tv/widgets/audiobook_widgets.dart' show ActiveMiniPlayer, BookMiniBar, TvNowPlaying;
+import 'package:vyse_tv/widgets/playback_widgets.dart' show ActiveMiniPlayer, TvNowPlaying;
 import 'package:vyse_tv/widgets/common.dart';
 import 'package:vyse_tv/widgets/music_widgets.dart' show MiniPlayer;
 
-import 'bed/phase7_pages.dart' show startMusic, startBook, quiet;
+import 'bed/phase7_pages.dart' show startMusic, quiet;
 import 'bed/phase8_pages.dart' show openSettings;
 import 'harness.dart';
 
@@ -223,34 +222,6 @@ void main() {
     expect(find.byWidgetPredicate((w) => w.runtimeType.toString() == '_Volume'), findsNothing, reason: 'the remote sets a TV’s volume');
     await Bed.back(t);
     expect(find.byType(MusicPlayerPage), findsNothing);
-    await t.pumpWidget(const SizedBox());
-    await quiet(t);
-  }, variant: tv);
-
-  testWidgets('a song started while a book plays: the book lets go of its stream, keeps its place, and play picks it up at that second', (t) async {
-    await Bed.pumpShell(t);
-    await startBook(t);
-    expect(AudiobookPlayer.instance.book, isNotNull);
-    Bed.audioCalls.clear();
-    await startMusic(t);
-    await Bed.settle(t, rounds: 2);
-    final book = [for (final c in Bed.audioCalls) if (c.startsWith('mpv_audio_player_2 ')) c];
-    expect(book.where((c) => c.contains('[stop]')), isNotEmpty,
-        reason: 'stopped, not just paused: a paused stream goes on downloading ahead, and on a TV the song that had just started stuttered ($book)');
-    expect(AudiobookPlayer.instance.book, isNotNull, reason: 'the book keeps its place in its bar and on its page');
-    expect(AudiobookPlayer.instance.playing, isFalse);
-    await Bed.openSection(t, 'audiobooks');
-    await Bed.settle(t, rounds: 3);
-    expect(find.descendant(of: find.byType(TvNowPlaying), matching: find.byType(BookMiniBar)), findsOneWidget, reason: 'on a TV the book shows at the top of Audiobooks');
-    await AudiobookPlayer.instance.seek(const Duration(minutes: 3));
-    expect(AudiobookPlayer.instance.position.value, const Duration(minutes: 3));
-    Bed.audioCalls.clear();
-    // (not waited for: the bed's audio engine never says a file has loaded)
-    AudiobookPlayer.instance.toggle().ignore();
-    await Bed.settle(t, rounds: 2);
-    final again = [for (final c in Bed.audioCalls) if (c.startsWith('mpv_audio_player_2 ')) c];
-    expect(again.where((c) => c.contains('name: start') && c.contains('180')), isNotEmpty, reason: 'play opens it again at the second it was at ($again)');
-    expect(again.where((c) => c.contains('loadfile')), isNotEmpty);
     await t.pumpWidget(const SizedBox());
     await quiet(t);
   }, variant: tv);

@@ -9,7 +9,7 @@ import 'package:vyse_tv/core/platform/platform_detector.dart';
 import 'package:vyse_tv/screens/home/home_page.dart';
 import 'package:vyse_tv/screens/details/details_page.dart';
 import 'package:vyse_tv/screens/details/person_page.dart';
-import 'package:vyse_tv/widgets/audiobook_widgets.dart' show ActiveMiniPlayer;
+import 'package:vyse_tv/widgets/playback_widgets.dart' show ActiveMiniPlayer;
 import 'package:vyse_tv/widgets/common.dart';
 import 'package:vyse_tv/screens/search/search_page.dart';
 

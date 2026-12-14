@@ -1292,7 +1292,7 @@ class _DiscordSection extends StatelessWidget {
         if (on)
           _Row(
             title: 'Show titles',
-            subtitle: 'Names and posters of films, shows, songs, books and manga. Off: only "Watching a movie", "Listening to music" and the like',
+            subtitle: 'Names and posters of films, shows, songs and manga. Off: only "Watching a movie", "Listening to music" and the like',
             trailing: _Toggle(AppSettings.discordTitles),
           ),
       ],
@@ -3595,7 +3595,7 @@ class _AboutTab extends StatelessWidget {
                   subtitle: 'Lets VyseTV know how many devices use it: a random number, the kind of device and the version. No account, nothing you watch',
                   trailing: _Toggle(AppSettings.usageCount),
                 ),
-              const _Row(title: 'Movies, Music, Manga, Audiobooks and Live TV', subtitle: 'Everything you watch, read and listen to in one place.'),
+              const _Row(title: 'Movies, Music, Manga and Live TV', subtitle: 'Everything you watch, read and listen to in one place.'),
             ],
           );
         },

@@ -118,7 +118,7 @@ class MainActivity : FlutterActivity() {
     }
   }
 
-  // ── Music and audiobooks after the app's screen is closed (phones and tablets) ──
+  // ── Music after the app's screen is closed (phones and tablets) ──
   //
   // The app's Dart, and the players it drives, live in Flutter's engine, which an activity
   // otherwise takes with it when it goes: swiped away from the recent apps, the song stopped and
@@ -496,12 +496,10 @@ class MainActivity : FlutterActivity() {
     flutterEngine.plugins.add(MpvPlayerPlugin())
     flutterEngine.plugins.add(ExoPlayerPlugin())
     flutterEngine.plugins.add(MpvAudioPlayerPlugin())
-    // VyseTV: second audio-only core so audiobooks keep their own track next to music
-    flutterEngine.plugins.add(MpvAudio2PlayerPlugin())
-    // VyseTV: a third that plays nothing out loud: it decodes a video's sound for subtitle sync
+    // VyseTV: the listener plays nothing out loud: it decodes a video's sound for subtitle sync
     flutterEngine.plugins.add(MpvAudioListenerPlugin())
     externalPlayerChannel.attach(flutterEngine.dartExecutor.binaryMessenger)
-    // VyseTV: music and audiobooks in the media notification and on the lock screen (phones)
+    // VyseTV: music in the media notification and on the lock screen (phones)
     NowPlayingBridge.attach(flutterEngine.dartExecutor.binaryMessenger, this)
 
     // VyseTV: game controllers (see dispatchGenericMotionEvent). The app says whether its
@@ -897,9 +895,6 @@ class MainActivity : FlutterActivity() {
     }
     return builder.build()
   }
-
-  /** Audiobooks' own mpv audio core (upstream ships one; VyseTV needs two). */
-  class MpvAudio2PlayerPlugin : MpvPlayerPlugin(channelBase = "vyse/mpv_audio_player_2", audioOnly = true)
 
   /** Decodes stretches of a video's sound to a file (ao=pcm) for subtitle sync by ear. */
   class MpvAudioListenerPlugin : MpvPlayerPlugin(channelBase = "vyse/mpv_audio_listener", audioOnly = true)

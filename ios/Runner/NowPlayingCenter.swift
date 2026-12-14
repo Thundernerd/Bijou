@@ -2,14 +2,12 @@ import Flutter
 import MediaPlayer
 import UIKit
 
-/// VyseTV: music and audiobooks on the lock screen, in Control Center, on AirPods, CarPlay's
+/// VyseTV: music on the lock screen, in Control Center, on AirPods, CarPlay's
 /// Now Playing and an Apple Watch (lib/data/playback/now_playing.dart says what plays, on the
 /// channel `vyse/now_playing`; what is pressed comes back to the app as a command). The players
 /// stay in the app (mpv); the app already plays on in the background (UIBackgroundModes audio,
 /// a playback audio session).
 ///
-/// A song shows previous and next, a seek bar and a like; a book shows half-minute skips and its
-/// speed.
 final class NowPlayingCenter: NSObject {
   static let shared = NowPlayingCenter()
 
@@ -80,7 +78,7 @@ final class NowPlayingCenter: NSObject {
       MPNowPlayingInfoPropertyElapsedPlaybackTime: positionMs / 1000,
       // (0 while paused or loading: the lock screen's clock stands still)
       MPNowPlayingInfoPropertyPlaybackRate: playing && !buffering ? speed : 0.0,
-      MPNowPlayingInfoPropertyDefaultPlaybackRate: kind == "book" ? speed : 1.0,
+      MPNowPlayingInfoPropertyDefaultPlaybackRate: 1.0,
       MPNowPlayingInfoPropertyPlaybackQueueIndex: index,
       MPNowPlayingInfoPropertyPlaybackQueueCount: items.count,
       MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
@@ -163,47 +161,27 @@ final class NowPlayingCenter: NSObject {
       self?.send("seek", Int(e.positionTime * 1000))
       return .success
     }
-    if kind == "book" {
-      // (a book: half-minute skips in place of previous and next, and its speed)
-      center.skipBackwardCommand.preferredIntervals = [30]
-      center.skipForwardCommand.preferredIntervals = [30]
-      on(center.skipBackwardCommand) { [weak self] _ in
-        self?.send("seekBy", -30)
-        return .success
+    center.likeCommand.localizedTitle = "Like"
+    center.likeCommand.localizedShortTitle = "Like"
+    on(center.likeCommand) { [weak self] _ in
+      self?.send("like")
+      return .success
+    }
+    on(center.changeRepeatModeCommand) { [weak self] event in
+      guard let e = event as? MPChangeRepeatModeCommandEvent else { return .commandFailed }
+      let mode: Int
+      switch e.repeatType {
+      case .one: mode = 1
+      case .all: mode = 2
+      default: mode = 0
       }
-      on(center.skipForwardCommand) { [weak self] _ in
-        self?.send("seekBy", 30)
-        return .success
-      }
-      center.changePlaybackRateCommand.supportedPlaybackRates = [0.75, 1, 1.25, 1.5, 1.75, 2]
-      on(center.changePlaybackRateCommand) { [weak self] event in
-        guard let e = event as? MPChangePlaybackRateCommandEvent else { return .commandFailed }
-        self?.send("speed", Double(e.playbackRate))
-        return .success
-      }
-    } else {
-      center.likeCommand.localizedTitle = "Like"
-      center.likeCommand.localizedShortTitle = "Like"
-      on(center.likeCommand) { [weak self] _ in
-        self?.send("like")
-        return .success
-      }
-      on(center.changeRepeatModeCommand) { [weak self] event in
-        guard let e = event as? MPChangeRepeatModeCommandEvent else { return .commandFailed }
-        let mode: Int
-        switch e.repeatType {
-        case .one: mode = 1
-        case .all: mode = 2
-        default: mode = 0
-        }
-        self?.send("repeat", mode)
-        return .success
-      }
-      on(center.changeShuffleModeCommand) { [weak self] event in
-        guard let e = event as? MPChangeShuffleModeCommandEvent else { return .commandFailed }
-        self?.send("shuffle", e.shuffleType != .off)
-        return .success
-      }
+      self?.send("repeat", mode)
+      return .success
+    }
+    on(center.changeShuffleModeCommand) { [weak self] event in
+      guard let e = event as? MPChangeShuffleModeCommandEvent else { return .commandFailed }
+      self?.send("shuffle", e.shuffleType != .off)
+      return .success
     }
   }
 

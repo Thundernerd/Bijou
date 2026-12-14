@@ -81,7 +81,7 @@ using flutter::EncodableValue;
 typedef flutter::MethodCall<EncodableValue> Call;
 typedef std::unique_ptr<flutter::MethodResult<EncodableValue>> Reply;
 
-// The film, music, and an audiobook beside the music. (LG's library has five
+// The film, music, and the subtitle listener. (LG's library has five
 // slots; LG's own audio plugin counts its players up from slot 0 too, so that plugin is not
 // used in this app: two plugins would each think slot 0 theirs.)
 constexpr int kSlots = 3;

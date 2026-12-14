@@ -3,7 +3,7 @@
 // its own data"; and then: "can we make it not restart and smooth").
 //
 // A profile's data is what belongs to a person: the settings, Continue watching and Up next,
-// My List, the music library, manga favourites, history and pins, audiobooks in progress, Live TV
+// My List, the music library, manga favourites, history and pins, Live TV
 // favourites, the VyseTV account it is signed in with, its Trakt, Simkl and AniList sign-ins and
 // what they know, and the tracker updates still waiting to go out. Only one profile's data is in
 // place at a time; the others' wait in files of their own (profiles/<id>.json).
@@ -81,7 +81,6 @@ abstract final class Profiles {
         k.startsWith('manga.') ||
         k.startsWith('novel.') ||
         k.startsWith('ai_trans.') ||
-        k == 'audiobooks.recents' ||
         k.startsWith('live_tv_favorite_') ||
         k == 'iptv.vod.places' ||
         k == 'vyse.auth' ||

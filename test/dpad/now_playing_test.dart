@@ -1,4 +1,4 @@
-// Music and audiobooks outside the app on a phone (lib/data/playback/now_playing.dart): what the
+// Music outside the app on a phone (lib/data/playback/now_playing.dart): what the
 // phone's side (Android's media session, iOS's Now Playing) is told, and what its buttons do in
 // the app. The phone's side is played here by a stand-in on the channel; nothing here says
 // anything about a phone's notification.

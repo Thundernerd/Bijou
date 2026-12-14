@@ -175,12 +175,11 @@ PresenceSnapshot snap({
   NowWatching? video,
   NowChannel? channel,
   NowSong? song,
-  NowBook? book,
   NowReading? reading,
   String section = 'home',
   bool settings = false,
 }) =>
-    PresenceSnapshot(started: t0.subtract(const Duration(minutes: 30)), section: section, inSettings: settings, video: video, channel: channel, song: song, book: book, reading: reading);
+    PresenceSnapshot(started: t0.subtract(const Duration(minutes: 30)), section: section, inSettings: settings, video: video, channel: channel, song: song, reading: reading);
 
 /// Every text Discord is sent, for the 2-to-128 rule.
 Iterable<String> texts(Map<String, dynamic> a) sync* {
@@ -441,20 +440,6 @@ void main() {
       expect(act(snap(song: paused))['state'], 'Paused · Queen');
       final stale = NowSong(title: 'Bohemian Rhapsody', artist: 'Queen', paused: true, pausedAt: t0.subtract(const Duration(minutes: 11)), at: t0);
       expect(act(snap(song: stale, section: 'music'))['details'], 'Browsing Music');
-    });
-
-    test('an audiobook: the book, "Chapter 3 of 19 · author", the chapter as a bar', () {
-      final b = NowBook(title: 'The Hobbit', author: 'J.R.R. Tolkien', chapter: 2, chapters: 19, chapterTitle: 'Chapter 3', image: 'https://covers.example.org/hobbit.jpg', position: const Duration(minutes: 3), duration: const Duration(minutes: 40), at: t0);
-      final a = act(snap(book: b));
-      expect(a['type'], 2);
-      expect(a['details'], 'The Hobbit');
-      expect(a['state'], 'Chapter 3 of 19 · J.R.R. Tolkien');
-      expect((a['assets'] as Map)['large_text'], 'The Hobbit by J.R.R. Tolkien');
-      final named = NowBook(title: 'The Hobbit', chapter: 4, chapters: 19, chapterTitle: 'Riddles in the Dark', at: t0);
-      expect((act(snap(book: named))['assets'] as Map)['large_text'], 'Riddles in the Dark');
-      expect(act(snap(book: NowBook(title: 'The Hobbit', chapter: 2, chapters: 19, paused: true, pausedAt: t0, at: t0)))['state'], 'Paused · Chapter 3 of 19');
-      // a book on beats a song left paused
-      expect(act(snap(book: b, song: NowSong(title: 'x y', paused: true, pausedAt: t0, at: t0)))['details'], 'The Hobbit');
     });
 
     test('manga: Playing VyseTV, "Reading <title>", chapter and page; adult ones never by name', () {

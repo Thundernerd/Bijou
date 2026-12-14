@@ -6,7 +6,6 @@ import 'data/account/account_sync.dart';
 import 'data/lan_sync/lan_bubble_sync.dart';
 import 'data/sources/addons.dart' show Addons;
 import 'data/sources/badges.dart' show Badges;
-import 'data/audiobooks/audiobook_player.dart' show AudiobookPlayer;
 import 'data/live_tv/live_favorites.dart' show LiveFavorites;
 import 'services/iptv/iptv_settings.dart' show IptvSettings;
 import 'services/iptv/iptv_storage.dart' show IptvStore;
@@ -198,7 +197,7 @@ Future<void> _prepare() async {
       step.then<void>((_) {}, onError: _startFailed),
   ]);
   // A part that fails as it starts stays off, and the app opens all the same.
-  // music and audiobooks in the media notification and on the lock screen (phones and tablets)
+  // music in the media notification and on the lock screen (phones and tablets)
   _safely(NowPlaying.start);
   // this device, in the count of devices that use VyseTV (Settings > About turns it off)
   _safely(UsageCount.start);
@@ -268,12 +267,6 @@ Future<void> _prepare() async {
     SyncSource(kind: 'iptv_m3u', snapshot: M3uStore.syncSnapshot, apply: M3uStore.syncApply, changes: M3uStore.changes),
     SyncSource(kind: 'novel_merged', snapshot: MergedNovelLinks.syncSnapshot, apply: MergedNovelLinks.syncApply, changes: MergedNovelLinks.revision),
     SyncSource(kind: 'manga_merged', snapshot: MergedMangaLinks.syncSnapshot, apply: MergedMangaLinks.syncApply, changes: MergedMangaLinks.revision),
-    SyncSource(
-      kind: 'audiobooks',
-      snapshot: AudiobookPlayer.syncSnapshot,
-      apply: AudiobookPlayer.syncApply,
-      changes: AudiobookPlayer.syncRevision,
-    ),
     SyncSource(
       kind: 'debrid_keys',
       snapshot: Debrid.syncSnapshot,

@@ -21,7 +21,7 @@ void main() {
   File fileOf(String id) => File('${dir.path}${Platform.pathSeparator}profiles${Platform.pathSeparator}$id.json');
 
   test("what is a profile's own, and what is the device's", () {
-    for (final k in ['play.quality', 'look.theme', 'watch.progress', 'watch.upNext', 'mylist.items', 'music.music_like', 'manga.favorites', 'vyse.auth', 'sync.known.u1', 'trackers.trakt.plays', 'audiobooks.recents', 'live_tv_favorite_list']) {
+    for (final k in ['play.quality', 'look.theme', 'watch.progress', 'watch.upNext', 'mylist.items', 'music.music_like', 'manga.favorites', 'vyse.auth', 'sync.known.u1', 'trackers.trakt.plays', 'live_tv_favorite_list']) {
       expect(Profiles.mine(k), isTrue, reason: k);
     }
     for (final k in ['device.brightness', 'device.lastSources', 'vyse.profiles.list', 'badges.cache', 'iptv_whatever', 'tmdb.key']) {

@@ -62,7 +62,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
   int _view = 0;
   int _panel = 1;
 
-  // D-pad. As in the audiobook player: no picture to rest on, so with a D-pad focus goes
+  // D-pad. No picture to rest on, so with a D-pad focus goes
   // straight onto the controls (Play first). Left and Right seek five seconds, as always,
   // while a mouse is in charge.
   late final _picture = DpadPicture(

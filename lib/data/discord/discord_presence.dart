@@ -15,7 +15,6 @@ import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 
 import '../app_settings.dart';
-import '../audiobooks/audiobook_player.dart';
 import '../music/music_player.dart';
 import '../playback/audio_focus.dart';
 import 'discord_activity.dart';
@@ -272,24 +271,20 @@ bool sameDiscordActivity(Map<String, dynamic>? a, Map<String, dynamic>? b, {int 
 class _AppInputs {
   final _started = clock.now();
   final _music = MusicPlayer.instance;
-  final _books = AudiobookPlayer.instance;
 
   late final Listenable changes = Listenable.merge([
     DiscordStatus.changes,
     _music,
-    _books,
     AudioFocus.owner,
   ]);
 
-  // how long a song or a book has been paused
-  Object? _songKey, _bookKey;
-  DateTime? _songPaused, _bookPaused;
+  // how long a song has been paused
+  Object? _songKey;
+  DateTime? _songPaused;
 
   PresenceSnapshot read() {
     final now = clock.now();
-    final owner = AudioFocus.owner.value;
-    final song = identical(owner, _books) ? null : _song(now);
-    final book = identical(owner, _music) ? null : _book(now);
+    final song = _song(now);
     return PresenceSnapshot(
       started: _started,
       section: DiscordStatus.section.value,
@@ -298,7 +293,6 @@ class _AppInputs {
       channel: DiscordStatus.channel.value,
       reading: DiscordStatus.reading.value,
       song: song,
-      book: book,
     );
   }
 
@@ -333,35 +327,4 @@ class _AppInputs {
     );
   }
 
-  NowBook? _book(DateTime now) {
-    final b = _books.book;
-    if (b == null) {
-      _bookKey = null;
-      return null;
-    }
-    final paused = !_books.playing && !_books.buffering && !_books.loading;
-    final key = '${b.uuid}#${_books.chapter}';
-    if (key != _bookKey) {
-      _bookKey = key;
-      _bookPaused = null;
-    }
-    if (!paused) {
-      _bookPaused = null;
-    } else {
-      _bookPaused ??= now;
-    }
-    return NowBook(
-      title: b.title,
-      author: b.author,
-      image: discordImage(b.coverImage),
-      chapter: _books.chapter,
-      chapters: _books.chapters.length,
-      chapterTitle: _books.currentChapter?.title,
-      position: _books.position.value,
-      duration: _books.duration.value,
-      paused: paused,
-      pausedAt: _bookPaused,
-      at: now,
-    );
-  }
 }

@@ -10,7 +10,7 @@ import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 
 /**
- * VyseTV: music and audiobooks on a phone or tablet, as Android shows them outside the app: the
+ * VyseTV: music on a phone or tablet, as Android shows them outside the app: the
  * media notification, the lock screen, headset, Bluetooth, car and watch buttons, and playing on
  * with the screen off or the app closed (NowPlayingService).
  *
@@ -23,15 +23,15 @@ object NowPlayingBridge {
   private const val TAG = "VyseNowPlaying"
   const val CHANNEL = "vyse/now_playing"
 
-  /** One entry of what plays: a song of the queue, or a chapter of the book. */
+  /** One entry of what plays: a song of the queue. */
   data class Item(val id: String, val title: String, val artist: String, val album: String, val art: String?, val durationMs: Long)
 
   /** What plays, as Dart said it last. */
   data class State(
-    val kind: String, // "music" or "book"
+    val kind: String, // "music"
     val items: List<Item>,
     val index: Int,
-    val playing: Boolean, // playing, or about to (a song being looked up, a chapter opening)
+    val playing: Boolean, // playing, or about to (a song being looked up)
     val buffering: Boolean,
     val ended: Boolean,
     val positionMs: Long,

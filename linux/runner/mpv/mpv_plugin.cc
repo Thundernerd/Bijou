@@ -1149,14 +1149,8 @@ void mpv_audio_plugin_register_with_registrar(FlPluginRegistrar* registrar) {
   g_mpv_audio_plugin = mpv_plugin_new(registrar, "vyse/mpv_audio_player", TRUE);
 }
 
-// VyseTV: second audio-only core, so music and audiobooks each keep their track.
-[[maybe_unused]] static MpvPlugin* g_mpv_audio2_plugin = nullptr;
 
-void mpv_audio2_plugin_register_with_registrar(FlPluginRegistrar* registrar) {
-  g_mpv_audio2_plugin = mpv_plugin_new(registrar, "vyse/mpv_audio_player_2", TRUE);
-}
-
-// VyseTV: a third audio-only core that plays nothing out loud: it decodes stretches of a
+// VyseTV: a separate audio-only core that plays nothing out loud: it decodes stretches of a
 // video's sound to a file (ao=pcm) for subtitle sync by ear.
 [[maybe_unused]] static MpvPlugin* g_mpv_audio_listener_plugin = nullptr;
 

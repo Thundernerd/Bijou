@@ -31,7 +31,7 @@ import '../../core/platform/tizen_tv.dart' show LinuxTv;
 import '../../widgets/dialogs/update_dialog.dart';
 import '../../widgets/common.dart';
 import '../../widgets/tv.dart';
-import '../../widgets/audiobook_widgets.dart';
+import '../../widgets/playback_widgets.dart';
 import '../anime/anime_page.dart';
 import '../discover/discover_page.dart';
 import '../downloads/downloads_page.dart';
@@ -43,7 +43,6 @@ import '../profile/lan_sync_settings.dart' show showBubbleOfferDialogIfPending;
 import 'floating.dart';
 import '../manga/manga_page.dart';
 import '../novel/novels_page.dart';
-import '../audiobooks/audiobooks_page.dart';
 import '../music/music_shell.dart';
 import '../profile/profile_page.dart';
 import '../search/search_page.dart';
@@ -87,7 +86,6 @@ Widget _tabRoot(NavItem item) => switch (item.id) {
       'manga' => const MangaPage(),
       'novels' => const NovelsPage(),
       'music' => const MusicShell(),
-      'audiobooks' => const AudiobooksPage(),
       'live' => const LiveTvPage(),
       _ => _PlaceholderPage(item: item),
     };
@@ -208,8 +206,8 @@ class _AppShellState extends State<AppShell> {
     return d == (_phone ? TraversalDirection.down : TraversalDirection.left) && _focusNav();
   }
 
-  // The now-playing bar (a song or an audiobook going on while you browse) is a place of its
-  // own between the page and, on a phone, the navbar under it.
+  // The now-playing bar (a song going on while you browse) is a place of its own between
+  // the page and, on a phone, the navbar under it.
   late final _nowRegion = DpadRegionNode(debugLabel: 'now playing', onExit: _leaveNowPlaying);
 
   bool _intoNowPlaying() => _nowRegion.context != null && Dpad.stopsUnder(_nowRegion).isNotEmpty && Dpad.enter(_nowRegion);

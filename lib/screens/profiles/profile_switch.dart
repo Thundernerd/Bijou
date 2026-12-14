@@ -12,7 +12,6 @@ import '../../data/account/account.dart';
 import '../../data/account/account_sync.dart';
 import '../../data/lan_sync/lan_bubble_sync.dart';
 import '../../data/app_settings.dart';
-import '../../data/audiobooks/audiobook_player.dart';
 import '../../data/catalog/tmdb.dart' show MyList;
 import '../../data/live_tv/live_favorites.dart';
 import '../../data/manga/manga_library.dart' show MangaFavorites, MangaHistory;
@@ -36,7 +35,6 @@ Future<void> switchProfile(String id) async {
   MiniPlayer.close();
   await Future.wait([
     MusicPlayer.stopIfAny().catchError((Object _) {}),
-    AudiobookPlayer.stopIfAny().catchError((Object _) {}),
   ]);
   // no syncing while the data changes hands
   AccountSync.pause();
@@ -65,7 +63,6 @@ Future<void> switchProfile(String id) async {
       MergedMangaLinks.reload(),
       AiTranslationSettings.reload(),
       LiveFavorites.reload(),
-      AudiobookPlayer.reloadRecents(),
       TrackerHub.reload(),
     ].map((f) => f.catchError((Object _) {})));
     MangaHistory.reload();

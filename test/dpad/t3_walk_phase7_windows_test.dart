@@ -1,4 +1,4 @@
-// T3 for phase 7 on a desktop: Music (its own frame), Manga and Audiobooks, with their players
+// T3 for phase 7 on a desktop: Music (its own frame) and Manga, with their players
 // and the reader, each walked with arrows only (see bed/walker.dart, bed/phase7_pages.dart).
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';

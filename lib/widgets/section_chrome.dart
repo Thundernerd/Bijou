@@ -24,7 +24,7 @@ import '../dpad/input_mode_tracker.dart';
 import 'common.dart';
 import 'voice_search.dart';
 
-/// Shared furniture for the Manga / Music / Audiobooks / Live TV tabs: the warm glow behind the
+/// Shared furniture for the Manga / Music / Live TV tabs: the warm glow behind the
 /// header, the title block, a search field, filter chips and empty states.
 
 /// Right edge padding that matches the TMDB pages.
