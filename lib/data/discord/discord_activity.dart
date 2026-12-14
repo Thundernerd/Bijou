@@ -5,7 +5,6 @@
 //   a film       Watching · "Interstellar (2014)" / "Movie", the poster, a progress bar
 //   an episode   Watching · "Breaking Bad" / "S2 · E5 · Breakage"
 //   anime        Watching · "Frieren" / "Episode 12 · ...", or "Anime film"
-//   Live TV      Watching · "BBC One" / "Live TV", the channel's logo, time since tuning in
 //   a song       Listening · song / artist, the album as the picture's text, album art, a bar
 //   audiobook    Listening · book / "Chapter 3 of 19 · author", the cover, a bar for the chapter
 //   manga        Playing VyseTV · "Reading One Piece" / "Chapter 1084 · Page 12 of 18", the cover
@@ -83,21 +82,6 @@ class NowWatching {
   final DateTime at;
 }
 
-/// A channel (or a film from a portal) in the Live TV player.
-class NowChannel {
-  const NowChannel({required this.name, required this.since, required this.at, this.logo, this.live = true, this.paused = false, this.position = Duration.zero, this.duration = Duration.zero});
-  final String name;
-  final String? logo;
-  final bool live;
-  final bool paused;
-
-  /// When it was tuned in.
-  final DateTime since;
-  final Duration position;
-  final Duration duration;
-  final DateTime at;
-}
-
 /// The song on in Music.
 class NowSong {
   const NowSong({required this.title, required this.at, this.artist = '', this.album = '', this.image, this.position = Duration.zero, this.duration = Duration.zero, this.paused = false, this.pausedAt});
@@ -167,7 +151,6 @@ class PresenceSnapshot {
     this.section = 'home',
     this.inSettings = false,
     this.video,
-    this.channel,
     this.song,
     this.book,
     this.reading,
@@ -180,7 +163,6 @@ class PresenceSnapshot {
   final String section;
   final bool inSettings;
   final NowWatching? video;
-  final NowChannel? channel;
   final NowSong? song;
   final NowBook? book;
   final NowReading? reading;
@@ -193,8 +175,6 @@ const pausedAudioLasts = Duration(minutes: 10);
 Map<String, dynamic> discordActivity(PresenceSnapshot s, {required bool titles, required DateTime now}) {
   final v = s.video;
   if (v != null) return _video(v, titles: titles && !v.adult);
-  final c = s.channel;
-  if (c != null) return _channel(c, titles: titles);
   final b = s.book, song = s.song;
   if (b != null && _current(b.paused, b.pausedAt, now)) return _book(b, titles: titles);
   if (song != null && _current(song.paused, song.pausedAt, now)) return _song(song, titles: titles);
@@ -223,7 +203,6 @@ String browsingLine(String section, {bool settings = false}) {
     'manga' => 'Browsing Manga',
     'music' => 'Browsing Music',
     'audiobooks' => 'Browsing Audiobooks',
-    'live' => 'Browsing Live TV',
     _ => 'Browsing VyseTV',
   };
 }
@@ -255,19 +234,6 @@ Map<String, dynamic> _video(NowWatching v, {required bool titles}) {
     image: titles ? v.image : null,
     imageText: titles ? (longEp == null ? name : '${v.title} · $longEp') : null,
     imageUrl: titles ? v.link : null,
-  );
-}
-
-Map<String, dynamic> _channel(NowChannel c, {required bool titles}) {
-  final kind = c.live ? 'Live TV' : 'On demand';
-  return _activity(
-    type: DiscordType.watching,
-    line: titles ? DiscordLine.details : DiscordLine.name,
-    details: titles ? c.name : 'Watching Live TV',
-    state: c.paused ? (c.live ? '$kind · Paused' : _join(['Paused', _at(c.position, c.duration)])) : kind,
-    timestamps: c.paused ? null : (c.live ? {'start': c.since.millisecondsSinceEpoch} : _bar(c.at, c.position, c.duration)),
-    image: titles ? c.logo : null,
-    imageText: titles ? c.name : null,
   );
 }
 

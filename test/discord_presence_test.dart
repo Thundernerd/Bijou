@@ -173,14 +173,13 @@ Map<String, dynamic> act(PresenceSnapshot s, {bool titles = true, DateTime? now}
 
 PresenceSnapshot snap({
   NowWatching? video,
-  NowChannel? channel,
   NowSong? song,
   NowBook? book,
   NowReading? reading,
   String section = 'home',
   bool settings = false,
 }) =>
-    PresenceSnapshot(started: t0.subtract(const Duration(minutes: 30)), section: section, inSettings: settings, video: video, channel: channel, song: song, book: book, reading: reading);
+    PresenceSnapshot(started: t0.subtract(const Duration(minutes: 30)), section: section, inSettings: settings, video: video, song: song, book: book, reading: reading);
 
 /// Every text Discord is sent, for the 2-to-128 rule.
 Iterable<String> texts(Map<String, dynamic> a) sync* {
@@ -417,17 +416,6 @@ void main() {
       expect(jsonEncode(act(snap(song: song), titles: false)), isNot(contains('Queen')));
     });
 
-    test('Live TV: the channel, "Live TV", time since tuning in; a home-server logo is not sent', () {
-      final c = NowChannel(name: 'BBC One', logo: discordImage('http://192.168.1.4:8080/logo.png'), since: t0.subtract(const Duration(minutes: 5)), at: t0);
-      final a = act(snap(channel: c));
-      expect(a['type'], 3);
-      expect(a['details'], 'BBC One');
-      expect(a['state'], 'Live TV');
-      expect(a['timestamps'], {'start': t0.subtract(const Duration(minutes: 5)).millisecondsSinceEpoch});
-      expect((a['assets'] as Map)['large_image'], VyseDiscord.icon);
-      expect(act(snap(channel: NowChannel(name: 'BBC One', since: t0, at: t0, paused: true)))['state'], 'Live TV · Paused');
-    });
-
     test('a song: Listening, song / artist, album on the picture, a bar; paused long ago is no longer it', () {
       final s = NowSong(title: 'Bohemian Rhapsody', artist: 'Queen', album: 'A Night at the Opera', image: 'https://lh3.googleusercontent.com/abc=w544-h544', position: const Duration(minutes: 1), duration: const Duration(minutes: 5, seconds: 55), at: t0);
       final a = act(snap(song: s));
@@ -472,7 +460,6 @@ void main() {
     test('browsing: which part of the app, Playing VyseTV, time since it opened', () {
       expect(act(snap(section: 'home'))['details'], 'Browsing Home');
       expect(act(snap(section: 'tv'))['details'], 'Browsing TV Shows');
-      expect(act(snap(section: 'live'))['details'], 'Browsing Live TV');
       expect(act(snap(section: 'search'))['details'], 'Searching');
       expect(act(snap(section: 'music', settings: true))['details'], 'In Settings');
       final a = act(snap());
@@ -483,12 +470,10 @@ void main() {
       expect(a['assets'], {'large_image': VyseDiscord.icon, 'large_text': 'VyseTV', 'large_url': VyseDiscord.site});
     });
 
-    test('what comes first: a video, then Live TV, then audio, then manga, then browsing', () {
-      final c = NowChannel(name: 'BBC One', since: t0, at: t0);
+    test('what comes first: a video, then audio, then manga, then browsing', () {
       final s = NowSong(title: 'Song', artist: 'Artist', at: t0);
       final r = NowReading(title: 'One Piece', since: t0);
-      expect(act(snap(video: film(), channel: c, song: s, reading: r))['details'], 'Interstellar (2014)');
-      expect(act(snap(channel: c, song: s, reading: r))['details'], 'BBC One');
+      expect(act(snap(video: film(), song: s, reading: r))['details'], 'Interstellar (2014)');
       expect(act(snap(song: s, reading: r))['details'], 'Song');
       expect(act(snap(reading: r))['details'], 'Reading One Piece');
     });

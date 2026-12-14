@@ -36,7 +36,6 @@ import '../anime/anime_page.dart';
 import '../discover/discover_page.dart';
 import '../downloads/downloads_page.dart';
 import '../home/home_page.dart';
-import '../live_tv/live_tv_page.dart';
 import '../library/history_page.dart';
 import '../library/my_list_page.dart';
 import '../profile/lan_sync_settings.dart' show showBubbleOfferDialogIfPending;
@@ -90,7 +89,6 @@ Widget _tabRoot(NavItem item) => switch (item.id) {
       'music' => const MusicShell(),
       'audiobooks' => const AudiobooksPage(),
       'radio' => const RadioPage(),
-      'live' => const LiveTvPage(),
       _ => _PlaceholderPage(item: item),
     };
 
@@ -525,23 +523,18 @@ class _AppShellState extends State<AppShell> {
     final sections = NavLayout.visible;
     return Scaffold(
       backgroundColor: VyseColors.bg,
-      body: ValueListenableBuilder<int>(
-        valueListenable: fullWindow,
-        builder: (context, full, _) => Stack(children: [
+      body: Stack(children: [
         Positioned.fill(
           // what the shell's own furniture covers: a focused control is scrolled clear of it
           child: DpadInsets(
-            insets: full > 0
-                ? EdgeInsets.zero
-                : EdgeInsets.only(
-                    top: Layout.windowChrome(context),
-                    left: phone ? 0 : Layout.railCollapsed,
-                    bottom: phone ? 80 + MediaQuery.paddingOf(context).bottom : 0,
-                  ),
+            insets: EdgeInsets.only(
+              top: Layout.windowChrome(context),
+              left: phone ? 0 : Layout.railCollapsed,
+              bottom: phone ? 80 + MediaQuery.paddingOf(context).bottom : 0,
+            ),
             child: DpadRegion(node: _pageRegion, child: page),
           ),
         ),
-        if (full == 0) ...[
         // its own layer: the page scrolling underneath doesn't repaint it
         const Positioned.fill(child: RepaintBoundary(child: _AmbientGlow())),
         if (!phone) ...[
@@ -628,9 +621,7 @@ class _AppShellState extends State<AppShell> {
                   ),
           ),
         if (isDesktopNative) Positioned(top: 0, left: 0, right: 0, child: DpadRegion(node: _windowRegion, child: const WindowBar())),
-        ],
       ]),
-      ),
     );
   }
 }

@@ -82,7 +82,7 @@ class AudiobookPlayer extends ChangeNotifier {
   Duration _lastSaved = Duration.zero;
   int _generation = 0;
 
-  /// Something else took the sound (a song, a video, Live TV): the book is paused and has let
+  /// Something else took the sound (a song, a video): the book is paused and has let
   /// go of its stream too, at [_parkedAt]. A paused stream goes on downloading ahead, up to an
   /// hour of a book, and on a TV box that starved the song that had just started (it stuttered
   /// and the app lagged until the book's download was done). Play picks it up at that second.

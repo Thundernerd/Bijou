@@ -2,24 +2,47 @@
 // note 91 has the round.
 import 'dart:ui' show PointerDeviceKind;
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:vyse_tv/core/nav.dart';
 import 'package:vyse_tv/core/platform/platform_detector.dart';
-import 'package:vyse_tv/data/live_tv/live_favorites.dart';
-import 'package:vyse_tv/data/live_tv/live_tv.dart';
-import 'package:vyse_tv/data/live_tv/portal_names.dart';
 import 'package:vyse_tv/dpad/dpad_root.dart';
 import 'package:vyse_tv/dpad/focus_chrome.dart';
-import 'package:vyse_tv/screens/live_tv/live_tv_player_page.dart';
-import 'package:vyse_tv/screens/live_tv/live_tv_widgets.dart';
 import 'package:vyse_tv/widgets/common.dart';
+import 'package:vyse_tv/widgets/media_rows.dart' show OutlineCard;
 import 'package:vyse_tv/widgets/section_chrome.dart';
 
 import 'harness.dart';
+
+/// A card that opens something and has buttons of its own (a copy and a star), drawn as the
+/// app's outlined cards are.
+class InfoTile extends StatelessWidget {
+  const InfoTile({super.key, required this.title, required this.lines, required this.onTap, this.trailing});
+  final String title;
+  final List<String> lines;
+  final VoidCallback onTap;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) => OutlineCard(
+        label: title,
+        radius: 10,
+        onTap: onTap,
+        builder: (hovered) => AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
+          child: Row(children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
+                Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                for (final l in lines) Text(l, maxLines: 1, overflow: TextOverflow.ellipsis),
+              ]),
+            ),
+            ?trailing,
+          ]),
+        ),
+      );
+}
 
 void main() {
   setUpAll(() async {
@@ -31,9 +54,8 @@ void main() {
   var starred = 0;
   var opened = 0;
 
-  /// A portal's card, as Live TV > Portals draws it: the card opens the portal, and it has two
-  /// buttons of its own.
-  Widget portals() => Bed.app(Scaffold(
+  /// Two cards side by side: each opens on OK, and each has two buttons of its own.
+  Widget cards() => Bed.app(Scaffold(
     body: Center(
       child: SizedBox(
         width: 860,
@@ -46,7 +68,7 @@ void main() {
                   padding: const EdgeInsets.all(5),
                   child: InfoTile(
                     title: name,
-                    lines: const ['http://portal.test', 'Expires Unlimited  ·  0/1 connections'],
+                    lines: const ['http://server.test', 'Two lines of detail'],
                     onTap: () => opened++,
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -80,7 +102,7 @@ void main() {
   testWidgets('a TV: a pointer parked on the screen lights nothing up and opens no tooltip; a click still lands', (t) async {
     PlatformDetector.debugSetIsDesktopOSOverride(false); // a TV box, not the PC the tests run on
     addTearDown(() => PlatformDetector.debugSetIsDesktopOSOverride(null));
-    await t.pumpWidget(portals());
+    await t.pumpWidget(cards());
     await Bed.settle(t, rounds: 2);
     await Bed.dpadMode(t);
     await Bed.focus(t, find.descendant(of: find.widgetWithText(InfoTile, '521112044872436'), matching: find.byType(Pressable)).first);
@@ -107,7 +129,7 @@ void main() {
 
   // On a PC the arrow keys put the D-pad in charge until the mouse moves again.
   testWidgets('a PC: the control under a still mouse is not lit while the arrows are in charge, and is again when the mouse moves', (t) async {
-    await t.pumpWidget(portals());
+    await t.pumpWidget(cards());
     await Bed.settle(t, rounds: 2);
     final card = t.getCenter(find.widgetWithText(InfoTile, '521112044872436')) - const Offset(120, 0);
     final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
@@ -128,7 +150,7 @@ void main() {
   // "the misborder alignments": with focus on a card's star the card kept its own ring and its
   // growth, and the star's ring was drawn where the growth had not moved the star.
   testWidgets('a card is not ringed, or grown, while focus is on a button inside it; the ring is on the button', (t) async {
-    await t.pumpWidget(portals());
+    await t.pumpWidget(cards());
     await Bed.settle(t, rounds: 2);
     await Bed.dpadMode(t);
     const name = 'EELAKQP8D53GQWT';
@@ -151,14 +173,13 @@ void main() {
     await t.pumpWidget(const SizedBox());
   }, variant: tv);
 
-  // Eleventh round (2026-11-23), Live TV > Portals: "the pencil (doesn't rename) - the copy icon
-  // (doesn't copy...) - the star doesn't favorite either. Clicking on any of the 3 just opens up
-  // the channels and categories of the login." The card's own OK handler took the key on its way
-  // up from the focused button.
+  // Eleventh round (2026-11-23): "the pencil (doesn't rename) - the copy icon (doesn't copy...)
+  // - the star doesn't favorite either." The card's own OK handler took the key on its way up
+  // from the focused button.
   testWidgets('OK on a button inside a card presses that button, not the card; OK on the card still opens it', (t) async {
     starred = 0;
     opened = 0;
-    await t.pumpWidget(portals());
+    await t.pumpWidget(cards());
     await Bed.settle(t, rounds: 2);
     await Bed.dpadMode(t);
     const name = 'EELAKQP8D53GQWT';
@@ -177,10 +198,10 @@ void main() {
     await t.pumpWidget(const SizedBox());
   }, variant: tv);
 
-  // "And it lags? Right?" on a playlist of 11,557 channels. The grid's columns were worked out
+  // "And it lags? Right?" on a grid of thousands of items. The grid's columns were worked out
   // in a builder that runs again whenever the scroll offset changes, so every cell on screen
   // was built again for every frame of a scroll.
-  testWidgets('a grid of channels is not built again as it scrolls, and is laid out as before', (t) async {
+  testWidgets('a captioned grid is not built again as it scrolls, and is laid out as before', (t) async {
     var built = 0;
     final scroll = ScrollController();
     await t.pumpWidget(Bed.app(Scaffold(
@@ -219,113 +240,4 @@ void main() {
     scroll.dispose();
     await t.pumpWidget(const SizedBox());
   }, variant: tv);
-
-  // "It crashed when I browsed in there for an HBO channel icon". Channel logos come in any
-  // size (some thousands of pixels wide) and were decoded as large as their file.
-  testWidgets("a channel's logo is decoded as wide as its tile", (t) async {
-    await t.pumpWidget(Bed.app(Scaffold(
-      body: Center(child: SizedBox(width: 160, height: 125, child: StreamCard(name: 'HBO HD', image: 'http://portal.test/hbo.png', onTap: () {}))),
-    )));
-    await t.pump();
-    final logo = t.widget<CachedNetworkImage>(find.byType(CachedNetworkImage));
-    expect(logo.memCacheWidth, isNotNull);
-    expect(logo.memCacheWidth!, lessThanOrEqualTo((160 * t.view.devicePixelRatio).ceil() + 96));
-    await t.pumpWidget(const SizedBox());
-  }, variant: tv);
-
-  group('favorites', () {
-    const channel = LiveItem(title: '4ever Music (1080p)', subtitle: 'Buddy  ·  Music', url: 'http://list.test/4ever.m3u8', favoriteKey: 'm3u|http://list.test/4ever.m3u8');
-
-    setUp(() {
-      SharedPreferences.setMockInitialValues({});
-      LiveFavorites.debugReset();
-      PortalNames.debugReset();
-    });
-
-    test('a starred channel is kept with what it takes to play it, newest first, and comes back after a restart', () async {
-      await LiveFavorites.load();
-      LiveFavorites.toggleChannel(const FavoriteChannel(key: 'a', title: 'One', url: 'http://x/1.ts', from: 'My portal'));
-      LiveFavorites.toggleChannel(const FavoriteChannel(key: 'b', title: 'Two', url: 'http://x/2.ts', logo: 'http://x/2.png'));
-      expect(LiveFavorites.saved.value.map((c) => c.title), ['Two', 'One']);
-      expect(LiveFavorites.ids.value, {'a', 'b'});
-      await Future<void>.delayed(Duration.zero);
-
-      LiveFavorites.debugReset(); // the app closed and opened again
-      await LiveFavorites.load();
-      expect(LiveFavorites.saved.value.map((c) => (c.title, c.url, c.from, c.logo)), [('Two', 'http://x/2.ts', null, 'http://x/2.png'), ('One', 'http://x/1.ts', 'My portal', null)]);
-      final item = LiveItem.favorite(LiveFavorites.saved.value.last);
-      expect((item.title, item.url, item.subtitle, item.favoriteKey), ('One', 'http://x/1.ts', 'My portal', 'a'));
-
-      LiveFavorites.toggleChannel(const FavoriteChannel(key: 'a', title: 'One', url: 'http://x/1.ts'));
-      expect(LiveFavorites.saved.value.map((c) => c.title), ['Two'], reason: 'starred again: off the list');
-      expect(LiveFavorites.ids.value, {'b'});
-    });
-
-    // "Live tv channels favorite option missing" ... "the star comes only when play channel
-    // from portals but when from playlist no star option".
-    testWidgets('the channel player has a star for a playlist\'s channel: OK stars it, OK again takes it off', (t) async {
-      await Bed.pumpShell(t);
-      rootNavigatorKey.currentState!.push(MaterialPageRoute<void>(builder: (_) => const LiveTvPlayerPage(items: [channel], index: 0)));
-      await Bed.settle(t, rounds: 4);
-      final add = find.byWidgetPredicate((w) => w is Pressable && w.tooltip == 'Add to favorites');
-      expect(add, findsOneWidget);
-      await Bed.dpadMode(t);
-      await Bed.focus(t, add);
-      await Bed.ok(t);
-      await Bed.settle(t, rounds: 2);
-      expect(LiveFavorites.saved.value.single.title, '4ever Music (1080p)');
-      expect(LiveFavorites.saved.value.single.from, 'Buddy  ·  Music');
-      final remove = find.byWidgetPredicate((w) => w is Pressable && w.tooltip == 'Remove from favorites');
-      expect(remove, findsOneWidget);
-      await Bed.focus(t, remove);
-      await Bed.ok(t);
-      await Bed.settle(t, rounds: 2);
-      expect(LiveFavorites.saved.value, isEmpty);
-      rootNavigatorKey.currentState!.pop();
-      await Bed.settle(t, rounds: 4);
-    }, variant: tv);
-
-    // "IPTV favorite option as all in one place is missing" ... "favorite Live channels tab
-    // will add fast jump to already marked channels".
-    testWidgets('Live TV opens on Favorites when there are some: every starred channel in one list', (t) async {
-      await LiveFavorites.load();
-      LiveFavorites.toggleChannel(const FavoriteChannel(key: 'a', title: 'beIN Sports 1', url: 'http://x/1.ts', from: 'My portal'));
-      LiveFavorites.toggleChannel(FavoriteChannel(key: channel.favoriteKey!, title: channel.title, url: channel.url, from: channel.subtitle));
-      await Bed.pumpShell(t);
-      await Bed.openSection(t, 'live');
-      await Bed.settle(t, rounds: 4);
-      expect(find.text('Favorites · 2'), findsOneWidget);
-      expect(find.text('4ever Music (1080p)'), findsOneWidget);
-      expect(find.text('beIN Sports 1'), findsOneWidget);
-      expect(find.text('My portal'), findsOneWidget, reason: 'each says where it is from');
-      await Bed.dpadMode(t);
-      await Bed.picture(t, 'tv6/favorites');
-
-      // its star takes one off the list
-      final star = find.descendant(of: find.ancestor(of: find.text('beIN Sports 1'), matching: find.byType(Pressable)).first, matching: find.byIcon(Icons.star_rounded));
-      await t.tap(star);
-      await Bed.settle(t, rounds: 2);
-      expect(find.text('beIN Sports 1'), findsNothing);
-      expect(find.text('Favorites · 1'), findsOneWidget);
-    }, variant: tv);
-
-    test('a portal can be given a name of your own, and given its own back', () async {
-      await PortalNames.load();
-      expect(PortalNames.of('k1'), isNull);
-      var changes = 0;
-      void count() => changes++;
-      PortalNames.changes.addListener(count);
-      PortalNames.set('k1', '  Sports box  ');
-      expect(PortalNames.of('k1'), 'Sports box');
-      PortalNames.set('k1', 'Sports box');
-      expect(changes, 1, reason: 'the same name again changes nothing');
-      await Future<void>.delayed(Duration.zero);
-      PortalNames.debugReset();
-      await PortalNames.load();
-      expect(PortalNames.of('k1'), 'Sports box', reason: 'kept for the next run');
-      PortalNames.set('k1', '');
-      expect(PortalNames.of('k1'), isNull);
-      PortalNames.changes.removeListener(count);
-    });
-  });
 }

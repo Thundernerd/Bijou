@@ -32,7 +32,6 @@ import '../../data/anime/anime_tmdb.dart';
 import '../../data/playback/intro_db.dart';
 import '../../data/sources/film_sources/film_sources.dart';
 import '../../data/sources/film_sources/source_settings.dart';
-import '../../data/live_tv/iptv_playback.dart' show IptvPlayback;
 import '../../data/playback/outside_play.dart';
 import '../../data/playback/playback_failure.dart';
 import '../../data/playback/playback_report.dart';
@@ -6455,10 +6454,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
           if (_canCopyLink)
             MenuRow(
               title: 'Copy link',
-              // (a portal's address has its sign-in in it: said here, before it is pasted somewhere)
-              detail: _linkIsLocal
-                  ? 'Plays on this device only, while VyseTV stays open'
-                  : (widget.server is IptvPlayback ? "The stream address · it holds your portal's sign-in" : 'The stream address, to paste into another app'),
+              detail: _linkIsLocal ? 'Plays on this device only, while VyseTV stays open' : 'The stream address, to paste into another app',
               onTap: _copyLink,
             ),
           for (final p in _externals)

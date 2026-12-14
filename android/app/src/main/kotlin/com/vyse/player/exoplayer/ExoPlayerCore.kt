@@ -3027,7 +3027,7 @@ class ExoPlayerCore(private val activity: Activity) :
       .setMediaId(currentMediaGeneration.toString())
       .setUri(uri)
 
-    // Every Live TV backend negotiates HLS before opening the native player.
+    // Live streams use HLS.
     // Pin the MIME type so tokenized manifests never fall back to progressive
     // extension sniffing, and so initial opens and recovery use one source path.
     playbackMimeType(currentMediaIsLive)?.let(mediaItemBuilder::setMimeType)

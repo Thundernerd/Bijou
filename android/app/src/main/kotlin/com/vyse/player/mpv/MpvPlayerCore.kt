@@ -1193,7 +1193,7 @@ class MpvPlayerCore private constructor(
                   decoderOptions.putAll(initialDecoderEntries(Build.VERSION.SDK_INT))
                   setOption("vd-lavc-o", decoderOptions.compose())
                   // mpv's default hwdec-codecs leaves out mpeg2video, so
-                  // broadcast MPEG-2 (Live TV at Original quality) would decode
+                  // broadcast MPEG-2 would decode
                   // in software and leave the plane for a GL vo, where 1080i with
                   // deinterlacing falls behind on Fire TV-class CPUs (#2748). The
                   // hardware decoder deinterlaces by itself and stays on the

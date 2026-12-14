@@ -24,7 +24,7 @@ typedef ReportSection = ({String title, List<ReportFact> facts});
 /// did not play). The newest one is kept after the player closes ([last]), so a film that never
 /// started can still be reported from Settings.
 ///
-/// It never holds an address. A link carries tokens, and an IPTV link its portal's sign-in:
+/// It never holds an address. A link can carry tokens or a sign-in:
 /// only the host is kept ([hostOf]), and anything the engines say is cleaned of addresses
 /// before it is stored ([scrub]).
 class PlaybackReport {

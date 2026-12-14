@@ -1,7 +1,7 @@
 // VyseTV. The two states every player and reader has (docs/dpad/PLAN.md, 3.7), in one place:
 //
 // - The picture in charge. Focus rests on the picture itself (the controls are hidden, or a
-//   mouse is in use). The picture has keys of its own (seek, change channel, turn the page);
+//   mouse is in use). The picture has keys of its own (seek, turn the page);
 //   those neither move focus nor start D-pad mode.
 // - The controls shown. Focus is on a control and arrows move between controls. Back hides
 //   the controls and returns to the picture; Back again leaves.

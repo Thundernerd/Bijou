@@ -24,7 +24,7 @@ import '../dpad/input_mode_tracker.dart';
 import 'common.dart';
 import 'voice_search.dart';
 
-/// Shared furniture for the Manga / Music / Audiobooks / Live TV tabs: the warm glow behind the
+/// Shared furniture for the Manga / Music / Audiobooks tabs: the warm glow behind the
 /// header, the title block, a search field, filter chips and empty states.
 
 /// Right edge padding that matches the TMDB pages.
@@ -644,7 +644,7 @@ Widget captionedGrid({
 ///
 /// It used to be worked out in a SliverLayoutBuilder, which builds again whenever the sliver's
 /// constraints change, and those hold the scroll offset: every cell on screen was built again
-/// for every frame of a scroll. A playlist of eleven thousand channels "lagged" on a TV for it.
+/// for every frame of a scroll.
 class _CaptionedGridDelegate extends SliverGridDelegate {
   const _CaptionedGridDelegate({required this.maxWidth, required this.aspect, required this.caption, required this.spacing, required this.runSpacing});
   final double maxWidth, aspect, caption, spacing, runSpacing;

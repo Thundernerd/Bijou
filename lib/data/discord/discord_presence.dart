@@ -295,7 +295,6 @@ class _AppInputs {
       section: DiscordStatus.section.value,
       inSettings: DiscordStatus.inSettings.value,
       video: DiscordStatus.video.value,
-      channel: DiscordStatus.channel.value,
       reading: DiscordStatus.reading.value,
       song: song,
       book: book,

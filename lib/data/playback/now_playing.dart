@@ -80,7 +80,7 @@ abstract final class NowPlaying {
     _schedule();
   }
 
-  /// What is shown now: the song, book, or radio station that has the sound. (Anything else, Live TV or a
+  /// What is shown now: the song, book, or radio station that has the sound. (Anything else, such as a
   /// video, takes the notification away; it comes back when the song plays again.)
   static Object? get _shown {
     final o = AudioFocus.owner.value;

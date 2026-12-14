@@ -129,7 +129,7 @@ class AppSettings {
   static final showAdultHomeCatalogs = Setting<bool>('addons.adultHome', true);
 
   /// User Sources Only (Issue #5): hides built-in film, anime, manga, and novel scrapers so only
-  /// user-installed JS plugins, Stremio addons, media servers, IPTV, and local libraries run.
+  /// user-installed JS plugins, Stremio addons, media servers and local libraries run.
   static const bool defaultUserSourcesOnly = bool.fromEnvironment('USER_SOURCES_ONLY');
   static final userSourcesOnly = Setting<bool>('sources.userOnly', defaultUserSourcesOnly);
 
@@ -324,7 +324,6 @@ class AppSettings {
   static final hideSpoilers = Setting<bool>('look.hideSpoilers', false);
   static final hideCopyAndDownload = Setting<bool>('play.hideCopyDownload', false);
   static final disableTorrentDebrid = Setting<bool>('play.disableTorrents', false);
-  static final disableLiveTvSources = Setting<bool>('live.disabled', false);
 
   // Torrents (Settings > Playback > Torrents). Memory (MB), what loads before playing (MB) and
   // connections describe this device, 0 being its default (Torrents has them); your trackers,
@@ -389,7 +388,7 @@ class AppSettings {
         subtitleShadow, subtitleShadowColor, subtitleBlur, subtitleSpacing, subtitleTop, subtitleLift, subtitleOnPicture, subtitleAss,
         audioDelayMs, audioPassthrough, audioChannels, hdrOutput, matchRefreshRate, playerEngine, mpvHandOver, tvConverter, videoDecoding, leanMotion, frameTiming, renderer, pictureShape, playSideways, autoPip, preferExternalPlayer, externalPlayerName, volumeLevelling,
         upscaler, ambientLight, musicAutoplay, debridProvider, debridOn, syncDebridKeys, addonsAutoUpdate, updateAuto, updateSkipped, addonsRefreshed,
-        hideSpoilers, hideCopyAndDownload, disableTorrentDebrid, disableLiveTvSources,
+        hideSpoilers, hideCopyAndDownload, disableTorrentDebrid,
         torrentMemory, torrentPreload, torrentConnections, torrentUpload, torrentTrackers, publicTrackers, myListGrid, myListSort, animeAdult, animeAudio,
         usenetAllowPrivate, usenetSearchUserAgent, usenetDownloadUserAgent, usenetFallback, usenetFallbackMax, usenetHoleFilling, usenetMaxMissing,
         usenetMaxConsecutiveMissing, usenetPrefetch, usenetCacheNzb, usenetFastMkv, usenetFastNzb, usenetPrewarm, usenetProfile, usenetReadAhead, usenetMaxConnections,

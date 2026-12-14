@@ -207,7 +207,7 @@ class _FocusableWrapperState extends State<FocusableWrapper> with SingleTickerPr
   bool _isFocused = false;
 
   // VyseTV: the focus look is for the control focus is on, not for one that focus is somewhere
-  // inside. A card with buttons of its own (a portal and its star, a row and its Play) kept its
+  // inside. A card with buttons of its own (a row and its Play) kept its
   // ring and its growth while one of its buttons had focus: two rings, and the button's drawn
   // where the card's growth had not moved it (testers: "misborder alignments"). [_isFocused]
   // still says focus is here or inside, for everything else.
@@ -477,7 +477,7 @@ class _FocusableWrapperState extends State<FocusableWrapper> with SingleTickerPr
 
     if (key.isSelectKey) {
       // VyseTV: OK presses the control that has the ring. When that is a button inside this one
-      // (a card's own Material buttons: a portal's rename, copy and star), the key only passes
+      // (a card's own Material buttons), the key only passes
       // through here on its way up to Flutter's shortcuts, which press that button; this one
       // must not answer for it. (A text field inside keeps the old way: OK there is the field's.)
       if (!node.hasPrimaryFocus && !isTextEditingFocused()) {

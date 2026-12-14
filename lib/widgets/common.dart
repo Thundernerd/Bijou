@@ -220,7 +220,7 @@ void showToast(BuildContext context, Widget message, {IconData icon = Icons.auto
   }
   final messenger = ScaffoldMessenger.of(context);
   messenger.hideCurrentSnackBar();
-  // Solid, not see-through: toasts also pop up over bright video (live sports).
+  // Solid, not see-through: toasts also pop up over bright video.
   final Widget panel = Glass(
     radius: 14,
     solid: true,
