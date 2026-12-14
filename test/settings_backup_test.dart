@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vyse_tv/data/account/account_sync.dart' show SyncSource;
 import 'package:vyse_tv/data/account/settings_backup.dart';
 import 'package:vyse_tv/data/app_settings.dart';
+import 'package:vyse_tv/data/catalog/tmdb_key.dart';
 import 'package:vyse_tv/data/lan_sync/lan_bubble_sync.dart';
 import 'package:vyse_tv/data/lan_sync/lan_sync_models.dart';
 import 'package:vyse_tv/screens/profile/backup_settings.dart';
@@ -100,6 +101,8 @@ void main() {
         expect(p.scopeCounts['video'], 1);
 
         // 2. Complete preset includes API keys.
+        await TmdbKey.restoreKeyFromBackup('0123456789abcdef0123456789abcdef');
+        addTearDown(TmdbKey.remove);
         final withCredsDoc = await VyseBackupService.instance.exportDocument(
           scopes: VyseBackupScopes.completeWithCredentialsPreset,
           sources: storeA.sources(),
