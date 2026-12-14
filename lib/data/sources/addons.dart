@@ -17,6 +17,7 @@ import 'sources.dart' show StreamSource;
 import '../playback/decode_check.dart';
 import '../playback/stream_proxy.dart';
 import '../subtitles/subtitles.dart' show SubtitleTrack, subtitleTrack;
+import '../catalog/imdb_numbers.dart';
 import '../catalog/meta_addons.dart';
 import '../catalog/tmdb.dart';
 import 'torrents.dart';
@@ -562,7 +563,8 @@ class AddonTarget {
   final String? raw;
   final String? video;
 
-  /// Where IMDb counts the episode, for addons that only take IMDb's ids (null: unknown).
+  /// Where IMDb counts the episode, for addons that only take IMDb's ids (null: unknown). A show
+  /// from TMDB has both: [season] and [episode] are TMDB's (see [ImdbNumbers]).
   final int? imdbSeason;
   final int? imdbEpisode;
 
@@ -574,7 +576,9 @@ class AddonTarget {
   final List<Map<String, dynamic>> inline;
   final Addon? inlineFrom;
 
-  AddonTarget withEpisode(int? season, int? episode) {
+  /// This title's episode [season] x [episode]. [imdbNumbers]: where IMDb counts it, for a show
+  /// from TMDB (an addon's title says so itself).
+  AddonTarget withEpisode(int? season, int? episode, {(int, int)? imdbNumbers}) {
     if (raw != null) {
       final v = videos.where((v) => v.season == season && v.episode == episode).firstOrNull;
       return AddonTarget(
@@ -594,7 +598,7 @@ class AddonTarget {
         inlineFrom: inlineFrom,
       );
     }
-    return AddonTarget(type: type, imdb: imdb, tmdb: tmdb, kitsu: kitsu, season: season, episode: episode, anime: anime, title: title, year: year);
+    return AddonTarget(type: type, imdb: imdb, tmdb: tmdb, kitsu: kitsu, season: season, episode: episode, anime: anime, title: title, year: year, imdbSeason: imdbNumbers?.$1, imdbEpisode: imdbNumbers?.$2);
   }
 
   /// The id [prefixes] understands (an addon that names none takes IMDb ids), or null.
@@ -617,7 +621,8 @@ class AddonTarget {
     }
     final series = isSeriesType;
     // (an anime from AniList: IMDb's and TMDB's ids only with their own numbers for the episode)
-    final (ts, te) = anime ? (imdbSeason, imdbEpisode) : (season, episode);
+    // (a show from TMDB: IMDb's id with IMDb's numbers, TMDB's with TMDB's)
+    final (ts, te) = anime ? (imdbSeason, imdbEpisode) : (imdbSeason ?? season, imdbEpisode ?? episode);
     final (ms, me) = anime ? (tmdbSeason, tmdbEpisode) : (season, episode);
     final tt = imdb == null || (anime && series && (ts == null || te == null)) ? null : (series ? '$imdb:$ts:$te' : imdb);
     final kt = kitsu == null ? null : (series ? 'kitsu:$kitsu:$episode' : 'kitsu:$kitsu');
@@ -632,7 +637,8 @@ class AddonTarget {
   /// The season and episode to find the file of [s] by in its torrent. An anime from AniList has no
   /// season of its own: where the databases count it, for a torrent that names no file.
   (int?, int?) fileNumbers(AddonStream s) {
-    if (anilist == null) return (season, episode);
+    // (releases number a show as IMDb does)
+    if (anilist == null) return raw != null ? (season, episode) : (imdbSeason ?? season, imdbEpisode ?? episode);
     return s.fileIdx == null && s.filename == null && imdbSeason != null ? (imdbSeason, imdbEpisode) : (null, episode);
   }
 
@@ -664,8 +670,10 @@ class AddonTarget {
     final probe = (s.filename?.trim().isNotEmpty == true ? s.filename! : firstDesc).trim();
     if (probe.isEmpty) return true;
 
-    final wantSeason = imdbSeason ?? season;
-    final wantEpisode = imdbEpisode ?? episode;
+    // (plugins are asked for a show from TMDB by TMDB's numbers, and name their links by them)
+    final byTmdb = raw == null && anilist == null && s.addon.plugins;
+    final wantSeason = byTmdb ? season : imdbSeason ?? season;
+    final wantEpisode = byTmdb ? episode : imdbEpisode ?? episode;
     if (isSeriesType && wantSeason != null && wantEpisode != null && !anime) {
       final matches = _explicitSeRe.allMatches(probe).toList();
       if (matches.isNotEmpty) {
@@ -706,7 +714,9 @@ class AddonTarget {
         if (wantSeason != null && pSeason != null && pSeason != wantSeason) return false;
         final inRange = wantEpisode != null && range != null && wantEpisode >= range[0] && wantEpisode <= range[1];
         final isPack = pEpisode == null && _packWordRe.hasMatch(probe);
-        if (wantEpisode != null && pEpisode != null && pEpisode != wantEpisode && !inRange && !isPack) {
+        // (a release that names no season counts straight through, as TMDB's one long season does)
+        final straight = pSeason == null && season == 1 && pEpisode == episode;
+        if (wantEpisode != null && pEpisode != null && pEpisode != wantEpisode && !inRange && !isPack && !straight) {
           return false;
         }
       }
@@ -1475,8 +1485,6 @@ class Addons {
 
   // ── what to ask for ──
 
-  static final _imdb = <String, Future<String?>>{};
-
   /// A film or an episode of a show from TMDB, an anime from AniList, or a title from a metadata
   /// addon (under its own ids: see [MetaAddons.target]).
   static Future<AddonTarget> target(Media m, {int? season, int? episode, Anime? anime}) async {
@@ -1484,25 +1492,23 @@ class Addons {
     if (anime != null) {
       return _animeTarget(anime, anime.isMovie ? null : episode ?? 1);
     }
-    final imdb = await _imdbOf(m.id, tv: m.isTv);
+    final imdb = await ImdbNumbers.imdbOf(m.id, tv: m.isTv);
+    final at = m.isTv ? await _imdbNumbers(m.id, imdb, season, episode) : null;
     return AddonTarget(
       type: m.isTv ? 'series' : 'movie',
       imdb: imdb,
       tmdb: m.id,
       season: season,
       episode: episode,
+      imdbSeason: at?.$1,
+      imdbEpisode: at?.$2,
       title: m.title,
       year: int.tryParse(m.year ?? ''),
     );
   }
 
-  static Future<String?> _imdbOf(int tmdb, {required bool tv}) => _imdb['${tv ? 'tv' : 'movie'}/$tmdb'] ??= Tmdb.get('/${tv ? 'tv' : 'movie'}/$tmdb/external_ids').then(
-    (j) => (j['imdb_id'] as String?)?.let((s) => s.startsWith('tt') ? s : null),
-    onError: (Object _) {
-      _imdb.remove('${tv ? 'tv' : 'movie'}/$tmdb');
-      return null;
-    },
-  );
+  static Future<(int, int)?> _imdbNumbers(int? tmdb, String? imdb, int? season, int? episode) async =>
+      tmdb == null || imdb == null || season == null || episode == null ? null : await ImdbNumbers.of(tmdb, season, episode, imdb: imdb);
 
   /// Episode [episode] of the AniList title [a] (a film: null), under every id and number it goes
   /// by: Kitsu's, which counts as AniList does; TMDB's, as [AnimeTmdb] finds it; and IMDb's, whose
@@ -1513,7 +1519,7 @@ class Addons {
     final spot = await AnimeTmdb.find(a, episode ?? 1).timeout(const Duration(seconds: 10), onTimeout: () => null);
     final tv = !a.isMovie;
     final meta = spot == null ? null : await getTmdbMetadata('${spot.tmdbId}', tv);
-    final imdb = meta?.imdbId ?? (spot == null ? null : await _imdbOf(spot.tmdbId, tv: tv)) ?? x.imdbId;
+    final imdb = meta?.imdbId ?? (spot == null ? null : await ImdbNumbers.imdbOf(spot.tmdbId, tv: tv)) ?? x.imdbId;
     final e = episode == null ? null : x.episodes[episode];
     final tvdb = (e?.tvdbSeason ?? 0) > 0 && e?.tvdbEpisode != null;
     return AddonTarget(
@@ -1534,10 +1540,13 @@ class Addons {
     );
   }
 
-  /// [t] for another episode of the same title. An anime's is looked up afresh: which season it
-  /// is elsewhere differs by episode.
-  static Future<AddonTarget> episodeOf(AddonTarget t, int? season, int? episode) async =>
-      t.anilist != null ? _animeTarget(t.anilist!, episode) : t.withEpisode(season, episode);
+  /// [t] for another episode of the same title. Where an anime's, or a TMDB show's, is elsewhere
+  /// is looked up afresh: which season it is there differs by episode.
+  static Future<AddonTarget> episodeOf(AddonTarget t, int? season, int? episode) async {
+    if (t.anilist != null) return _animeTarget(t.anilist!, episode);
+    final at = t.raw == null && t.isSeriesType ? await _imdbNumbers(t.tmdb, t.imdb, season, episode) : null;
+    return t.withEpisode(season, episode, imdbNumbers: at);
+  }
 
   /// [a]'s playable streams for [t], and how many torrents it offered that only a debrid
   /// service set up in the addon could turn into links. Null when it doesn't cover this kind of
@@ -1637,7 +1646,12 @@ class Addons {
     final shorts = t.type == 'shorts' || t.type == 'short';
     // (an addon title's episode: where IMDb counts it, which sites go by, when known)
     // (an anime from AniList: where TMDB does, whose id goes with them)
-    final (season, episode) = t.anilist != null ? (t.tmdbSeason, t.tmdbEpisode) : (t.imdbSeason ?? t.season, t.imdbEpisode ?? t.episode);
+    // (a show from TMDB: by its own numbers, which are TMDB's)
+    final (season, episode) = t.anilist != null
+        ? (t.tmdbSeason, t.tmdbEpisode)
+        : t.raw == null
+        ? (t.season, t.episode)
+        : (t.imdbSeason ?? t.season, t.imdbEpisode ?? t.episode);
     if (series && (season == null || episode == null)) return null;
     final meta = t.tmdb == null ? null : await getTmdbMetadata('${t.tmdb}', series);
     final title = meta != null && meta.title.isNotEmpty ? meta.title : t.title;
