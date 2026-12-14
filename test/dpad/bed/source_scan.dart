@@ -33,7 +33,6 @@ const _phases = <(String, int)>[
   ('lib/widgets/tv.dart', 2),
   // the phone and PC look's components (Material 3), drawn on the kit: phase 2's controls
   ('lib/widgets/m3.dart', 2),
-  ('lib/widgets/playback_widgets.dart', 2),
   ('lib/widgets/page_scrollbar.dart', 2),
   ('lib/widgets/service_logos.dart', 2),
   ('lib/widgets/voice_search.dart', 2),
