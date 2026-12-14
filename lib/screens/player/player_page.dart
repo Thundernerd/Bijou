@@ -50,7 +50,6 @@ import '../../data/subtitles/sound_listener.dart';
 import '../../data/subtitles/sound_sync.dart';
 import '../../data/subtitles/subtitle_style.dart';
 import '../../data/subtitles/subtitles.dart' as sub;
-import '../../data/subtitles/opening_line.dart';
 import '../../data/subtitles/sync_memory.dart';
 import '../../data/subtitles/whisper_sync.dart';
 import '../../data/subtitles/word_sync.dart';
@@ -1368,16 +1367,15 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
   static bool _cameWithVideo(sub.SubtitleTrack? t) => t != null && (t.provider == 'Built in' || _isBuiltIn(t.url));
   String get _sidPrefix => _tvPlayer ? 'lgs-sid:' : (_media3 ? 'exo-sid:' : 'mpv-sid:');
 
-  /// The subtitle file the video engine is handed. [opening]: with the opening line in its
-  /// first ten seconds (data/subtitles/opening_line.dart); only this copy has it, and no other
-  /// line of it is moved. Not the second subtitle of two: one opening line is enough.
-  Future<String> _writeSub(sub.SubtitleTrack track, String content, {bool opening = true}) async {
+  /// The subtitle file the video engine is handed, as it was downloaded. [second]: the second
+  /// subtitle of two, kept in a file of its own.
+  Future<String> _writeSub(sub.SubtitleTrack track, String content, {bool second = false}) async {
     final dir = Directory('${Directory.systemTemp.path}${Platform.pathSeparator}vyse_subs');
     await dir.create(recursive: true);
     final ext = content.trimLeft().startsWith('WEBVTT') ? 'vtt' : (content.contains('[Script Info]') ? 'ass' : 'srt');
     final lang = track.lang.split('-').first.toLowerCase().replaceAll(RegExp('[^a-z]'), '');
-    final file = File('${dir.path}${Platform.pathSeparator}${track.url.hashCode.toUnsigned(32)}${lang.length >= 2 && lang.length <= 3 ? '.$lang' : ''}${opening ? '' : '.2'}.$ext');
-    await file.writeAsString(opening ? OpeningLine.into(content) : content);
+    final file = File('${dir.path}${Platform.pathSeparator}${track.url.hashCode.toUnsigned(32)}${lang.length >= 2 && lang.length <= 3 ? '.$lang' : ''}${second ? '.2' : ''}.$ext');
+    await file.writeAsString(content);
     return file.path;
   }
 
@@ -3839,7 +3837,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
         _secondarySubPath = null;
       } else {
         final content = _subCache[track.url] ??= await sub.fetchSubtitleContent(track);
-        final path = await _writeSub(track, content, opening: false);
+        final path = await _writeSub(track, content, second: true);
         _secondarySubPath = path;
         await mpv.command(['sub-add', path, 'auto', track.language, track.lang]);
         final n = int.tryParse((await mpv.getProperty('track-list/count')) ?? '') ?? 0;
@@ -5773,24 +5771,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                       pictures: _tvPlayer ? _player.subPicture : null,
                       initialPicture: _player.currentSubPicture,
                       videoHeight: _videoH,
-                    ),
-                  ),
-                // A subtitle inside the video file can't be given the opening line the way a
-                // subtitle file is (data/subtitles/opening_line.dart). For its first ten
-                // seconds the app draws the same words itself, in the subtitles' look, at the
-                // other edge of the picture from where subtitles sit: never on top of a line of
-                // the track's own. Nothing of the engine or the track is touched.
-                if (_embeddedSid != null && _started)
-                  Positioned.fill(
-                    child: IgnorePointer(
-                      child: ValueListenableBuilder<Duration>(
-                        valueListenable: _position,
-                        builder: (context, at, _) => at >= OpeningLine.length
-                            ? const SizedBox.shrink()
-                            : LayoutBuilder(
-                                builder: (context, box) => CaptionOverlay.captionLines(OpeningLine.text, box.biggest, atTop: !AppSettings.subtitleTop.value),
-                              ),
-                      ),
                     ),
                   ),
                 // Top: back, and the lock's button.
