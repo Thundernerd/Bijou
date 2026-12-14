@@ -13,12 +13,6 @@ void MpvPlayerPluginRegisterWithRegistrar(FlutterDesktopPluginRegistrarRef regis
       flutter::PluginRegistrarManager::GetInstance()->GetRegistrar<flutter::PluginRegistrarWindows>(registrar));
 }
 
-void MpvAudioPlayerPluginRegisterWithRegistrar(FlutterDesktopPluginRegistrarRef registrar) {
-  mpv::MpvPlayerPlugin::RegisterWithRegistrar(
-      flutter::PluginRegistrarManager::GetInstance()->GetRegistrar<flutter::PluginRegistrarWindows>(registrar),
-      "vyse/mpv_audio_player", /*audio_only=*/true);
-}
-
 // VyseTV: a separate audio-only core that plays nothing out loud: it decodes stretches of a
 // video's sound to a file (ao=pcm) for subtitle sync by ear.
 void MpvAudioListenerPluginRegisterWithRegistrar(FlutterDesktopPluginRegistrarRef registrar) {
@@ -31,15 +25,12 @@ namespace mpv {
 
 namespace {
 constexpr UINT kPlatformTaskMessage = WM_APP + 0x04D0;
-constexpr UINT kAudioPlatformTaskMessage = WM_APP + 0x04D1;
 // VyseTV: each plugin needs its own wake-up message; the window-proc delegate
 // that matches one consumes it, so two cores can't share an ID.
 constexpr UINT kAudioListenerPlatformTaskMessage = WM_APP + 0x04D3;
 
-UINT PlatformTaskMessageFor(const std::string& channel_name, bool audio_only) {
-  if (!audio_only) return kPlatformTaskMessage;
-  if (channel_name == "vyse/mpv_audio_listener") return kAudioListenerPlatformTaskMessage;
-  return kAudioPlatformTaskMessage;
+UINT PlatformTaskMessageFor(bool audio_only) {
+  return audio_only ? kAudioListenerPlatformTaskMessage : kPlatformTaskMessage;
 }
 }  // namespace
 
@@ -54,7 +45,7 @@ MpvPlayerPlugin::MpvPlayerPlugin(
     : registrar_(registrar),
       platform_thread_id_(::GetCurrentThreadId()),
       audio_only_(audio_only),
-      platform_task_message_(PlatformTaskMessageFor(channel_name, audio_only)) {
+      platform_task_message_(PlatformTaskMessageFor(audio_only)) {
   method_channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
       registrar->messenger(), channel_name, &flutter::StandardMethodCodec::GetInstance());
 

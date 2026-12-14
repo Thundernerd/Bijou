@@ -305,8 +305,6 @@ class AppSettings {
   static final upscaler = Setting<String>('play.upscaler', 'none');
   static final ambientLight = Setting<bool>('play.ambient', false);
 
-  /// When the queue runs out, keep going with songs like the last one.
-  static final musicAutoplay = Setting<bool>('music.autoplay', true);
 
   /// Debrid (Settings → Debrid): which service, and whether torrents go through it. On this
   /// device only, like the key itself (in the keychain).
@@ -388,7 +386,7 @@ class AppSettings {
         subtitleBackground, subtitleFont, subtitleBold, subtitleItalic, subtitleBackColor, subtitleOutline, subtitleOutlineColor,
         subtitleShadow, subtitleShadowColor, subtitleBlur, subtitleSpacing, subtitleTop, subtitleLift, subtitleOnPicture, subtitleAss,
         audioDelayMs, audioPassthrough, audioChannels, hdrOutput, matchRefreshRate, playerEngine, mpvHandOver, tvConverter, videoDecoding, leanMotion, frameTiming, renderer, pictureShape, playSideways, autoPip, preferExternalPlayer, externalPlayerName, volumeLevelling,
-        upscaler, ambientLight, musicAutoplay, debridProvider, debridOn, syncDebridKeys, addonsAutoUpdate, updateAuto, updateSkipped, addonsRefreshed,
+        upscaler, ambientLight, debridProvider, debridOn, syncDebridKeys, addonsAutoUpdate, updateAuto, updateSkipped, addonsRefreshed,
         hideSpoilers, hideCopyAndDownload, disableTorrentDebrid, disableLiveTvSources,
         torrentMemory, torrentPreload, torrentConnections, torrentUpload, torrentTrackers, publicTrackers, myListGrid, myListSort, animeAdult, animeAudio,
         usenetAllowPrivate, usenetSearchUserAgent, usenetDownloadUserAgent, usenetFallback, usenetFallbackMax, usenetHoleFilling, usenetMaxMissing,

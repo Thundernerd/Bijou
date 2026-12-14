@@ -45,11 +45,11 @@ internal fun completeMpvPropertyNotInitialized(result: MethodChannel.Result) {
 
 /**
  * Channel plumbing for [MpvPlayerCore]. The default instance is the video
- * player; the [audioOnly] instance (see [MpvAudioPlayerPlugin]) drives the
- * dedicated music core on its own channel pair with two lifecycle
+ * player; the [audioOnly] instance (MainActivity's MpvAudioListenerPlugin) drives the
+ * dedicated audio core on its own channel pair with two lifecycle
  * differences:
  * - the core is built on the application context, not the Activity, so
- *   background music playback survives activity teardown — it is only
+ *   it survives activity teardown — it is only
  *   disposed on explicit Dart `dispose` or engine detach, never in
  *   [onDetachedFromActivity];
  * - all video-only surface work is skipped inside the core.
@@ -63,7 +63,7 @@ open class MpvPlayerPlugin(
   ActivityAware,
   com.vyse.player.shared.PlayerDelegate {
 
-  private val tag = if (audioOnly) "MpvAudioPlayerPlugin" else "MpvPlayerPlugin"
+  private val tag = if (audioOnly) "MpvAudioListenerPlugin" else "MpvPlayerPlugin"
 
   private val channels = PlayerChannelBinding(channelBase, this, this, tag)
   private var playerCore: MpvPlayerCore? = null
@@ -124,10 +124,10 @@ open class MpvPlayerPlugin(
    *
    * Registered on the *application* context rather than the Activity, and
    * from the base class so both instances get one: the audio-only core
-   * deliberately outlives the activity (background music), which is exactly
+   * deliberately outlives the activity, which is exactly
    * the case where handing native buffers back matters most. Both plugin
    * instances are separate registrations on the same engine
-   * ([MpvAudioPlayerPlugin] is a distinct class for that reason), so each
+   * (MpvAudioListenerPlugin is a distinct class for that reason), so each
    * callback only ever touches its own core.
    */
   private val memoryCallbacks = object : ComponentCallbacks2 {
@@ -188,8 +188,8 @@ open class MpvPlayerPlugin(
   }
 
   override fun onDetachedFromActivity() {
-    // The audio-only core deliberately outlives the activity (background
-    // music); it is torn down on engine detach / Dart dispose instead.
+    // The audio-only core deliberately outlives the activity;
+    // it is torn down on engine detach / Dart dispose instead.
     if (!audioOnly) {
       disposeCoreForTeardown()
     }
@@ -701,7 +701,7 @@ open class MpvPlayerPlugin(
       return
     }
 
-    // The audio instance may run without an Activity (background music), so
+    // The audio instance may run without an Activity, so
     // resolve SAF content URIs through the application context there.
     val contentResolver = (if (audioOnly) applicationContext else activity)?.contentResolver
     if (contentResolver == null) {
@@ -766,11 +766,3 @@ open class MpvPlayerPlugin(
     channels.emitEvent(name, data)
   }
 }
-
-/**
- * The audio-only music instance on `vyse/mpv_audio_player[/events]`.
- * A distinct class (not just a configured [MpvPlayerPlugin]) because
- * FlutterEngine's plugin registry keys plugins by class and would silently
- * drop a second [MpvPlayerPlugin] registration.
- */
-class MpvAudioPlayerPlugin : MpvPlayerPlugin(channelBase = "vyse/mpv_audio_player", audioOnly = true)

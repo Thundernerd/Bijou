@@ -1,12 +1,10 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../core/format.dart';
 import '../core/theme.dart';
 import '../data/app_settings.dart';
-import '../data/music/music_player.dart';
 import '../dpad/dpad_seek.dart';
-import '../core/platform/platform_detector.dart' show PlatformDetector;
-import 'music_widgets.dart';
 
 /// Seek slider with elapsed / remaining times, for any player.
 class SeekBar extends StatefulWidget {
@@ -74,39 +72,4 @@ class _SeekBarState extends State<SeekBar> {
           },
         ),
       );
-}
-
-/// The mini player for what plays.
-class ActiveMiniPlayer extends StatelessWidget {
-  const ActiveMiniPlayer({super.key});
-
-  @override
-  Widget build(BuildContext context) => const MiniPlayer();
-}
-
-/// On a TV no bar floats over the pages (there it could not be put away). Music shows what is
-/// playing at the top of its own page instead, while something is: OK on it opens the full
-/// player (the cover and the seek bar), its buttons pause, skip and close. Elsewhere this is
-/// nothing.
-class TvNowPlaying extends StatelessWidget {
-  const TvNowPlaying({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    if (!PlatformDetector.isTV()) return const SizedBox.shrink();
-    return ListenableBuilder(
-      listenable: MusicPlayer.instance,
-      builder: (context, _) {
-        final on = MusicPlayer.instance.current != null;
-        if (!on) return const SizedBox.shrink();
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 24),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 620), child: const MiniPlayer()),
-          ),
-        );
-      },
-    );
-  }
 }

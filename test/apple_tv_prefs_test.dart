@@ -184,14 +184,14 @@ void main() {
   test("UserDefaults that already outgrew it (1.0.9) is moved into the file at the first start, the biggest first", () async {
     final defaults = _UserDefaults({
       'flutter.watch.progress': 'w' * (900 * 1024),
-      'flutter.music.music_like': 'm' * 60000,
+      'flutter.manga.favorites': 'm' * 60000,
       'flutter.sync.known.u1': '{"progress":{}}',
       'flutter.vyse.auth': '{"token":"t"}',
       'flutter.look.theme': 'bloom',
     });
     final (store, prefs) = await start(defaults);
     expect(prefs.getString('watch.progress')!.length, 900 * 1024);
-    expect(prefs.getString('music.music_like')!.length, 60000);
+    expect(prefs.getString('manga.favorites')!.length, 60000);
     final kept = await defaults.all();
     expect(kept.keys.toSet(), {'flutter.vyse.auth', 'flutter.look.theme'});
     final saved = (json.decode(await file().readAsString()) as Map)['prefs'] as Map;

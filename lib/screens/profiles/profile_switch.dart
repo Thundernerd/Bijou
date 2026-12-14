@@ -19,8 +19,6 @@ import '../../data/manga/sites/site_list.dart' show MangaSites;
 import '../../data/merge/cross_source_merge.dart' show MergedMangaLinks, MergedNovelLinks;
 import '../../data/novel/novel_library.dart' show NovelFavorites, NovelHistory, NovelReaderSettings, NovelSourcesPrefs;
 import '../../data/translation/translation_settings.dart' show AiTranslationSettings;
-import '../../data/music/music_library.dart';
-import '../../data/music/music_player.dart';
 import '../../data/playback/watch_progress.dart';
 import '../../data/profiles/profiles.dart';
 import '../../data/trackers/tracker_hub.dart';
@@ -33,9 +31,6 @@ Future<void> switchProfile(String id) async {
   if (id == Profiles.active.value) return;
   // what plays stops
   MiniPlayer.close();
-  await Future.wait([
-    MusicPlayer.stopIfAny().catchError((Object _) {}),
-  ]);
   // no syncing while the data changes hands
   AccountSync.pause();
   LanBubbleSync.pause();
@@ -53,7 +48,6 @@ Future<void> switchProfile(String id) async {
       WatchProgress.reload(),
       UpNext.reload(),
       MyList.reload(),
-      MusicLibrary.reload(),
       MangaFavorites.reload(),
       MangaSites.reload(),
       NovelFavorites.reload(),

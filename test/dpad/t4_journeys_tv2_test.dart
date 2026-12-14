@@ -1,7 +1,7 @@
 // T4 for the second round of TV feedback (a tester's 55" TCL, 2026-11-17): the manga reader (it
 // ran out of memory, and the remote's keys turned chapters), the picture shaking when the audio
-// track changed with an upscaler on, the Skip buttons, and Music's player on a TV. The bed
-// is told it is a TV, as in phase 11.
+// track changed with an upscaler on, and the Skip buttons. The bed is told it is a TV, as in
+// phase 11.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,15 +9,10 @@ import 'package:vyse_tv/core/nav.dart';
 import 'package:vyse_tv/data/app_settings.dart';
 import 'package:vyse_tv/data/playback/intro_db.dart';
 import 'package:vyse_tv/mpv/mpv.dart' as pz;
-import 'package:vyse_tv/dpad/dpad_seek.dart';
 import 'package:vyse_tv/core/platform/platform_detector.dart';
 import 'package:vyse_tv/screens/manga/manga_reader_page.dart';
-import 'package:vyse_tv/screens/music/music_player_page.dart';
-import 'package:vyse_tv/widgets/playback_widgets.dart' show ActiveMiniPlayer, TvNowPlaying;
 import 'package:vyse_tv/widgets/common.dart';
-import 'package:vyse_tv/widgets/music_widgets.dart' show MiniPlayer;
 
-import 'bed/phase7_pages.dart' show startMusic, quiet;
 import 'bed/phase8_pages.dart' show openSettings;
 import 'harness.dart';
 
@@ -205,24 +200,5 @@ void main() {
     await Bed.ok(t);
     expect(AppSettings.skipButtonsOff.value, 'credits', reason: 'and back on');
     expect(skipOffered(SegmentKind.recap), isTrue);
-  }, variant: tv);
-
-  testWidgets('on a TV, Music shows the song playing at its top; OK on it opens the full player, with the seek bar and no volume', (t) async {
-    await Bed.pumpShell(t);
-    await startMusic(t);
-    await Bed.openSection(t, 'music');
-    await Bed.settle(t, rounds: 4);
-    final bar = find.descendant(of: find.byType(TvNowPlaying), matching: find.byType(MiniPlayer));
-    expect(bar, findsOneWidget, reason: 'the song playing, at the top of Music');
-    expect(find.byType(ActiveMiniPlayer), findsNothing, reason: 'and still no bar floating over every page');
-    await Bed.focus(t, find.descendant(of: bar, matching: find.byType(Pressable)).first);
-    await Bed.ok(t);
-    expect(find.byType(MusicPlayerPage), findsOneWidget, reason: 'OK opens the full player: the cover and the seek bar');
-    expect(find.byType(DpadSeekStop), findsWidgets, reason: 'a seek bar the remote can use');
-    expect(find.byWidgetPredicate((w) => w.runtimeType.toString() == '_Volume'), findsNothing, reason: 'the remote sets a TV’s volume');
-    await Bed.back(t);
-    expect(find.byType(MusicPlayerPage), findsNothing);
-    await t.pumpWidget(const SizedBox());
-    await quiet(t);
   }, variant: tv);
 }

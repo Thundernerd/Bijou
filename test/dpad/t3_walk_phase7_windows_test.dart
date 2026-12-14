@@ -1,5 +1,4 @@
-// T3 for phase 7 on a desktop: Music (its own frame) and Manga, with their players
-// and the reader, each walked with arrows only (see bed/walker.dart, bed/phase7_pages.dart).
+// T3 for phase 7 on a desktop: Manga and its reader, each walked with arrows only (see bed/walker.dart, bed/phase7_pages.dart).
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -34,7 +33,6 @@ void main() {
       for (final p in report.problems) {
         debugPrint('PROBLEM $p', wrapWidth: 2000);
       }
-      await quiet(t);
       report.expectClean();
     }, variant: OnScreens([Screens.desktop]));
   }

@@ -121,16 +121,12 @@ const autofocus = <Reviewed>[
       'The PIN box of a Plex Home profile: the box is the one thing in its dialog.'),
   Reviewed('lib/screens/profile/profile_page.dart', 'autofocus: true,', 7,
       'Seven boxes that are about one text field and open with the caret in it: the new display name, the font search, the word that confirms deleting the account, your torrent trackers (Down leaves it with the caret at the end), your FebBox token, your TMDB key, and your own DNS-over-HTTPS server.'),
-  Reviewed('lib/screens/music/music_player_page.dart', 'autofocus: true,', 1,
-      'The same for the music player (Left and Right seek five seconds).'),
   Reviewed('lib/screens/novel/novel_reader_page.dart', 'autofocus: true,', 1,
       'The novel reader: focus rests on the page while reading (its keys scroll and change chapter). Not a focus stop.'),
   Reviewed('lib/screens/manga/manga_reader_page.dart', 'autofocus: true,', 1,
       'The reader: focus rests on the page while reading (the arrows turn pages). Not a focus stop.'),
   Reviewed('lib/screens/manga/manga_details_page.dart', 'autofocus: true,', 1,
       'The page-wide key handler of a manga series (Escape leaves), holding focus while a mouse is in charge. Not a focus stop.'),
-  Reviewed('lib/screens/music/music_ui.dart', "TextField(controller: _name, autofocus: true, maxLength: 80, decoration: _field('Name'), onSubmitted: (_) => _save()),", 1,
-      'The "new playlist" box opens with the caret in its name field, as a form should.'),
   Reviewed('lib/screens/profile/avatar_picker.dart', 'autofocus: true,', 1,
       'The link of a picture: the box is about one text field, and opens with the caret in it.'),
 ];
@@ -185,14 +181,13 @@ void main() {
   });
 
   test('the tests and the kit keep out of lib/services and lib/models', () {
-    // The one way in that is allowed: the bed names a few plain data types (a song, a manga and its
+    // The one way in that is allowed: the bed names a few plain data types (a manga and its
     // chapters) so it can hand made-up ones to the pages that take one. Their shapes came from
     // the analyzer's own messages, not from reading the files. Nothing else in the tests, the kit
     // or the tool may import from either folder.
     const allowed = {
       "import 'package:vyse_tv/models/manga/manga.dart';",
       "import 'package:vyse_tv/models/manga/manga_chapter.dart';",
-      "import 'package:vyse_tv/models/music/music_track.dart';",
     };
     final bad = <String>[];
     for (final root in const ['test/dpad', 'lib/dpad', 'tool']) {

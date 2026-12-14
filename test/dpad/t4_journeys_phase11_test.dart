@@ -9,11 +9,9 @@ import 'package:vyse_tv/core/platform/platform_detector.dart';
 import 'package:vyse_tv/screens/home/home_page.dart';
 import 'package:vyse_tv/screens/details/details_page.dart';
 import 'package:vyse_tv/screens/details/person_page.dart';
-import 'package:vyse_tv/widgets/playback_widgets.dart' show ActiveMiniPlayer;
 import 'package:vyse_tv/widgets/common.dart';
 import 'package:vyse_tv/screens/search/search_page.dart';
 
-import 'bed/phase7_pages.dart' show startMusic, quiet;
 import 'harness.dart';
 
 bool _typing() => FocusManager.instance.primaryFocus?.context?.findAncestorStateOfType<EditableTextState>() != null;
@@ -74,15 +72,6 @@ void main() {
     await Bed.settle(t, rounds: 3);
     expect(subs(), before, reason: 'the subtitles were not moved as the controls hid and came back');
     await Bed.closePlayer(t);
-  }, variant: tv);
-
-  testWidgets('on a TV there is no floating music bar over the pages (Music has its own)', (t) async {
-    await Bed.pumpShell(t);
-    await startMusic(t);
-    await Bed.settle(t, rounds: 3);
-    expect(find.byType(ActiveMiniPlayer), findsNothing);
-    await t.pumpWidget(const SizedBox());
-    await quiet(t);
   }, variant: tv);
 
   testWidgets('the rings on a title’s tabs and on a biography’s Read more sit evenly round their words', (t) async {

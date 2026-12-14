@@ -2,9 +2,7 @@
 // - the usage count (lib/data/usage/usage_count.dart): what is sent, how often, and the switch;
 // - AniList for manga (lib/data/trackers/anime_rules.dart): which series a manga's name is,
 //   and what a chapter read changes;
-// - songs ticked in a list (lib/widgets/track_selection.dart);
-// - the Updated sort of Movies and TV shows (lib/data/catalog/discover.dart);
-// - lyrics left where the person put them (lib/widgets/follow_hold.dart).
+// - the Updated sort of Movies and TV shows (lib/data/catalog/discover.dart).
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -15,11 +13,7 @@ import 'package:vyse_tv/data/app_settings.dart';
 import 'package:vyse_tv/data/catalog/discover.dart';
 import 'package:vyse_tv/data/trackers/anime_rules.dart';
 import 'package:vyse_tv/data/usage/usage_count.dart';
-import 'package:vyse_tv/models/music/music_track.dart';
-import 'package:vyse_tv/widgets/follow_hold.dart';
-import 'package:vyse_tv/widgets/track_selection.dart';
 
-MusicTrack _song(int i) => MusicTrack.fromJson({'id': 's$i', 'title': 'Song $i', 'artist': 'Someone', 'album': 'An album', 'durationSeconds': 200});
 
 void main() {
   group('the usage count', () {
@@ -146,63 +140,6 @@ void main() {
     });
   });
 
-  group('songs ticked in a list', () {
-    final list = [for (var i = 0; i < 8; i++) _song(i)];
-
-    test('a tick starts selecting; the same row again unticks; Done ends it', () {
-      final s = TrackSelection();
-      var heard = 0;
-      s.addListener(() => heard++);
-      expect(s.on, isFalse);
-      s.toggle(list, 2);
-      expect((s.on, s.count, s.has(list[2])), (true, 1, true));
-      s.toggle(list, 5);
-      s.toggle(list, 2);
-      expect((s.count, s.has(list[2]), s.has(list[5])), (1, false, true));
-      expect(s.on, isTrue, reason: 'unticking the last one does not end selecting: the bar stays to pick again');
-      s.done();
-      expect((s.on, s.count), (false, 0));
-      expect(heard, 4);
-    });
-
-    test('what is ticked comes out in the order of the list, whatever order it was ticked in', () {
-      final s = TrackSelection();
-      for (final i in [6, 1, 4]) {
-        s.toggle(list, i);
-      }
-      expect([for (final t in s.tracks) t.id], ['s1', 's4', 's6']);
-    });
-
-    test('Shift ticks everything from the last one touched; Select all and none', () {
-      final s = TrackSelection();
-      s.toggle(list, 5);
-      s.through(list, 2);
-      expect([for (final t in s.tracks) t.id], ['s2', 's3', 's4', 's5']);
-      s.through(list, 7);
-      expect(s.count, 8 - 2);
-      expect(s.all, isFalse);
-      s.tickAll();
-      expect((s.all, s.count), (true, 8));
-      s.untickAll();
-      expect((s.count, s.on), (0, true));
-    });
-
-    test('a page\'s Select button starts with nothing ticked, and Select all means its list', () {
-      final s = TrackSelection();
-      s.begin(list);
-      expect((s.on, s.count), (true, 0));
-      s.tickAll();
-      expect(s.count, 8);
-    });
-
-    test('a song that is twice in a playlist is one song', () {
-      final twice = [_song(1), _song(2), _song(1)];
-      final s = TrackSelection()..begin(twice);
-      s.tickAll();
-      expect([for (final t in s.tracks) t.id], ['s1', 's2']);
-    });
-  });
-
   group('Updated', () {
     test('sits between Top rated and Newest, as asked', () {
       final names = [for (final s in SortBy.values) s.label];
@@ -244,17 +181,5 @@ void main() {
       expect(f.containsKey('with_release_type'), isFalse);
       expect(f['sort_by'], 'primary_release_date.desc');
     });
-  });
-
-  test('lyrics scrolled by hand are left alone for a while, and follow again at once when a line is picked', () async {
-    final hold = FollowHold(hold: const Duration(milliseconds: 120));
-    expect(hold.held, isFalse);
-    hold.touched();
-    expect(hold.held, isTrue);
-    await Future<void>.delayed(const Duration(milliseconds: 160));
-    expect(hold.held, isFalse, reason: 'left alone long enough, they follow the song again');
-    hold.touched();
-    hold.release();
-    expect(hold.held, isFalse);
   });
 }

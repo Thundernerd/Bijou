@@ -16,7 +16,7 @@ G_BEGIN_DECLS
 /// video path - where it cannot be brought up, initialize() fails with
 /// VIDEO_PLANE_UNSUPPORTED naming the reason rather than degrading to
 /// something the user cannot see. See start_video_plane() for the conditions.
-/// The audio-only instance (music playback) skips all video work and runs mpv
+/// The audio-only instance skips all video work and runs mpv
 /// with video disabled.
 
 #define MPV_PLUGIN_TYPE (mpv_plugin_get_type())
@@ -29,9 +29,6 @@ MpvPlugin* mpv_plugin_new(FlPluginRegistrar* registrar, const gchar* channel_nam
 
 /// Registers the video plugin with Flutter.
 void mpv_plugin_register_with_registrar(FlPluginRegistrar* registrar);
-
-/// Registers the audio-only (music) plugin with Flutter.
-void mpv_audio_plugin_register_with_registrar(FlPluginRegistrar* registrar);
 
 // VyseTV: the core that decodes a video's sound for subtitle sync, channel vyse/mpv_audio_listener.
 void mpv_audio_listener_plugin_register_with_registrar(FlPluginRegistrar* registrar);

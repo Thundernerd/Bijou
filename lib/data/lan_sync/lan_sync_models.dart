@@ -57,7 +57,6 @@ abstract final class LanSyncCategories {
   static const manga = 'manga';
   static const novels = 'novels';
   static const liveTv = 'live_tv';
-  static const music = 'music';
   static const settings = 'settings';
 
   static const List<LanSyncCategory> all = [
@@ -82,11 +81,6 @@ abstract final class LanSyncCategories {
       subtitle: 'Syncs favorite channels, Xtream/MAC portals, M3U playlists, spotlight & channel grid settings.',
     ),
     LanSyncCategory(
-      id: music,
-      title: 'Music',
-      subtitle: 'Syncs liked songs, custom & saved playlists, saved albums/artists & play history. Offline audio downloads stay local.',
-    ),
-    LanSyncCategory(
       id: settings,
       title: 'App Settings & Addons',
       subtitle: 'Syncs theme, UI layout, player & subtitle defaults, source order, debrid/torrent/usenet prefs, addons & user-only mode. Profile/device names stay local.',
@@ -98,7 +92,6 @@ abstract final class LanSyncCategories {
     'manga_fav' || 'manga_read' || 'manga_sites' || 'manga_merged' => manga,
     'novel_fav' || 'novel_read' || 'novel_prefs' || 'novel_merged' => novels,
     'live_fav' || 'iptv_settings' || 'iptv_portals' || 'iptv_m3u' => liveTv,
-    'music_like' || 'music_pl' || 'music_album' || 'music_artist' || 'music_savedpl' || 'music_history' => music,
     'settings' => settings,
     _ => kind,
   };

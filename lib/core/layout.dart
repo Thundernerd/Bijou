@@ -49,18 +49,6 @@ bool get playersCanMinimize => !PlatformDetector.isTV();
 /// shell's rail, bars and glow step aside while it's above zero.
 final fullWindow = ValueNotifier<int>(0);
 
-/// A part of the window that lays out its own pages (the music frame, beside its sidebar):
-/// pages inside start [inset] from its left edge, with no window chrome above them.
-class LayoutFrame extends InheritedWidget {
-  const LayoutFrame({super.key, required this.inset, required super.child});
-  final double inset;
-
-  static LayoutFrame? of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<LayoutFrame>();
-
-  @override
-  bool updateShouldNotify(LayoutFrame old) => old.inset != inset;
-}
-
 class Layout {
   static const railCollapsed = 72.0;
   static const railExpanded = 280.0;
@@ -82,14 +70,14 @@ class Layout {
   static bool isPhone(BuildContext context) => of(context) == FormFactor.phone;
 
   /// Left edge of page content, clearing the floating rail.
-  static double inset(BuildContext context) => LayoutFrame.of(context)?.inset ?? switch (of(context)) {
+  static double inset(BuildContext context) => switch (of(context)) {
         FormFactor.phone => 16,
         FormFactor.tablet => railCollapsed + 24,
         FormFactor.desktop => railCollapsed + 38,
       };
 
   /// Space eaten at the top by window chrome or the status bar.
-  static double topChrome(BuildContext context) => LayoutFrame.of(context) != null ? 0 : windowChrome(context);
+  static double topChrome(BuildContext context) => windowChrome(context);
 
   /// Window chrome / status bar only (same as [topChrome] now that the nav lives in the rail).
   static double windowChrome(BuildContext context) {

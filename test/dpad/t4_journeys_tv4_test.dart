@@ -239,7 +239,7 @@ void main() {
     expect(Bed.http.seen.where((r) => r.contains('anilist')), isNotEmpty, reason: 'Anime searched for it');
 
     // and every other page with a search box has one
-    for (final section in const ['music', 'manga', 'live', 'history', 'list']) {
+    for (final section in const ['manga', 'live', 'history', 'list']) {
       await Bed.openSection(t, section);
       await Bed.settle(t, rounds: 4);
       if (section == 'live') {

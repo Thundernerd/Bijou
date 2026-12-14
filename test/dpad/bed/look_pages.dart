@@ -183,34 +183,21 @@ Future<void> lookAtPhase6(WidgetTester t) async {
   }
 }
 
-/// Music and Manga, their players and the reader, with focus on them.
+/// Manga and its reader, with focus on them.
 Future<void> lookAtPhase7(WidgetTester t) async {
   for (final page in phase7Pages.entries) {
-    Future<void> look() async {
-      await page.value(t);
-      final name = page.key.toLowerCase().replaceAll(RegExp('[^a-z0-9]+'), '_');
-      await Bed.dpadMode(t);
-      await Bed.settle(t, rounds: 2);
-      if (page.key.contains('reader')) await Bed.ok(t);
-      await Bed.down(t);
-      await Bed.picture(t, 'phase7/${name}_1');
-      await Bed.down(t, times: 2);
-      await Bed.right(t);
-      await Bed.picture(t, 'phase7/${name}_2');
-      await quiet(t);
-      await t.pumpWidget(const SizedBox());
-      await t.pump(const Duration(milliseconds: 100));
-    }
-
-    // Music's own player bar is a fixed 528 points wide in its middle: in a window narrower
-    // than about 1340 its row is too wide by a few dozen points while a song is on, with or
-    // without a D-pad. A layout matter on the plan's follow-up list, not something to hide.
-    final barTooWide = page.key == 'Music, with a song on' && OnScreens.current.size.width >= 1100 && OnScreens.current.size.width < 1340;
-    if (barTooWide) {
-      await Bed.overflows(look);
-    } else {
-      await look();
-    }
+    await page.value(t);
+    final name = page.key.toLowerCase().replaceAll(RegExp('[^a-z0-9]+'), '_');
+    await Bed.dpadMode(t);
+    await Bed.settle(t, rounds: 2);
+    if (page.key.contains('reader')) await Bed.ok(t);
+    await Bed.down(t);
+    await Bed.picture(t, 'phase7/${name}_1');
+    await Bed.down(t, times: 2);
+    await Bed.right(t);
+    await Bed.picture(t, 'phase7/${name}_2');
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(milliseconds: 100));
   }
 }
 

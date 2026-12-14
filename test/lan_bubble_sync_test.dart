@@ -9,13 +9,11 @@ import 'package:vyse_tv/data/lan_sync/lan_bubble_sync.dart';
 import 'package:vyse_tv/data/lan_sync/lan_sync_models.dart';
 import 'package:vyse_tv/data/live_tv/live_favorites.dart';
 import 'package:vyse_tv/data/manga/sites/site_list.dart';
-import 'package:vyse_tv/data/music/music_library.dart';
 import 'package:vyse_tv/data/novel/novel_library.dart';
 import 'package:vyse_tv/data/playback/watch_progress.dart';
 import 'package:vyse_tv/data/profiles/profiles.dart';
 import 'package:vyse_tv/models/iptv/iptv_models.dart';
 import 'package:vyse_tv/models/iptv/m3u_models.dart';
-import 'package:vyse_tv/models/music/music_track.dart';
 import 'package:vyse_tv/screens/profile/lan_sync_settings.dart';
 import 'package:vyse_tv/services/iptv/iptv_controller.dart';
 import 'package:vyse_tv/services/iptv/iptv_settings.dart';
@@ -525,49 +523,49 @@ void main() {
             expect(nodeB.config.value.bubbleId, tokenA.bubbleId);
 
             // 6) Verify per-category sync toggles isolate disabled categories without deleting peer data
-            final musicARev = ValueNotifier(0);
-            final musicBRev = ValueNotifier(0);
-            final musicA = <String, Map<String, dynamic>>{'song_1': {'t': 'Track One', 'u': 1000}};
-            final musicB = <String, Map<String, dynamic>>{};
+            final listARev = ValueNotifier(0);
+            final listBRev = ValueNotifier(0);
+            final listA = <String, Map<String, dynamic>>{'film_1': {'t': 'Film One', 'u': 1000}};
+            final listB = <String, Map<String, dynamic>>{};
             nodeA.attachSources([
               SyncSource(
-                kind: 'music_like',
-                snapshot: () async => {for (final e in musicA.entries) e.key: Map<String, dynamic>.from(e.value)},
+                kind: 'mylist',
+                snapshot: () async => {for (final e in listA.entries) e.key: Map<String, dynamic>.from(e.value)},
                 apply: (k, d) async {
                   if (d == null) {
-                    musicA.remove(k);
+                    listA.remove(k);
                   } else {
-                    musicA[k] = Map<String, dynamic>.from(d);
+                    listA[k] = Map<String, dynamic>.from(d);
                   }
-                  musicARev.value++;
+                  listARev.value++;
                 },
-                changes: musicARev,
+                changes: listARev,
               ),
             ]);
             nodeB.attachSources([
               SyncSource(
-                kind: 'music_like',
-                snapshot: () async => {for (final e in musicB.entries) e.key: Map<String, dynamic>.from(e.value)},
+                kind: 'mylist',
+                snapshot: () async => {for (final e in listB.entries) e.key: Map<String, dynamic>.from(e.value)},
                 apply: (k, d) async {
                   if (d == null) {
-                    musicB.remove(k);
+                    listB.remove(k);
                   } else {
-                    musicB[k] = Map<String, dynamic>.from(d);
+                    listB[k] = Map<String, dynamic>.from(d);
                   }
-                  musicBRev.value++;
+                  listBRev.value++;
                 },
-                changes: musicBRev,
+                changes: listBRev,
               ),
             ]);
 
-            await nodeB.setCategoryEnabled(LanSyncCategories.music, false);
+            await nodeB.setCategoryEnabled(LanSyncCategories.video, false);
             await nodeB.syncAllPeers();
-            expect(musicB.containsKey('song_1'), isFalse);
-            expect(musicA.containsKey('song_1'), isTrue);
+            expect(listB.containsKey('film_1'), isFalse);
+            expect(listA.containsKey('film_1'), isTrue);
 
-            await nodeB.setCategoryEnabled(LanSyncCategories.music, true);
+            await nodeB.setCategoryEnabled(LanSyncCategories.video, true);
             await nodeB.syncAllPeers();
-            expect(musicB['song_1']?['t'], 'Track One');
+            expect(listB['film_1']?['t'], 'Film One');
           } finally {
             joinClient.close(force: true);
           }
@@ -652,7 +650,6 @@ void main() {
           'iptv_settings',
           'iptv_portals',
           'iptv_m3u',
-          for (final s in MusicLibrary.syncSources) s.kind,
         ];
 
         List<SyncSource> sourcesB() => [
@@ -695,7 +692,6 @@ void main() {
         await NovelSourcesPrefs.reload();
         await LiveFavorites.reload();
         await IptvSettings.initialize();
-        await MusicLibrary.reload();
 
         final firstSite = MangaSites.all.first;
         await MangaSites.togglePin(firstSite);
@@ -762,17 +758,6 @@ void main() {
         );
         await M3uStore.saveAll([smallM3u, hugeM3u]);
 
-        final track = MusicTrack.fromJson(const {
-          'id': 'trk_1',
-          'title': 'Night Drive',
-          'artist': 'Synth',
-          'album': 'Single',
-          'coverUrl': '',
-          'durationSeconds': 210,
-        });
-        MusicLibrary.toggleLike(track);
-        MusicLibrary.recordPlay(track);
-
         List<SyncSource> sourcesA() => [
           SyncSource(kind: 'manga_sites', snapshot: MangaSites.syncSnapshot, apply: MangaSites.syncApply, changes: MangaSites.changes, remoteWinsFirst: true),
           SyncSource(kind: 'novel_prefs', snapshot: NovelSourcesPrefs.syncSnapshot, apply: NovelSourcesPrefs.syncApply, changes: NovelSourcesPrefs.changes, remoteWinsFirst: true),
@@ -780,7 +765,6 @@ void main() {
           SyncSource(kind: 'iptv_settings', snapshot: IptvSettings.syncSnapshot, apply: IptvSettings.syncApply, changes: IptvSettings.changeNotifier, remoteWinsFirst: true),
           SyncSource(kind: 'iptv_portals', snapshot: IptvStore.syncSnapshot, apply: IptvStore.syncApply, changes: IptvStore.changes),
           SyncSource(kind: 'iptv_m3u', snapshot: M3uStore.syncSnapshot, apply: M3uStore.syncApply, changes: M3uStore.changes),
-          ...MusicLibrary.syncSources,
         ];
 
         final nodeA = LanBubbleNode(
@@ -807,7 +791,6 @@ void main() {
           LiveFavorites.debugReset();
           await NovelSourcesPrefs.reload();
           await IptvSettings.initialize();
-          await MusicLibrary.reload();
           await IptvController.instance.reloadFromStorage();
 
           for (final e in (captured['manga_sites'] ?? {}).entries) {
@@ -828,11 +811,6 @@ void main() {
           for (final e in (captured['iptv_m3u'] ?? {}).entries) {
             await M3uStore.syncApply(e.key, e.value);
           }
-          for (final s in MusicLibrary.syncSources) {
-            for (final e in (captured[s.kind] ?? {}).entries) {
-              await s.apply(e.key, e.value);
-            }
-          }
           await IptvController.instance.reloadFromStorage();
 
           // Assert every domain arrived cleanly on Device B
@@ -847,21 +825,17 @@ void main() {
           expect(IptvController.instance.verified.map((v) => v.credKey), contains(portal.credKey));
           expect(IptvController.instance.isFavoritePortal(portal.key), isTrue);
           expect(IptvController.instance.m3uPlaylists.map((p) => p.id), containsAll(['small_1', 'huge_1']));
-          expect(MusicLibrary.isLiked('trk_1'), isTrue);
-          expect(MusicLibrary.history.value.map((h) => h.track.id), contains('trk_1'));
 
           // Verify deletion tombstones remove items cleanly
           await LiveFavorites.syncApply(favCh1.key, null);
           await IptvStore.syncApply('p:${portal.credKey}', null);
           await M3uStore.syncApply('small_1', null);
-          await MusicLibrary.syncSources.last.apply('trk_1', null);
           await IptvController.instance.reloadFromStorage();
 
           expect(LiveFavorites.ids.value.contains(favCh1.key), isFalse);
           expect(IptvController.instance.verified, isEmpty);
           expect(IptvController.instance.isFavoritePortal(portal.key), isFalse);
           expect(IptvController.instance.m3uPlaylists.map((p) => p.id), ['huge_1']);
-          expect(MusicLibrary.history.value, isEmpty);
         } finally {
           await nodeA.dispose();
           await isolatedB.dispose();

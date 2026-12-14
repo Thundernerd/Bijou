@@ -86,7 +86,7 @@ Each does something only on a TV that lacks the real thing:
 |---|---|---|
 | 24, 25 | 2022 to 2025 | Nothing of LG's embedder. The player names its video window in the load request alone, since the call that also names it up front is not there |
 | 22, 23 | 2022, 2023 | That, and the call every request to the compositor is sent with (`wl_proxy_marshal_flags`), written with the older calls it replaced |
-| 5, 6 | 2020, 2021 | Those, and the version the app's window interface is asked for (below). On webOS 5 the TV gives an app one player where newer sets give several, so the film and the music take turns at it: the one that starts takes it, the other shows as paused and picks up where it was when Play is pressed |
+| 5, 6 | 2020, 2021 | Those, and the version the app's window interface is asked for (below). On webOS 5 the TV gives an app one player where newer sets give several, so the film and a sound-only player take turns at it: the one that starts takes it, the other shows as paused and picks up where it was when Play is pressed |
 | 4 | 2018, 2019 | Those; the event loop LG's embedder runs on (webOS 4 has no `libsystemd`, so the app brings a loop of its own with the same ten functions); the drawing-window library under the name webOS 4 has it; and the picture is placed by the TV's media library itself, since webOS 4 has no exported windows |
 
 On webOS 4 the last of those shows: the media library can put the whole picture in a
@@ -325,7 +325,7 @@ listens for.
 | The JavaScript engine for plugins | Built with LG's NDK, every function the app needs present. Never run on a TV |
 | The package for webOS 26 (.ipk) | Built by `tool/webos/build.sh` on GitHub (26 November 2026): 55 MB, 32-bit ARM, the app's code stamped for LG's engine, the torrent engine marked as a program. One tester reports it opening, playing video and streaming a torrent on a webOS 26 set |
 | The package for older webOS | Built the same way, the same day. Checked by name against one firmware of each release from webOS 4.4 on, and started in an emulator as far as the first library only a TV has ("Older webOS" above). A webOS 5.6 tester (27 November): it starts, the menus, search, the manga reader and signing in work; every video and song closed the app (the media library's window, fixed since, not yet tried there); the Magic Remote's pointer did nothing (fixed since, not yet tried there) |
-| Anything else on a TV | Not reported yet: Back, HDR and Dolby Vision, sound formats, music, plugins |
+| Anything else on a TV | Not reported yet: Back, HDR and Dolby Vision, sound formats, plugins |
 
 What only a TV can answer, in the order it would show up:
 
@@ -349,4 +349,3 @@ What only a TV can answer, in the order it would show up:
    Such a track gives the fault "The TV can't play this sound", and another track or source is
    the way out. A second engine that feeds the TV's decoders itself (as mpv and Kodi do on
    webOS) is what would lift that, along with picture subtitles (PGS) and styled ones (ASS).
-8. **Music.** Whether the TV's player takes the audio streams music comes as.

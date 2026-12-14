@@ -16,7 +16,6 @@ import 'package:vyse_tv/widgets/hero_carousel.dart';
 import 'package:vyse_tv/screens/live_tv/live_tv_widgets.dart';
 import 'package:vyse_tv/screens/manga/manga_widgets.dart';
 import 'package:vyse_tv/widgets/media_rows.dart';
-import 'package:vyse_tv/widgets/music_widgets.dart';
 import 'package:vyse_tv/widgets/section_chrome.dart';
 
 import 'harness.dart';
@@ -228,11 +227,6 @@ void main() {
       await _checkStop(t, TagPill('Drama', onTap: () => n++), presses: () => n, shape: _r(14));
       await _show(t, const TagPill('Drama'));
       expect(_node(t, find.byType(FocusableWrapper).first).canRequestFocus, isFalse);
-    }, variant: screen);
-
-    testWidgets('PlayBubble', (t) async {
-      var n = 0;
-      await _checkStop(t, PlayBubble(onTap: () => n++), presses: () => n, shape: _r(21));
     }, variant: screen);
 
     testWidgets('the search box\'s clear button is a stop only while there is text', (t) async {

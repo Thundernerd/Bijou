@@ -19,7 +19,7 @@ import 'package:vyse_tv/widgets/common.dart';
 import 'package:vyse_tv/widgets/service_logos.dart';
 
 import 'bed/phase6_pages.dart' show phase6Pages, pressOn;
-import 'bed/phase7_pages.dart' show phase7Pages, quiet;
+import 'bed/phase7_pages.dart' show phase7Pages;
 import 'bed/phase8_pages.dart' show openSettings;
 import 'harness.dart';
 
@@ -286,7 +286,6 @@ void main() {
         expect(find.byType(ImageFiltered), findsNothing);
         expect(find.byType(BackdropFilter), findsNothing);
         expect(find.byType(ShaderMask).evaluate().where((e) => !inLogo(e)), isEmpty);
-        if (phase7Pages.containsKey(page.key)) await quiet(t);
       } finally {
         debugSemanticsDisableAnimations = null;
       }

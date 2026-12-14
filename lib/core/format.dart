@@ -17,6 +17,14 @@ String fmtCompact(int n) => n >= 1000000
         ? '${(n / 1000).toStringAsFixed(n >= 10000 ? 0 : 1)}K'
         : '$n';
 
+/// 1:05, 1:02:07
+String fmtClock(Duration d) {
+  final s = d.inSeconds;
+  final h = s ~/ 3600, m = (s % 3600) ~/ 60, sec = s % 60;
+  final ss = sec.toString().padLeft(2, '0');
+  return h > 0 ? '$h:${m.toString().padLeft(2, '0')}:$ss' : '$m:$ss';
+}
+
 String fmtMoney(int n) => '\$${fmtCompact(n)}';
 
 /// 40,002

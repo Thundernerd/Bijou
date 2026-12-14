@@ -4,9 +4,9 @@
   import FlutterMacOS
 #endif
 
-/// Flutter plugin for the dedicated audio-only mpv core (music playback).
+/// Flutter plugin for the dedicated audio-only mpv core.
 ///
-/// Registers `vyse/mpv_audio_player` + `/events` and delegates all
+/// Registers `vyse/mpv_audio_listener` + `/events` and delegates all
 /// generic property/command/observe traffic to the shared [MpvPluginShared]
 /// handlers. There is no render layer, so the visual hooks are no-ops and
 /// `setVisible`/`updateFrame` succeed without doing anything. Shared across
@@ -27,17 +27,10 @@ class MpvAudioPlayerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, MpvPl
 
   // MARK: - FlutterPlugin Registration
 
+  /// VyseTV: this core plays nothing out loud: it decodes stretches of a video's sound to a file
+  /// (ao=pcm) for subtitle sync by ear.
   static func register(with registrar: FlutterPluginRegistrar) {
-    register(with: registrar, channel: "vyse/mpv_audio_player")
-  }
-
-  /// VyseTV: a separate audio-only core that plays nothing out loud: it decodes stretches of a
-  /// video's sound to a file (ao=pcm) for subtitle sync by ear.
-  static func registerListener(with registrar: FlutterPluginRegistrar) {
-    register(with: registrar, channel: "vyse/mpv_audio_listener")
-  }
-
-  private static func register(with registrar: FlutterPluginRegistrar, channel: String) {
+    let channel = "vyse/mpv_audio_listener"
     #if os(macOS)
       let messenger = registrar.messenger
     #else

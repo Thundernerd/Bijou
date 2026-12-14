@@ -1,29 +1,15 @@
-// T4 for phase 7: journeys through Music (its own frame and its players)
-// and the manga reader with arrows, OK and Back only. Nothing plays in the bed (no YouTube
-// Music, no audio engine): the players have a song, a queue and all their controls.
+// T4 for phase 7: journeys through the manga reader with arrows, OK and Back only.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vyse_tv/data/music/music_player.dart';
 import 'package:vyse_tv/dpad/dpad_root.dart';
 import 'package:vyse_tv/dpad/dpad_seek.dart';
 import 'package:vyse_tv/dpad/input_mode_tracker.dart';
 import 'package:vyse_tv/screens/manga/manga_reader_page.dart';
-import 'package:vyse_tv/screens/music/music_pages.dart';
-import 'package:vyse_tv/screens/music/music_shell.dart';
-import 'package:vyse_tv/screens/music/music_player_page.dart';
 import 'package:vyse_tv/widgets/common.dart';
 
 import 'bed/phase7_pages.dart';
 import 'harness.dart';
-
-String _scope() {
-  for (FocusNode? n = FocusManager.instance.primaryFocus; n != null; n = n.parent) {
-    final label = n.debugLabel ?? '';
-    if (label.startsWith('music ') || label == 'navbar') return label;
-  }
-  return '';
-}
 
 String _label() => FocusManager.instance.primaryFocus?.debugLabel ?? '';
 
@@ -33,142 +19,6 @@ void main() {
     await Bed.withContent();
   });
   final screen = OnScreens([Screens.desktop]);
-
-  testWidgets('Music: starts on its page; the sidebar, the search bar and the app’s navbar are each one step away', (t) async {
-    await phase7Pages['Music']!(t);
-    expect(find.byType(MusicShell), findsOneWidget);
-    await Bed.down(t);
-    expect(_scope(), 'music page', reason: 'Music starts on its page, not on the sidebar');
-    final home = Bed.focused();
-    Future<void> leftOffThePage() async {
-      for (var i = 0; i < 10 && _scope() == 'music page'; i++) {
-        await Bed.left(t);
-      }
-    }
-
-    await leftOffThePage();
-    expect(_scope(), 'music sidebar', reason: 'Left off the page is the sidebar of Music itself');
-    await Bed.down(t, times: 3);
-    expect(_scope(), 'music sidebar');
-    final side = Bed.focused();
-    await Bed.right(t);
-    expect(_scope(), 'music page');
-    expect(Bed.focused(), home, reason: 'back in the page, on what you left');
-    await leftOffThePage();
-    expect(Bed.focused(), side, reason: 'and the sidebar gives back its own place too');
-    await Bed.left(t);
-    expect(_scope(), 'navbar', reason: 'Left off the sidebar is the navbar of the app');
-    await Bed.right(t);
-    expect(_scope(), isNot('navbar'));
-
-    // up to the search bar and back
-    if (_scope() != 'music page') await Bed.right(t);
-    for (var i = 0; i < 12 && _scope() == 'music page'; i++) {
-      await Bed.up(t);
-    }
-    expect(_scope(), 'music search', reason: 'Up off the top of the page is the search bar');
-    await Bed.down(t);
-    expect(_scope(), 'music page');
-  }, variant: screen);
-
-  testWidgets('Music: a page opened from the sidebar; Back goes back that page, then to the navbar', (t) async {
-    await phase7Pages['Music']!(t);
-    await Bed.dpadMode(t);
-    await Bed.focus(t, find.widgetWithText(Pressable, 'Liked songs'));
-    await Bed.ok(t);
-    await Bed.settle(t, rounds: 4);
-    expect(find.byType(LikedSongsPage), findsOneWidget);
-    expect(_scope(), 'music page', reason: 'the page opened beside the sidebar and focus went into it');
-    await Bed.down(t, times: 3);
-    expect(Bed.focusInView(), isTrue);
-    await Bed.back(t);
-    expect(find.byType(LikedSongsPage), findsNothing, reason: 'Back goes back one of Music’s own pages');
-    expect(find.byType(MusicShell), findsOneWidget);
-    expect(Bed.focused(), isNot('nothing'));
-    await Bed.back(t);
-    expect(_scope(), 'navbar', reason: 'with no page of its own left, Back is the app’s: to the navbar');
-    expect(find.byType(MusicShell), findsOneWidget);
-  }, variant: screen);
-
-  testWidgets('Music with a song on: the player bar is under everything; its seek bar seeks; the queue opens beside the page', (t) async {
-    await phase7Pages['Music, with a song on']!(t);
-    await Bed.down(t);
-    final home = Bed.focused();
-    for (var i = 0; i < 30 && _scope() != 'music bar'; i++) {
-      await Bed.down(t);
-    }
-    expect(_scope(), 'music bar', reason: 'Down off the foot of the page is the player bar');
-    for (var i = 0; i < 4 && _scope() == 'music bar'; i++) {
-      await Bed.up(t);
-    }
-    expect(_scope(), 'music page', reason: 'Up from the bar returns to the page you came from');
-    expect(home, isNot('nothing'));
-    for (var i = 0; i < 30 && _scope() != 'music bar'; i++) {
-      await Bed.down(t);
-    }
-    // the queue
-    final queue = Bed.nodeOf(t, find.byWidgetPredicate((w) => w is Pressable && w.tooltip == 'Up next'));
-    for (var i = 0; i < 12 && !queue.hasPrimaryFocus; i++) {
-      await Bed.right(t);
-      if (!queue.hasPrimaryFocus && i > 5) await Bed.up(t);
-    }
-    expect(queue.hasPrimaryFocus, isTrue, reason: 'the Up next button is reachable along the bar');
-    await Bed.ok(t);
-    await Bed.settle(t, rounds: 3);
-    expect(find.text('Up next'), findsWidgets);
-    for (var i = 0; i < 4 && _scope() == 'music bar'; i++) {
-      await Bed.up(t);
-    }
-    expect(_scope(), isNot('music bar'));
-    for (var i = 0; i < 10 && _scope() != 'music queue'; i++) {
-      await Bed.right(t);
-    }
-    expect(_scope(), 'music queue', reason: 'Right off the page is the queue, when it is open');
-    for (var i = 0; i < 6 && _scope() == 'music queue'; i++) {
-      await Bed.left(t);
-    }
-    expect(_scope(), 'music page', reason: 'and Left off the queue is the page again');
-    await quiet(t);
-  }, variant: screen);
-
-  testWidgets('the full music player: a D-pad is put on its controls; the seek bar and the volume are stops; Back closes', (t) async {
-    await phase7Pages['Music, the full player']!(t);
-    expect(find.byType(MusicPlayerPage), findsOneWidget);
-    expect(_label(), 'music player', reason: 'with a mouse in charge focus rests on the page (Left and Right seek)');
-    await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
-    await t.pump(const Duration(milliseconds: 100));
-    expect(InputModeTracker.currentMode, InputMode.pointer, reason: 'seeking is not navigating: no ring');
-    await Bed.down(t);
-    expect(Bed.focused(), isNot('nothing'), reason: 'Down puts focus on the controls');
-    // (every control here is reached with arrows in the walk, t3_walk_phase7; this test is
-    // about what the two sliders do once focus is on them)
-    final seek = Bed.nodeOf(t, find.byType(DpadSeekStop));
-    await Bed.focus(t, find.byType(DpadSeekStop));
-    expect(seek.hasPrimaryFocus, isTrue, reason: 'the seek bar is a stop');
-    await Bed.right(t, times: 2);
-    expect(seek.hasPrimaryFocus, isTrue, reason: 'Left and Right on it seek; focus stays');
-    await Bed.down(t);
-    expect(seek.hasPrimaryFocus, isFalse, reason: 'Down leaves it for the buttons under it');
-
-    final volume = Bed.nodeOf(t, find.byType(DpadSlider));
-    for (var i = 0; i < 4 && !volume.hasPrimaryFocus; i++) {
-      await Bed.down(t);
-    }
-    expect(volume.hasPrimaryFocus, isTrue, reason: 'Down from the buttons reaches the volume, a line of its own');
-    final was = MusicPlayer.instance.volume;
-    await Bed.left(t, times: 3);
-    expect(MusicPlayer.instance.volume, was - 15, reason: 'Left turns it down a step at a time');
-    await Bed.right(t, times: 3);
-    expect(MusicPlayer.instance.volume, was);
-    expect(volume.hasPrimaryFocus, isTrue);
-    await Bed.up(t);
-    expect(volume.hasPrimaryFocus, isFalse, reason: 'Up leaves it (a plain slider would have kept it)');
-
-    await Bed.back(t);
-    expect(find.byType(MusicPlayerPage), findsNothing, reason: 'its controls never hide, so one Back closes the player');
-    expect(Bed.focused(), isNot('nothing'));
-    await quiet(t);
-  }, variant: screen);
 
   testWidgets('the manga reader: arrows read and start no D-pad mode; OK changes the fit; holding OK brings the bar up; Back hides it; Back again leaves', (t) async {
     MangaReaderPage.debugPages = (c) async => [for (var i = 0; i < 6; i++) 'https://manga.example/${c.id}/p$i.jpg'];

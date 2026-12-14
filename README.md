@@ -4,7 +4,7 @@
 
 <p align="center">
   Everything you watch, in one app.<br>
-  Movies, shows, anime, live TV, music and manga.
+  Movies, shows, anime, live TV and manga.
 </p>
 
 <p align="center">
@@ -32,7 +32,6 @@ This is the source code of VyseTV, a free app for Windows, Android, macOS, Linux
   - [Where things play from](#where-things-play-from)
   - [Anime](#anime)
   - [Live TV](#live-tv)
-  - [Music](#music)
   - [Manga](#manga)
   - [Downloads](#downloads)
   - [Your own servers](#your-own-servers)
@@ -131,10 +130,6 @@ Anime has its own section, browsed from AniList with its filters (season, format
 - **Matches.** The day's fixtures and scores, with the channels showing them. Fixtures come from ESPN's public scoreboard. To find which exact feed has a game, the app reads each candidate channel's guide around kick-off.
 - **Favourites** are kept per portal, so the same channel on two portals is two favourites.
 - **A portal browser** for going through one portal's categories, with a player pane beside the list.
-
-### Music
-
-Music is browsed from YouTube Music: search, home, artists, albums, playlists, charts, moods and radio. Your liked songs and playlists are kept with your account, lyrics show while a song plays, and the player keeps going while you use the rest of the app. One thing plays at a time: starting a film pauses the music, and the other way round.
 
 ### Manga
 
@@ -340,7 +335,7 @@ Its code has its own repository, [vyseserver](https://gitlab.com/ayman707-ux/vys
 
 What is not published anywhere is the official server itself: not its address, not its keys, not its data. A build made from this source starts without a server. To give it one, set up your own from that repository and put its address in `lib/data/server_config.dart`, the file you made from the example next to it. Git ignores that file, so your address stays on your machine too.
 
-Everything except your account works without that server: browsing, playing, sources, live TV, music, downloads, trackers and your own servers.
+Everything except your account works without that server: browsing, playing, sources, live TV, downloads, trackers and your own servers.
 
 ## If you fork it
 
@@ -368,7 +363,7 @@ lib/
                          the built-in film sources, torrents, Knaben, the debrid providers
     playback/            watch progress, intro timings, the local relay, audio focus
     subtitles/           finding, decoding and styling subtitles
-    anime/  manga/  music/  live_tv/  downloads/
+    anime/  manga/  live_tv/  downloads/
     trackers/            AniList, Simkl, Trakt, the outbox
     updates/             the update check and its signature
   dpad/                TV remote and keyboard navigation: where an arrow key goes, the focus ring
@@ -378,7 +373,7 @@ lib/
   screens/             one folder per section (home, details, player, live_tv, ...),
                          with the widgets only that section uses
   widgets/             shared pieces of interface; dialogs/ holds the shared pop-ups
-  services/, models/   the IPTV, manga and music backends
+  services/, models/   the IPTV and manga backends
 packages/
   torrserver_flutter/        the torrent engine and its binaries
   screen_brightness_windows/ an empty stand-in (see below)
@@ -418,7 +413,6 @@ The private half of the release key is not in this repository and never will be.
 ## Finding problems
 
 - **Frame timing.** Build with `--dart-define=VYSE_PERF=true` and the app writes one summary line per second to `vyse_perf.log` in the temp folder.
-- **Music that won't play.** `vyse_music/music-log.txt` in the temp folder: one block per song, with what was asked for and what came back.
 - **Subtitles that vanish or drift.** `vyse_subs/subtitle-log.txt` in the temp folder, one section per player session.
 - **Windows renderer.** The app runs on Skia on Windows. Impeller made the home spotlight stutter, and the opt-out is in `windows/runner/main.cpp`.
 
@@ -438,7 +432,6 @@ VyseTV stands on a lot of other people's work.
 - **[TorrServer](https://github.com/YouROK/TorrServer)** (GPL-3.0), by YouROK: the torrent engine.
 - **PlayTorrio** (GPL-3.0): the anime sources, the built-in torrent search and the debrid providers were ported from it.
 - **[nextlib](https://github.com/anilbeesetti/nextlib)** (GPL-3.0), by Anil Beesetti: the FFmpeg video decoder inside Media3 on Android TV, under `android/app/src/main/java/io/github/anilbeesetti` and `android/app/src/main/cpp/nextlib_ffvideo`.
-- **[Metrolist](https://github.com/MetrolistGroup/Metrolist)** and its **InnerTubeX** library (GPL-3.0): VyseTV's own YouTube Music lookup (`lib/data/music/yt_audio.dart`) is translated from their Kotlin.
 - **The Vyla SDK**: the film and TV sources were ported from its scrapers.
 - **Anime4K**, **ArtCNN** and **NVIDIA Image Scaling**: the upscaling shaders in `assets/shaders`.
 - **[TMDB](https://www.themoviedb.org/)**: the catalogue. This product uses the TMDB API but is not endorsed or certified by TMDB.
@@ -452,7 +445,7 @@ If something of yours is in here and isn't credited properly, tell me and I'll f
 
 ## Disclaimer
 
-VyseTV is a player and a browser. It doesn't host, store or distribute any video, music, books or streams. What it plays comes from sources on the internet, from your own servers, and from the addons, portals and playlists you add yourself. What you open with it, and whether that is allowed where you live, is up to you.
+VyseTV is a player and a browser. It doesn't host, store or distribute any video, books or streams. What it plays comes from sources on the internet, from your own servers, and from the addons, portals and playlists you add yourself. What you open with it, and whether that is allowed where you live, is up to you.
 
 ## Licence
 

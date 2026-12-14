@@ -11,7 +11,6 @@ import 'services/iptv/iptv_settings.dart' show IptvSettings;
 import 'services/iptv/iptv_storage.dart' show IptvStore;
 import 'services/iptv/m3u_store.dart' show M3uStore;
 import 'data/discord/discord_presence.dart' show DiscordPresence;
-import 'data/playback/now_playing.dart';
 import 'data/usage/usage_count.dart';
 import 'data/manga/manga_library.dart' show MangaFavorites, MangaHistory;
 import 'data/manga/sites/site_list.dart' show MangaSites;
@@ -25,10 +24,8 @@ import 'data/net.dart' show EncryptedDns;
 import 'data/catalog/tmdb.dart' show MyList;
 import 'data/catalog/tmdb_key.dart' show TmdbKey;
 import 'data/downloads/downloads.dart';
-import 'data/music/music_downloads.dart' show MusicDownloads;
 import 'data/usenet/usenet.dart';
 import 'data/sources/torrents.dart' show Torrents;
-import 'data/music/music_library.dart' show MusicLibrary;
 import 'data/sources/debrid/debrid.dart' show Debrid;
 import 'data/sources/film_sources/febbox_account.dart' show FebBox;
 import 'data/playback/watch_progress.dart';
@@ -178,7 +175,6 @@ Future<void> _prepare() async {
     WatchProgress.initialize(),
     UpNext.initialize(), // Continue watching's next episodes, as last found
     MyList.initialize(),
-    MusicLibrary.initialize(),
     NovelFavorites.reload(),
     LocalEpubs.initialize(), // (EPUB books of your own, for Novels)
     NovelSourcesPrefs.reload(),
@@ -197,11 +193,8 @@ Future<void> _prepare() async {
       step.then<void>((_) {}, onError: _startFailed),
   ]);
   // A part that fails as it starts stays off, and the app opens all the same.
-  // music in the media notification and on the lock screen (phones and tablets)
-  _safely(NowPlaying.start);
   // this device, in the count of devices that use VyseTV (Settings > About turns it off)
   _safely(UsageCount.start);
-  _safely(MusicDownloads.ensureWired);
   final syncSources = <SyncSource>[
     SyncSource(
       kind: 'progress',
@@ -274,7 +267,6 @@ Future<void> _prepare() async {
       changes: Debrid.syncRevision,
       timeOf: (d) => (d['u'] as num?)?.toInt(),
     ),
-    ...MusicLibrary.syncSources,
   ];
   await AccountSync.initialize(syncSources).then<void>((_) {}, onError: _startFailed);
   unawaited(LanBubbleSync.initialize(syncSources));

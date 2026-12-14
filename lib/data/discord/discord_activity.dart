@@ -6,12 +6,11 @@
 //   an episode   Watching · "Breaking Bad" / "S2 · E5 · Breakage"
 //   anime        Watching · "Frieren" / "Episode 12 · ...", or "Anime film"
 //   Live TV      Watching · "BBC One" / "Live TV", the channel's logo, time since tuning in
-//   a song       Listening · song / artist, the album as the picture's text, album art, a bar
 //   manga        Playing VyseTV · "Reading One Piece" / "Chapter 1084 · Page 12 of 18", the cover
 //   browsing     Playing VyseTV · "Browsing Home", time since VyseTV opened
-// Media sets the member list's line to the title ("Watching Interstellar (2014)", "Listening to
-// <song>"); paused media says "Paused" and where, with no clock running. Every state has the
-// buttons "Get VyseTV" and "Join the VyseTV Discord" (Discord shows them to everyone else).
+// Media sets the member list's line to the title ("Watching Interstellar (2014)");
+// paused media says "Paused" and where, with no clock running. Every state has the buttons
+// "Get VyseTV" and "Join the VyseTV Discord" (Discord shows them to everyone else).
 //
 // Never shown: titles and pictures with Show titles off, and adult anime or manga by name.
 
@@ -29,7 +28,6 @@ abstract final class VyseDiscord {
 /// Discord's kinds of activity (RPC takes these four).
 abstract final class DiscordType {
   static const playing = 0;
-  static const listening = 2;
   static const watching = 3;
 }
 
@@ -97,22 +95,6 @@ class NowChannel {
   final DateTime at;
 }
 
-/// The song on in Music.
-class NowSong {
-  const NowSong({required this.title, required this.at, this.artist = '', this.album = '', this.image, this.position = Duration.zero, this.duration = Duration.zero, this.paused = false, this.pausedAt});
-  final String title;
-  final String artist;
-  final String album;
-  final String? image;
-  final Duration position;
-  final Duration duration;
-  final bool paused;
-
-  /// Since when it has been paused (a song paused for long is no longer what you're doing).
-  final DateTime? pausedAt;
-  final DateTime at;
-}
-
 /// A manga open in the reader.
 class NowReading {
   const NowReading({required this.title, required this.since, this.image, this.chapter = '', this.page = 0, this.pages = 0, this.adult = false});
@@ -137,7 +119,6 @@ class PresenceSnapshot {
     this.inSettings = false,
     this.video,
     this.channel,
-    this.song,
     this.reading,
   });
 
@@ -149,12 +130,8 @@ class PresenceSnapshot {
   final bool inSettings;
   final NowWatching? video;
   final NowChannel? channel;
-  final NowSong? song;
   final NowReading? reading;
 }
-
-/// A paused song stops being your status after this long.
-const pausedAudioLasts = Duration(minutes: 10);
 
 /// The activity for [s]. [titles] off: what kind of thing, never which.
 Map<String, dynamic> discordActivity(PresenceSnapshot s, {required bool titles, required DateTime now}) {
@@ -162,14 +139,10 @@ Map<String, dynamic> discordActivity(PresenceSnapshot s, {required bool titles, 
   if (v != null) return _video(v, titles: titles && !v.adult);
   final c = s.channel;
   if (c != null) return _channel(c, titles: titles);
-  final song = s.song;
-  if (song != null && _current(song.paused, song.pausedAt, now)) return _song(song, titles: titles);
   final r = s.reading;
   if (r != null) return _reading(r, titles: titles && !r.adult);
   return _browsing(s);
 }
-
-bool _current(bool paused, DateTime? pausedAt, DateTime now) => !paused || pausedAt == null || now.difference(pausedAt) < pausedAudioLasts;
 
 /// What browsing each part of the app reads as.
 String browsingLine(String section, {bool settings = false}) {
@@ -187,7 +160,6 @@ String browsingLine(String section, {bool settings = false}) {
     'history' => 'Browsing History',
     'servers' => 'Browsing media servers',
     'manga' => 'Browsing Manga',
-    'music' => 'Browsing Music',
     'live' => 'Browsing Live TV',
     _ => 'Browsing VyseTV',
   };
@@ -236,20 +208,6 @@ Map<String, dynamic> _channel(NowChannel c, {required bool titles}) {
   );
 }
 
-Map<String, dynamic> _song(NowSong s, {required bool titles}) {
-  final artist = _clean(s.artist);
-  return _activity(
-    type: DiscordType.listening,
-    line: titles ? DiscordLine.details : DiscordLine.name,
-    details: titles ? s.title : 'Listening to music',
-    state: titles ? (s.paused ? _join(['Paused', ?artist]) : artist) : (s.paused ? 'Paused' : null),
-    timestamps: s.paused ? null : _bar(s.at, s.position, s.duration),
-    image: titles ? s.image : null,
-    // (on a Listening status the picture's text is the album line, as on Spotify's)
-    imageText: titles ? (_clean(s.album) ?? s.title) : null,
-  );
-}
-
 Map<String, dynamic> _reading(NowReading r, {required bool titles}) {
   final page = r.page > 0 ? (r.pages > 0 ? 'Page ${r.page} of ${r.pages}' : 'Page ${r.page}') : null;
   return _activity(
@@ -294,7 +252,7 @@ Map<String, dynamic> _activity({
     'state': ?fitDiscordText(state),
     'timestamps': ?timestamps,
     'assets': big == null
-        // (no picture of its own: the icon, still with its text, which a song's album line is)
+        // (no picture of its own: the icon, still with its text)
         ? {'large_image': VyseDiscord.icon, 'large_text': fitDiscordText(imageText) ?? 'VyseTV', 'large_url': VyseDiscord.site}
         : {
             'large_image': big,
@@ -328,7 +286,7 @@ Map<String, dynamic> basicDiscordActivity(Map<String, dynamic> full) {
   return a;
 }
 
-/// A film's or a song's bar: when it began (as if played without a stop) and when it ends.
+/// A film's bar: when it began (as if played without a stop) and when it ends.
 Map<String, int>? _bar(DateTime at, Duration position, Duration duration) {
   final start = at.subtract(position).millisecondsSinceEpoch;
   if (duration <= Duration.zero) return {'start': start};

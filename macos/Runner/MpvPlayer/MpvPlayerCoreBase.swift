@@ -120,7 +120,7 @@ final class MpvWakeupCallbackContext {
   /// Otherwise only an output that opened deactivates the session, so a core
   /// that never opened one (a failed open, a file without audio) would leave
   /// other apps' audio stopped. Once no mpv context is left, what a video core
-  /// activated is therefore deactivated here too. Music cores count as
+  /// activated is therefore deactivated here too. Audio cores count as
   /// contexts, so that their audio is never cut, but activate nothing: one can
   /// exist long before it plays.
   final class MpvAudioSessionActivation {
@@ -148,7 +148,7 @@ final class MpvWakeupCallbackContext {
     let queue = DispatchQueue(label: "com.vyse.mpv.audio-session", qos: .userInitiated)
     private let session: Session
     /// Counted on the caller's thread, not on `queue`: a deactivation still
-    /// queued behind a slow activation must see a music core created since,
+    /// queued behind a slow activation must see an audio core created since,
     /// whose own output may already have activated the session.
     private let contextsLock = NSLock()
     private var liveContexts = 0
@@ -727,7 +727,7 @@ class MpvPlayerCoreBase: NSObject {
   }
 
   /// The audio output mpv probes, applied to every context so the video and
-  /// music cores render the same way. Runs before `configure`, so a core can
+  /// audio cores render the same way. Runs before `configure`, so a core can
   /// still narrow it.
   ///
   /// From iOS and tvOS 26, mpv-build's ao_spatial comes first. It takes only
