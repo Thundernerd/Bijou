@@ -1,6 +1,5 @@
 // T4 for the fourth round of TV feedback (testers on Android TVs, 2026-11-17). The bed is told it
 // is a TV, as in phase 11. Each test names the tester's item it answers (PLAN.md note 84).
-import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -13,9 +12,7 @@ import 'package:vyse_tv/dpad/focus_chrome.dart';
 import 'package:vyse_tv/core/platform/platform_detector.dart';
 import 'package:vyse_tv/screens/profile/account_sheet.dart';
 import 'package:vyse_tv/screens/anime/anime_page.dart';
-import 'package:vyse_tv/core/nav.dart';
 import 'package:vyse_tv/screens/details/details_page.dart';
-import 'package:vyse_tv/screens/manga/manga_reader_page.dart';
 import 'package:vyse_tv/screens/search/search_page.dart';
 import 'package:vyse_tv/widgets/common.dart' show Pressable;
 import 'package:vyse_tv/widgets/hero_carousel.dart';
@@ -239,7 +236,7 @@ void main() {
     expect(Bed.http.seen.where((r) => r.contains('anilist')), isNotEmpty, reason: 'Anime searched for it');
 
     // and every other page with a search box has one
-    for (final section in const ['music', 'manga', 'audiobooks', 'live', 'history', 'list']) {
+    for (final section in const ['music', 'audiobooks', 'live', 'history', 'list']) {
       await Bed.openSection(t, section);
       await Bed.settle(t, rounds: 4);
       if (section == 'live') {
@@ -346,47 +343,6 @@ void main() {
   // Item 1: "I'm a scroller, the plus side to page scrolling is that it has a yellow bar at the
   // bottom that shows you the progress and how many pages are left which I think many would
   // want. So keep that."
-  testWidgets('the reader’s yellow progress line, in page mode and in scroll mode, with the pages left', (t) async {
-    MangaReaderPage.debugPages = (c) async => [for (var i = 0; i < 75; i++) 'https://manga.example/${c.id}/p$i.jpg'];
-    addTearDown(() => MangaReaderPage.debugPages = null);
-    await Bed.pumpShell(t);
-    unawaited(rootNavigatorKey.currentState!.push(MaterialPageRoute<void>(
-      builder: (_) => MangaReaderPage(manga: Bed.manga[0], chapters: Bed.chapters, index: 1),
-    )));
-    await Bed.settle(t, rounds: 6);
-    final line = find.byWidgetPredicate((w) => w is AnimatedContainer && w.constraints?.minHeight == 3 && w.constraints?.maxHeight == 3);
-    double width() => t.getSize(line).width;
-    // the line lies on a dark track the width of the screen, in both modes
-    final track = find.ancestor(of: line, matching: find.byWidgetPredicate((w) => w is Container && w.color == const Color(0x8C000000)));
-    expect(track, findsOneWidget, reason: 'a dark track under the line, so it reads over a page');
-    expect(t.getSize(track.first), const Size(960, 3));
-    final mode = find.byTooltip('Switch to page mode (M)').evaluate().isNotEmpty ? 'scroll' : 'paged';
-    debugPrint('reader opened in $mode mode; line ${width()}');
-    final start = width();
-    await Bed.right(t, times: 5);
-    await Bed.settle(t, rounds: 3);
-    debugPrint('after 5 pages: line ${width()}');
-    await Bed.picture(t, 'tv4/manga_scroll_line');
-    expect(width(), greaterThan(start));
-    await t.sendKeyEvent(LogicalKeyboardKey.keyM);
-    await Bed.settle(t, rounds: 3);
-    await Bed.right(t, times: 2);
-    await Bed.settle(t, rounds: 3);
-    debugPrint('page mode: line ${width()}');
-    await Bed.picture(t, 'tv4/manga_paged_line');
-    await t.sendKeyEvent(LogicalKeyboardKey.keyM);
-    await Bed.settle(t, rounds: 3);
-    for (var i = 0; i < 3 && find.byType(MangaReaderPage).evaluate().isNotEmpty; i++) {
-      await Bed.back(t);
-    }
-    await t.pump(const Duration(seconds: 3));
-  }, variant: tv);
-
-  // Items 26 to 28: "its lagging a lot on my tv", "all of the other apps i have run super
-  // smoothly", "significantly slower and has like delay". Home never stood still: the hero's
-  // picture zoomed in slowly for twenty seconds a slide, so the whole screen was drawn again every
-  // frame for as long as Home was open (the rest of the work, after upstream, is in MainActivity.kt
-  // and main.dart, and only a TV can show it).
   testWidgets('on a TV Home at rest draws nothing: the hero picture holds still, and a new slide is a short fade', (t) async {
     await Bed.pumpShell(t);
     await t.pump(const Duration(seconds: 2));

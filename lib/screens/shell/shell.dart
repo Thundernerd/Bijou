@@ -41,7 +41,6 @@ import '../library/history_page.dart';
 import '../library/my_list_page.dart';
 import '../profile/lan_sync_settings.dart' show showBubbleOfferDialogIfPending;
 import 'floating.dart';
-import '../manga/manga_page.dart';
 import '../audiobooks/audiobooks_page.dart';
 import '../music/music_shell.dart';
 import '../radio/radio_page.dart';
@@ -84,7 +83,6 @@ Widget _tabRoot(NavItem item) => switch (item.id) {
       'downloads' => const DownloadsPage(),
       'history' => const HistoryPage(),
       'servers' => const ServersPage(),
-      'manga' => const MangaPage(),
       'music' => const MusicShell(),
       'audiobooks' => const AudiobooksPage(),
       'radio' => const RadioPage(),
@@ -1537,7 +1535,7 @@ class _BottomItem extends StatelessWidget {
 // ───────────────────────── Desktop window chrome ─────────────────────────
 
 /// The window's bar: a strip to drag the window by and, on Windows and Linux, its buttons. A page
-/// that places one itself (the shell, the players, the readers) owns its route's bar from then
+/// that places one itself (the shell and the players) owns its route's bar from then
 /// on, shown or not (a player in full screen); every other page over the whole window gets
 /// [WindowBarLayer]'s.
 class WindowBar extends StatefulWidget {

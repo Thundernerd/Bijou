@@ -34,7 +34,6 @@ final Map<String, Future<void> Function(WidgetTester t)> forkLooks = {
   },
   'settings_lan': (t) => openSettingsTab(t, 'LAN Sync'),
   'settings_backup': (t) => openSettingsTab(t, 'Backup & Restore'),
-  'settings_ai': (t) => openSettingsTab(t, 'AI Translation'),
 };
 
 /// Settings on [tab], as a pointer opens it (on a phone the tabs are a row that slides).

@@ -9,9 +9,7 @@ import 'package:vyse_tv/data/account/settings_backup.dart';
 import 'package:vyse_tv/data/app_settings.dart';
 import 'package:vyse_tv/data/lan_sync/lan_bubble_sync.dart';
 import 'package:vyse_tv/data/lan_sync/lan_sync_models.dart';
-import 'package:vyse_tv/data/translation/translation_settings.dart';
 import 'package:vyse_tv/data/usenet/usenet_sources.dart';
-import 'package:vyse_tv/models/translation/translation_models.dart';
 import 'package:vyse_tv/screens/profile/backup_settings.dart';
 
 class _TestHttpOverrides extends HttpOverrides {}
@@ -19,7 +17,6 @@ class _TestHttpOverrides extends HttpOverrides {}
 class _MemStore {
   final settings = <String, Map<String, dynamic>>{'themeId': {'v': 'vyse'}, 'autoNext': {'v': true}};
   final mylist = <String, Map<String, dynamic>>{};
-  final mangaFav = <String, Map<String, dynamic>>{};
   final rev = ValueNotifier(0);
 
   List<SyncSource> sources() => [
@@ -50,19 +47,6 @@ class _MemStore {
       },
       changes: rev,
     ),
-    SyncSource(
-      kind: 'manga_fav',
-      snapshot: () async => {for (final e in mangaFav.entries) e.key: Map<String, dynamic>.from(e.value)},
-      apply: (k, d) async {
-        if (d == null) {
-          mangaFav.remove(k);
-        } else {
-          mangaFav[k] = Map<String, dynamic>.from(d);
-        }
-        rev.value++;
-      },
-      changes: rev,
-    ),
   ];
 }
 
@@ -75,7 +59,6 @@ void main() {
     setUp(() async {
       SharedPreferences.setMockInitialValues({});
       await AppSettings.initialize();
-      await AiTranslationSettings.reload();
       UsenetSourcesStore.debugSet(const UsenetSources());
       tempDir = await Directory.systemTemp.createTemp('vysetv_backup_test_');
       VyseBackupService.instance.useFolder(tempDir);
@@ -91,14 +74,7 @@ void main() {
     test('exports selected scopes, preserves credentials privacy by default, and roundtrips merge vs replace', () async {
       final storeA = _MemStore();
       storeA.mylist['movie_1'] = {'title': 'Dune'};
-      storeA.mangaFav['site:m1'] = {'title': 'Manga One'};
       AppSettings.displayName.set('Alex');
-      await AiTranslationSettings.setProvider(TranslationProvider.openRouter);
-      await AiTranslationSettings.setTargetLanguage('ja');
-      await AiTranslationSettings.setModel(TranslationProvider.openRouter, 'qwen/qwen-2.5-72b');
-      await AiTranslationSettings.setBaseUrl(TranslationProvider.openRouter, 'https://openrouter.ai/api/v1');
-      await AiTranslationSettings.addGlossaryEntry('nakama', 'comrade');
-      await AiTranslationSettings.setApiKey(TranslationProvider.openRouter, 'secret-openrouter-key');
 
       final prefsA = await SharedPreferences.getInstance();
       final nodeA = LanBubbleNode(
@@ -122,9 +98,8 @@ void main() {
         final parsed = VyseBackupDocument.parseJsonOrThrow(noCredsDoc.encode());
         final p = parsed.preview();
         expect(p.containsCredentials, isFalse);
-        expect(p.availableScopes, containsAll(['settings', 'video', 'manga', 'ai_translation', 'lan_prefs', 'profile_identity']));
+        expect(p.availableScopes, containsAll(['settings', 'video', 'lan_prefs', 'profile_identity']));
         expect(p.scopeCounts['video'], 1);
-        expect(p.scopeCounts['manga'], 1);
 
         // 2. Complete preset includes API keys & Usenet credentials.
         UsenetSourcesStore.debugSet(
@@ -140,13 +115,11 @@ void main() {
           lanNode: nodeA,
         );
         expect(withCredsDoc.containsCredentials, isTrue);
-        expect(withCredsDoc.credentials?['aiTranslationKeys']?['openrouter'], 'secret-openrouter-key');
         expect((withCredsDoc.credentials?['usenet']?['providers'] as List).length, 1);
 
         // 3. Apply on a fresh device (Merge then Replace).
         SharedPreferences.setMockInitialValues({});
         await AppSettings.initialize();
-        await AiTranslationSettings.reload();
         UsenetSourcesStore.debugSet(const UsenetSources());
         AppSettings.displayName.set('Guest TV');
 
@@ -161,7 +134,7 @@ void main() {
         );
         await nodeB.initialize(storeB.sources(), overridePort: 0);
         try {
-          // Merge keeps movie_local_only AND brings movie_1 + aiTranslation + lanPrefs + credentials
+          // Merge keeps movie_local_only AND brings movie_1 + lanPrefs + credentials
           final mergeRes = await VyseBackupService.instance.applyDocument(
             VyseBackupDocument.parseJsonOrThrow(withCredsDoc.encode()),
             scopes: VyseBackupScopes.completeWithCredentialsPreset,
@@ -173,10 +146,7 @@ void main() {
           expect(mergeRes.safetyBackupPath, isNotNull);
           expect(File(mergeRes.safetyBackupPath!).existsSync(), isTrue);
           expect(storeB.mylist.keys, containsAll(['movie_1', 'movie_local_only']));
-          expect(storeB.mangaFav.keys, contains('site:m1'));
           expect(AppSettings.displayName.value, 'Alex');
-          expect(AiTranslationSettings.provider.value, TranslationProvider.openRouter);
-          expect(AiTranslationSettings.apiKeyFor(TranslationProvider.openRouter), 'secret-openrouter-key');
           expect(nodeB.config.value.disabledCategories, contains(LanSyncCategories.radio));
           expect(nodeB.config.value.manualPeers, contains('192.168.1.55:47832'));
           // Never clones deviceId or bubble identity from A!

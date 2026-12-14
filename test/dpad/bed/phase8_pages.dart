@@ -31,8 +31,7 @@ Future<void> openProfile(WidgetTester t) async {
   expect(find.byType(ProfilePage), findsOneWidget);
 }
 
-/// Settings' seven tabs (2026-12-11: fifteen became seven, each a list of parts).
-const settingsTabs = ['Account', 'Appearance', 'Playback', 'Sources', 'Reading', 'Devices & backup', 'About'];
+const settingsTabs = ['Account', 'Appearance', 'Playback', 'Sources', 'Devices & backup', 'About'];
 
 /// Where each of the old tabs went: its new tab and part. A test that opens an old tab by its
 /// name (with no part of its own) lands on the same settings as before.
@@ -44,7 +43,6 @@ const movedTabs = {
   'Usenet': ('Sources', 'Usenet'),
   'Telegram': ('Sources', 'Telegram'),
   'Subtitles': ('Playback', 'Subtitles'),
-  'AI Translation': ('Reading', 'AI translation'),
   'LAN Sync': ('Devices & backup', 'LAN Sync'),
   'Backup & Restore': ('Devices & backup', 'Backup & Restore'),
   'About': ('About', 'About VyseTV'),

@@ -1223,7 +1223,6 @@ List<PhoneSection> phoneSections({required List<SubtitleFontChoice> fonts}) {
     ),
     PhoneSection('lists', 'Lists and tracking', 'What you watch here keeps your lists there up to date, once connected on the TV.', [
       _Toggle(AppSettings.trackAniList, 'Update AniList progress', 'Anime episodes you finish here count there'),
-      _Toggle(AppSettings.trackAniListManga, 'Update AniList manga progress', 'Manga chapters you read to the end here count on your manga list there'),
       _Toggle(AppSettings.trackRewatches, 'Count rewatches', 'Finishing episode 1 of something you completed starts a rewatch there'),
       _Group('Simkl'),
       _Toggle(AppSettings.simklScrobble, 'Scrobble what I watch', 'Films, shows and anime, as you play them'),

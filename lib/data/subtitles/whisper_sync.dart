@@ -1,11 +1,11 @@
 // The words spoken in a film, for subtitle sync (word_sync.dart): Whisper (OpenAI, MIT licence)
-// through whisper.cpp (MIT), built into the app's native AI library beside the llama runtime
+// through whisper.cpp (MIT), built into the app's native AI library
 // (android/app/src/main/cpp/vysetv_whisper.cpp). The model is downloaded once, by the person,
 // from whisper.cpp's own page (Settings > Subtitles > Timing) and checked against its known
 // SHA-256. Everything runs on the device; nothing is sent anywhere.
 //
-// Where: every device whose build carries the native library: Windows, Linux, Android (64-bit
-// with the llama runtime, 32-bit on its own), and the Apple builds. Not LG or Samsung TVs, which
+// Where: every device whose build carries the native library: Windows, Linux, Android
+// (32-bit and 64-bit), and the Apple builds. Not LG or Samsung TVs, which
 // have no way to hear the film's sound. A TV gets the small model and two of its cores, so the
 // film keeps the rest.
 

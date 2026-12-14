@@ -6,10 +6,18 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/data/sources/plugins/js_plugins.dart';
+import 'package:vyse_tv/data/sources/plugins/plugin_index.dart';
 
 const _base = 'https://raw.githubusercontent.com/WizardOfXerox/VyseTV-Extensions/main/';
 
 void main() {
+  test('the index keeps video catalogs in mixed repositories', () {
+    PluginListing? listing(List<String> types) => PluginListing.fromJson({'url': _base, 'types': types});
+    expect(listing(['comic']), isNull);
+    expect(listing(['movie', 'comic'])!.types, ['movie']);
+    expect(listing([])!.types, ['movie', 'tv']);
+  });
+
   test('a "plugins" list of filename entries is read as a scraper list', () {
     const text = '''
 {"name": "Bundle", "plugins": [
@@ -21,11 +29,10 @@ void main() {
 ]}''';
     final r = parseRepoFile(text, '${_base}manifest.json');
     expect(r.name, 'Bundle');
-    expect([for (final p in r.plugins) p.id], ['kissasian', 'xoxocomic'], reason: 'one its maker turned off is left out');
+    expect([for (final p in r.plugins) p.id], ['kissasian'], reason: 'only enabled video plugins are listed');
     expect(r.plugins.first.url, '${_base}kissasian/kissasian.js');
     expect(r.plugins.first.scraper, isTrue);
     expect(r.plugins.first.catalogs, isNotEmpty);
-    expect(r.plugins[1].comic, isTrue);
   });
 
   test('a "plugins" list with urls is still a repo.json', () {
@@ -47,7 +54,7 @@ void main() {
     for (final (file, want) in const [('manifest.json', 8), ('sfw.json', 5), ('shorts.json', 2)]) {
       final r = parseRepoFile(File('$dir${Platform.pathSeparator}$file').readAsStringSync(), '$_base$file');
       // ignore: avoid_print
-      print('$file: "${r.name}" ${r.plugins.length} plugins: ${[for (final p in r.plugins) '${p.name}${p.comic ? ' (comic)' : ''} ${p.catalogs.length} catalogs'].join(', ')}');
+      print('$file: "${r.name}" ${r.plugins.length} plugins: ${[for (final p in r.plugins) '${p.name} ${p.catalogs.length} catalogs'].join(', ')}');
       expect(r.plugins.length, want, reason: file);
     }
   }, skip: dir == null ? 'set VYSE_EXT_DIR to read the live files' : false);

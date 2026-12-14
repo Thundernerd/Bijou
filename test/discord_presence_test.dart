@@ -176,11 +176,10 @@ PresenceSnapshot snap({
   NowChannel? channel,
   NowSong? song,
   NowBook? book,
-  NowReading? reading,
   String section = 'home',
   bool settings = false,
 }) =>
-    PresenceSnapshot(started: t0.subtract(const Duration(minutes: 30)), section: section, inSettings: settings, video: video, channel: channel, song: song, book: book, reading: reading);
+    PresenceSnapshot(started: t0.subtract(const Duration(minutes: 30)), section: section, inSettings: settings, video: video, channel: channel, song: song, book: book);
 
 /// Every text Discord is sent, for the 2-to-128 rule.
 Iterable<String> texts(Map<String, dynamic> a) sync* {
@@ -317,9 +316,9 @@ void main() {
       });
       final rpc = await DiscordRpc.connect(VyseDiscord.clientId, open: () async => SocketDiscordPipe(await Socket.connect(InternetAddress.loopbackIPv4, server.port)));
       expect(rpc, isNotNull);
-      await rpc!.setActivity({'details': 'Reading One Piece'});
+      await rpc!.setActivity({'details': 'Watching One Piece'});
       expect(got.first['client_id'], VyseDiscord.clientId);
-      expect((got.last['args'] as Map)['activity'], {'details': 'Reading One Piece'});
+      expect((got.last['args'] as Map)['activity'], {'details': 'Watching One Piece'});
       await rpc.close();
       await server.close();
     });
@@ -457,18 +456,6 @@ void main() {
       expect(act(snap(book: b, song: NowSong(title: 'x y', paused: true, pausedAt: t0, at: t0)))['details'], 'The Hobbit');
     });
 
-    test('manga: Playing VyseTV, "Reading <title>", chapter and page; adult ones never by name', () {
-      final r = NowReading(title: 'One Piece', chapter: 'Chapter 1084', page: 12, pages: 18, image: 'https://uploads.mangadex.org/covers/x.jpg', since: t0);
-      final a = act(snap(reading: r));
-      expect(a['type'], 0);
-      expect(a['status_display_type'], 0);
-      expect(a['details'], 'Reading One Piece');
-      expect(a['state'], 'Chapter 1084 · Page 12 of 18');
-      final adult = act(snap(reading: NowReading(title: 'Secret', chapter: 'Chapter 1', page: 1, adult: true, since: t0)));
-      expect(adult['details'], 'Reading manga');
-      expect(jsonEncode(adult), isNot(contains('Secret')));
-    });
-
     test('browsing: which part of the app, Playing VyseTV, time since it opened', () {
       expect(act(snap(section: 'home'))['details'], 'Browsing Home');
       expect(act(snap(section: 'tv'))['details'], 'Browsing TV Shows');
@@ -483,14 +470,12 @@ void main() {
       expect(a['assets'], {'large_image': VyseDiscord.icon, 'large_text': 'VyseTV', 'large_url': VyseDiscord.site});
     });
 
-    test('what comes first: a video, then Live TV, then audio, then manga, then browsing', () {
+    test('what comes first: a video, then Live TV, then audio, then browsing', () {
       final c = NowChannel(name: 'BBC One', since: t0, at: t0);
       final s = NowSong(title: 'Song', artist: 'Artist', at: t0);
-      final r = NowReading(title: 'One Piece', since: t0);
-      expect(act(snap(video: film(), channel: c, song: s, reading: r))['details'], 'Interstellar (2014)');
-      expect(act(snap(channel: c, song: s, reading: r))['details'], 'BBC One');
-      expect(act(snap(song: s, reading: r))['details'], 'Song');
-      expect(act(snap(reading: r))['details'], 'Reading One Piece');
+      expect(act(snap(video: film(), channel: c, song: s))['details'], 'Interstellar (2014)');
+      expect(act(snap(channel: c, song: s))['details'], 'BBC One');
+      expect(act(snap(song: s))['details'], 'Song');
     });
 
     test('Discord\'s text limits: 2 to 128 characters everywhere, cut cleanly', () {
@@ -720,12 +705,12 @@ void main() {
 
   group('the pages\' reports', () {
     test('the latest owner shows; each takes its own off', () {
-      final slot = PresenceSlot<NowReading>();
+      final slot = PresenceSlot<NowSong>();
       final a = Object(), b = Object();
-      slot.show(a, NowReading(title: 'A', since: t0));
-      slot.show(b, NowReading(title: 'B', since: t0));
+      slot.show(a, NowSong(title: 'A', at: t0));
+      slot.show(b, NowSong(title: 'B', at: t0));
       expect(slot.value!.title, 'B');
-      slot.show(a, NowReading(title: 'A2', since: t0));
+      slot.show(a, NowSong(title: 'A2', at: t0));
       expect(slot.value!.title, 'A2');
       slot.hide(a);
       expect(slot.value!.title, 'B');

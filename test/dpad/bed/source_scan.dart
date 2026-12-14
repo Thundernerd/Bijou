@@ -36,7 +36,6 @@ const _phases = <(String, int)>[
   ('lib/widgets/music_widgets.dart', 2),
   ('lib/screens/live_tv/live_tv_widgets.dart', 2),
   ('lib/widgets/audiobook_widgets.dart', 2),
-  ('lib/screens/manga/manga_widgets.dart', 2),
   ('lib/screens/live_tv/match_widgets.dart', 2),
   ('lib/widgets/page_scrollbar.dart', 2),
   ('lib/widgets/service_logos.dart', 2),
@@ -72,7 +71,6 @@ const _phases = <(String, int)>[
   ('lib/screens/servers/', 6),
   ('lib/screens/shell/intro_screen.dart', 6),
   ('lib/screens/music/', 7),
-  ('lib/screens/manga/', 7),
   ('lib/screens/audiobooks/', 7),
   ('lib/screens/profile/profile_page.dart', 8),
   ('lib/screens/profile/avatar_picker.dart', 8),
@@ -83,11 +81,10 @@ const _phases = <(String, int)>[
   // from WizardOfXerox's fork (2026-12-09): radio as Music is, LAN sync, backup and AI
   // translation as Settings is
   ('lib/screens/radio/', 7),
-  // Stream from Telegram (2026-12-10): a section of its own, as Manga and Music are
+  // Stream from Telegram (2026-12-10): a section of its own, like Music
   ('lib/screens/telegram/', 7),
   ('lib/screens/profile/lan_sync_settings.dart', 8),
   ('lib/screens/profile/backup_settings.dart', 8),
-  ('lib/screens/profile/ai_translation_settings.dart', 8),
   ('lib/widgets/trackers/', 8),
 ];
 

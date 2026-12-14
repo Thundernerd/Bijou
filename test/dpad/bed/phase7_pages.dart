@@ -1,16 +1,13 @@
-// The pages of phase 7 (Music, Manga, Audiobooks), each opened ready to be walked or
+// The pages of phase 7 (Music, Audiobooks), each opened ready to be walked or
 // photographed. Shared by the Windows and the Android files. The bed must have content
-// (Bed.withContent): liked songs, a playlist, favourite manga and books in progress.
+// (Bed.withContent): liked songs, a playlist, books in progress.
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/core/nav.dart';
 import 'package:vyse_tv/data/audiobooks/audiobook_player.dart';
 import 'package:vyse_tv/data/music/music_player.dart';
 import 'package:vyse_tv/screens/audiobooks/audiobook_details_page.dart';
 import 'package:vyse_tv/screens/audiobooks/audiobook_player_page.dart';
-import 'package:vyse_tv/screens/manga/manga_details_page.dart';
-import 'package:vyse_tv/screens/manga/manga_reader_page.dart';
 import 'package:vyse_tv/screens/music/music_player_page.dart';
 
 import '../harness.dart';
@@ -46,15 +43,6 @@ Future<void> startBook(WidgetTester t) async {
   await Bed.settle(t, rounds: 3);
 }
 
-/// Brings the manga reader's bar up the way a remote does: OK held (a short OK changes the
-/// fit). The ring is then on the bar.
-Future<void> readerBar(WidgetTester t) async {
-  await t.sendKeyDownEvent(LogicalKeyboardKey.enter);
-  await t.pump(const Duration(milliseconds: 700));
-  await t.sendKeyUpEvent(LogicalKeyboardKey.enter);
-  await Bed.settle(t, rounds: 2);
-}
-
 /// Stops both, so the next test starts quiet.
 Future<void> quiet(WidgetTester t) async {
   await MusicPlayer.instance.stop().catchError((Object _) {});
@@ -82,15 +70,6 @@ final Map<String, Opener> phase7Pages = {
     await Bed.pumpShell(t);
     await startMusic(t);
     await _over(t, const MusicPlayerPage());
-  },
-  'Manga': (t) => _section(t, 'manga'),
-  'Manga, a series': (t) async {
-    await Bed.pumpShell(t);
-    await Bed.push(t, MangaDetailsPage(manga: Bed.manga[0]));
-  },
-  'Manga, the reader': (t) async {
-    await Bed.pumpShell(t);
-    await _over(t, MangaReaderPage(manga: Bed.manga[0], chapters: Bed.chapters, index: 1));
   },
   'Audiobooks': (t) => _section(t, 'audiobooks'),
   'Audiobooks, a book': (t) async {

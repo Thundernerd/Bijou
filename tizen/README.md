@@ -81,7 +81,7 @@ connected (its DUID is filled in), and sign the package again with it:
   ended the app (the TV's out-of-memory killer); music looked songs up and never played them;
   catalogues and lists were slow; season numbers sat over Play and Save, and "History" was cut
   to "Historv"; the hero's picture came seconds after its words; an id under every Live TV
-  channel; two outlines on the playing channel; the keyboard over Manga's search. Changed since,
+  channel; two outlines on the playing channel. Changed since,
   not yet tried there: the app is laid out at 960 by 540 points as on an Android TV
   (`App.cs` sets the scale; Samsung's engine gave a TV 1.6, so 1200 by 675) and text at the
   app's own size; while a film plays, the pictures nothing shows are let go (the TV's player

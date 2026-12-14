@@ -1,5 +1,5 @@
 // Speech to words for subtitle sync (lib/data/subtitles/whisper_sync.dart): whisper.cpp, built
-// into the same library as the llama runtime so both use one copy of ggml. Dart calls these from
+// with ggml. Dart calls these from
 // a worker isolate; every call but vysetv_whisper_abort blocks.
 
 #include <atomic>

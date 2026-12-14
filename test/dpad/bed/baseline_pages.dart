@@ -49,7 +49,6 @@ final Map<String, PageOpener> baselinePages = {
   'downloads': (t) => Bed.openSection(t, 'downloads'),
   'anime': (t) => Bed.openSection(t, 'anime'),
   'servers': (t) => Bed.openSection(t, 'servers'),
-  'manga': (t) => Bed.openSection(t, 'manga'),
   'music': (t) => Bed.openSection(t, 'music'),
   'audiobooks': (t) => Bed.openSection(t, 'audiobooks'),
   'live': (t) => Bed.openSection(t, 'live'),

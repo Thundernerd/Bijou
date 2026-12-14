@@ -9,7 +9,6 @@ import 'package:vyse_tv/data/audiobooks/audiobook_player.dart';
 import 'package:vyse_tv/data/lan_sync/lan_bubble_sync.dart';
 import 'package:vyse_tv/data/lan_sync/lan_sync_models.dart';
 import 'package:vyse_tv/data/live_tv/live_favorites.dart';
-import 'package:vyse_tv/data/manga/sites/site_list.dart';
 import 'package:vyse_tv/data/music/music_library.dart';
 import 'package:vyse_tv/data/playback/watch_progress.dart';
 import 'package:vyse_tv/data/profiles/profiles.dart';
@@ -648,7 +647,6 @@ void main() {
         final captured = <String, Map<String, Map<String, dynamic>>>{};
         final captureRevs = <String, ValueNotifier<int>>{};
         final allKinds = [
-          'manga_sites',
           'live_fav',
           'iptv_settings',
           'iptv_portals',
@@ -694,17 +692,12 @@ void main() {
         // Seed Device A real stores
         SharedPreferences.setMockInitialValues({});
         final prefsA = await SharedPreferences.getInstance();
-        MangaSites.debugReset();
         LiveFavorites.debugReset();
-        await MangaSites.reload();
         await LiveFavorites.reload();
         await IptvSettings.initialize();
         await RadioLibrary.reload();
         await MusicLibrary.reload();
 
-        final firstSite = MangaSites.all.first;
-        await MangaSites.togglePin(firstSite);
-        await MangaSites.setAdult(true);
 
         const favCh1 = FavoriteChannel(
           key: 'p1|101',
@@ -794,7 +787,6 @@ void main() {
         MusicLibrary.recordPlay(track);
 
         List<SyncSource> sourcesA() => [
-          SyncSource(kind: 'manga_sites', snapshot: MangaSites.syncSnapshot, apply: MangaSites.syncApply, changes: MangaSites.changes, remoteWinsFirst: true),
           SyncSource(kind: 'live_fav', snapshot: LiveFavorites.syncSnapshot, apply: LiveFavorites.syncApply, changes: LiveFavorites.changes),
           SyncSource(kind: 'iptv_settings', snapshot: IptvSettings.syncSnapshot, apply: IptvSettings.syncApply, changes: IptvSettings.changeNotifier, remoteWinsFirst: true),
           SyncSource(kind: 'iptv_portals', snapshot: IptvStore.syncSnapshot, apply: IptvStore.syncApply, changes: IptvStore.changes),
@@ -826,16 +818,12 @@ void main() {
 
           // Now reset all in-memory + prefs stores to simulate clean Device B, then replay captured payloads via real syncApply!
           SharedPreferences.setMockInitialValues({});
-          MangaSites.debugReset();
           LiveFavorites.debugReset();
           await IptvSettings.initialize();
           await RadioLibrary.reload();
           await MusicLibrary.reload();
           await IptvController.instance.reloadFromStorage();
 
-          for (final e in (captured['manga_sites'] ?? {}).entries) {
-            await MangaSites.syncApply(e.key, e.value);
-          }
           for (final e in (captured['live_fav'] ?? {}).entries) {
             await LiveFavorites.syncApply(e.key, e.value);
           }
@@ -868,8 +856,6 @@ void main() {
           await IptvController.instance.reloadFromStorage();
 
           // Assert every domain arrived cleanly on Device B
-          expect(MangaSites.adult.value, isTrue);
-          expect(MangaSites.pinned.value.contains(firstSite.id), isFalse);
           expect(LiveFavorites.ids.value, containsAll([favCh1.key, favCh2.key]));
           expect(IptvSettings.enableSpotlight.value, isFalse);
           expect(IptvSettings.browserGridColumns.value, 6);

@@ -8,13 +8,12 @@
 //   Live TV      Watching · "BBC One" / "Live TV", the channel's logo, time since tuning in
 //   a song       Listening · song / artist, the album as the picture's text, album art, a bar
 //   audiobook    Listening · book / "Chapter 3 of 19 · author", the cover, a bar for the chapter
-//   manga        Playing VyseTV · "Reading One Piece" / "Chapter 1084 · Page 12 of 18", the cover
 //   browsing     Playing VyseTV · "Browsing Home", time since VyseTV opened
 // Media sets the member list's line to the title ("Watching Interstellar (2014)", "Listening to
 // <song>"); paused media says "Paused" and where, with no clock running. Every state has the
 // buttons "Get VyseTV" and "Join the VyseTV Discord" (Discord shows them to everyone else).
 //
-// Never shown: titles and pictures with Show titles off, and adult anime or manga by name.
+// Never shown: titles and pictures with Show titles off, and adult anime by name.
 
 import '../../widgets/common.dart' show discordInvite;
 
@@ -144,22 +143,6 @@ class NowBook {
   final DateTime at;
 }
 
-/// A manga open in the reader.
-class NowReading {
-  const NowReading({required this.title, required this.since, this.image, this.chapter = '', this.page = 0, this.pages = 0, this.adult = false});
-  final String title;
-  final String? image;
-
-  /// "Chapter 1084" (the reader's own label).
-  final String chapter;
-
-  /// 1 = the first page; 0 when not known yet.
-  final int page;
-  final int pages;
-  final bool adult;
-  final DateTime since;
-}
-
 /// Everything on at one moment.
 class PresenceSnapshot {
   const PresenceSnapshot({
@@ -170,7 +153,6 @@ class PresenceSnapshot {
     this.channel,
     this.song,
     this.book,
-    this.reading,
   });
 
   /// When VyseTV opened (browsing shows the time since).
@@ -183,7 +165,6 @@ class PresenceSnapshot {
   final NowChannel? channel;
   final NowSong? song;
   final NowBook? book;
-  final NowReading? reading;
 }
 
 /// A paused song or book stops being your status after this long.
@@ -198,8 +179,6 @@ Map<String, dynamic> discordActivity(PresenceSnapshot s, {required bool titles, 
   final b = s.book, song = s.song;
   if (b != null && _current(b.paused, b.pausedAt, now)) return _book(b, titles: titles);
   if (song != null && _current(song.paused, song.pausedAt, now)) return _song(song, titles: titles);
-  final r = s.reading;
-  if (r != null) return _reading(r, titles: titles && !r.adult);
   return _browsing(s);
 }
 
@@ -220,7 +199,6 @@ String browsingLine(String section, {bool settings = false}) {
     'downloads' => 'Browsing Downloads',
     'history' => 'Browsing History',
     'servers' => 'Browsing media servers',
-    'manga' => 'Browsing Manga',
     'music' => 'Browsing Music',
     'audiobooks' => 'Browsing Audiobooks',
     'live' => 'Browsing Live TV',
@@ -300,19 +278,6 @@ Map<String, dynamic> _book(NowBook b, {required bool titles}) {
     timestamps: b.paused ? null : _bar(b.at, b.position, b.duration),
     image: titles ? b.image : null,
     imageText: titles ? (ownSays ? own : (author == null ? b.title : '${b.title} by $author')) : null,
-  );
-}
-
-Map<String, dynamic> _reading(NowReading r, {required bool titles}) {
-  final page = r.page > 0 ? (r.pages > 0 ? 'Page ${r.page} of ${r.pages}' : 'Page ${r.page}') : null;
-  return _activity(
-    type: DiscordType.playing,
-    line: DiscordLine.name,
-    details: titles ? 'Reading ${r.title}' : 'Reading manga',
-    state: titles ? _join([?_clean(r.chapter), ?page]) : null,
-    timestamps: {'start': r.since.millisecondsSinceEpoch},
-    image: titles ? r.image : null,
-    imageText: titles ? r.title : null,
   );
 }
 

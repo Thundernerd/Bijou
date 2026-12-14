@@ -10,7 +10,7 @@
 // * With the engine library from a build of the app: each repository installs, the Vega provider's
 //   catalogs are read.
 // * With VYSE_EXAMPLES_LIVE set as well: every script asks its real site (Internet Archive,
-//   Wikimedia Commons, xkcd, NASA) and every link they give is checked.
+//   Wikimedia Commons, NASA) and every link they give is checked.
 //
 //   VYSE_EXAMPLES_LIVE=1 PATH="<a Windows build's folder>:$PATH" flutter test test/extensions_examples_test.dart
 import 'dart:convert';
@@ -19,7 +19,6 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/data/catalog/meta_addons.dart';
-import 'package:vyse_tv/data/manga/plugin_comics.dart';
 import 'package:vyse_tv/data/sources/addons.dart';
 import 'package:vyse_tv/data/sources/film_sources/common.dart' show sdkUA;
 import 'package:vyse_tv/data/sources/plugins/js_plugins.dart';
@@ -144,7 +143,6 @@ void main() {
   setUp(() {
     MetaAddons.debugReset();
     PluginCatalogs.debugReset();
-    PluginComics.debugReset();
   });
 
   String read(String path) => File('${dir!.path}/$path').readAsStringSync();
@@ -166,7 +164,7 @@ void main() {
       final r = parseRepoFile(text, _url('repo-json/repo.json'));
       expect(r.name, 'Wikimedia Commons Films (example)');
       final p = r.plugins.single;
-      expect((p.id, p.scraper, p.vega, p.comic, p.isAdult), ('commons-films', false, false, false, false));
+      expect((p.id, p.scraper, p.vega, p.isAdult), ('commons-films', false, false, false));
       expect(p.types, ['movie']);
       expect(p.url, _url('repo-json/plugins/commons-films.js'));
     });
@@ -176,7 +174,7 @@ void main() {
       expect(isPluginRepo(jsonDecode(text)), isTrue);
       final r = parseRepoFile(text, _url('scraper-list/manifest.json'));
       final p = r.plugins.single;
-      expect((p.id, p.scraper, p.comic, p.details, p.note), ('archive-films', true, false, true, 'EN'));
+      expect((p.id, p.scraper, p.details, p.note), ('archive-films', true, true, 'EN'));
       expect(p.types, ['movie']);
       expect(p.url, _url('scraper-list/providers/archive-films.js'));
       expect([for (final c in p.catalogs) (c.id, c.kind, c.search, c.searchOnly)], [
@@ -191,23 +189,12 @@ void main() {
       expect([for (final c in a.catalogs) c.id], ['archive-films/noir', 'archive-films/silent', 'archive-films/search']);
     });
 
-    test('comic plugin: a scraper that says "comic", for the Manga section only', () {
-      final text = read('comic-plugin/manifest.json');
-      final r = parseRepoFile(text, _url('comic-plugin/manifest.json'));
-      final p = r.plugins.single;
-      expect((p.id, p.scraper, p.comic, p.details), ('xkcd', true, true, true));
-      expect([for (final c in p.catalogs) (c.id, c.search, c.searchOnly)], [('latest', false, false), ('number', true, true)]);
-      final a = Addon.ofPlugins(PluginRepoInfo(url: _url('comic-plugin/manifest.json'), name: r.name, plugins: r.plugins));
-      expect(a.streams, isFalse, reason: 'never asked for a video');
-      expect(a.catalogs, isEmpty, reason: 'its catalogs go to Manga, not Home');
-    });
-
     test('Vega provider list: one provider, its modules in dist/<value>', () {
       final text = read('vega-provider/manifest.json');
       expect(isPluginRepo(jsonDecode(text)), isTrue);
       final r = parseRepoFile(text, _url('vega-provider/manifest.json'));
       final p = r.plugins.single;
-      expect((p.id, p.name, p.vega, p.comic), ('vega-nasa', 'NASA Videos', true, false));
+      expect((p.id, p.name, p.vega), ('vega-nasa', 'NASA Videos', true));
       expect(p.url, _url('vega-provider/dist/nasa'));
     });
 
@@ -293,7 +280,6 @@ void main() {
       for (final (list, ids) in const [
         ('repo-json/repo.json', ['commons-films']),
         ('scraper-list/manifest.json', ['archive-films']),
-        ('comic-plugin/manifest.json', ['xkcd']),
         ('vega-provider/manifest.json', ['vega-nasa']),
       ]) {
         final info = await PluginRepos.install(_url(list));
@@ -364,26 +350,6 @@ void main() {
       print('Archive: ${m.title}: ${[for (final s in got.streams) s.url.split('/').last].join(', ')}');
       await _expectPlayable(got.streams.first.url);
     }, timeout: const Timeout(Duration(minutes: 4)));
-
-    test('comic plugin: shelves, a series\' chapters, a chapter\'s page, search by number', () async {
-      final url = _url('comic-plugin/manifest.json');
-      Addons.list.value = [Addon.ofPlugins(await PluginRepos.install(url))];
-      final s = (await PluginComics.sources()).single;
-      expect((s.shelves.length, s.search?.id), (1, 'number'));
-      final shelf = await PluginComics.page(s, s.shelves.first);
-      expect(shelf, hasLength(12), reason: _log());
-      final more = await PluginComics.page(s, s.shelves.first, page: 2);
-      expect(more, hasLength(12), reason: _log());
-      expect(more.first.title, isNot(shelf.first.title));
-      final series = await PluginComics.series(shelf[1]);
-      expect(series.chapters, hasLength(10), reason: _log());
-      final pages = await PluginComics.pages(series.chapters.first);
-      expect(pages, hasLength(1), reason: _log());
-      expect(pages.single, startsWith('https://imgs.xkcd.com/'));
-      await _expectPlayable(pages.single, kind: 'image/');
-      final byNumber = await PluginComics.page(s, s.search!, search: '327');
-      expect(byNumber.single.title, 'xkcd 321-330', reason: _log());
-    }, timeout: const Timeout(Duration(minutes: 3)));
 
     test('Vega provider: a catalog, a genre, search, details and streams of its own titles', () async {
       final url = _url('vega-provider/manifest.json');

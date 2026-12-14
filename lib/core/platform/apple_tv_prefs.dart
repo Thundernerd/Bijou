@@ -21,7 +21,7 @@ import 'package:shared_preferences_platform_interface/types.dart';
 /// one megabyte of UserDefaults: it warns at 512 KB, and "the system terminates your app when
 /// the database reaches or exceeds 1 megabyte" (Apple, `UserDefaults.sizeLimitExceededNotification`).
 /// VyseTV saves its long lists as preferences too (Continue watching, My List, the music
-/// library, manga history), and signing in brings an account's whole history down into
+/// library), and signing in brings an account's whole history down into
 /// them at once (AccountSync). Past a megabyte the Apple TV ended the app, and at every start
 /// after that, since each start writes to them again; only reinstalling got it to open. A guest's
 /// lists stayed small.

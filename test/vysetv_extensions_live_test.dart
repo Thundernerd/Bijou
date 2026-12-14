@@ -1,5 +1,5 @@
-// WizardOfXerox's VyseTV-Extensions, live (2026-12-11, added to the plugin index): each video and
-// comic bundle installs the way Settings > Addons does, and each of its plugins answers its first
+// WizardOfXerox's VyseTV-Extensions, live (2026-12-11, added to the plugin index): each video
+// bundle installs the way Settings > Addons does, and each of its plugins answers its first
 // catalog through the real JavaScript engine. Needs the network and the engine library from a
 // build of the app, so it runs only when asked:
 //

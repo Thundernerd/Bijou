@@ -34,6 +34,7 @@ import '../../../core/platform/tizen_tv.dart';
 import '../../net.dart';
 import '../../subtitles/subtitles.dart' show SubtitleTrack, streamSubtitle;
 import '../film_sources/common.dart';
+import 'plugin_types.dart';
 import 'web_crypto.dart';
 
 const _maxPlugins = 100;
@@ -202,7 +203,6 @@ class PluginEntry {
     this.catalogs = const [],
     this.details = false,
     this.format = 1,
-    this.comic = false,
     this.adult = false,
     this.lang = '',
     this.site = '',
@@ -235,10 +235,6 @@ class PluginEntry {
   /// and a scraper list's).
   final int format;
 
-  /// It lists comics (manga), not videos: a Vega provider of type "comic", a scraper that says
-  /// "manga". Its catalogs go to the Manga section, read there a chapter at a time; it is never
-  /// asked for a video's streams.
-  final bool comic;
 
   final bool adult;
   final String lang, site, iconUrl;
@@ -270,7 +266,6 @@ class PluginEntry {
     catalogs: catalogs,
     details: details,
     format: format,
-    comic: comic,
     adult: adult,
     lang: lang,
     site: site,
@@ -289,7 +284,6 @@ class PluginEntry {
     if (catalogs.isNotEmpty) 'catalogs': [for (final c in catalogs) c.toJson()],
     if (details) 'details': true,
     if (format != 1) 'format': format,
-    if (comic) 'comic': true,
     if (adult) 'adult': true,
     if (lang.isNotEmpty) 'lang': lang,
     if (site.isNotEmpty) 'site': site,
@@ -299,7 +293,7 @@ class PluginEntry {
   static PluginEntry? fromJson(Object? j) {
     if (j is! Map || j['id'] is! String || j['name'] is! String || j['url'] is! String) return null;
     // (a reading plugin kept from an older version: never run for streams)
-    if (j['novel'] == true || _isReadingPlugin(j['types'])) return null;
+    if (j['novel'] == true || j['comic'] == true || (j['vega'] == true && _isReadingPlugin([j['note']])) || _isReadingPlugin(j['types'])) return null;
     final types = _types(j['types']);
     return PluginEntry(
       id: j['id'] as String,
@@ -313,7 +307,6 @@ class PluginEntry {
       catalogs: [for (final c in j['catalogs'] is List ? j['catalogs'] as List : const []) ?PluginCatalog.fromJson(c)],
       details: j['details'] == true,
       format: j['format'] is int ? j['format'] as int : 1,
-      comic: j['comic'] == true || (j['vega'] == true && (j['note'] == 'comic' || j['note'] == 'manga')),
       adult: j['adult'] == true || j['nsfw'] == true,
       lang: '${j['lang'] ?? ''}',
       site: '${j['site'] ?? ''}',
@@ -322,16 +315,7 @@ class PluginEntry {
   }
 }
 
-/// A plugin of a type VyseTV doesn't read (a Light Novel plugin, LNReader's contract): its
-/// repository may list it next to video plugins, and it is left out.
-bool _isReadingPlugin(Object? types) {
-  if (types is! List) return false;
-  for (final e in types) {
-    final s = '$e'.trim().toLowerCase();
-    if (s == 'novel' || s == 'lightnovel' || s == 'light_novel') return true;
-  }
-  return false;
-}
+bool _isReadingPlugin(Object? types) => types is List && types.any(isReadingType);
 
 List<String> _types(Object? v) {
   final t = <String>{
@@ -405,6 +389,7 @@ const scraperMarker = '// @scraper ';
   for (final p in j['scrapers'] as List) {
     // (one its maker turned off is left out, as in the apps it was made for)
     if (p is! Map || p['filename'] is! String || p['enabled'] == false) continue;
+    if (_isReadingPlugin(p['supportedTypes']) || _isReadingPlugin(p['types'])) continue;
     final url = base.resolve(p['filename'] as String);
     if (url.scheme != 'https' && url.scheme != 'http') continue;
     final id = '${p['id'] ?? ''}'.trim();
@@ -422,11 +407,6 @@ const scraperMarker = '// @scraper ';
       catalogs: _scraperCatalogs(p['catalogs']),
       details: resources.contains('meta'),
       format: _catalogFormat,
-      comic: [
-        for (final k in const ['supportedTypes', 'types'])
-          if (p[k] is List)
-            for (final t in p[k] as List) '$t'.toLowerCase(),
-      ].any((t) => t == 'manga' || t == 'comic'),
       adult: p['adult'] == true || p['nsfw'] == true,
     ));
     if (out.length >= _maxPlugins) break;
@@ -494,6 +474,7 @@ const vegaMarker = '// @vega-provider ';
     final id = 'vega-$value';
     if (!seen.add(id)) continue;
     final kind = '${p['type'] ?? ''}';
+    if (_isReadingPlugin([kind])) continue;
     out.add(
       PluginEntry(
         id: id,
@@ -503,7 +484,6 @@ const vegaMarker = '// @vega-provider ';
         note: kind,
         vega: true,
         format: _catalogFormat,
-        comic: kind == 'comic' || kind == 'manga',
         adult: p['adult'] == true || p['nsfw'] == true,
       ),
     );
@@ -566,7 +546,7 @@ Future<String> composeVegaPlugin(String distUrl, String version, Future<String> 
     if (url.scheme != 'https' && url.scheme != 'http') continue;
     final id = '${p['id'] ?? ''}'.trim().isEmpty ? url.pathSegments.last.replaceAll(RegExp(r'\.js$'), '') : '${p['id']}'.trim();
     if (!RegExp(r'^[A-Za-z0-9_.-]{1,64}$').hasMatch(id) || !seen.add(id)) continue;
-    if (p['novel'] == true || _isReadingPlugin(p['types'])) continue;
+    if (p['novel'] == true || p['comic'] == true || _isReadingPlugin(p['types'])) continue;
     final lang = '${p['lang'] ?? ''}'.trim();
     final site = '${p['site'] ?? ''}'.trim();
     final iconRaw = '${p['iconUrl'] ?? p['icon'] ?? ''}'.trim();
@@ -862,11 +842,10 @@ abstract final class PluginRepos {
         return 'movie';
       }
 
-      // (a comic provider's lists are comics, whatever they are called)
       return e.withCatalogs([
-        for (final (i, c) in cats.take(30).indexed) PluginCatalog(id: 'c$i', name: c.title, type: e.comic ? 'comic' : kind(c.title), filter: c.filter),
-        if (genres.isNotEmpty) PluginCatalog(id: 'genre', name: 'Genres', type: e.comic ? 'comic' : 'movie', genres: [for (final g in genres.take(60)) g.title], genreRequired: true),
-        if (r['search'] == true) PluginCatalog(id: 'search', name: 'Search', type: e.comic ? 'comic' : 'movie', search: true, searchOnly: true),
+        for (final (i, c) in cats.take(30).indexed) PluginCatalog(id: 'c$i', name: c.title, type: kind(c.title), filter: c.filter),
+        if (genres.isNotEmpty) PluginCatalog(id: 'genre', name: 'Genres', type: 'movie', genres: [for (final g in genres.take(60)) g.title], genreRequired: true),
+        if (r['search'] == true) PluginCatalog(id: 'search', name: 'Search', type: 'movie', search: true, searchOnly: true),
       ], details: r['meta'] == true);
     } catch (_) {
       return e; // (it still finds streams)
@@ -970,12 +949,9 @@ abstract final class PluginRepos {
     info ??= await install(url);
     final tv = query['isTv'] == true;
     final shorts = query['isShorts'] == true || '${query['type'] ?? ''}'.toLowerCase() == 'shorts';
-    // (a comic's plugin is never asked for a video: its "streams" are a chapter's pages; it is
-    // asked only by name, for its own chapter)
     final plugins = [
       for (final p in info.plugins)
-        if ((!p.comic || only != null) &&
-            (only != null ||
+        if ((only != null ||
                 (shorts ? p.isShorts : (!p.isShortsOnly && p.types.contains(tv ? 'tv' : 'movie')))) &&
             (only == null || p.id == only) &&
             p.id != except)
@@ -1657,4 +1633,3 @@ Future<Map<String, Object?>> _request(String url, Map<String, dynamic> opts) asy
     if (binary) 'base64': base64Encode(r.bodyBytes),
   };
 }
-

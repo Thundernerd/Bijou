@@ -14,7 +14,6 @@ import 'package:vyse_tv/widgets/common.dart';
 import 'package:vyse_tv/screens/home/continue_watching.dart';
 import 'package:vyse_tv/widgets/hero_carousel.dart';
 import 'package:vyse_tv/screens/live_tv/live_tv_widgets.dart';
-import 'package:vyse_tv/screens/manga/manga_widgets.dart';
 import 'package:vyse_tv/widgets/media_rows.dart';
 import 'package:vyse_tv/widgets/music_widgets.dart';
 import 'package:vyse_tv/widgets/section_chrome.dart';
@@ -220,13 +219,6 @@ void main() {
       var n = 0;
       await _checkStop(t, ToolButton(icon: Icons.refresh_rounded, label: 'Refresh', onTap: () => n++), presses: () => n, shape: _r(20));
       await _show(t, const ToolButton(icon: Icons.refresh_rounded, label: 'Refresh', onTap: null));
-      expect(_node(t, find.byType(FocusableWrapper).first).canRequestFocus, isFalse);
-    }, variant: screen);
-
-    testWidgets('TagPill; with nothing to do it is not a stop', (t) async {
-      var n = 0;
-      await _checkStop(t, TagPill('Drama', onTap: () => n++), presses: () => n, shape: _r(14));
-      await _show(t, const TagPill('Drama'));
       expect(_node(t, find.byType(FocusableWrapper).first).canRequestFocus, isFalse);
     }, variant: screen);
 

@@ -85,7 +85,6 @@ set_target_properties(${BINARY_NAME}
 # them to the application.
 include(flutter/generated_plugins.cmake)
 
-# Embedded local GGUF offline translation runtime (llama.cpp) on Linux 64-bit.
 add_subdirectory("llama")
 
 

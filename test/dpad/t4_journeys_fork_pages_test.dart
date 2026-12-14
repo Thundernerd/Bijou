@@ -1,5 +1,5 @@
 // The pages that came with WizardOfXerox's fork (2026-12-09), with a remote on a TV: Radio,
-// and Settings > LAN Sync, Backup & Restore and AI Translation. Each is reached and walked with arrows, the ring
+// and Settings > LAN Sync, Backup & Restore. Each is reached and walked with arrows, the ring
 // stays on screen, Back works everywhere, and a pushed page has one Back, never two.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -76,7 +76,7 @@ void main() {
     await stopRadio(t);
   }, variant: tv);
 
-  for (final tab in const ['LAN Sync', 'Backup & Restore', 'AI Translation']) {
+  for (final tab in const ['LAN Sync', 'Backup & Restore']) {
     testWidgets('Settings > $tab: Right goes into it, Down walks it', (t) async {
       await openSettings(t, tab);
       await Bed.dpadMode(t);

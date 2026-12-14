@@ -65,46 +65,8 @@ foreach(root LLAMA_CPP_ROOT WHISPER_CPP_ROOT)
     endif()
 endforeach()
 
-# Embedded local GGUF offline translation runtime (llama.cpp) on 64-bit ABIs
-if(LLAMA_CPP_ROOT AND EXISTS "${LLAMA_CPP_ROOT}/CMakeLists.txt" AND CMAKE_SIZEOF_VOID_P EQUAL 8)
-    set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
-    set(LLAMA_BUILD_COMMON OFF CACHE BOOL "" FORCE)
-    set(LLAMA_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-    set(LLAMA_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
-    set(LLAMA_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
-    set(LLAMA_BUILD_SERVER OFF CACHE BOOL "" FORCE)
-    set(LLAMA_CURL OFF CACHE BOOL "" FORCE)
-    set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
-    set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
-    set(GGML_LLAMAFILE OFF CACHE BOOL "" FORCE)
-    add_subdirectory("${LLAMA_CPP_ROOT}" llama_cpp_build EXCLUDE_FROM_ALL)
-
-    add_library(vysetv_llama SHARED vysetv_llama.cpp)
-    target_compile_features(vysetv_llama PRIVATE cxx_std_17)
-    target_include_directories(vysetv_llama PRIVATE
-        "${LLAMA_CPP_ROOT}/include"
-        "${LLAMA_CPP_ROOT}/ggml/include")
-    target_link_options(vysetv_llama PRIVATE "-Wl,-z,max-page-size=16384")
-    target_link_libraries(vysetv_llama
-        llama
-        android
-        log)
-
-    # Speech to words for automatic subtitle sync (lib/data/subtitles/whisper_sync.dart):
-    # whisper.cpp, compiled into this library so it uses the same ggml as llama.
-    if(WHISPER_CPP_ROOT AND EXISTS "${WHISPER_CPP_ROOT}/src/whisper.cpp")
-        target_sources(vysetv_llama PRIVATE
-            vysetv_whisper.cpp
-            "${WHISPER_CPP_ROOT}/src/whisper.cpp"
-            "${WHISPER_CPP_ROOT}/src/aneforge/whisper-aneforge.cpp")
-        target_include_directories(vysetv_llama PRIVATE "${WHISPER_CPP_ROOT}/include" "${WHISPER_CPP_ROOT}/src")
-        target_compile_definitions(vysetv_llama PRIVATE WHISPER_VERSION="1.9.6")
-        target_link_libraries(vysetv_llama ggml)
-    endif()
-elseif(WHISPER_CPP_ROOT AND EXISTS "${WHISPER_CPP_ROOT}/src/whisper.cpp" AND LLAMA_CPP_ROOT AND EXISTS "${LLAMA_CPP_ROOT}/ggml/CMakeLists.txt")
-    # 32-bit devices (most Android TVs, older phones) have no llama runtime, but Whisper is light
-    # enough for them: the same library name, holding whisper.cpp and llama.cpp's ggml only (the
-    # app finds no llama in it there, and leaves translation off, as before).
+# Whisper uses ggml on all ABIs. Keep the existing library name for Dart.
+if(WHISPER_CPP_ROOT AND EXISTS "${WHISPER_CPP_ROOT}/src/whisper.cpp" AND LLAMA_CPP_ROOT AND EXISTS "${LLAMA_CPP_ROOT}/ggml/CMakeLists.txt")
     set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
     set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
     set(GGML_NATIVE OFF CACHE BOOL "" FORCE)

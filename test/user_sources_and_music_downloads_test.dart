@@ -10,7 +10,6 @@ import 'package:vyse_tv/data/anime/anime_sources.dart';
 import 'package:vyse_tv/data/anime/anilist.dart' show Anime;
 import 'package:vyse_tv/data/app_settings.dart';
 import 'package:vyse_tv/data/downloads/downloads.dart';
-import 'package:vyse_tv/data/manga/sites/site_list.dart';
 import 'package:vyse_tv/data/music/music_downloads.dart';
 import 'package:vyse_tv/data/music/yt_audio.dart';
 import 'package:vyse_tv/data/sources/addons.dart';
@@ -19,7 +18,6 @@ import 'package:vyse_tv/data/sources/plugins/js_plugins.dart';
 import 'package:vyse_tv/data/sources/plugins/plugin_index.dart';
 import 'package:vyse_tv/models/music/music_track.dart';
 import 'package:vyse_tv/screens/downloads/downloads_page.dart';
-import 'package:vyse_tv/screens/manga/manga_page.dart';
 import 'package:vyse_tv/screens/profile/plugin_index_page.dart';
 
 class _TestHttpOverrides extends HttpOverrides {}
@@ -54,13 +52,12 @@ void main() {
       AppSettings.userSourcesOnly.set(false);
     });
 
-    test('hides built-in film, anime, manga, and knaben sources while unwrapping vyse://plugin links', () async {
+    test('hides built-in film, anime, and knaben sources while unwrapping vyse://plugin links', () async {
       expect(normalizeRepoUrl('vyse://plugin?repo=https%3A%2F%2Fexample.com%2Frepo.json'), 'https://example.com/repo.json');
       expect(normalizeRepoUrl('vysetv://plugin?url=https://github.com/user/my-repo'), 'https://raw.githubusercontent.com/user/my-repo/HEAD/repo.json');
 
       expect(activeFilmSources(), isNotEmpty);
       expect(animeServersFor(const Anime(id: 1, romaji: 'Test')), isNotEmpty);
-      expect(MangaSites.active, isNotEmpty);
 
       Addons.list.value = [
         ...Addon.builtIns,
@@ -78,7 +75,6 @@ void main() {
 
       expect(activeFilmSources(), isEmpty);
       expect(animeServersFor(const Anime(id: 1, romaji: 'Test')), isEmpty);
-      expect(MangaSites.active, isEmpty);
       expect(Addons.streamAddons.any((a) => a.manifestUrl == Addon.knaben.manifestUrl), isFalse);
       expect(Addons.streamAddons.any((a) => a.manifestUrl == 'https://user-addon.test/manifest.json'), isTrue);
     });
@@ -114,25 +110,6 @@ void main() {
           await server.close(force: true);
         }
       }, _TestHttpOverrides());
-    });
-
-    testWidgets('MangaPage home tab renders cleanly without sliver layout errors', (t) async {
-      SharedPreferences.setMockInitialValues({});
-      await AppSettings.initialize();
-      final errors = <String>[];
-      final prev = FlutterError.onError;
-      FlutterError.onError = (d) => errors.add(d.exceptionAsString());
-      try {
-        await t.pumpWidget(const MaterialApp(home: Scaffold(body: MangaPage())));
-        await t.pump(const Duration(milliseconds: 100));
-        expect(find.text('Manga'), findsOneWidget);
-        expect(find.text('Sources'), findsOneWidget);
-        await t.pumpWidget(const SizedBox.shrink());
-        await t.pump(const Duration(seconds: 21));
-        expect(errors, isEmpty);
-      } finally {
-        FlutterError.onError = prev;
-      }
     });
 
     testWidgets('PluginIndex loads server index and shows search bar', (t) async {
@@ -176,6 +153,9 @@ void main() {
           return s;
         });
         PluginIndex.debugUrl = 'http://127.0.0.1:${server!.port}/index.json';
+        // Load the loopback fixture outside the widget clock, then render the cached index.
+        await t.runAsync(() => PluginIndex.load());
+        HttpOverrides.global = prevOverrides;
         await t.pumpWidget(const MaterialApp(home: PluginIndexPage()));
         for (var i = 0; i < 20 && find.text('Demo Anime Extension').evaluate().isEmpty; i++) {
           await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));

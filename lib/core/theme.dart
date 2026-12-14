@@ -90,7 +90,7 @@ class VyseColors {
 }
 
 /// The dark colours, whatever the app's: for what is drawn over a video or a picture (the player,
-/// the readers, the full players), which stays dark in a light app.
+/// the full players), which stays dark in a light app.
 abstract final class VyseDark {
   static const bg = BrandColors.dark;
   static const surface = Color(0xFF1E1E1E);

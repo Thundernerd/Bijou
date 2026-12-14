@@ -14,12 +14,7 @@ import 'services/iptv/m3u_store.dart' show M3uStore;
 import 'data/discord/discord_presence.dart' show DiscordPresence;
 import 'data/playback/now_playing.dart';
 import 'data/usage/usage_count.dart';
-import 'data/manga/manga_library.dart' show MangaFavorites, MangaHistory;
-import 'data/manga/sites/site_list.dart' show MangaSites;
-import 'data/merge/cross_source_merge.dart' show MergedMangaLinks;
 import 'data/radio/radio_library.dart' show RadioLibrary;
-import 'data/translation/local_model_manager.dart' show LocalModelManager;
-import 'data/translation/translation_settings.dart' show AiTranslationSettings;
 import 'data/app_settings.dart';
 import 'data/net.dart' show EncryptedDns;
 import 'data/catalog/tmdb.dart' show MyList;
@@ -102,7 +97,6 @@ Future<void> main() async {
   } catch (e, s) {
     StartLog.failed('the start', e, s);
   }
-  NetImage.headersFor = MangaSites.headersFor;
   runApp(const VyseApp());
   // game controllers, as the remote's keys (Settings can turn them off)
   Gamepad.instance.start();
@@ -178,10 +172,7 @@ Future<void> _prepare() async {
     UpNext.initialize(), // Continue watching's next episodes, as last found
     MyList.initialize(),
     MusicLibrary.initialize(),
-    MergedMangaLinks.reload(),
     RadioLibrary.reload(),
-    AiTranslationSettings.reload(),
-    LocalModelManager.instance.refresh(),
     Debrid.initialize(),
     FebBox.initialize(), // (its token, from the keychain: the FebBox source is asked with one)
     TmdbKey.initialize(), // (your own TMDB key, from the keychain: TMDB is asked with it)
@@ -220,21 +211,6 @@ Future<void> _prepare() async {
       changes: AppSettings.anySynced,
       remoteWinsFirst: true,
     ),
-    SyncSource(kind: 'manga_fav', snapshot: MangaFavorites.syncSnapshot, apply: MangaFavorites.syncApply, changes: MangaFavorites.items),
-    SyncSource(
-      kind: 'manga_read',
-      snapshot: MangaHistory.syncSnapshot,
-      apply: MangaHistory.syncApply,
-      changes: MangaHistory.revision,
-      timeOf: (d) => (d['t'] as num?)?.toInt(),
-    ),
-    SyncSource(
-      kind: 'manga_sites',
-      snapshot: MangaSites.syncSnapshot,
-      apply: MangaSites.syncApply,
-      changes: MangaSites.changes,
-      remoteWinsFirst: true,
-    ),
     SyncSource(kind: 'live_fav', snapshot: LiveFavorites.syncSnapshot, apply: LiveFavorites.syncApply, changes: LiveFavorites.changes),
     SyncSource(
       kind: 'iptv_settings',
@@ -248,7 +224,6 @@ Future<void> _prepare() async {
     SyncSource(kind: 'radio_fav', snapshot: RadioLibrary.syncSnapshot, apply: RadioLibrary.syncApply, changes: RadioLibrary.favorites),
     SyncSource(kind: 'radio_custom', snapshot: RadioLibrary.syncCustomSnapshot, apply: RadioLibrary.syncCustomApply, changes: RadioLibrary.custom),
     SyncSource(kind: 'radio_recents', snapshot: RadioLibrary.syncRecentsSnapshot, apply: RadioLibrary.syncRecentsApply, changes: RadioLibrary.recents),
-    SyncSource(kind: 'manga_merged', snapshot: MergedMangaLinks.syncSnapshot, apply: MergedMangaLinks.syncApply, changes: MergedMangaLinks.revision),
     SyncSource(
       kind: 'audiobooks',
       snapshot: AudiobookPlayer.syncSnapshot,

@@ -183,7 +183,7 @@ Future<void> lookAtPhase6(WidgetTester t) async {
   }
 }
 
-/// Music, Manga and Audiobooks, their players and the reader, with focus on them.
+/// Music, Audiobooks and their players with focus on them.
 Future<void> lookAtPhase7(WidgetTester t) async {
   for (final page in phase7Pages.entries) {
     if (cannotBeBuiltHere(page.key)) continue;
@@ -192,7 +192,6 @@ Future<void> lookAtPhase7(WidgetTester t) async {
       final name = page.key.toLowerCase().replaceAll(RegExp('[^a-z0-9]+'), '_');
       await Bed.dpadMode(t);
       await Bed.settle(t, rounds: 2);
-      if (page.key.contains('reader')) await Bed.ok(t);
       await Bed.down(t);
       await Bed.picture(t, 'phase7/${name}_1');
       await Bed.down(t, times: 2);

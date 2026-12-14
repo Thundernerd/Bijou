@@ -178,13 +178,6 @@ by `pl:<repository key>:<plugin id>:<its own id>`.
   its `videos`); without it, a title's page comes from TMDB when TMDB knows it, else from its catalog. Its
   `getStreams(id, mediaType, season, episode)` is then also asked with the title's own id (or its episode's) in place of
   a TMDB id.
-* **Comics**: a Vega provider whose manifest entry's `type` is `comic` (or a scraper whose types say `manga` or
-  `comic`) lists comics, not videos ([`data/manga/plugin_comics.dart`](../../manga/plugin_comics.dart)). It is never
-  asked for a video's streams and its catalogs never reach Home: the Manga section has a shelf of each one's first list
-  (See all opens all its lists), and its search joins the Manga search. A series' details and chapters come from
-  `getMeta` (its `linkList`: `directLinks`, or `getEpisodes` for an `episodesLink`), a chapter's pages from `getPages`
-  (else `getStream`): `[{ link | imageUrl, index, headers }]`, read in the Manga reader with their headers. Comic
-  plugins are on until turned off in *Catalogs to browse* (marked *In Manga*).
 
 ## Try a plugin without the app
 
