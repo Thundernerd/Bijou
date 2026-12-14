@@ -56,16 +56,6 @@ HttpClient resilientHttpClient() => HttpClient()
   ..connectionTimeout = const Duration(seconds: 12)
   ..connectionFactory = _connect;
 
-/// Runs [body] with every HttpClient it makes (WebSockets included) getting through this way.
-Future<T> withResilientHttp<T>(Future<T> Function() body) => HttpOverrides.runWithHttpOverrides(body, _Resilient());
-
-class _Resilient extends HttpOverrides {
-  @override
-  HttpClient createHttpClient(SecurityContext? context) => super.createHttpClient(context)
-    ..connectionTimeout = const Duration(seconds: 12)
-    ..connectionFactory = _connect;
-}
-
 class _Plain extends HttpOverrides {}
 
 /// Every other HttpClient made while Encrypted DNS is on (package:http, images, WebSockets,
@@ -232,11 +222,11 @@ abstract final class EncryptedDns {
   /// [media3]: Media3 plays the videos here; [tvPlayer]: an LG or a Samsung TV, whose own player
   /// fetches them.
   static String coverage({required bool media3, required bool tvPlayer}) {
-    const own = "VyseTV's own requests (catalogues, addons, JS plugins, sources, subtitles, your account, Party, media servers)";
+    const own = "VyseTV's own requests (catalogues, addons, JS plugins, sources, subtitles, your account, media servers)";
     const later = ' Changes apply from the next video, and fully after VyseTV restarts.';
     if (tvPlayer) {
       return 'Covers $own and the streams VyseTV relays to the TV. '
-          "Not covered: videos the TV's own player fetches (they use the TV's DNS), torrents, Usenet downloads and voice chat audio.$later";
+          "Not covered: videos the TV's own player fetches (they use the TV's DNS), torrents and Usenet downloads.$later";
     }
     final device = Platform.isAndroid
         ? "use Private DNS in Android's settings"
@@ -247,11 +237,11 @@ abstract final class EncryptedDns {
         : "use your system's DNS settings";
     if (media3) {
       return 'Covers $own and the videos Media3 plays. '
-          'Not covered: video files mpv plays straight from their host, torrents, Usenet downloads and voice chat audio. '
+          'Not covered: video files mpv plays straight from their host, torrents and Usenet downloads. '
           'For the whole device, $device.$later';
     }
     return 'Covers $own and the streams VyseTV relays to its player. '
-        'Not covered: video files the player opens straight from their host, torrents, Usenet downloads and voice chat audio. '
+        'Not covered: video files the player opens straight from their host, torrents and Usenet downloads. '
         'For the whole device, $device.$later';
   }
 

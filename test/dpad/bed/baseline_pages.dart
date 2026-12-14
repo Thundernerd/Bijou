@@ -46,7 +46,6 @@ final Map<String, PageOpener> baselinePages = {
   'details_tv': (t) => Bed.push(t, DetailsPage(media: Bed.catalogue[81])),
   'person': (t) => Bed.push(t, const PersonPage(id: 500, name: 'Mara Ellison', profilePath: '/f500.jpg')),
   'profile': _openProfile,
-  'party': (t) => Bed.openSection(t, 'party'),
   'downloads': (t) => Bed.openSection(t, 'downloads'),
   'anime': (t) => Bed.openSection(t, 'anime'),
   'servers': (t) => Bed.openSection(t, 'servers'),

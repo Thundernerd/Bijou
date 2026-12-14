@@ -91,7 +91,7 @@ class MpvPlayerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, MpvPluginS
     case "command":
       handleCommand(call: call, result: result)
 
-    case "setVideoRect":  // VyseTV: the Video widget's bounds (watch-party tiles)
+    case "setVideoRect":  // VyseTV: the Video widget's bounds (a preview tile, the mini player)
       if let a = call.arguments as? [String: Any],
         let l = (a["left"] as? NSNumber)?.doubleValue, let t = (a["top"] as? NSNumber)?.doubleValue,
         let r = (a["right"] as? NSNumber)?.doubleValue, let b = (a["bottom"] as? NSNumber)?.doubleValue

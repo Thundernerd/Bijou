@@ -24,7 +24,6 @@ import '../../data/radio/radio_player.dart' show RadioPlayer;
 import '../../data/translation/translation_settings.dart' show AiTranslationSettings;
 import '../../data/music/music_library.dart';
 import '../../data/music/music_player.dart';
-import '../../data/party/rooms.dart';
 import '../../data/playback/watch_progress.dart';
 import '../../data/profiles/profiles.dart';
 import '../../data/trackers/tracker_hub.dart';
@@ -35,13 +34,12 @@ import '../player/player_page.dart' show MiniPlayer;
 /// other's account or lists on the way.
 Future<void> switchProfile(String id) async {
   if (id == Profiles.active.value) return;
-  // what plays stops, and the room you're in is left (it is your account's)
+  // what plays stops
   MiniPlayer.close();
   await Future.wait([
     MusicPlayer.stopIfAny().catchError((Object _) {}),
     AudiobookPlayer.stopIfAny().catchError((Object _) {}),
     RadioPlayer.stopIfAny().catchError((Object _) {}),
-    if (Rooms.mine.value != null) Rooms.leave().catchError((Object _) {}),
   ]);
   // no syncing while the data changes hands
   AccountSync.pause();

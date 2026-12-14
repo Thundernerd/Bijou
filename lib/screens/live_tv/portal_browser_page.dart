@@ -246,7 +246,7 @@ class _PortalBrowserPageState extends State<PortalBrowserPage> {
     }
   }
 
-  /// The player takes the whole window (and the screen, on a computer), like a room's theater.
+  /// The player takes the whole window (and the screen, on a computer).
   void _expand() {
     if (_expanded || _watching == null) return;
     setState(() => _expanded = true);

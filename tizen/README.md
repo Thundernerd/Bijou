@@ -168,13 +168,6 @@ What is proven, and what is not:
     as FFmpeg's own HLS does.
   - How fast the sound is made Dolby Digital on its processor.
 
-## A party
-
-Voice calls go through Samsung's own WebRTC for Tizen (`flutter_webrtc_tizen`): a TV with no
-microphone is in the call listening; one with a USB microphone talks (the recorder privilege).
-The party's sounds play through Tizen's WAV player, as a notification's sound, so they never
-take the film's player.
-
 ## Not in the Samsung build
 
 - Downloads: on no TV (Android TV, LG and Apple TV neither).

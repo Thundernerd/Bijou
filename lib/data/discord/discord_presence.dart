@@ -1,5 +1,5 @@
 // Your Discord status from VyseTV (desktop only): what you watch, listen to and read, the part
-// of the app you're in, and a public Party you're in. It keeps itself up to date quietly:
+// of the app you're in. It keeps itself up to date quietly:
 // connects when the Discord app is there (also when Discord starts or restarts later), sends
 // only real changes (a new title, episode, song or chapter, pause and play, a seek), at most one
 // update every few seconds (Discord takes 5 per 20 s), and lets the timestamps run the progress
@@ -10,7 +10,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show Platform;
-import 'dart:math' as math;
 
 import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
@@ -18,8 +17,6 @@ import 'package:flutter/foundation.dart';
 import '../app_settings.dart';
 import '../audiobooks/audiobook_player.dart';
 import '../music/music_player.dart';
-import '../party/rooms.dart';
-import '../party/voice.dart';
 import '../playback/audio_focus.dart';
 import 'discord_activity.dart';
 import 'discord_ipc.dart';
@@ -271,7 +268,7 @@ bool sameDiscordActivity(Map<String, dynamic>? a, Map<String, dynamic>? b, {int 
   return true;
 }
 
-/// Reads what is on from the app's own players and Party, and the pages' reports.
+/// Reads what is on from the app's own players and the pages' reports.
 class _AppInputs {
   final _started = clock.now();
   final _music = MusicPlayer.instance;
@@ -282,14 +279,11 @@ class _AppInputs {
     _music,
     _books,
     AudioFocus.owner,
-    Rooms.mine,
-    Voice.state,
-    Voice.inCall,
   ]);
 
-  // how long a song or a book has been paused, and the voice call going on
+  // how long a song or a book has been paused
   Object? _songKey, _bookKey;
-  DateTime? _songPaused, _bookPaused, _callSince;
+  DateTime? _songPaused, _bookPaused;
 
   PresenceSnapshot read() {
     final now = clock.now();
@@ -305,7 +299,6 @@ class _AppInputs {
       reading: DiscordStatus.reading.value,
       song: song,
       book: book,
-      party: _party(now),
     );
   }
 
@@ -371,26 +364,4 @@ class _AppInputs {
       at: now,
     );
   }
-
-  NowParty? _party(DateTime now) {
-    final inCall = Voice.state.value == VoiceState.on;
-    if (!inCall) _callSince = null;
-    final p = discordParty(Rooms.mine.value, inCall: inCall, callSize: Voice.inCall.value.length, since: _callSince ?? now);
-    if (p != null && inCall) _callSince ??= now;
-    return p;
-  }
-}
-
-/// Your room for the status, only when it is a public one: a private room gives nothing at all
-/// (not its name, its size, nor that you're in a call).
-NowParty? discordParty(PartyRoom? room, {required bool inCall, int callSize = 0, DateTime? since}) {
-  if (room == null || room.private) return null;
-  return NowParty(
-    id: room.id,
-    name: room.name,
-    members: room.size,
-    limit: room.limit,
-    inCall: inCall ? math.max(1, callSize) : 0,
-    since: inCall ? since : null,
-  );
 }

@@ -2,7 +2,7 @@
 // link you pasted, a file you downloaded.
 //
 // The player gets a stand-in Media (not a TMDB title) and an OutsidePlayback that hands it the
-// stream. None of it reaches VyseTV's history, your trackers or Party: the player keeps those for
+// stream. None of it reaches VyseTV's history, or your trackers: the player keeps those for
 // catalogue titles.
 
 import 'dart:async';

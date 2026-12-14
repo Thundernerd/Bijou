@@ -9,14 +9,12 @@
 //   a song       Listening · song / artist, the album as the picture's text, album art, a bar
 //   audiobook    Listening · book / "Chapter 3 of 19 · author", the cover, a bar for the chapter
 //   manga        Playing VyseTV · "Reading One Piece" / "Chapter 1084 · Page 12 of 18", the cover
-//   a Party      Playing VyseTV · "In a Party · Movie Night" / "In the voice call (3 of 6)"
 //   browsing     Playing VyseTV · "Browsing Home", time since VyseTV opened
 // Media sets the member list's line to the title ("Watching Interstellar (2014)", "Listening to
 // <song>"); paused media says "Paused" and where, with no clock running. Every state has the
 // buttons "Get VyseTV" and "Join the VyseTV Discord" (Discord shows them to everyone else).
 //
-// Never shown: anything of a private Party (not its name, size or voice call), titles and
-// pictures with Show titles off, and adult anime or manga by name.
+// Never shown: titles and pictures with Show titles off, and adult anime or manga by name.
 
 import '../../widgets/common.dart' show discordInvite;
 
@@ -59,7 +57,6 @@ class NowWatching {
     this.position = Duration.zero,
     this.duration = Duration.zero,
     this.paused = false,
-    this.watchParty = false,
   });
 
   final String title;
@@ -81,9 +78,6 @@ class NowWatching {
   final Duration position;
   final Duration duration;
   final bool paused;
-
-  /// Played in your Party room, for everyone in it.
-  final bool watchParty;
 
   /// When [position] was read.
   final DateTime at;
@@ -166,21 +160,6 @@ class NowReading {
   final DateTime since;
 }
 
-/// Your Party room, only ever a public one (a private room is never made into this).
-class NowParty {
-  const NowParty({required this.id, required this.name, required this.members, required this.limit, this.inCall = 0, this.since});
-  final String id;
-  final String name;
-  final int members;
-  final int limit;
-
-  /// How many are in its voice call, you included; 0 when you aren't in it.
-  final int inCall;
-
-  /// When you joined the call.
-  final DateTime? since;
-}
-
 /// Everything on at one moment.
 class PresenceSnapshot {
   const PresenceSnapshot({
@@ -192,7 +171,6 @@ class PresenceSnapshot {
     this.song,
     this.book,
     this.reading,
-    this.party,
   });
 
   /// When VyseTV opened (browsing shows the time since).
@@ -206,7 +184,6 @@ class PresenceSnapshot {
   final NowSong? song;
   final NowBook? book;
   final NowReading? reading;
-  final NowParty? party;
 }
 
 /// A paused song or book stops being your status after this long.
@@ -215,7 +192,7 @@ const pausedAudioLasts = Duration(minutes: 10);
 /// The activity for [s]. [titles] off: what kind of thing, never which.
 Map<String, dynamic> discordActivity(PresenceSnapshot s, {required bool titles, required DateTime now}) {
   final v = s.video;
-  if (v != null) return _video(v, s.party, titles: titles && !v.adult);
+  if (v != null) return _video(v, titles: titles && !v.adult);
   final c = s.channel;
   if (c != null) return _channel(c, titles: titles);
   final b = s.book, song = s.song;
@@ -223,8 +200,6 @@ Map<String, dynamic> discordActivity(PresenceSnapshot s, {required bool titles, 
   if (song != null && _current(song.paused, song.pausedAt, now)) return _song(song, titles: titles);
   final r = s.reading;
   if (r != null) return _reading(r, titles: titles && !r.adult);
-  final p = s.party;
-  if (p != null) return _party(p, s.started, titles: titles);
   return _browsing(s);
 }
 
@@ -241,7 +216,6 @@ String browsingLine(String section, {bool settings = false}) {
     'tv' => 'Browsing TV Shows',
     'anime' => 'Browsing Anime',
     'top' => 'Browsing Top Rated',
-    'party' => 'Hanging out in Party',
     'list' => 'Browsing My List',
     'downloads' => 'Browsing Downloads',
     'history' => 'Browsing History',
@@ -256,21 +230,19 @@ String browsingLine(String section, {bool settings = false}) {
 
 // ───────── the states ─────────
 
-Map<String, dynamic> _video(NowWatching v, NowParty? party, {required bool titles}) {
+Map<String, dynamic> _video(NowWatching v, {required bool titles}) {
   final ep = v.episode;
   // anime is numbered straight through (season 0): no season
   final noSeason = v.anime || v.season == null || v.season == 0;
   final shortEp = !v.show || ep == null ? null : (noSeason ? 'Episode $ep' : 'S${v.season} · E$ep');
   final longEp = !v.show || ep == null ? null : (noSeason ? 'Episode $ep' : 'Season ${v.season}, Episode $ep');
-  final together = v.watchParty && party != null;
   final String? state;
   if (!titles) {
-    state = _join([if (v.paused) 'Paused', if (together) 'Watch party']);
+    state = v.paused ? 'Paused' : null;
   } else if (v.paused) {
-    state = _join(['Paused', ?shortEp, _at(v.position, v.duration), if (together) 'Watch party']);
+    state = _join(['Paused', ?shortEp, _at(v.position, v.duration)]);
   } else {
-    final what = v.show ? (shortEp == null ? 'Series' : _join([shortEp, ?_clean(v.episodeName)])) : (v.anime ? 'Anime film' : 'Movie');
-    state = _join([?what, if (together) 'Watch party']);
+    state = v.show ? (shortEp == null ? 'Series' : _join([shortEp, ?_clean(v.episodeName)])) : (v.anime ? 'Anime film' : 'Movie');
   }
   final name = v.show || v.year == null || v.year!.isEmpty ? v.title : '${v.title} (${v.year})';
   return _activity(
@@ -283,7 +255,6 @@ Map<String, dynamic> _video(NowWatching v, NowParty? party, {required bool title
     image: titles ? v.image : null,
     imageText: titles ? (longEp == null ? name : '${v.title} · $longEp') : null,
     imageUrl: titles ? v.link : null,
-    party: together ? party : null,
   );
 }
 
@@ -345,19 +316,6 @@ Map<String, dynamic> _reading(NowReading r, {required bool titles}) {
   );
 }
 
-Map<String, dynamic> _party(NowParty p, DateTime started, {required bool titles}) {
-  final room = titles ? _clean(p.name) : null;
-  final voice = p.inCall > 0;
-  return _activity(
-    type: DiscordType.playing,
-    line: DiscordLine.name,
-    details: room == null ? 'In a Party' : 'In a Party · $room',
-    state: voice ? 'In the voice call' : 'Hanging out',
-    timestamps: {'start': (voice ? p.since ?? started : started).millisecondsSinceEpoch},
-    party: p,
-  );
-}
-
 Map<String, dynamic> _browsing(PresenceSnapshot s) => _activity(
       type: DiscordType.playing,
       line: DiscordLine.name,
@@ -378,7 +336,6 @@ Map<String, dynamic> _activity({
   String? image,
   String? imageText,
   String? imageUrl,
-  NowParty? party,
 }) {
   final big = discordImage(image);
   final link = _url(detailsUrl);
@@ -400,24 +357,12 @@ Map<String, dynamic> _activity({
             'small_text': 'VyseTV',
             'small_url': VyseDiscord.site,
           },
-    if (party != null) 'party': _partyField(party),
     'buttons': [
       {'label': 'Get VyseTV', 'url': VyseDiscord.site},
       {'label': 'Join the VyseTV Discord', 'url': VyseDiscord.invite},
     ],
   };
   return a;
-}
-
-/// Discord writes the size after the state line: "In the voice call (3 of 6)". Those in the
-/// call when you're in it, else those in the room; the room's limit as the most.
-Map<String, dynamic> _partyField(NowParty p) {
-  final n = (p.inCall > 0 ? p.inCall : p.members).clamp(1, 99);
-  final most = p.limit < n ? n : p.limit.clamp(1, 99);
-  return {
-    'id': 'vyse-${_hash(p.id)}',
-    'size': [n, most],
-  };
 }
 
 /// The same activity with only the fields every Discord build takes (no line choice, no links
@@ -502,13 +447,4 @@ String? _url(String? url) {
   final t = url?.trim();
   if (t == null || t.isEmpty || t.length > 256 || !t.startsWith('https://')) return null;
   return t;
-}
-
-/// The room's id is never sent as it is.
-String _hash(String s) {
-  var h = 0x811c9dc5;
-  for (final c in s.codeUnits) {
-    h = ((h ^ c) * 0x01000193) & 0xffffffff;
-  }
-  return h.toRadixString(16);
 }

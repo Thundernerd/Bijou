@@ -23,7 +23,6 @@ import '../../data/sources/badges.dart';
 import '../../data/sources/last_source.dart';
 import '../../data/catalog/meta_addons.dart';
 import '../../data/catalog/tmdb.dart';
-import '../../data/playback/watch_progress.dart';
 import '../../data/sources/torrents.dart';
 import '../../data/usenet/usenet_engine.dart' show UsenetEngine;
 import '../../data/usenet/usenet_play.dart';
@@ -31,13 +30,9 @@ import '../../data/usenet/usenet_release.dart' show UsenetReleases;
 import '../../data/usenet/usenet_search.dart';
 import '../../dpad/dpad_traversal.dart';
 import '../../widgets/common.dart';
-import '../../widgets/dialogs/debrid_consent.dart';
 import '../../widgets/dialogs/link_qr.dart';
 import '../../widgets/dialogs/p2p_consent.dart';
 import '../../widgets/section_chrome.dart' show NetImage;
-import '../../data/party/rooms.dart' show Rooms;
-import '../../data/party/watch_party.dart';
-import '../party/rooms_view.dart' show openRoom;
 import 'player_episodes.dart' show EpisodeStore;
 import 'player_page.dart';
 import '../profile/profile_page.dart';
@@ -505,25 +500,10 @@ class _SourcesPageState extends State<SourcesPage> {
     HapticFeedback.selectionClick();
     if (s.notice) return _showNotice(s);
     if (!s.playable) return _openLink(s.external!);
-    // P2P off: ask first, and start nothing unless allowed (in your room, everyone there too)
-    final party = Rooms.mine.value?.iOwn == true;
-    // A Usenet release plays from your own providers, through this device's engine: nobody else
-    // in a room could play it (and its link carries your indexer's key).
-    if (s.usenet && party) {
-      showToast(
-        context,
-        const Text("Usenet sources play from your own providers, so they can't be shared with your room. Pick another source.", style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-        icon: Icons.info_outline_rounded,
-      );
-      return;
-    }
+    // P2P off: ask first, and start nothing unless allowed
     // with debrid on, torrents come from the service: nothing peer to peer to agree to
     final p2p = s.torrent && !Debrid.active;
     if (p2p && !await allowP2p(context)) return;
-    if (p2p && party && mounted && !await allowP2pTogether(context)) return;
-    // your room, through your debrid account: everyone there plays your link, so say so first
-    // (a source changed from inside the room's player is asked there, in the player)
-    if (party && !widget.overlay && s.torrent && Debrid.active && mounted && !await allowDebridInRoom(context)) return;
     if (!mounted) return;
     _picked = true;
     // a Usenet release: the ones listed after it are where the player carries on, should it not
@@ -542,27 +522,6 @@ class _SourcesPageState extends State<SourcesPage> {
     ];
     final pick = AddonPick(s, t, rest: rest);
     if (widget.overlay) return widget.onPick?.call(pick);
-    if (party) {
-      // your room: this exact source plays there for everyone
-      final ep = _ep;
-      try {
-        await WatchParty.hostState(WatchState(
-          media: _m,
-          season: ep?.season,
-          episode: ep?.number,
-          episodeName: ep?.name,
-          position: WatchProgress.resumeSeconds(_m, season: ep?.season, episode: ep?.number),
-          playing: true,
-          by: WatchParty.me,
-          source: WatchParty.sourceJson(pick),
-        ));
-      } catch (_) {
-        if (mounted) showToast(context, const Text("Couldn't start it in your room", style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)), icon: Icons.error_outline_rounded);
-        return;
-      }
-      if (mounted) openRoom(Navigator.of(context), theater: true);
-      return;
-    }
     Navigator.of(context).push(_fade(PlayerPage(media: _m, episode: _ep, runtime: widget.runtime, anime: widget.anime, pick: pick)));
   }
 

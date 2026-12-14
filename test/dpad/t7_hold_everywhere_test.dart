@@ -13,10 +13,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/dpad/dpad_traversal.dart';
 import 'package:vyse_tv/screens/home/home_page.dart';
 
-import 'bed/phase9_pages.dart' show signIn, signOut;
 import 'harness.dart';
 
-const _sections = ['home', 'discover', 'search', 'movies', 'tv', 'top', 'list', 'history', 'anime', 'live', 'downloads', 'servers', 'manga', 'music', 'audiobooks', 'party'];
+const _sections = ['home', 'discover', 'search', 'movies', 'tv', 'top', 'list', 'history', 'anime', 'live', 'downloads', 'servers', 'manga', 'music', 'audiobooks'];
 
 /// Every held step's time, in milliseconds, by section.
 final _times = <String, List<double>>{};
@@ -69,10 +68,6 @@ void main() {
 
   for (final section in _sections) {
     testWidgets('$section: every arrow held, then Back pressed ten times fast', (t) async {
-      if (section == 'party') {
-        signIn();
-        addTearDown(signOut);
-      }
       await Bed.pumpShell(t);
       if (section != 'home') await Bed.openSection(t, section);
       await Bed.settle(t, rounds: 4);

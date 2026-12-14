@@ -45,7 +45,6 @@ WEBOS_DART = "^3.10.0"
 # Packages whose current release needs a newer Dart than LG's Flutter has: the newest one that
 # does not. (Checked 2026-11-26: with these the whole of lib/ analyzes clean on Flutter 3.38.10.)
 OLDER = {
-    "flutter_foreground_task": "10.0.0",  # 11 needs Dart 3.12 (Android and iOS only; unused on a TV)
     "url_launcher": "6.3.2",  # 6.3.3 needs Dart 3.11
     "google_fonts": "8.2.1",  # 9 needs Dart 3.13
     "cached_network_image": "3.4.1",  # 4 needs Dart 3.12
@@ -72,8 +71,6 @@ LG_PLUGINS = {
     "flutter_secure_storage_webos": "flutter_secure_storage",  # sign-ins and keys
 }
 # Left out on purpose:
-#  audioplayers_webos   it and the video player would both count the TV's player slots from 0;
-#                       party alert tones are not played on a TV (lib/data/party/alerts.dart)
 #  video_player_webos   VyseTV has its own player over the same library (packages/vyse_webos)
 #  package_info_plus_webos, device_info_plus_webos
 #                       the plugins' own Linux sides are plain Dart and work on a TV; the TV's

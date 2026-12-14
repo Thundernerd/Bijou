@@ -31,7 +31,6 @@ const navItems = [
   NavItem('anime', 'Anime', Icons.circle, Icons.circle, glyph: 'ヴ'),
   NavItem('shorts', 'Shorts', Icons.smart_display_outlined, Icons.smart_display_rounded),
   NavItem('top', 'Top Rated', Icons.star_border_rounded, Icons.star_rounded),
-  NavItem('party', 'Party', Icons.celebration_outlined, Icons.celebration_rounded),
   NavItem('list', 'My List', Icons.bookmark_border_rounded, Icons.bookmark_rounded),
   NavItem('downloads', 'Downloads', Icons.download_outlined, Icons.download_rounded),
   NavItem('history', 'History', Icons.history_rounded, Icons.history_rounded),

@@ -73,8 +73,8 @@ class FilmLink {
   List<({String lang, String name})>? tracks;
   bool _reading = false;
 
-  /// What a party shares: Movy's server, or the source (its links differ from device to device).
-  String get partyKey => _movy != null ? 'movy/${_movy.key}' : source.id;
+  /// What is remembered for carrying on: Movy's server, or the source (its links change).
+  String get resumeKey => _movy != null ? 'movy/${_movy.key}' : source.id;
 
   /// '4K', '1080p'… when it's known; empty when the stream decides.
   String get quality => switch (stream?.quality) {
@@ -142,7 +142,7 @@ class FilmSession {
   final MovySession movy;
   final FilmQuery _query;
 
-  /// In the order they're asked: yours, or the party host's.
+  /// In the order they're asked.
   final List<FilmSourceState> sources;
 
   /// Something's state changed: a lookup started or ended.
@@ -321,7 +321,7 @@ class FilmSession {
 
   /// The first link that plays, one source at a time in order: a source is only looked up when
   /// it's reached, and at most three of its links are tried. Stops at the first that answers.
-  /// [first] (a party host's [FilmLink.partyKey]) is tried before the rest; [after] carries on
+  /// [first] (a [FilmLink.resumeKey]) is tried before the rest; [after] carries on
   /// from a link that didn't work out. Movy's dubbed servers wait until they're picked; another
   /// source's links are tried in its own order, whatever language each says it's in.
   Future<FilmLink?> firstHit({String? first, FilmLink? after, required bool Function() stop}) async {

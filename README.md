@@ -4,7 +4,7 @@
 
 <p align="center">
   Everything you watch, in one app.<br>
-  Movies, shows, anime, live TV, music, manga and audiobooks, with watch parties built in.
+  Movies, shows, anime, live TV, music, manga and audiobooks.
 </p>
 
 <p align="center">
@@ -36,7 +36,6 @@ This is the source code of VyseTV, a free app for Windows, Android, macOS, Linux
   - [Manga and audiobooks](#manga-and-audiobooks)
   - [Downloads](#downloads)
   - [Your own servers](#your-own-servers)
-  - [Party](#party)
   - [Tracking](#tracking)
   - [Updates](#updates)
   - [Using a remote or a controller](#using-a-remote-or-a-controller)
@@ -132,7 +131,6 @@ Anime has its own section, browsed from AniList with its filters (season, format
 - **Matches.** The day's fixtures and scores, with the channels showing them. Fixtures come from ESPN's public scoreboard. To find which exact feed has a game, the app reads each candidate channel's guide around kick-off.
 - **Favourites** are kept per portal, so the same channel on two portals is two favourites.
 - **A portal browser** for going through one portal's categories, with a player pane beside the list.
-- **Sharing a channel.** In a room you can put a live channel on for everyone. Portals usually allow one connection, so the stream goes through a small relay on the server and the room watches that.
 
 ### Music
 
@@ -145,27 +143,11 @@ Music is browsed from YouTube Music: search, home, artists, albums, playlists, c
 
 ### Downloads
 
-From the player you can save what is playing and watch it later without a connection. Direct files resume after a pause, HLS streams are saved with their audio and subtitle tracks, and torrents are read in full. Downloads are not offered in a watch party or for titles from your own servers.
+From the player you can save what is playing and watch it later without a connection. Direct files resume after a pause, HLS streams are saved with their audio and subtitle tracks, and torrents are read in full. Downloads are not offered for titles from your own servers.
 
 ### Your own servers
 
 Plex, Jellyfin and Emby get their own section, side by side. Sign in to a server and its libraries are browsable and playable in the same player. You choose who marks things watched: the server by itself, or VyseTV by asking.
-
-### Party
-
-<p align="center"><img src="branding/screenshots/party.webp" alt="The Party page: a profile card beside friends and messages" width="100%"></p>
-
-Party is the social half of the app. It needs an account, which is free.
-
-- **Profiles.** A name, an avatar, a bio, a banner and a status line. Other people never see your email. A private account shows almost nothing to people who aren't friends.
-- **Friends.** Requests both ways, and blocking.
-- **Direct messages.** With typing and read marks. Messages last a day and are then removed.
-- **Rooms with voice.** Open a room and talk. A room is public, or private with a code. Voice has hold-to-talk, mute and deafen, and small sounds for people arriving and leaving. The owner can rename the room, set a topic, change the code, mute or remove people, and hand the room to someone else.
-- **Watching together.** Press play for the whole room, and playback is kept in step for everyone. Copying the stream's link and opening it in another player are switched off while you're in a party.
-- **Listening together.** The host's music player leads, and everyone else follows with their own copy of the song.
-- **Live TV together.** See [Live TV](#live-tv).
-- **Libraries on profiles.** A profile can show the person's My List and their music.
-- **A mini chat** that floats over the rest of the app, like the mini player.
 
 ### Tracking
 
@@ -199,7 +181,6 @@ The whole app works with the arrow keys, Enter and Escape, so a keyboard, a remo
 - **Tabs** change when you press Enter on them, not as the ring passes over them. Coming back up from what a tab shows lands on that tab.
 - **In the player**, Left and Right seek while the controls are hidden, and Up, Down or Enter bring the controls up with the ring on Play. If Skip intro or the next episode card is showing, Enter takes it instead. With the ring on the controls the arrows move between them, and Escape hides them again. A remote's media keys work too.
 - **In a text box** the arrows move the caret and leave the box at the ends of the text. Escape leaves the box; in a search box it clears the text first.
-- **In Party**, Enter on a message opens its menu, and holding Enter on the talk button talks for as long as you hold it. A room's video is one stop on the room's page: Enter makes it fill the window, and Escape brings it back.
 
 ## Platforms
 
@@ -217,13 +198,13 @@ Two things worth knowing about Linux: on Wayland the video is its own surface un
 
 ## What stays on your device
 
-- **Debrid keys** are kept in the system keychain and are not stored on the account server. One thing to know: in a watch party the whole room plays the host's debrid link. That puts the host's account at some risk with any service, so the app asks the host first, once per room. With TorBox the link also has the API key inside it, and the warning says so.
+- **Debrid keys** are kept in the system keychain and are not stored on the account server.
 - **Tracker sign-ins** (AniList, Simkl, Trakt) stay on the device that signed in.
 - **Server sign-ins** (Plex, Jellyfin, Emby) stay in the keychain.
-- **What you play from your own servers** stays out of history, out of the trackers and out of Party.
-- **Links, files and magnets you paste** are treated the same way: they don't reach history, the trackers or Party.
+- **What you play from your own servers** stays out of history and out of the trackers.
+- **Links, files and magnets you paste** are treated the same way: they don't reach history or the trackers.
 
-What the account server does hold, if you make an account: your email (for signing in and resetting a password), your profile, your friends, your messages for a day, your list and your progress.
+What the account server does hold, if you make an account: your email (for signing in and resetting a password), your profile, your list and your progress.
 
 **The usage count.** So its author knows how many devices use it, an official build tells its server it is open: when it starts, and every quarter of an hour while it is in front. It sends three things: a random number made on the device for this alone, the kind of device ("windows", "android-tv"...) and the app's version. No account, no name, nothing you watch, read or search. The server keeps a hash of the number with the first and the last day it was seen, and does not keep the address it came from. **Settings > About > Count this device** turns it off. A build of your own, with no server set, sends nothing (`lib/data/usage/usage_count.dart`, and `usage.pb.js` on the server side).
 
@@ -259,7 +240,7 @@ Then give the build its server settings. The official builds' server is not in t
 cp lib/data/server_config.example.dart lib/data/server_config.dart
 ```
 
-With the example's empty values the app has no accounts, no Party and no update check. Everything else works. See [The server side](#the-server-side).
+With the example's empty values the app has no accounts and no update check. Everything else works. See [The server side](#the-server-side).
 
 The repository carries the torrent engine's binaries for every platform under `packages/torrserver_flutter/binaries`, so the clone is close to 300 MB.
 
@@ -354,23 +335,19 @@ Before either build, the torrent engine has to be unpacked from `packages/torrse
 
 ## The server side
 
-Three things run on a server, and the app talks to them:
+Accounts run on [PocketBase](https://pocketbase.io/).
 
-- **Accounts and Party data:** [PocketBase](https://pocketbase.io/), with hooks for friends, messages, rooms and moderation.
-- **Voice:** [LiveKit](https://livekit.io/). The app asks the account server for a short-lived token and then connects to LiveKit directly.
-- **The live relay:** a small program that holds one live TV connection and shares it with a room.
-
-The code for all three has its own repository, [vyseserver](https://gitlab.com/ayman707-ux/vyseserver): the PocketBase hooks and migrations, the admin page, the voice setup and the relay's source.
+Its code has its own repository, [vyseserver](https://gitlab.com/ayman707-ux/vyseserver): the PocketBase hooks and migrations and the admin page.
 
 What is not published anywhere is the official server itself: not its address, not its keys, not its data. A build made from this source starts without a server. To give it one, set up your own from that repository and put its address in `lib/data/server_config.dart`, the file you made from the example next to it. Git ignores that file, so your address stays on your machine too.
 
-Everything that isn't Party works without an account and without that server: browsing, playing, sources, live TV, music, downloads, trackers and your own servers.
+Everything except your account works without that server: browsing, playing, sources, live TV, music, downloads, trackers and your own servers.
 
 ## If you fork it
 
 You're welcome to. Three things to change first, so your build stands on its own:
 
-1. **The account server.** You need your own. The official one is not in the source and is not there for other builds to use: it is one small machine, paid for out of my pocket. Everything needed to run one is in the [vyseserver](https://gitlab.com/ayman707-ux/vyseserver) repository. Set `accountServer` in `lib/data/server_config.dart`, or leave it empty and ship without accounts and Party.
+1. **The account server.** You need your own. The official one is not in the source and is not there for other builds to use: it is one small machine, paid for out of my pocket. Everything needed to run one is in the [vyseserver](https://gitlab.com/ayman707-ux/vyseserver) repository. Set `accountServer` in `lib/data/server_config.dart`, or leave it empty and ship without accounts.
 2. **The update check.** Set `updateListAddresses` in the same file to where your own list is published, and replace the public key in `lib/data/updates/update_signature.dart` with the public half of your own ECDSA P-256 key. `scripts/make_update.py` writes and signs the list. Left empty, the app never looks for an update.
 3. **The name and the icon.** The code is GPL. The name VyseTV and the helmet are how people recognise the official builds, so give your fork its own.
 
@@ -393,14 +370,13 @@ lib/
     playback/            watch progress, intro timings, the local relay, audio focus
     subtitles/           finding, decoding and styling subtitles
     anime/  manga/  music/  audiobooks/  live_tv/  downloads/
-    party/               friends, messages, rooms, voice, watching together
     trackers/            AniList, Simkl, Trakt, the outbox
     updates/             the update check and its signature
   dpad/                TV remote and keyboard navigation: where an arrow key goes, the focus ring
   media_servers/       Plex, Jellyfin and Emby: VyseTV's side on top, the server engine
                        underneath (media/, models/, services/, utils/, support/)
   mpv/                 the Dart side of the player
-  screens/             one folder per section (home, details, player, live_tv, party, ...),
+  screens/             one folder per section (home, details, player, live_tv, ...),
                          with the widgets only that section uses
   widgets/             shared pieces of interface; dialogs/ holds the shared pop-ups
   services/, models/   the IPTV, manga, music and audiobook backends
@@ -471,7 +447,7 @@ VyseTV stands on a lot of other people's work.
 - **[AniList](https://anilist.co/)**: the anime catalogue and lists.
 - **TheIntroDB**: intro and segment timings.
 - **ESPN's public scoreboard**: fixtures and scores.
-- **[PocketBase](https://pocketbase.io/)** and **[LiveKit](https://livekit.io/)**: the account server and voice.
+- **[PocketBase](https://pocketbase.io/)**: the account server.
 - **Flutter**, and every package in `pubspec.yaml`.
 
 If something of yours is in here and isn't credited properly, tell me and I'll fix it.

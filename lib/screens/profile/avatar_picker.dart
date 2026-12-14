@@ -12,7 +12,7 @@ import '../../data/app_settings.dart';
 import '../../data/catalog/tmdb.dart';
 import '../../widgets/common.dart';
 import '../../widgets/section_chrome.dart';
-import '../party/party_widgets.dart';
+import '../../data/account/image_links.dart';
 import 'profile_page.dart';
 
 const _img = 'https://image.tmdb.org/t/p/w185';
@@ -186,7 +186,7 @@ class _AvatarPickerState extends State<_AvatarPicker> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              ImageLinkEditor(circle: true, initial: custom ? current : '', onValid: (v) => setState(() => _link = v)),
+              _ImageLinkEditor(initial: custom ? current : '', onValid: (v) => setState(() => _link = v)),
               const SizedBox(height: 18),
               Align(
                 alignment: Alignment.centerRight,
@@ -512,6 +512,200 @@ class _AvatarGroup extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+// ───────────────────────── Image links ─────────────────────────
+
+/// Paste an image link and see it as it will appear: checked locally, then loaded through the
+/// same proxy it is shown through. [onValid] gets the link once it loads, null otherwise.
+class _ImageLinkEditor extends StatefulWidget {
+  const _ImageLinkEditor({this.initial = '', required this.onValid});
+  final String initial;
+  final ValueChanged<String?> onValid;
+
+  @override
+  State<_ImageLinkEditor> createState() => _ImageLinkEditorState();
+}
+
+enum _Check { empty, checking, ok, bad }
+
+class _ImageLinkEditorState extends State<_ImageLinkEditor> {
+  late final _c = TextEditingController(text: widget.initial);
+  Timer? _debounce;
+  _Check _state = _Check.empty;
+  String? _note;
+  String _loaded = '';
+  ImageStream? _stream;
+  ImageStreamListener? _listener;
+
+  static const _size = Size(128, 128);
+
+  @override
+  void initState() {
+    super.initState();
+    _c.addListener(_changed);
+    if (widget.initial.isNotEmpty) _check(widget.initial);
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _stopListening();
+    _c.dispose();
+    super.dispose();
+  }
+
+  void _stopListening() {
+    if (_stream != null && _listener != null) _stream!.removeListener(_listener!);
+    _stream = null;
+    _listener = null;
+  }
+
+  void _changed() {
+    _debounce?.cancel();
+    final url = _c.text.trim();
+    if (url == _loaded && _state == _Check.ok) return;
+    widget.onValid(null);
+    if (url.isEmpty) {
+      _stopListening();
+      setState(() {
+        _state = _Check.empty;
+        _note = null;
+      });
+      return;
+    }
+    final problem = ImageLinks.problem(url);
+    if (problem != null) {
+      _stopListening();
+      setState(() {
+        _state = _Check.bad;
+        _note = problem;
+      });
+      return;
+    }
+    setState(() {
+      _state = _Check.checking;
+      _note = null;
+    });
+    _debounce = Timer(const Duration(milliseconds: 500), () => _check(url));
+  }
+
+  void _check(String url) {
+    _stopListening();
+    final provider = CachedNetworkImageProvider(ImageLinks.sized(url, width: _size.width.round(), height: _size.height.round()));
+    final stream = provider.resolve(ImageConfiguration.empty);
+    final listener = ImageStreamListener(
+      (_, _) {
+        if (!mounted || _c.text.trim() != url) return;
+        setState(() {
+          _state = _Check.ok;
+          _loaded = url;
+          _note = ImageLinks.warning(url);
+        });
+        widget.onValid(url);
+      },
+      onError: (_, _) {
+        if (!mounted || _c.text.trim() != url) return;
+        setState(() {
+          _state = _Check.bad;
+          _note = "That link doesn't open as an image.";
+        });
+      },
+    );
+    stream.addListener(listener);
+    _stream = stream;
+    _listener = listener;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const w = 112.0, h = 112.0;
+    final frame = Container(
+      width: w,
+      height: h,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: VyseColors.ink.withValues(alpha: .05),
+        shape: BoxShape.circle,
+        border: Border.all(color: _state == _Check.bad ? const Color(0xFFFF8A8C).withValues(alpha: .5) : VyseColors.stroke),
+      ),
+      child: switch (_state) {
+        _Check.checking => SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2, color: VyseColors.textDim)),
+        _Check.bad => const Icon(Icons.broken_image_outlined, color: Color(0xFFFF8A8C)),
+        _Check.empty => Icon(Icons.image_outlined, color: VyseColors.textFaint),
+        _Check.ok => const SizedBox.shrink(),
+      },
+    );
+    final preview = _state == _Check.ok
+        ? ClipOval(
+            child: CachedNetworkImage(
+              imageUrl: ImageLinks.sized(_loaded, width: (w * MediaQuery.devicePixelRatioOf(context)).round(), height: (h * MediaQuery.devicePixelRatioOf(context)).round()),
+              width: w,
+              height: h,
+              fit: BoxFit.cover,
+              fadeInDuration: const Duration(milliseconds: 160),
+              placeholder: (_, _) => frame,
+              errorWidget: (_, _, _) => frame,
+            ),
+          )
+        : frame;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Center(
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 180),
+            child: KeyedSubtree(key: ValueKey('$_state$_loaded'), child: preview),
+          ),
+        ),
+        const SizedBox(height: 16),
+        TextField(
+          onTapOutside: dismissKeyboard,
+          controller: _c,
+          autofocus: true,
+          autocorrect: false,
+          enableSuggestions: false,
+          keyboardType: TextInputType.url,
+          maxLength: ImageLinks.maxLength,
+          style: const TextStyle(fontSize: 14),
+          cursorColor: VyseColors.accent,
+          decoration: InputDecoration(
+            counterText: '',
+            hintText: 'https://i.imgur.com/….png',
+            hintStyle: TextStyle(color: VyseColors.textFaint),
+            prefixIcon: Icon(Icons.link_rounded, size: 19, color: VyseColors.textFaint),
+            filled: true,
+            fillColor: VyseColors.ink.withValues(alpha: .05),
+            contentPadding: const EdgeInsets.symmetric(vertical: 14),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: BorderSide(color: VyseColors.ink.withValues(alpha: .06)),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: BorderSide(color: VyseColors.accent.withValues(alpha: .7), width: 1.5),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          _note ??
+              switch (_state) {
+                _Check.ok => 'Looks good. This is how it will look.',
+                _Check.checking => 'Checking the link…',
+                _ => 'Paste a direct link to a JPG, PNG, GIF or WebP. GIFs stay animated.',
+              },
+          style: TextStyle(
+            fontSize: 12.5,
+            color: _state == _Check.bad
+                ? const Color(0xFFFF8A8C)
+                : (_note != null ? VyseColors.star : (_state == _Check.ok ? const Color(0xFF3DDC97) : VyseColors.textDim)),
+          ),
+        ),
+      ],
     );
   }
 }

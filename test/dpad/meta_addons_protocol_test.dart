@@ -98,7 +98,7 @@ void main() {
     final show = MetaAddons.media(kiteShow(2), type: 'anime')!;
     expect((show.addonType, show.isTv, show.kind), ('series', true, 'Series'));
 
-    // the copies My List, progress and a party keep go through Media.fromJson
+    // the copies My List and progress keep go through Media.fromJson
     final json = {'id': film.id, 'title': film.title, 'tv': false, 'release_date': film.date, ...film.addonFields};
     final read = Media.fromJson(jsonDecode(jsonEncode(json)) as Map<String, dynamic>, tv: false);
     expect((read.key, read.addonType, read.isAddon), (film.key, 'movie', true));

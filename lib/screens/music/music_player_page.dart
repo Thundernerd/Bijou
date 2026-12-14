@@ -12,8 +12,6 @@ import '../../core/platform/platform_detector.dart';
 import '../../core/theme.dart';
 import '../../core/lean.dart';
 import '../../data/music/music_player.dart';
-import '../../data/party/rooms.dart';
-import '../../data/party/watch_party.dart';
 import '../../models/music/music_track.dart';
 import '../../dpad/dpad_picture.dart';
 import '../../dpad/dpad_seek.dart';
@@ -24,7 +22,6 @@ import '../../widgets/follow_hold.dart';
 import '../../widgets/music_widgets.dart';
 import '../../widgets/section_chrome.dart';
 import 'music_detail_pages.dart';
-import '../party/party_music_room.dart' show shareMusicWithRoom;
 import '../shell/shell.dart' show WindowBar;
 import 'music_ui.dart' show LikeButton, showAddToPlaylist;
 
@@ -247,10 +244,6 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
         // (in words, not an icon alone: a TV shows no tooltips)
         if (PlatformDetector.isTV()) ...[
           PillButton(icon: Icons.bedtime_rounded, label: 'Screen off', onTap: _screenOff),
-          const SizedBox(width: 8),
-        ],
-        if (Rooms.mine.value != null && WatchParty.canControl && WatchParty.state.value?.isMusic != true) ...[
-          GlassIconButton(icon: Icons.groups_rounded, label: 'Play in my room', size: 40, onTap: () => shareMusicWithRoom(context)),
           const SizedBox(width: 8),
         ],
         GlassIconButton(

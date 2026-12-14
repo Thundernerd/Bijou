@@ -59,7 +59,6 @@ const _phases = <(String, int)>[
   ('lib/screens/live_tv/matches_view.dart', 4),
   ('lib/screens/search/open_link.dart', 4),
   ('lib/widgets/dialogs/p2p_consent.dart', 4),
-  ('lib/widgets/dialogs/debrid_consent.dart', 4),
   ('lib/widgets/dialogs/torrent_file_dialog.dart', 4),
   ('lib/widgets/dialogs/update_dialog.dart', 4),
   ('lib/widgets/dialogs/link_qr.dart', 4),
@@ -91,7 +90,6 @@ const _phases = <(String, int)>[
   ('lib/screens/profile/backup_settings.dart', 8),
   ('lib/screens/profile/ai_translation_settings.dart', 8),
   ('lib/widgets/trackers/', 8),
-  ('lib/screens/party/', 9),
 ];
 
 

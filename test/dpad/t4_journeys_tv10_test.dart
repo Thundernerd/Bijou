@@ -1,8 +1,5 @@
 // The tenth round from testers' TVs (2026-11-21). docs/dpad/PLAN.md note 99 has the round.
 //
-// 1. "on party... You know how you look at members? There's no option to navigate the page after
-//    tapping on "library" can't select music watchlist or shows through the remote nor does it
-//    highlight them"
 // 2. "Audiobooks section, long pressing doesn't remove or clear the continue listening section,
 //    nor does X'ing them out one at a time."
 // 3. "The anime section, people are having issues scrolling down on their remote to get to
@@ -13,30 +10,24 @@
 //    episode, but it skips early before the entire episode finishes"
 //
 // (4, Media3 listing fewer subtitles than mpv, was not reproduced: see the note.)
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/core/platform/platform_detector.dart';
 import 'package:vyse_tv/data/anime/anilist.dart';
 import 'package:vyse_tv/data/app_settings.dart';
 import 'package:vyse_tv/data/audiobooks/audiobook_player.dart';
-import 'package:vyse_tv/data/party/party_library.dart';
 import 'package:vyse_tv/data/playback/player_engine.dart';
 import 'package:vyse_tv/data/sources/film_sources/common.dart';
 import 'package:vyse_tv/data/sources/film_sources/film_sources.dart';
 import 'package:vyse_tv/data/sources/film_sources/source_settings.dart';
 import 'package:vyse_tv/mpv/mpv.dart';
 import 'package:vyse_tv/screens/details/details_page.dart';
-import 'package:vyse_tv/screens/party/dm_page.dart';
-import 'package:vyse_tv/screens/party/party_widgets.dart';
-import 'package:vyse_tv/screens/party/profile_library.dart';
 import 'package:vyse_tv/screens/player/player_episodes.dart';
 import 'package:vyse_tv/screens/player/player_page.dart';
 import 'package:vyse_tv/widgets/common.dart' show Pressable;
 
 import 'bed/fake_anilist.dart' show fakeAniList;
 import 'bed/phase7_pages.dart';
-import 'bed/phase9_pages.dart';
 import 'harness.dart';
 
 void main() {
@@ -93,91 +84,6 @@ void main() {
     expect(Bed.focused(), contains("'Play E2'"), reason: 'Left and Right on it still change the episode');
     await Bed.up(t);
     expect(Bed.focused(), contains("'Episodes'"), reason: 'and Up goes back to the tabs');
-  }, variant: tv);
-
-  // ── 1. a Party member's library ──
-
-  Map<String, Object?> saved(int n, {bool tv = false, bool anime = false}) => {
-    'm': {
-      'id': 9000 + n,
-      'title': 'Saved title $n',
-      'tv': tv,
-      'overview': 'Made up.',
-      'poster_path': '/p$n.jpg',
-      'backdrop_path': '/b$n.jpg',
-      'vote_average': 7.1,
-      'genre_ids': [18],
-      'popularity': 10.0,
-      'vote_count': 100,
-      'date': '2024-01-0${n % 9 + 1}',
-      if (anime) 'anime': true,
-    },
-    'a': 1700000000000 + n,
-  };
-
-  testWidgets('a member\'s Library opened from their profile: the remote is on the page, and reaches Watchlist, Music and the kinds', (t) async {
-    final was = ProfileLibrary.send;
-    ProfileLibrary.send = (path) async => {
-      'titles': [saved(1), saved(2), saved(3, tv: true), saved(4, tv: true), saved(5, tv: true, anime: true)],
-      'likes': [],
-      'playlists': [],
-      'albums': [{'id': 'al1', 'title': 'Understory', 'thumb': '', 'subtitle': 'Album', 'a': 1700000000000}],
-    };
-    addTearDown(() => ProfileLibrary.send = was);
-    await phase9Pages['Party, a profile']!(t);
-    await Bed.focus(t, find.ancestor(of: find.text('Library'), matching: find.byType(PartyChipButton)).first);
-    await Bed.ok(t);
-    await Bed.settle(t, rounds: 6);
-    expect(find.byType(ProfileLibraryPage), findsOneWidget);
-    // it was left on the Party page under it, where nothing could take it: no ring, no keys
-    expect(Bed.focused(), isNot('nothing'), reason: 'the ring is on the library, not lost under it');
-    expect(find.ancestor(of: find.byWidget(FocusManager.instance.primaryFocus!.context!.widget), matching: find.byType(ProfileLibraryPage)), findsOneWidget);
-
-    await Bed.down(t);
-    expect(Bed.focused(), contains("'Watchlist 5'"));
-    await Bed.right(t);
-    expect(Bed.focused(), contains("'Music 1'"));
-    await Bed.left(t);
-    await Bed.down(t);
-    expect(Bed.focused(), contains("'All 5'"));
-    await Bed.right(t);
-    await Bed.right(t);
-    expect(Bed.focused(), contains("'Shows 2'"));
-    await Bed.ok(t);
-    await Bed.settle(t, rounds: 3);
-    expect(find.text('Saved title 3'), findsWidgets, reason: 'OK picks the kind: the shows');
-    expect(find.text('Saved title 1'), findsNothing);
-    expect(Bed.focused(), contains("'Shows 2'"), reason: 'the ring stays on the chip');
-    await Bed.picture(t, 'tv10/library_shows');
-    await Bed.down(t);
-    expect(Bed.focused(), contains('_Poster'));
-    expect(Bed.focusInView(), isTrue);
-
-    for (var i = 0; i < 3 && !Bed.focused().contains("'Music 1'"); i++) {
-      await Bed.up(t);
-    }
-    await Bed.right(t);
-    expect(Bed.focused(), contains("'Music 1'"));
-    await Bed.ok(t);
-    await Bed.settle(t, rounds: 3);
-    expect(find.text('Saved albums'), findsOneWidget, reason: 'OK on Music shows their music');
-    await Bed.back(t);
-    expect(find.byType(ProfileLibraryPage), findsNothing);
-    await t.pump(const Duration(seconds: 3));
-  }, variant: tv);
-
-  testWidgets('Message on a member\'s profile: the remote is in the conversation', (t) async {
-    await phase9Pages['Party']!(t);
-    showPartyProfile(Bed.sectionNavigator(t).context, 'u1', initial: person(1, relation: 'friends')).ignore();
-    await Bed.settle(t, rounds: 5);
-    await Bed.focus(t, find.ancestor(of: find.text('Message'), matching: find.byType(PartyChipButton)).first);
-    await Bed.ok(t);
-    await Bed.settle(t, rounds: 6);
-    expect(find.byType(DmPage), findsOneWidget);
-    expect(Bed.focused(), isNot('nothing'));
-    expect(find.ancestor(of: find.byWidget(FocusManager.instance.primaryFocus!.context!.widget), matching: find.byType(DmPage)), findsOneWidget);
-    await Bed.back(t);
-    await t.pump(const Duration(seconds: 3));
   }, variant: tv);
 
   // ── 2. Audiobooks: Continue listening ──

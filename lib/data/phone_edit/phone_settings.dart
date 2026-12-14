@@ -1234,15 +1234,13 @@ List<PhoneSection> phoneSections({required List<SubtitleFontChoice> fonts}) {
       _Toggle(AppSettings.traktList, 'Sync My List', 'Adding here puts it on your Trakt watchlist'),
       _Toggle(AppSettings.traktHistory, 'History removals reach Trakt', 'Removing a title from History here also removes the plays VyseTV sent to Trakt'),
     ]),
-    PhoneSection('profile', 'Profile and more', 'Your name here, Party and music, privacy and updates.', [
+    PhoneSection('profile', 'Profile and more', 'Your name here, music, privacy and updates.', [
       _Text(AppSettings.displayName, 'Display name', max: 24, placeholder: 'Your name'),
       _Toggle(AppSettings.hideSpoilers, 'Hide spoilers (Spoiler Guard)', 'Hides episode descriptions, overviews and ratings'),
       _Toggle(AppSettings.hideCopyAndDownload, 'Hide Copy Link & Download buttons', 'Hides link copying and download actions in player & sources'),
       _Toggle(AppSettings.disableTorrentDebrid, 'Disable Torrent & Debrid sources', 'Direct HTTPS/server streams only'),
       _Toggle(AppSettings.disableLiveTvSources, 'Hide Live TV tab & sources', 'Removes Live TV from navigation'),
-      _Toggle(AppSettings.partyLibrary, 'Show my library', 'Your Party profile shows your My List, liked songs, public playlists and the artists you follow'),
       _Toggle(AppSettings.musicAutoplay, 'Music autoplay', 'When your queue runs out, keep playing songs like the last one.'),
-      _Toggle(AppSettings.partySounds, 'Party sounds', 'For people coming and going, and for messages'),
       _Toggle(AppSettings.updateAuto, 'Check for updates automatically', 'Looks for a new version when VyseTV starts, and tells you'),
     ]),
   ];

@@ -754,7 +754,6 @@ class AddonStream {
     this.subtitles = const [],
     this.qualities = const [],
     this.hls,
-    this.plugin,
     this.nzbUrl,
     this.usenetServers = const [],
     this.fileMustInclude,
@@ -783,18 +782,7 @@ class AddonStream {
 
   /// An HLS playlist, said by its source (a plugin's link need not end in .m3u8); null: by its link.
   final bool? hls;
-  final String url; // empty for a torrent, and for a plugin's link still to be found on this device
-
-  /// A plugin's link: which plugin found it and which of its links it is (a watch party's guests
-  /// run that plugin themselves: [Addons.pluginAgain]).
-  final PluginRef? plugin;
-
-  /// A plugin's link the host of a watch party played, to be found again here.
-  bool get findHere => plugin != null && url.isEmpty;
-
-  /// Which stream this is in a watch party: a plugin's link by its plugin and place (each device
-  /// finds its own link), a torrent by its file, anything else by its link.
-  String get partyKey => plugin?.key ?? (torrent ? '$infoHash:$fileIdx' : (usenet ? '$nzbUrl#${fileIdx ?? ''}' : url));
+  final String url; // empty for a torrent
 
   /// The same video as [o]: a torrent's file, a Usenet release's file, or the same link.
   bool sameAs(AddonStream o) => torrent
@@ -1724,9 +1712,8 @@ class Addons {
   }
 
   /// A plugin's link as a stream: the plugin's name, then its quality, server and language.
-  /// [ref]: which plugin and link it stands for in a watch party (the one found, unless said).
   @visibleForTesting
-  static AddonStream pluginStream(Addon a, PluginHit h, {PluginRef? ref}) {
+  static AddonStream pluginStream(Addon a, PluginHit h) {
     final s = h.stream;
     final what = [if (s.quality != 'Auto') s.quality, if (s.server != 'Server') s.server, ?s.audio].join(' · ');
     final description = [if (what.isNotEmpty) what, if (s.label case final l? when l.trim().isNotEmpty) l.trim()].join('\n');
@@ -1741,39 +1728,7 @@ class Addons {
       qualities: s.qualities,
       thumbsVtt: s.thumbsVtt,
       hls: s.type == 'hls',
-      plugin: ref ?? PluginRef.of(a.manifestUrl, h),
     );
-  }
-
-  /// A watch party's guest: the host's plugin stream [p] found again on this device. Only which
-  /// plugin and which of its links travel, never the host's link (a plugin's links are often only
-  /// good for whoever asked): that plugin runs here, even when its repository isn't one of your
-  /// addons, and its links come back most like the host's first (the same server, quality,
-  /// label, language). When it finds nothing here, the repository's other plugins are asked
-  /// until one finds something. Empty when nothing is found.
-  static Future<List<AddonPick>> pluginAgain(AddonPick p, {int most = 6}) async {
-    final ref = p.stream.plugin;
-    if (ref == null) return const [];
-    final ({Map<String, Object?> query, String? plugin})? asked;
-    try {
-      asked = await _pluginAsk(ref.repo, p.target);
-    } catch (_) {
-      return const [];
-    }
-    if (asked == null) return const [];
-    Future<List<PluginHit>> ask({String? only, String? except}) async {
-      try {
-        return await PluginRepos.findFor(ref.repo, asked!.query, only: only, except: except);
-      } catch (_) {
-        return const []; // (the repository couldn't be read)
-      }
-    }
-
-    var hits = await ask(only: ref.id);
-    // (a plugin's own title is only its own to find)
-    if (hits.isEmpty && asked.plugin == null) hits = await ask(except: ref.id);
-    // (each keeps the host's ref: what the room says is playing stays the same thing here)
-    return [for (final h in closestHits(ref, hits).take(most)) AddonPick(pluginStream(p.stream.addon, h, ref: ref), p.target)];
   }
 
   /// A Knaben result as a stream, written the way Torrentio writes its own (the release's name,

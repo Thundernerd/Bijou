@@ -477,7 +477,7 @@ abstract class Player {
       return PlayerAndroidMpv(hardwareDecoding: hardwareDecoding); // MPV (default); VyseTV: + video rect
     }
     if (Platform.isMacOS || Platform.isIOS) {
-      return PlayerAppleMpv(); // VyseTV: + video rect (watch-party tiles)
+      return PlayerAppleMpv(); // VyseTV: + video rect (video in a tile)
     }
     if (Platform.isWindows) {
       return PlayerWindows();

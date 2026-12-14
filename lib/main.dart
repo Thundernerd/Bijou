@@ -22,16 +22,6 @@ import 'data/novel/novel_library.dart' show NovelFavorites, NovelHistory, NovelR
 import 'data/radio/radio_library.dart' show RadioLibrary;
 import 'data/translation/local_model_manager.dart' show LocalModelManager;
 import 'data/translation/translation_settings.dart' show AiTranslationSettings;
-import 'data/party/alerts.dart' show PartyAlerts;
-import 'data/party/dms.dart' show Dms;
-import 'data/party/friends.dart' show Friends;
-import 'data/party/party.dart' show PartyPresence;
-import 'data/party/party_live.dart' show PartyLive;
-import 'data/party/party_music.dart' show PartyMusic;
-import 'data/party/lounges.dart' show Lounges;
-import 'data/party/rooms.dart' show Rooms;
-import 'data/party/voice.dart' show Voice;
-import 'data/party/watch_party.dart' show WatchParty;
 import 'data/app_settings.dart';
 import 'data/net.dart' show EncryptedDns;
 import 'data/catalog/tmdb.dart' show MyList;
@@ -209,23 +199,12 @@ Future<void> _prepare() async {
     ])
       step.then<void>((_) {}, onError: _startFailed),
   ]);
-  // Party and the rest that follow the account: most of it runs only once someone is signed in,
-  // so a part that fails as it starts stays off, and the app opens all the same.
-  _safely(PartyPresence.start);
-  _safely(Friends.start);
-  _safely(Dms.start);
-  _safely(Rooms.start);
-  _safely(Lounges.start);
-  _safely(Voice.start);
-  _safely(WatchParty.start);
-  _safely(PartyMusic.start);
+  // A part that fails as it starts stays off, and the app opens all the same.
   // music and audiobooks in the media notification and on the lock screen (phones and tablets)
   _safely(NowPlaying.start);
   // this device, in the count of devices that use VyseTV (Settings > About turns it off)
   _safely(UsageCount.start);
   _safely(MusicDownloads.ensureWired);
-  _safely(PartyLive.start);
-  _safely(PartyAlerts.start);
   final syncSources = <SyncSource>[
     SyncSource(
       kind: 'progress',

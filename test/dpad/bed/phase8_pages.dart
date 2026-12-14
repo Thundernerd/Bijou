@@ -35,7 +35,6 @@ const settingsTabs = ['Account', 'Appearance', 'Playback', 'Sources', 'Reading',
 /// name (with no part of its own) lands on the same settings as before.
 const movedTabs = {
   'Account': ('Account', 'Profile and sign-in'),
-  'Party profile': ('Account', 'Party profile'),
   'Addons': ('Sources', 'Addons'),
   'Sources': ('Sources', 'Built-in sources'),
   'Debrid': ('Sources', 'Debrid'),

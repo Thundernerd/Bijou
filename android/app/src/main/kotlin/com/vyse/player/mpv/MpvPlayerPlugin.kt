@@ -614,7 +614,7 @@ open class MpvPlayerPlugin(
     result.success(null)
   }
 
-  // VyseTV: place the video at the Video widget's bounds (watch-party tiles).
+  // VyseTV: place the video at the Video widget's bounds (a preview tile, the mini player).
   private fun handleSetVideoRect(call: MethodCall, result: MethodChannel.Result) {
     val left = call.argument<Number>("left")?.toInt()
     val top = call.argument<Number>("top")?.toInt()

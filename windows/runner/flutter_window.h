@@ -35,9 +35,6 @@ class FlutterWindow : public Win32Window {
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
 
-  // "vyse/taskbar": flash the taskbar button, and the unread badge on it (Party messages).
-  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> taskbar_channel_;
-
   // "vyse/process": helper processes (the torrent engine) that must die with VyseTV, however it
   // ends. They go in a job object that kills everything in it when its last handle closes, which
   // Windows does itself when this process exits, crashes or is ended from Task Manager.
@@ -51,8 +48,6 @@ class FlutterWindow : public Win32Window {
   // "vyse/now_playing": what plays, in Windows' media box, and its buttons (now_playing.h)
   std::unique_ptr<NowPlaying> now_playing_;
   HANDLE kill_job_ = nullptr;
-  HICON badge_icon_ = nullptr;
-  void SetBadge(const std::vector<uint8_t>* rgba, int width, int height, const std::wstring& label);
 
   // "vyse/window": the colour behind the app (the theme's background, from Dart). While the window
   // is resized, Windows shows the window's own background where the picture hasn't caught up

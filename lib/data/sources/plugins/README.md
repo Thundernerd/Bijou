@@ -10,8 +10,8 @@ sandbox and asks it for streams with your other addons. The app ships no plugins
 * Title helpers every plugin can call: [`assets/plugins/helpers.js`](../../../../assets/plugins/helpers.js).
 * A working example: [`example/`](example).
 * Tests: `test/dpad/t4_journeys_plugins_test.dart` (a stand-in engine), `t4_journeys_plugin_catalogs_test.dart`
-  (plugins that list titles), `t4_journeys_party_plugins_test.dart` (watch parties) and
-  `test/dpad/t4_journeys_plugins_engine_test.dart` (the real engine, where its library is built).
+  (plugins that list titles) and `test/dpad/t4_journeys_plugins_engine_test.dart` (the real engine, where its
+  library is built).
 
 ## For users
 
@@ -107,14 +107,6 @@ included), WebAssembly, cookies between calls (send them in `headers`).
 Links play the way an addon's do: return direct stream URLs (not pages with a player), set `type` (an HLS link
 need not end in `.m3u8` then), and drop expired signed URLs. The Linux build's player has no DASH: a `dash` link
 isn't offered there.
-
-In a watch party the host's link is never shared: a plugin's links are often only good for whoever asked. The
-room gets which plugin found it and which of its links it was (its place in the list, `server`, `quality`,
-`label`, `audio`, `type`). Each guest runs that plugin on their own device, even when the repository isn't one
-of their addons (its list and that one script are fetched and kept in memory, never installed), and plays the
-link most like the host's: the same language first, then label, server and quality. When the plugin finds
-nothing there, the repository's other plugins are asked until one does. So keep the order and names of your
-links steady from one run to the next.
 
 ## Matching titles
 

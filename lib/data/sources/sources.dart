@@ -141,8 +141,8 @@ String _decrypt(String enc, String seed, int tmdbId) {
 }
 
 /// One of Movy's servers. [name] is Movy's own name for it (its servers are named after cities).
-/// [key] is what the devices in a watch party call it between them: it stays as it was before
-/// the servers went by their real names, so a room with an older VyseTV in it still agrees.
+/// [key] is what saved progress calls it: it stays as it was before the servers went by their
+/// real names, so where you were in a film is still found on that server.
 typedef _Shard = ({String shard, String name, String key, String? audio, Map<String, String> extra, bool altTitle, bool germanTitle});
 
 const List<_Shard> _shards = [
@@ -231,7 +231,7 @@ class MovyServer {
   final _Shard _shard;
   String get name => _shard.name;
 
-  /// What a watch party's devices call this server between them.
+  /// What saved progress calls this server.
   String get key => _shard.key;
   String? get audio => _shard.audio;
 }

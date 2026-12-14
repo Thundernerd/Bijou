@@ -170,20 +170,20 @@ void main() {
   test('on an LG TV the app asks for this player, for video and for music', () async {
     final video = Player();
     final music = Player.audio();
-    final party = Player.audio(secondary: true);
+    final book = Player.audio(secondary: true);
     addTearDown(() async {
       await video.dispose();
       await music.dispose();
-      await party.dispose();
+      await book.dispose();
     });
     expect(video, isA<PlayerWebos>());
     expect(video.playerType, 'webos');
     expect(video.mpvCore, isFalse);
     expect((music as PlayerWebos).slot, 1);
-    expect((party as PlayerWebos).slot, 2);
+    expect((book as PlayerWebos).slot, 2);
     expect(music.audioOnly, isTrue);
     // three players, three of the TV's slots: the film's is never taken by a song
-    expect({(video as PlayerWebos).slot, music.slot, party.slot}, hasLength(3));
+    expect({(video as PlayerWebos).slot, music.slot, book.slot}, hasLength(3));
   });
 
   group('what the TV is told when a video opens', () {
@@ -484,7 +484,7 @@ void main() {
       'srcRect': [0, 0, 1920, 800],
       'dstRect': [0, 140, 1920, 800],
     });
-    // a tile in a watch party's room
+    // a tile (the Live TV browser's preview)
     await player.setVideoRect(left: 100, top: 50, right: 740, bottom: 410, devicePixelRatio: 1);
     expect(tv.resizes.last['dstRect'], [100, 96, 640, 267]);
   });

@@ -24,7 +24,6 @@ import '../audiobooks/audiobook_player.dart';
 import '../music/music_library.dart';
 import '../music/music_player.dart';
 import '../music/yt_music.dart' show sizedArt;
-import '../party/voice.dart';
 import '../radio/radio_library.dart';
 import '../radio/radio_player.dart';
 import 'audio_focus.dart';
@@ -336,10 +335,8 @@ abstract final class NowPlaying {
   }
 
   /// The phone's sound went elsewhere: a call, another app's music. For good, a pause; for a
-  /// while, a pause that plays on when it comes back. In a party's voice call the music is part
-  /// of the call: it goes on.
+  /// while, a pause that plays on when it comes back.
   static void _focus(String what, MusicPlayer? music, AudiobookPlayer? book, RadioPlayer? radio) {
-    if (Voice.state.value != VoiceState.off) return;
     final playing =
         (music != null && (music.playing || music.resolving)) ||
         (book != null && (book.playing || book.loading)) ||
