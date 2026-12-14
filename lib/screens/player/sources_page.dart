@@ -216,7 +216,7 @@ class _SourcesPageState extends State<SourcesPage> {
     if (a == null || _againDone || _picked || !a.from(addon) || !mounted) return;
     _againDone = true;
     final r = _results[addon.manifestUrl];
-    final s = failed || r == null ? null : a.find(r.streams, season: _ep?.season, episode: _ep?.number);
+    final s = failed || r == null ? null : a.find(r.streams, season: _ep?.season, episode: _ep?.number, target: _target);
     if (s == null) {
       _say(failed ? "${a.addonName} didn't answer, so pick another source" : "The source you watched it on (${a.label}) isn't there anymore. Pick another", Icons.info_outline_rounded);
       return;

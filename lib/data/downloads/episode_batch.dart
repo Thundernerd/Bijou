@@ -14,11 +14,11 @@ Future<DownloadRequest?> resolveEpisodeDownload(
 ) async {
   final detail = 'S${season.toString().padLeft(2, '0')}E${episode.toString().padLeft(2, '0')}'
       '${episodeName.trim().isEmpty ? '' : ' · $episodeName'}';
-  final meta = <String, Object?>{
-    if (show.tmdbKnown) 'lookup': {'tmdb': show.id, 'tv': true, 'season': season, 'episode': episode},
-  };
-
   final target = await Addons.target(show, season: season, episode: episode);
+  final meta = <String, Object?>{
+    // (the subtitle sites count episodes as IMDb does)
+    if (show.tmdbKnown) 'lookup': {'tmdb': show.id, 'tv': true, 'season': target.imdbSeason ?? season, 'episode': target.imdbEpisode ?? episode},
+  };
   final allowP2p = AppSettings.p2pStreaming.value && Torrents.supported;
   final candidates = await Addons.best(
     target,
@@ -27,7 +27,8 @@ Future<DownloadRequest?> resolveEpisodeDownload(
   for (final s in candidates) {
     if (s.torrent && Debrid.active) {
       try {
-        final file = await Debrid.resolve(s, season: season, episode: episode, episodeTitle: episodeName);
+        final (fileSeason, fileEpisode) = target.fileNumbers(s);
+        final file = await Debrid.resolve(s, season: fileSeason, episode: fileEpisode, episodeTitle: episodeName);
         if (file.downloadUrl.startsWith('http')) {
           return DownloadRequest(
             title: show.title,

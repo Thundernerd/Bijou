@@ -46,6 +46,7 @@ import '../../data/subtitles/subtitles.dart' as sub;
 import '../../data/subtitles/sync_memory.dart';
 import '../../data/subtitles/whisper_sync.dart';
 import '../../data/subtitles/word_sync.dart';
+import '../../data/catalog/imdb_numbers.dart';
 import '../../data/catalog/meta_addons.dart';
 import '../../data/catalog/tmdb.dart' hide Video;
 import '../../data/discord/discord_status.dart';
@@ -1883,8 +1884,15 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     } catch (_) {}
   }
 
-  /// What a download is, for its subtitles: the TMDB title and episode (an anime's episode as
-  /// TMDB counts it, when it is found there).
+  /// Where the subtitle sites count [ep]: they go by TMDB's id but IMDb's numbers.
+  Future<(int?, int?)> _siteNumbers(PlayerEpisode? ep) async {
+    final m = widget.media;
+    if (m.isAddon || !m.isTv || ep == null) return MetaAddons.tmdbEpisode(m, ep?.season, ep?.number);
+    return ImdbNumbers.of(m.id, ep.season, ep.number);
+  }
+
+  /// What a download is, for its subtitles: the TMDB title and the episode as the subtitle sites
+  /// count it (an anime's when it is found on TMDB).
   Future<Map<String, Object?>?> _downloadLookup() async {
     final ep = _ep;
     try {
@@ -1892,10 +1900,11 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
       if (a != null) {
         final spot = await AnimeTmdb.find(a.anime, ep?.number ?? 1).timeout(const Duration(seconds: 6));
         if (spot == null) return null;
-        return {'tmdb': spot.tmdbId, 'tv': !spot.movie, 'season': ?spot.season, 'episode': ?spot.episode};
+        final (s, e) = await _siteNumbersOf(spot);
+        return {'tmdb': spot.tmdbId, 'tv': !spot.movie, 'season': ?s, 'episode': ?e};
       }
       if (!widget.media.tmdbKnown || widget.server != null) return null;
-      final (s, e) = await MetaAddons.tmdbEpisode(widget.media, ep?.season, ep?.number);
+      final (s, e) = await _siteNumbers(ep);
       return {'tmdb': widget.media.id, 'tv': widget.media.isTv, 'season': ?s, 'episode': ?e};
     } catch (_) {
       return null;
@@ -2037,12 +2046,12 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
   }
 
   /// Films and shows: the usual subtitle sites plus your subtitle addons. (A title from a
-  /// metadata addon: the sites only once it is matched to TMDB, with its episode where TMDB
+  /// metadata addon: the sites only once it is matched to TMDB, with its episode where IMDb
   /// counts it.)
   Future<List<sub.SubtitleTrack>> _filmSubtitles(PlayerEpisode? ep) async {
     Future<List<sub.SubtitleTrack>> sites() async {
       if (!widget.media.tmdbKnown) return const [];
-      final (s, e) = await MetaAddons.tmdbEpisode(widget.media, ep?.season, ep?.number);
+      final (s, e) = await _siteNumbers(ep);
       return sub.fetchSubtitles(widget.media, season: s, episode: e);
     }
 
@@ -2064,9 +2073,15 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     _fetchSiteSubs(id);
   }
 
-  /// Anime: the subtitle sites' files (OpenSubtitles and the rest) and the skip times, both asked
-  /// by TMDB's numbers once the episode is found on TMDB (data/anime/anime_tmdb.dart): AniList counts a cour's episodes
-  /// from 1, TMDB by seasons of the whole show.
+  /// Where the subtitle sites count an anime's episode found on TMDB at [spot].
+  static Future<(int?, int?)> _siteNumbersOf(TmdbSpot spot) async => switch ((spot.season, spot.episode)) {
+    (final int s, final int e) when !spot.movie => await ImdbNumbers.of(spot.tmdbId, s, e),
+    final own => own,
+  };
+
+  /// Anime: the subtitle sites' files (OpenSubtitles and the rest) and the skip times, once the
+  /// episode is found on TMDB (data/anime/anime_tmdb.dart): AniList counts a cour's episodes from
+  /// 1, TMDB by seasons of the whole show. The skip times go by TMDB's numbers, the sites by IMDb's.
   void _fetchSiteSubs(int id) {
     final a = widget.anime?.anime;
     if (a == null || _siteSubsFor == id) return;
@@ -2080,7 +2095,8 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
         unawaited(fetchSegments(tmdbId: spot.tmdbId, season: spot.season, episode: spot.episode).then((s) {
           if (mounted && id == _loadId) setState(() => _segments = s);
         }));
-        final l = await sub.fetchSubtitlesFor(spot.tmdbId, tv: !spot.movie, season: spot.season, episode: spot.episode);
+        final (s, e) = await _siteNumbersOf(spot);
+        final l = await sub.fetchSubtitlesFor(spot.tmdbId, tv: !spot.movie, season: s, episode: e);
         if (!mounted || id != _loadId || l.isEmpty) return;
         _siteSubs = l;
         _useAnimeSubs(id);
