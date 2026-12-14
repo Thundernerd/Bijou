@@ -3420,7 +3420,6 @@ class _DangerTab extends StatelessWidget {
               },
             ),
           ),
-          _Row(
         ],
       ),
       ValueListenableBuilder(

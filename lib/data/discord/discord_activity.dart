@@ -78,9 +78,6 @@ class NowWatching {
   final DateTime at;
 }
 
-  final DateTime at;
-}
-
 /// Everything on at one moment.
 class PresenceSnapshot {
   const PresenceSnapshot({
@@ -151,9 +148,6 @@ Map<String, dynamic> _video(NowWatching v, {required bool titles}) {
     image: titles ? v.image : null,
     imageText: titles ? (longEp == null ? name : '${v.title} · $longEp') : null,
     imageUrl: titles ? v.link : null,
-  );
-}
-
   );
 }
 

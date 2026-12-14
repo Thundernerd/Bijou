@@ -4,12 +4,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/dpad/dpad_root.dart';
 import 'package:vyse_tv/dpad/dpad_seek.dart';
-import 'package:vyse_tv/dpad/input_mode_tracker.dart';
 import 'package:vyse_tv/widgets/common.dart';
 
 import 'harness.dart';
-
-String _label() => FocusManager.instance.primaryFocus?.debugLabel ?? '';
 
 void main() {
   setUpAll(() async {

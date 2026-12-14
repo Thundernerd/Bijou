@@ -410,8 +410,6 @@ void main() {
       expect(act(snap(video: film(paused: true)), titles: false)['state'], 'Paused');
     });
 
-    });
-
     test('browsing: which part of the app, Playing VyseTV, time since it opened', () {
       expect(act(snap(section: 'home'))['details'], 'Browsing Home');
       expect(act(snap(section: 'tv'))['details'], 'Browsing TV Shows');
@@ -655,12 +653,13 @@ void main() {
 
   group('the pages\' reports', () {
     test('the latest owner shows; each takes its own off', () {
-      final slot = PresenceSlot<NowSong>();
+      NowWatching film(String title) => NowWatching(title: title, position: Duration.zero, duration: const Duration(hours: 2), at: t0);
+      final slot = PresenceSlot<NowWatching>();
       final a = Object(), b = Object();
-      slot.show(a, NowSong(title: 'A', at: t0));
-      slot.show(b, NowSong(title: 'B', at: t0));
+      slot.show(a, film('A'));
+      slot.show(b, film('B'));
       expect(slot.value!.title, 'B');
-      slot.show(a, NowSong(title: 'A2', at: t0));
+      slot.show(a, film('A2'));
       expect(slot.value!.title, 'A2');
       slot.hide(a);
       expect(slot.value!.title, 'B');

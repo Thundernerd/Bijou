@@ -1,13 +1,11 @@
-// The pages that came with WizardOfXerox's fork (2026-12-09), with a remote on a TV: Novels
-//and Settings > LAN Sync, Backup & Restore. Each is reached and walked with arrows, the ring
+// The pages that came with WizardOfXerox's fork (2026-12-09), with a remote on a TV:
+// Settings > LAN Sync and Backup & Restore. Each is reached and walked with arrows, the ring
 // stays on screen, Back works everywhere, and a pushed page has one Back, never two.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/core/platform/platform_detector.dart';
-import 'package:vyse_tv/dpad/focusable_wrapper.dart';
 
-import 'bed/fork_pages.dart';
 import 'bed/phase8_pages.dart' show openSettings;
 import 'harness.dart';
 
@@ -23,12 +21,6 @@ Future<List<String>> _walk(WidgetTester t, List<Future<void> Function(WidgetTest
   }
   return seen;
 }
-
-/// The focus node of the button or card around [text] (its words) or of the button with
-/// [tooltip] (a Pressable's tooltip is round the button).
-FocusNode _node(WidgetTester t, {String? text, String? tooltip}) => text != null
-    ? Bed.nodeOf(t, find.ancestor(of: find.text(text), matching: find.byType(FocusableWrapper)).first)
-    : Bed.nodeOf(t, find.byTooltip(tooltip!).first);
 
 FocusNode? get _focus => FocusManager.instance.primaryFocus;
 

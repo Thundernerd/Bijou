@@ -460,15 +460,6 @@ class Downloads extends ChangeNotifier {
     return d;
   }
 
-  /// Many  at once: each one not here yet joins the queue.
-  Future<int> addAll(List<DownloadRequest> requests) async {
-    await initialize();
-    var added = 0;
-    for (final r in requests) {
-    }
-    return added;
-  }
-
   static String _safeName(String s) {
     var n = s.replaceAll(RegExp(r'[<>:"/\\|?*\x00-\x1f]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
     n = n.replaceAll(RegExp(r'[. ]+$'), '');
