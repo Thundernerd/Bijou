@@ -37,7 +37,7 @@ void main() {
 
   final dir = Platform.environment['VYSE_EXT_DIR'];
   test('VyseTV-Extensions: every bundle reads', () {
-    for (final (file, want) in const [('manifest.json', 8), ('sfw.json', 5), ('shorts.json', 2), ('novels.json', 1)]) {
+    for (final (file, want) in const [('manifest.json', 8), ('sfw.json', 5), ('novels.json', 1)]) {
       final r = parseRepoFile(File('$dir${Platform.pathSeparator}$file').readAsStringSync(), '$_base$file');
       // ignore: avoid_print
       print('$file: "${r.name}" ${r.plugins.length} plugins: ${[for (final p in r.plugins) '${p.name}${p.comic ? ' (comic)' : ''}${p.novel ? ' (novel)' : ''} ${p.catalogs.length} catalogs'].join(', ')}');

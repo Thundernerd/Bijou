@@ -71,11 +71,6 @@ Widget _tabRoot(NavItem item) => switch (item.id) {
           initial: DiscoverQuery(type: MediaType.tv),
         ),
       'anime' => const AnimePage(),
-      'shorts' => const DiscoverPage(
-          title: 'Shorts',
-          subtitle: 'Vertical short dramas and micro-series',
-          initial: DiscoverQuery(type: MediaType.shorts),
-        ),
       'top' => const DiscoverPage(
           title: 'Top Rated',
           subtitle: 'The highest-rated titles of all time',

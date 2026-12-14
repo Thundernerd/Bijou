@@ -522,7 +522,7 @@ class CardName extends StatelessWidget {
 
 /// Names under posters (Settings > Appearance > Home > Names under posters): the title and its
 /// year under every poster in the app's grids, as under Home's (Discover and the pages made from
-/// it: Movies, TV Shows, Top Rated, Shorts, an addon's catalog; Anime; My List). Where nothing
+/// it: Movies, TV Shows, Top Rated, an addon's catalog; Anime; My List). Where nothing
 /// hovers (a phone, a tablet) there is no other way to tell an unknown poster's name; a computer
 /// writes it on the poster under the mouse. The TV look always writes it, as its cards do.
 abstract final class PosterNames {

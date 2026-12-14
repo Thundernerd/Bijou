@@ -849,7 +849,6 @@ class _GenreMixState extends State<_GenreMix> {
         subtitle: switch (q.type) {
           MediaType.movie => 'Movies',
           MediaType.tv => 'TV shows',
-          MediaType.shorts => 'Shorts',
           MediaType.all => 'Movies and TV shows',
         },
         query: q,

@@ -22,7 +22,7 @@ void main() {
     PluginRepos.debugDir = Directory.systemTemp.createTempSync('vyse_ext_');
   });
 
-  for (final bundle in const ['sfw.json', 'shorts.json', 'manifest.json']) {
+  for (final bundle in const ['sfw.json', 'manifest.json']) {
     test('$bundle installs, and its plugins answer their first catalog', () async {
       final url = '$_base$bundle';
       final info = await PluginRepos.install(url);

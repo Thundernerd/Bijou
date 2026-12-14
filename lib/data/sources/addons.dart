@@ -250,7 +250,7 @@ class Addon {
   String? get configureUrl => configurable && !plugins ? '$base/configure' : null;
 
   /// Human-readable category tags inferred from declared stream/catalog types and generic metadata
-  /// (e.g., `18+`, `Shorts`, `Anime`, `Asian Drama`, `Manga`, `Novels`, `Movies`, `Series`).
+  /// (e.g., `18+`, `Anime`, `Asian Drama`, `Manga`, `Novels`, `Movies`, `Series`).
   List<({String label, bool adult})> get categoryTags {
     final hay = '$name $description'.toLowerCase();
     bool hasWord(List<String> keys) => keys.any(hay.contains);
@@ -258,10 +258,6 @@ class Addon {
     final out = <({String label, bool adult})>[];
     final is18Plus = isAdult || catalogs.any((c) => c.isAdult);
     if (is18Plus) out.add((label: '18+', adult: true));
-
-    final isShorts =
-        streamTypes.contains('shorts') || catTypes.contains('shorts') || catTypes.contains('short') || hasWord(const ['short drama', 'shorts']);
-    if (isShorts) out.add((label: 'Shorts', adult: false));
 
     final isAnime =
         streamTypes.contains('anime') ||
@@ -279,7 +275,7 @@ class Addon {
     if (isNovels) out.add((label: 'Novels', adult: false));
 
     // Emit Movies / Series whenever the addon actually supports movie/series streams or broad metadata.
-    final broadNeeded = streamTypes.contains('movie') || streamTypes.contains('series') || (!isShorts && !isAnime && !isAsianDrama);
+    final broadNeeded = streamTypes.contains('movie') || streamTypes.contains('series') || (!isAnime && !isAsianDrama);
     if (broadNeeded) {
       if (streamTypes.contains('movie') || catTypes.contains('movie') || metaTypes.contains('movie')) {
         out.add((label: 'Movies', adult: false));
@@ -657,7 +653,7 @@ class AddonTarget {
     return null;
   }
 
-  /// Whether this target represents an episodic catalog/series type (including Short Dramas).
+  /// Whether this target represents an episodic catalog/series type (`shorts` titles have episodes too).
   bool get isSeriesType => type == 'series' || type == 'shorts' || type == 'short';
 
   /// Whether [streamTypes] applies to a given [mediaType] (`shorts` never matches plain `series`).

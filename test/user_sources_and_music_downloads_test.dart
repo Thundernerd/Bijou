@@ -162,10 +162,10 @@ void main() {
                   'plugins': 1,
                 },
                 {
-                  'url': 'https://example.com/shorts/manifest.json',
-                  'name': 'Demo Shorts Repo',
+                  'url': 'https://example.com/drama/manifest.json',
+                  'name': 'Demo Drama Repo',
                   'kind': 'scrapers',
-                  'types': ['shorts'],
+                  'types': ['series'],
                   'languages': ['en'],
                   'plugins': 1,
                 },
@@ -183,9 +183,9 @@ void main() {
         }
         expect(find.text('Search plugins, sites, languages'), findsOneWidget);
         expect(find.text('Demo Anime Extension'), findsOneWidget);
-        await t.enterText(find.byType(TextField), 'shorts');
+        await t.enterText(find.byType(TextField), 'drama');
         await t.pump();
-        expect(find.text('Demo Shorts Repo'), findsOneWidget);
+        expect(find.text('Demo Drama Repo'), findsOneWidget);
         expect(find.text('Demo Anime Extension'), findsNothing);
         await t.pumpWidget(const SizedBox.shrink());
         await t.pump(const Duration(seconds: 21));
