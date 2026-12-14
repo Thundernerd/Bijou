@@ -57,7 +57,7 @@ the app and registered by hand (`tvos/Runner/AppDelegate.swift`):
 | What | From |
 |---|---|
 | The player (mpv: video, music, audiobooks) | the iPhone's, `ios/Runner/MpvPlayer`, with MPVKit at the iPhone's revision |
-| Settings (`shared_preferences`), network state (`connectivity_plus`) | copies of the locked versions, made by `tool/tvos/vendor_plugins.py` |
+| Settings (`shared_preferences`) | copies of the locked version, made by `tool/tvos/vendor_plugins.py` |
 | Paths, device and app info | ports from upstream (`tvos/Runner/Plugins`) |
 | Sign-ins and keys | `KeychainPlugin.swift`: the Keychain, which the system never clears |
 | Torrents | `packages/torrserver_flutter`'s plugin, with TorrServer (MatriX.151) linked into the app in the same Go library as the former Usenet engine (no longer used by the app): `packages/vyse_usenet/apple`, built by `packages/vyse_usenet/tool/build_engine.py tvos-arm64` (`[usenet-engine-apple]`) into `vyse-usenet-tvos-arm64.xcframework.zip`. One Go library, never two: two Go runtimes in the app's program crashed 1.0.4 at launch, and the build now fails if it ever holds two (`packages/vyse_usenet/tool/one_go_runtime.sh`). The older `TorrServerKit-tvos.xcframework.zip` (`[tvos-torrent]`) is no longer linked. Device only: there is no simulator build |

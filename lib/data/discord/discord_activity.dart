@@ -199,7 +199,6 @@ String browsingLine(String section, {bool settings = false}) {
     'list' => 'Browsing My List',
     'downloads' => 'Browsing Downloads',
     'history' => 'Browsing History',
-    'servers' => 'Browsing media servers',
     'manga' => 'Browsing Manga',
     'music' => 'Browsing Music',
     'audiobooks' => 'Browsing Audiobooks',
@@ -401,10 +400,10 @@ String? discordImage(String? url) {
   final host = u.host.toLowerCase();
   if (host.contains(':') || RegExp(r'^\d+(\.\d+){3}$').hasMatch(host)) return null; // an address
   if (host == 'localhost' || !host.contains('.')) return null;
-  for (final home in const ['.local', '.lan', '.home', '.internal', '.localhost', '.home.arpa', '.plex.direct']) {
+  for (final home in const ['.local', '.lan', '.home', '.internal', '.localhost', '.home.arpa']) {
     if (host.endsWith(home)) return null;
   }
-  if (RegExp(r'token|key|auth|sig|session|pass|secret|credential|x-plex|access|login|user', caseSensitive: false).hasMatch(u.query)) return null;
+  if (RegExp(r'token|key|auth|sig|session|pass|secret|credential|access|login|user', caseSensitive: false).hasMatch(u.query)) return null;
   return t;
 }
 

@@ -10,8 +10,8 @@
 //
 // Changing profile happens while VyseTV runs ([swapTo], then the app reloads each of those parts:
 // screens/profiles/profile_switch.dart). Everything else is the device's and shared by every
-// profile: Downloads, this device's own settings (device.*), debrid, media
-// servers, caches and the update checks.
+// profile: Downloads, this device's own settings (device.*), debrid,
+// caches and the update checks.
 
 import 'dart:async';
 import 'dart:convert';

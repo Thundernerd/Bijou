@@ -496,9 +496,8 @@ void main() {
       expect(discordImage('http://image.tmdb.org/x.jpg'), isNull);
       expect(discordImage('https://192.168.1.10/poster.jpg'), isNull);
       expect(discordImage('https://myserver.local/poster.jpg'), isNull);
-      expect(discordImage('https://10-0-0-2.abc.plex.direct:32400/photo'), isNull);
-      expect(discordImage('https://jelly.example.com/Items/1/Images/Primary?api_key=abc'), isNull);
-      expect(discordImage('https://cdn.example.com/a.jpg?X-Plex-Token=abc'), isNull);
+      expect(discordImage('https://pictures.example.com/1/poster.jpg?api_key=abc'), isNull);
+      expect(discordImage('https://cdn.example.com/a.jpg?access=abc'), isNull);
       expect(discordImage('https://user:pw@cdn.example.com/a.jpg'), isNull);
       expect(discordImage('https://cdn.example.com:8443/a.jpg'), isNull);
       expect(discordImage('https://cdn.example.com/${'x' * 300}.jpg'), isNull);

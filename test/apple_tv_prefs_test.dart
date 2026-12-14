@@ -233,7 +233,7 @@ void main() {
     expect(saved['flutter.mylist.items'], 'big' * 10000);
   });
 
-  test("SharedPreferencesAsync (the media servers' settings) is the same store, and copying the old API's keys over stays small", () async {
+  test("SharedPreferencesAsync is the same store, and copying the old API's keys over stays small", () async {
     final defaults = _UserDefaults();
     final (store, prefs) = await start(defaults);
     await prefs.setString('watch.progress', 'p' * 300000);

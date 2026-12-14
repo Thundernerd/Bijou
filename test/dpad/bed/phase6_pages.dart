@@ -1,4 +1,4 @@
-// The pages of phase 6 (Anime, Downloads, Servers), each opened ready to be walked or
+// The pages of phase 6 (Anime, Downloads), each opened ready to be walked or
 // photographed. Shared by the Windows and the Android files. The bed must have content
 // (Bed.withContent): AniList answers and Downloads holds three downloads.
 import 'package:flutter_test/flutter_test.dart';
@@ -29,10 +29,4 @@ final Map<String, Opener> phase6Pages = {
     await pressOn(t, find.widgetWithText(Pressable, 'Filters'));
   },
   'Downloads': (t) => _section(t, 'downloads'),
-  'Servers': (t) => _section(t, 'servers'),
-  'Servers, signing in to Jellyfin': (t) async {
-    await _section(t, 'servers');
-    await pressOn(t, find.widgetWithText(Pressable, 'Jellyfin').first);
-    await Bed.realIo(t, until: () => Bed.lookedForServers); // (the box looks for servers on the local network too)
-  },
 };

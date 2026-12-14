@@ -1,4 +1,4 @@
-// T4 for phase 6: journeys through Anime, Downloads and Servers with arrows, OK and Back only.
+// T4 for phase 6: journeys through Anime and Downloads with arrows, OK and Back only.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -101,25 +101,6 @@ void main() {
     expect(Downloads.instance.items.length, 2, reason: 'Remove removed it');
     expect(Bed.focused(), contains('_DownloadCard'), reason: 'R1: with its row gone, focus is on the row next to it');
     expect(Bed.focusInView(), isTrue);
-  }, variant: screen);
-
-  testWidgets('Servers: a provider opens its sign-in box on the address field; Back closes it onto the card', (t) async {
-    await phase6Pages['Servers']!(t);
-    await Bed.down(t);
-    expect(Bed.focused(), allOf(contains('_ProviderCard'), contains('Plex')));
-    await Bed.right(t);
-    expect(Bed.focused(), contains('Jellyfin'));
-    await Bed.ok(t);
-    await Bed.settle(t, rounds: 4);
-    await Bed.realIo(t, until: () => Bed.lookedForServers); // (the box looks for servers on the local network too)
-    expect(_inBox(), isTrue);
-    expect(FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<EditableText>(), isNotNull, reason: 'the caret is in the address field');
-    t.testTextInput.enterText('http://jellyfin.example:8096');
-    await t.pump(const Duration(milliseconds: 200));
-    await Bed.back(t);
-    if (_inBox()) await Bed.back(t);
-    expect(_inBox(), isFalse);
-    expect(Bed.focused(), contains('Jellyfin'), reason: 'focus is back on the card that opened it');
   }, variant: screen);
 
   testWidgets('the intro: OK skips it, as a tap does', (t) async {

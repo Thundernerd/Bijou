@@ -100,7 +100,6 @@ import UIKit
     add("PathProviderPlugin") { PathProviderPlugin.register(with: $0) }
     add("PackageInfoPlusPlugin") { PackageInfoPlusPlugin.register(with: $0) }
     add("DeviceInfoPlusPlugin") { DeviceInfoPlusPlugin.register(with: $0) }
-    add("ConnectivityPlusPlugin") { ConnectivityPlusPlugin.register(with: $0) }
     add("KeychainPlugin") { KeychainPlugin.register(with: $0) }
     add("TorrserverFlutterPlugin") { TorrserverFlutterPlugin.register(with: $0) }
     // the Apple TV itself

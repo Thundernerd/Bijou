@@ -1,4 +1,4 @@
-// T3 for phase 6 at a TV's size and on a phone: Anime, Downloads and Servers, with their boxes
+// T3 for phase 6 at a TV's size and on a phone: Anime and Downloads, with their boxes
 // and sub-pages, each walked with arrows only.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';

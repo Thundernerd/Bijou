@@ -7,14 +7,12 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		00CD66AD259BD5002B917F8A /* PathMonitorConnectivityProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2022E7199E4DE3036A745862 /* PathMonitorConnectivityProvider.swift */; };
 		09E645BC14B4DD18548BBD21 /* TorrserverFlutterPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACEA41BC252E699F308E0A6A /* TorrserverFlutterPlugin.swift */; };
 		2141D8C03547CF695BBA7EC7 /* DeviceInfoPlusPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1DA0771F71F611C96BA0C38 /* DeviceInfoPlusPlugin.swift */; };
 		2284D3C023774EAFCBDE1511 /* messages.g.swift in Sources */ = {isa = PBXBuildFile; fileRef = E09901CF067912FD69FE661B /* messages.g.swift */; };
 		28F54DC97840F7E5993E4EF1 /* MpvPlayerPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF2D3A748E447E708BCE15C2 /* MpvPlayerPlugin.swift */; };
 		374F1F142F1509A247B51167 /* MPVKit in Frameworks */ = {isa = PBXBuildFile; productRef = FD59BD086A0E738D0BDBFB87 /* MPVKit */; };
 		3CAA1B8F11A6A8178B0EEFB8 /* PathProviderPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 988DEDEDE40B93F3EA6CCDFA /* PathProviderPlugin.swift */; };
-		4B806482BBC9DAF1921908E5 /* ConnectivityProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA9B77A1E9923937F97CB30D /* ConnectivityProvider.swift */; };
 		78C7F5430DCA7A7477F38208 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = BDC1EDA2DAC83C45EEE2421E /* Assets.xcassets */; };
 		7B1546251FE2C95668AF76B2 /* KeychainPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = D36A9B385C7EE2E4E2B7B8FC /* KeychainPlugin.swift */; };
 		7DD19C75648D0456E53C00E8 /* MpvPipController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99633CB4C746B610857D1F74 /* MpvPipController.swift */; };
@@ -22,7 +20,6 @@
 		8F8D10DCCA5C6F08D322E50C /* VyseUsenetPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0450B25A2F7D7DDEFF4D691 /* VyseUsenetPlugin.swift */; };
 		92A7CDE18727E8F4FAFCD088 /* MpvAudioPlayerPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = D57AD67562DCD88188DBC5E0 /* MpvAudioPlayerPlugin.swift */; };
 		94EDFF24D9E6E47D480D0BB0 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 8D118EAE0B8B33AC37991945 /* LaunchScreen.storyboard */; };
-		9E93B309DD0D7781B77A1689 /* ConnectivityPlusPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 310D9EEB7F6313D223C814EE /* ConnectivityPlusPlugin.swift */; };
 		A87F737659A1E8205588986A /* MpvPlayerCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 668B21287ABD71A0A99483C0 /* MpvPlayerCore.swift */; };
 		B157B251D8E86FC55668835B /* VyseUsenet-tvos.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 612EEE9F07C6EAF598852943 /* VyseUsenet-tvos.xcframework */; };
 		B9EC66334E3DDF785319A5BE /* AppleTvPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 884C91616F3A3A4A60AB04A5 /* AppleTvPlugin.swift */; };
@@ -38,9 +35,7 @@
 
 /* Begin PBXFileReference section */
 		0B7ACC08A357D594FF8DD039 /* MpvPlayerCoreBase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MpvPlayerCoreBase.swift; path = ../ios/Runner/MpvPlayer/MpvPlayerCoreBase.swift; sourceTree = SOURCE_ROOT; };
-		2022E7199E4DE3036A745862 /* PathMonitorConnectivityProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PathMonitorConnectivityProvider.swift; path = Runner/Plugins/connectivity_plus/PathMonitorConnectivityProvider.swift; sourceTree = SOURCE_ROOT; };
 		21CA9C2FCA12ECC6D1F0541D /* SharedPreferencesPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SharedPreferencesPlugin.swift; path = Runner/Plugins/shared_preferences_foundation/SharedPreferencesPlugin.swift; sourceTree = SOURCE_ROOT; };
-		310D9EEB7F6313D223C814EE /* ConnectivityPlusPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ConnectivityPlusPlugin.swift; path = Runner/Plugins/connectivity_plus/ConnectivityPlusPlugin.swift; sourceTree = SOURCE_ROOT; };
 		4269D64D8308759DFC7BC916 /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Release.xcconfig; path = Flutter/Release.xcconfig; sourceTree = SOURCE_ROOT; };
 		612EEE9F07C6EAF598852943 /* VyseUsenet-tvos.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = VyseUsenet-tvos.xcframework; path = Frameworks/VyseUsenet-tvos.xcframework; sourceTree = SOURCE_ROOT; };
 		63A9C7A299C8591E837F1F55 /* PackageInfoPlusPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PackageInfoPlusPlugin.swift; path = Runner/Plugins/package_info_plus/PackageInfoPlusPlugin.swift; sourceTree = SOURCE_ROOT; };
@@ -67,7 +62,6 @@
 		D57AD67562DCD88188DBC5E0 /* MpvAudioPlayerPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MpvAudioPlayerPlugin.swift; path = ../ios/Runner/MpvPlayer/MpvAudioPlayerPlugin.swift; sourceTree = SOURCE_ROOT; };
 		D5E355512A0454C385CC9A7E /* Generated.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Generated.xcconfig; path = Flutter/Generated.xcconfig; sourceTree = SOURCE_ROOT; };
 		E09901CF067912FD69FE661B /* messages.g.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = messages.g.swift; path = Runner/Plugins/shared_preferences_foundation/messages.g.swift; sourceTree = SOURCE_ROOT; };
-		EA9B77A1E9923937F97CB30D /* ConnectivityProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ConnectivityProvider.swift; path = Runner/Plugins/connectivity_plus/ConnectivityProvider.swift; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -95,7 +89,6 @@
 		30A539F433154D468C4FB712 /* Plugins */ = {
 			isa = PBXGroup;
 			children = (
-				4804126749A8FAF54B4F120D /* connectivity_plus */,
 				7A03E881807FC7EA2073A0C2 /* device_info_plus */,
 				94DD2367B4655CAD52692160 /* flutter_secure_storage */,
 				9C0E6F8C84A57C25B9443140 /* package_info_plus */,
@@ -113,16 +106,6 @@
 				D5E355512A0454C385CC9A7E /* Generated.xcconfig */,
 			);
 			name = Flutter;
-			sourceTree = "<group>";
-		};
-		4804126749A8FAF54B4F120D /* connectivity_plus */ = {
-			isa = PBXGroup;
-			children = (
-				310D9EEB7F6313D223C814EE /* ConnectivityPlusPlugin.swift */,
-				EA9B77A1E9923937F97CB30D /* ConnectivityProvider.swift */,
-				2022E7199E4DE3036A745862 /* PathMonitorConnectivityProvider.swift */,
-			);
-			name = connectivity_plus;
 			sourceTree = "<group>";
 		};
 		4EAE695AD1F489F78EA3E1C6 = {
@@ -332,9 +315,6 @@
 			files = (
 				EBBFE21E8103E66F4CD7AD23 /* AppDelegate.swift in Sources */,
 				B9EC66334E3DDF785319A5BE /* AppleTvPlugin.swift in Sources */,
-				9E93B309DD0D7781B77A1689 /* ConnectivityPlusPlugin.swift in Sources */,
-				4B806482BBC9DAF1921908E5 /* ConnectivityProvider.swift in Sources */,
-				00CD66AD259BD5002B917F8A /* PathMonitorConnectivityProvider.swift in Sources */,
 				2141D8C03547CF695BBA7EC7 /* DeviceInfoPlusPlugin.swift in Sources */,
 				7B1546251FE2C95668AF76B2 /* KeychainPlugin.swift in Sources */,
 				E9F799B89C2B4926FE100F16 /* PackageInfoPlusPlugin.swift in Sources */,

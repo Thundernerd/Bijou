@@ -66,7 +66,6 @@ LG_PLUGINS = {
     "path_provider_webos": "path_provider",  # where the app's files live (appdata/ in its folder)
     "shared_preferences_webos": "shared_preferences",  # settings
     "sqflite_webos": "sqflite",  # the picture cache's index
-    "connectivity_plus_webos": "connectivity_plus",
     "url_launcher_webos": "url_launcher",  # opens the TV's browser
     "flutter_secure_storage_webos": "flutter_secure_storage",  # sign-ins and keys
 }

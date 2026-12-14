@@ -37,9 +37,6 @@ IOS_PROJECT = REPO / 'ios' / 'Runner.xcodeproj' / 'project.pbxproj'
 RUNNER_SOURCES = [
     'AppDelegate.swift',
     'AppleTvPlugin.swift',
-    'Plugins/connectivity_plus/ConnectivityPlusPlugin.swift',
-    'Plugins/connectivity_plus/ConnectivityProvider.swift',
-    'Plugins/connectivity_plus/PathMonitorConnectivityProvider.swift',
     'Plugins/device_info_plus/DeviceInfoPlusPlugin.swift',
     'Plugins/flutter_secure_storage/KeychainPlugin.swift',
     'Plugins/package_info_plus/PackageInfoPlusPlugin.swift',

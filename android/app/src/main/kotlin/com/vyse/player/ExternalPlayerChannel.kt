@@ -33,7 +33,7 @@ internal class ExternalPlayerChannel(private val activity: Activity) {
     // Honored by VLC and the native Zidoo player (com.android.gallery3d /
     // com.zidoo.player). Without it, a launch with no resume point lets the
     // player consult its own bookmark store, which on Zidoo collides across
-    // Plex items because every part URL ends in the same `file.<ext>` (#2223).
+    // videos whose URLs all end in the same `file.<ext>` (#2223).
     private const val API_VLC_FROM_START = "from_start"
 
     private const val API_VIMU_TITLE = "forcename"

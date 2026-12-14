@@ -34,7 +34,6 @@ This is the source code of VyseTV, a free app for Windows, Android, macOS, Linux
   - [Music](#music)
   - [Manga and audiobooks](#manga-and-audiobooks)
   - [Downloads](#downloads)
-  - [Your own servers](#your-own-servers)
   - [Tracking](#tracking)
   - [Updates](#updates)
   - [Using a remote or a controller](#using-a-remote-or-a-controller)
@@ -132,11 +131,7 @@ Music is browsed from YouTube Music: search, home, artists, albums, playlists, c
 
 ### Downloads
 
-From the player you can save what is playing and watch it later without a connection. Direct files resume after a pause, HLS streams are saved with their audio and subtitle tracks, and torrents are read in full. Downloads are not offered for titles from your own servers.
-
-### Your own servers
-
-Plex, Jellyfin and Emby get their own section, side by side. Sign in to a server and its libraries are browsable and playable in the same player. You choose who marks things watched: the server by itself, or VyseTV by asking.
+From the player you can save what is playing and watch it later without a connection. Direct files resume after a pause, HLS streams are saved with their audio and subtitle tracks, and torrents are read in full.
 
 ### Tracking
 
@@ -189,9 +184,7 @@ Two things worth knowing about Linux: on Wayland the video is its own surface un
 
 - **Debrid keys** are kept in the system keychain and are not stored on the account server.
 - **Tracker sign-ins** (AniList, Simkl, Trakt) stay on the device that signed in.
-- **Server sign-ins** (Plex, Jellyfin, Emby) stay in the keychain.
-- **What you play from your own servers** stays out of history and out of the trackers.
-- **Links, files and magnets you paste** are treated the same way: they don't reach history or the trackers.
+- **Links, files and magnets you paste** don't reach history or the trackers.
 
 What the account server does hold, if you make an account: your email (for signing in and resetting a password), your profile, your list and your progress.
 
@@ -330,7 +323,7 @@ Its code has its own repository, [vyseserver](https://gitlab.com/ayman707-ux/vys
 
 What is not published anywhere is the official server itself: not its address, not its keys, not its data. A build made from this source starts without a server. To give it one, set up your own from that repository and put its address in `lib/data/server_config.dart`, the file you made from the example next to it. Git ignores that file, so your address stays on your machine too.
 
-Everything except your account works without that server: browsing, playing, sources, music, downloads, trackers and your own servers.
+Everything except your account works without that server: browsing, playing, sources, music, downloads and trackers.
 
 ## If you fork it
 
@@ -362,8 +355,6 @@ lib/
     trackers/            AniList, Simkl, Trakt, the outbox
     updates/             the update check and its signature
   dpad/                TV remote and keyboard navigation: where an arrow key goes, the focus ring
-  media_servers/       Plex, Jellyfin and Emby: VyseTV's side on top, the server engine
-                       underneath (media/, models/, services/, utils/, support/)
   mpv/                 the Dart side of the player
   screens/             one folder per section (home, details, player, ...),
                          with the widgets only that section uses
@@ -389,7 +380,7 @@ branding/              the mark and the screenshots on this page
 
 Notes for anyone reading the code:
 
-- Code adapted from Plezy (see Credits) is kept close to the original so it can be compared and updated. Comments call that project "upstream". What VyseTV added on top is marked with "VyseTV" in the file: `vyse_extras.dart`, `vyse_video.dart`, the `extras/` folder, the Linux texture fallback.
+- Code adapted from Plezy (see Credits) is kept close to the original so it can be compared and updated. Comments call that project "upstream". What VyseTV added on top is marked with "VyseTV" in the file, such as the Linux texture fallback.
 - `packages/screen_brightness_windows` is deliberately empty. The real plugin changes monitor brightness over DDC/CI, and on at least one monitor that restarted the screen. The stand-in keeps the dependency happy and does nothing.
 - User-facing text is plain on purpose: short, specific, no exclamation marks. Keep it that way if you add any.
 - On phones, sheets and pop-ups open on the root navigator. Otherwise the bottom bar covers them.
@@ -415,7 +406,7 @@ The private half of the release key is not in this repository and never will be.
 
 ## Help, bugs and ideas
 
-The [Discord server](https://discord.gg/4y9bnav8hx) is the fastest way to reach me and the other people using the app. Bugs and requests can also go in this project's issues. For a bug, say which platform, which version (Settings, About) and what you were playing from: a built-in source, an addon, a torrent, a debrid link or your own server. Most problems turn out to depend on that.
+The [Discord server](https://discord.gg/4y9bnav8hx) is the fastest way to reach me and the other people using the app. Bugs and requests can also go in this project's issues. For a bug, say which platform, which version (Settings, About) and what you were playing from: a built-in source, an addon, a torrent or a debrid link. Most problems turn out to depend on that.
 
 Merge requests are welcome. Small and focused ones get looked at soonest.
 
@@ -423,7 +414,7 @@ Merge requests are welcome. Small and focused ones get looked at soonest.
 
 VyseTV stands on a lot of other people's work.
 
-- **[Plezy](https://github.com/edde746/plezy)** (GPL-3.0), by edde746. VyseTV's player, its Plex, Jellyfin and Emby engine and the base of its TV remote navigation are adapted from Plezy: the Dart player in `lib/mpv`, the native players for every platform, the engine under `lib/media_servers`, and the files in `lib/dpad` that say they come from upstream. Comments in the code call it "upstream". VyseTV is not affiliated with Plezy and doesn't use its name or logo.
+- **[Plezy](https://github.com/edde746/plezy)** (GPL-3.0), by edde746. VyseTV's player and the base of its TV remote navigation are adapted from Plezy: the Dart player in `lib/mpv`, the native players for every platform, and the files in `lib/dpad` that say they come from upstream. Comments in the code call it "upstream". VyseTV is not affiliated with Plezy and doesn't use its name or logo.
 - **[flutter-plezy](https://github.com/edde746/flutter-plezy)**, the patched Flutter engine for Windows, and **[mpv-build](https://github.com/edde746/mpv-build)**, the libmpv builds the players link against.
 - **[mpv](https://mpv.io/)**, **FFmpeg** and **libass**, which do the actual playing.
 - **[TorrServer](https://github.com/YouROK/TorrServer)** (GPL-3.0), by YouROK: the torrent engine.
@@ -443,7 +434,7 @@ If something of yours is in here and isn't credited properly, tell me and I'll f
 
 ## Disclaimer
 
-VyseTV is a player and a browser. It doesn't host, store or distribute any video, music, books or streams. What it plays comes from sources on the internet, from your own servers, and from the addons and playlists you add yourself. What you open with it, and whether that is allowed where you live, is up to you.
+VyseTV is a player and a browser. It doesn't host, store or distribute any video, music, books or streams. What it plays comes from sources on the internet, and from the addons and playlists you add yourself. What you open with it, and whether that is allowed where you live, is up to you.
 
 ## Licence
 

@@ -65,7 +65,6 @@ const _phases = <(String, int)>[
   ('lib/screens/player/subtitle_sync_panel.dart', 5),
   ('lib/screens/anime/anime_page.dart', 6),
   ('lib/screens/downloads/downloads_page.dart', 6),
-  ('lib/screens/servers/', 6),
   ('lib/screens/shell/intro_screen.dart', 6),
   ('lib/screens/music/', 7),
   ('lib/screens/manga/', 7),

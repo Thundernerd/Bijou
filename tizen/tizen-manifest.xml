@@ -11,8 +11,6 @@
     <privileges>
         <!-- the web, and the TV's player fetching from it -->
         <privilege>http://tizen.org/privilege/internet</privilege>
-        <!-- whether the TV is online (connectivity_plus) -->
-        <privilege>http://tizen.org/privilege/network.get</privilege>
         <!-- what Samsung's player plugin asks for -->
         <privilege>http://tizen.org/privilege/mediastorage</privilege>
         <privilege>http://tizen.org/privilege/externalstorage</privilege>
