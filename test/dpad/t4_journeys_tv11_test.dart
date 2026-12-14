@@ -5,10 +5,9 @@
 //   into sleep mode."
 // - Overgeared: "today's episode is already available on Stremio but I can't access it on
 //   VyseTV due to the listed release date (27 November)".
-// - IPTV: "No button or option available to rotate the screen between portrait and landscape".
 // - "custom torrent engine settings like PlayTorrio (memory size, preloading)", and the user: "the
 //   ability to add my own trackers".
-// (Live TV > Portals' pencil, copy and star on a remote: t4_journeys_tv6_test.dart.)
+// (A card's own buttons on a remote: t4_journeys_tv6_test.dart.)
 // ignore_for_file: depend_on_referenced_packages
 import 'dart:async';
 
@@ -17,7 +16,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/core/platform/platform_detector.dart';
 import 'package:vyse_tv/data/app_settings.dart';
-import 'package:vyse_tv/data/live_tv/live_tv.dart';
 import 'package:vyse_tv/data/phone_edit/phone_settings.dart';
 import 'package:vyse_tv/data/playback/player_engine.dart';
 import 'package:vyse_tv/data/sources/source_utils.dart';
@@ -26,7 +24,6 @@ import 'package:vyse_tv/data/subtitles/subtitle_style.dart';
 import 'package:vyse_tv/dpad/dpad_root.dart';
 import 'package:vyse_tv/mpv/mpv.dart';
 import 'package:vyse_tv/screens/details/episode_explorer.dart';
-import 'package:vyse_tv/screens/live_tv/live_tv_player_page.dart';
 import 'package:vyse_tv/screens/player/player_page.dart';
 import 'package:vyse_tv/widgets/common.dart' show Pressable;
 import 'package:wakelock_plus/wakelock_plus.dart' show wakelockPlusPlatformInstance;
@@ -66,7 +63,6 @@ void main() {
     await Bed.boot(as: TargetPlatform.android);
   });
   final tv = OnScreens([Screens.tv]);
-  final phone = OnScreens([Screens.phone]);
 
   group('a film on Media3', () {
     late FakeRoute route;
@@ -163,38 +159,6 @@ void main() {
     expect(played, [2]);
     await t.pumpWidget(const SizedBox());
   }, variant: tv);
-
-  testWidgets('a live channel on a phone: Turn sideways turns the screen, whatever the rotation lock says, and it is let go on leaving', (t) async {
-    // (the button by itself: opening sideways is play_sideways_test.dart's)
-    AppSettings.playSideways.set(false);
-    addTearDown(() => AppSettings.playSideways.set(true));
-    final turns = <Object?>[];
-    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
-      if (call.method == 'SystemChrome.setPreferredOrientations') turns.add(call.arguments);
-      return null;
-    });
-    addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
-    // a phone, not a TV (the tests above ran as one)
-    TvDetectionService.debugReset();
-    await t.runAsync(() => TvDetectionService.getInstance(forceTv: false));
-    addTearDown(TvDetectionService.debugReset);
-    await Bed.pumpShell(t);
-    const channel = LiveItem(title: 'Harbour News', subtitle: 'Buddy  ·  News', url: 'http://list.test/news.m3u8');
-    unawaited(Bed.sectionNavigator(t).push(MaterialPageRoute<void>(builder: (_) => const LiveTvPlayerPage(items: [channel], index: 0))));
-    await Bed.settle(t, rounds: 4);
-    final turn = find.byWidgetPredicate((w) => w is Pressable && w.tooltip == 'Turn sideways');
-    expect(turn, findsOneWidget);
-    await Bed.dpadMode(t);
-    await Bed.focus(t, turn);
-    await Bed.ok(t);
-    expect(turns.single, ['DeviceOrientation.landscapeLeft', 'DeviceOrientation.landscapeRight']);
-    for (var i = 0; i < 4 && find.byType(LiveTvPlayerPage).evaluate().isNotEmpty; i++) {
-      await Bed.back(t);
-    }
-    expect(find.byType(LiveTvPlayerPage), findsNothing);
-    expect(turns.last, isEmpty, reason: 'the phone follows its own setting again');
-  }, variant: phone);
 
   group('Settings > Playback > Torrents', () {
     setUp(() {

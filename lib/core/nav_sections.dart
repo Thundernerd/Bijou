@@ -40,7 +40,6 @@ const navItems = [
   NavItem('music', 'Music', Icons.music_note_outlined, Icons.music_note_rounded),
   NavItem('audiobooks', 'Audiobooks', Icons.headphones_outlined, Icons.headphones_rounded),
   NavItem('radio', 'Radio', Icons.radio_outlined, Icons.radio_rounded),
-  NavItem('live', 'Live TV', Icons.live_tv_outlined, Icons.live_tv_rounded),
 ];
 
 NavItem navItem(String id) => navItems.firstWhere((s) => s.id == id, orElse: () => navItems.first);
@@ -50,7 +49,7 @@ NavItem navItem(String id) => navItems.firstWhere((s) => s.id == id, orElse: () 
 /// or renames others.
 abstract final class NavLayout {
   /// Fires when the order or a switch changes, here or from another device through the account.
-  static final Listenable changes = Listenable.merge([AppSettings.navOrder, AppSettings.navOff, AppSettings.disableLiveTvSources]);
+  static final Listenable changes = Listenable.merge([AppSettings.navOrder, AppSettings.navOff]);
 
   static List<String> _ids(String raw) => [for (final s in raw.split(',')) if (s.trim().isNotEmpty) s.trim()];
 
@@ -83,8 +82,7 @@ abstract final class NavLayout {
   /// user's call, 2026-11-26, and since 2026-12-10 an Android TV has them, on a USB drive if you
   /// like: Settings > Playback > Downloads). LG, Samsung and Apple TV have little room, and an
   /// Apple TV's system clears an app's files when it runs short.
-  static bool _here(NavItem s) =>
-      !(s.id == 'downloads' && !downloadsHere) && !(s.id == 'live' && AppSettings.disableLiveTvSources.value);
+  static bool _here(NavItem s) => !(s.id == 'downloads' && !downloadsHere);
 
   /// Whether anything is downloaded on this device: the section, and the player's Download.
   /// Not on an LG, Samsung or Apple TV, whatever the layout setting says (the device, not the

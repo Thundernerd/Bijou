@@ -551,7 +551,6 @@ class VyseBackupService {
   /// Single-object settings kinds that should never issue null-delete tombstones during Replace restore.
   static const _singletonKinds = <String>{
     'settings',
-    'iptv_settings',
     'novel_prefs',
   };
 

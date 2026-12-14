@@ -1,13 +1,13 @@
 // What the pages tell the Discord status: the section on screen (the shell), the video in the
-// player, the channel in Live TV, the manga in the reader. Plain notifiers, cheap to fill;
-// on a phone or a TV nothing reads them and the pages don't even fill them ([here]).
+// player, the manga in the reader. Plain notifiers, cheap to fill; on a phone or a TV nothing
+// reads them and the pages don't even fill them ([here]).
 
 import 'package:flutter/foundation.dart';
 
 import '../../core/layout.dart' show isDesktopNative;
 import 'discord_activity.dart';
 
-export 'discord_activity.dart' show NowWatching, NowChannel, NowReading, discordImage;
+export 'discord_activity.dart' show NowWatching, NowReading, discordImage;
 
 /// One thing shown by whoever showed it last (two players can be open: a room's and the
 /// small window). Each owner takes its own off when it closes.
@@ -49,9 +49,8 @@ abstract final class DiscordStatus {
   static final inSettings = ValueNotifier<bool>(false);
 
   static final video = PresenceSlot<NowWatching>();
-  static final channel = PresenceSlot<NowChannel>();
   static final reading = PresenceSlot<NowReading>();
 
   /// Everything the pages report, for whoever wants to know when it changes.
-  static final Listenable changes = Listenable.merge([section, inSettings, video, channel, reading]);
+  static final Listenable changes = Listenable.merge([section, inSettings, video, reading]);
 }

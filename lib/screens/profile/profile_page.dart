@@ -3497,7 +3497,7 @@ class _AboutTab extends StatelessWidget {
                   subtitle: 'Lets VyseTV know how many devices use it: a random number, the kind of device and the version. No account, nothing you watch',
                   trailing: _Toggle(AppSettings.usageCount),
                 ),
-              const _Row(title: 'Movies, Music, Manga, Audiobooks and Live TV', subtitle: 'Everything you watch, read and listen to in one place.'),
+              const _Row(title: 'Movies, Music, Manga and Audiobooks', subtitle: 'Everything you watch, read and listen to in one place.'),
             ],
           );
         },

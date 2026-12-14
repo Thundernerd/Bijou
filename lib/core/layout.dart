@@ -45,10 +45,6 @@ bool get playersHaveVolume => !PlatformDetector.isTV();
 /// made smaller (testers saw a black square with the bottom of the film cut off).
 bool get playersCanMinimize => !PlatformDetector.isTV();
 
-/// A page showing something over the whole window (a web portal in full screen): the
-/// shell's rail, bars and glow step aside while it's above zero.
-final fullWindow = ValueNotifier<int>(0);
-
 /// A part of the window that lays out its own pages (the music frame, beside its sidebar):
 /// pages inside start [inset] from its left edge, with no window chrome above them.
 class LayoutFrame extends InheritedWidget {

@@ -21,10 +21,10 @@ void main() {
   File fileOf(String id) => File('${dir.path}${Platform.pathSeparator}profiles${Platform.pathSeparator}$id.json');
 
   test("what is a profile's own, and what is the device's", () {
-    for (final k in ['play.quality', 'look.theme', 'watch.progress', 'watch.upNext', 'mylist.items', 'music.music_like', 'manga.favorites', 'vyse.auth', 'sync.known.u1', 'trackers.trakt.plays', 'audiobooks.recents', 'live_tv_favorite_list']) {
+    for (final k in ['play.quality', 'look.theme', 'watch.progress', 'watch.upNext', 'mylist.items', 'music.music_like', 'manga.favorites', 'vyse.auth', 'sync.known.u1', 'trackers.trakt.plays', 'audiobooks.recents']) {
       expect(Profiles.mine(k), isTrue, reason: k);
     }
-    for (final k in ['device.brightness', 'device.lastSources', 'vyse.profiles.list', 'badges.cache', 'iptv_whatever', 'tmdb.key']) {
+    for (final k in ['device.brightness', 'device.lastSources', 'vyse.profiles.list', 'badges.cache', 'some_device_key', 'tmdb.key']) {
       expect(Profiles.mine(k), isFalse, reason: k);
     }
   });
@@ -91,7 +91,7 @@ void main() {
     });
     await Directory('${dir.path}${Platform.pathSeparator}profiles').create(recursive: true);
     await fileOf('a').writeAsString(json.encode({
-      'prefs': {'look.theme': 'ocean', 'iptv.portals': 'my portal', 'watch.progress': '[{"id":1}]'},
+      'prefs': {'look.theme': 'ocean', 'tmdb.cache': 'my cache', 'watch.progress': '[{"id":1}]'},
       'tokens': {},
       'outbox': null,
     }));
@@ -100,7 +100,7 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString('look.theme'), 'ocean');
     expect(prefs.getString('watch.progress'), '[{"id":1}]');
-    expect(prefs.getString('iptv.portals'), 'my portal', reason: '1.0.8 had taken it away with the profile');
+    expect(prefs.getString('tmdb.cache'), 'my cache', reason: '1.0.8 had taken it away with the profile');
   });
 
   test('five at most; the one in use stays; removing all but one leaves plain VyseTV', () async {

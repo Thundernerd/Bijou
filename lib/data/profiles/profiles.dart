@@ -3,15 +3,15 @@
 // its own data"; and then: "can we make it not restart and smooth").
 //
 // A profile's data is what belongs to a person: the settings, Continue watching and Up next,
-// My List, the music library, manga favourites, history and pins, audiobooks in progress, Live TV
-// favourites, the VyseTV account it is signed in with, its Trakt, Simkl and AniList sign-ins and
-// what they know, and the tracker updates still waiting to go out. Only one profile's data is in
-// place at a time; the others' wait in files of their own (profiles/<id>.json).
+// My List, the music library, manga favourites, history and pins, audiobooks in progress, the
+// VyseTV account it is signed in with, its Trakt, Simkl and AniList sign-ins and what they know,
+// and the tracker updates still waiting to go out. Only one profile's data is in place at a
+// time; the others' wait in files of their own (profiles/<id>.json).
 //
 // Changing profile happens while VyseTV runs ([swapTo], then the app reloads each of those parts:
 // screens/profiles/profile_switch.dart). Everything else is the device's and shared by every
 // profile: Downloads, this device's own settings (device.*), debrid, media
-// servers, IPTV playlists, caches and the update checks.
+// servers, caches and the update checks.
 
 import 'dart:async';
 import 'dart:convert';
@@ -83,8 +83,6 @@ abstract final class Profiles {
         k.startsWith('radio.') ||
         k.startsWith('ai_trans.') ||
         k == 'audiobooks.recents' ||
-        k.startsWith('live_tv_favorite_') ||
-        k == 'iptv.vod.places' ||
         k == 'vyse.auth' ||
         k.startsWith('sync.known.') ||
         k.startsWith('trackers.');

@@ -180,7 +180,7 @@ void main() {
   test('no address is ever kept: only the host, also in what the engines say', () {
     final r = begin()
         .withHandOver(kind: 'stream', detail: 'Unable to connect to https://cdn-7f3a.example.net/files/x.mkv?token=SECRET123 (timeout)')
-        .withFailure('Failed to open http://portal.example:8080/movie/user/pass123/55.mkv')
+        .withFailure('Failed to open http://media.example:8080/movie/user/pass123/55.mkv')
         .withMedia3(const {'audioLastSinkError': 'see https://host.example/a?key=K1'});
     final everything = '${r.text}\n${r.toJson()}';
     expect(everything, isNot(contains('SECRET123')));

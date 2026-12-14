@@ -9,7 +9,7 @@
 //
 // Mostly plain files come here: the film player's playlists already go through the app's own
 // relay (data/playback/stream_proxy.dart), which rewrites the addresses inside them. A playlist
-// that does come here (a Live TV channel's) still finds its parts: what it names beside
+// that does come here still finds its parts: what it names beside
 // itself, or from the top of its host, is asked of the same host with the same headers (see
 // _addressOf). Parts it names by a whole address are fetched by the TV itself, without them.
 

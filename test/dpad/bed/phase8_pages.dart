@@ -19,7 +19,11 @@ Future<void> openProfile(WidgetTester t) async {
     final item = find.descendant(of: find.byType(BottomBar), matching: find.text('Profile'));
     // (the sliding bar: slid along to it; the bar with More has it in view)
     final bar = find.descendant(of: find.byType(BottomBar), matching: find.byType(Scrollable));
-    if (bar.evaluate().isNotEmpty) await t.scrollUntilVisible(item, 200, scrollable: bar);
+    if (bar.evaluate().isNotEmpty) {
+      await t.scrollUntilVisible(item, 200, scrollable: bar);
+      // Paint the final scroll offset before tapping the last item.
+      await t.pump();
+    }
     await t.tap(item);
   } else {
     await t.tap(find.descendant(of: find.byType(SideRail), matching: find.byType(Avatar)));

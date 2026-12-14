@@ -7,10 +7,6 @@ import 'data/lan_sync/lan_bubble_sync.dart';
 import 'data/sources/addons.dart' show Addons;
 import 'data/sources/badges.dart' show Badges;
 import 'data/audiobooks/audiobook_player.dart' show AudiobookPlayer;
-import 'data/live_tv/live_favorites.dart' show LiveFavorites;
-import 'services/iptv/iptv_settings.dart' show IptvSettings;
-import 'services/iptv/iptv_storage.dart' show IptvStore;
-import 'services/iptv/m3u_store.dart' show M3uStore;
 import 'data/discord/discord_presence.dart' show DiscordPresence;
 import 'data/playback/now_playing.dart';
 import 'data/usage/usage_count.dart';
@@ -68,7 +64,6 @@ import 'screens/shell/shell.dart' show WindowBarLayer;
 import 'data/profiles/profiles.dart';
 import 'widgets/common.dart' show showToast;
 import 'widgets/section_chrome.dart' show NetImage;
-import 'services/iptv/iptv_settings.dart';
 
 /// Phones: no status bar or navigation buttons. A swipe from the edge shows them for a moment
 /// (sticky immersive); anything that brings them back for good gets them hidden again.
@@ -152,7 +147,6 @@ Future<void> _prepare() async {
     });
     AppLifecycleListener(onResume: _hideSystemBars); // registers itself for the app's lifetime
   }
-  await StartLog.step('the Live TV settings', IptvSettings.initialize);
   await StartLog.step('the settings', AppSettings.initialize);
   // 90/120 Hz screens on an Android phone: Settings > Appearance > Smooth motion
   _safely(SmoothMotion.start);
@@ -253,16 +247,6 @@ Future<void> _prepare() async {
       changes: NovelSourcesPrefs.changes,
       remoteWinsFirst: true,
     ),
-    SyncSource(kind: 'live_fav', snapshot: LiveFavorites.syncSnapshot, apply: LiveFavorites.syncApply, changes: LiveFavorites.changes),
-    SyncSource(
-      kind: 'iptv_settings',
-      snapshot: IptvSettings.syncSnapshot,
-      apply: IptvSettings.syncApply,
-      changes: IptvSettings.changeNotifier,
-      remoteWinsFirst: true,
-    ),
-    SyncSource(kind: 'iptv_portals', snapshot: IptvStore.syncSnapshot, apply: IptvStore.syncApply, changes: IptvStore.changes),
-    SyncSource(kind: 'iptv_m3u', snapshot: M3uStore.syncSnapshot, apply: M3uStore.syncApply, changes: M3uStore.changes),
     SyncSource(kind: 'radio_fav', snapshot: RadioLibrary.syncSnapshot, apply: RadioLibrary.syncApply, changes: RadioLibrary.favorites),
     SyncSource(kind: 'radio_custom', snapshot: RadioLibrary.syncCustomSnapshot, apply: RadioLibrary.syncCustomApply, changes: RadioLibrary.custom),
     SyncSource(kind: 'radio_recents', snapshot: RadioLibrary.syncRecentsSnapshot, apply: RadioLibrary.syncRecentsApply, changes: RadioLibrary.recents),

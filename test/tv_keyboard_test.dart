@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vyse_tv/models/iptv/iptv_models.dart';
 import 'package:vyse_tv/screens/search/search_page.dart';
-import 'package:vyse_tv/services/iptv/iptv_network.dart';
 
 import 'dpad/harness.dart';
 
@@ -30,14 +28,4 @@ void main() {
     expect(identical(afterDebounce, beforeEditable), isTrue, reason: 'debounced results transition must preserve EditableTextState');
     expect(t.widget<EditableText>(find.descendant(of: fieldFinder, matching: find.byType(EditableText))).focusNode.hasFocus, isTrue);
   }, variant: OnScreens([Screens.tv]));
-
-  test('IptvVerifier.verifyUntil terminates within maxDuration when portals fail or stall', () async {
-    final res = await IptvVerifier.verifyUntil(
-      portals: const [
-        IptvPortal(url: 'http://127.0.0.1:1', username: 'u', password: 'p'),
-      ],
-      maxDuration: const Duration(milliseconds: 250),
-    );
-    expect(res, isEmpty);
-  });
 }

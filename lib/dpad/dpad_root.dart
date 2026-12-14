@@ -333,7 +333,7 @@ class _DpadRootState extends State<DpadRoot> with TickerProviderStateMixin {
       return;
     }
     final now = clock.now();
-    // A held arrow speeds up, or a long list (a portal's thousands of channels) would take an
+    // A held arrow speeds up, or a long list (thousands of items) would take an
     // age: the steady pace for the first second, then twice as fast, and from three seconds on
     // three items a step.
     final held = _heldArrow == null ? Duration.zero : now.difference(_heldSince);

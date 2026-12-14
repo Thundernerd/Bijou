@@ -4,7 +4,7 @@
 
 <p align="center">
   Everything you watch, in one app.<br>
-  Movies, shows, anime, live TV, music, manga and audiobooks.
+  Movies, shows, anime, music, manga and audiobooks.
 </p>
 
 <p align="center">
@@ -31,7 +31,6 @@ This is the source code of VyseTV, a free app for Windows, Android, macOS, Linux
   - [The player](#the-player)
   - [Where things play from](#where-things-play-from)
   - [Anime](#anime)
-  - [Live TV](#live-tv)
   - [Music](#music)
   - [Manga and audiobooks](#manga-and-audiobooks)
   - [Downloads](#downloads)
@@ -121,15 +120,6 @@ The video is a native mpv surface that sits behind the Flutter interface, not a 
 ### Anime
 
 Anime has its own section, browsed from AniList with its filters (season, format, genre and so on), with its own details pages and its own sources. If you connect AniList, your list there is kept up to date as you watch.
-
-### Live TV
-
-<p align="center"><img src="branding/screenshots/live.webp" alt="The Live TV page: today's matches with live scores" width="100%"></p>
-
-- **Portals and playlists.** Add your IPTV portals and M3U playlists once. The app sorts the channels and shows what is on now and next.
-- **Matches.** The day's fixtures and scores, with the channels showing them. Fixtures come from ESPN's public scoreboard. To find which exact feed has a game, the app reads each candidate channel's guide around kick-off.
-- **Favourites** are kept per portal, so the same channel on two portals is two favourites.
-- **A portal browser** for going through one portal's categories, with a player pane beside the list.
 
 ### Music
 
@@ -340,7 +330,7 @@ Its code has its own repository, [vyseserver](https://gitlab.com/ayman707-ux/vys
 
 What is not published anywhere is the official server itself: not its address, not its keys, not its data. A build made from this source starts without a server. To give it one, set up your own from that repository and put its address in `lib/data/server_config.dart`, the file you made from the example next to it. Git ignores that file, so your address stays on your machine too.
 
-Everything except your account works without that server: browsing, playing, sources, live TV, music, downloads, trackers and your own servers.
+Everything except your account works without that server: browsing, playing, sources, music, downloads, trackers and your own servers.
 
 ## If you fork it
 
@@ -368,17 +358,17 @@ lib/
                          JavaScript plugins, torrents, Knaben, the debrid providers
     playback/            watch progress, intro timings, the local relay, audio focus
     subtitles/           finding, decoding and styling subtitles
-    anime/  manga/  music/  audiobooks/  live_tv/  downloads/
+    anime/  manga/  music/  audiobooks/  downloads/
     trackers/            AniList, Simkl, Trakt, the outbox
     updates/             the update check and its signature
   dpad/                TV remote and keyboard navigation: where an arrow key goes, the focus ring
   media_servers/       Plex, Jellyfin and Emby: VyseTV's side on top, the server engine
                        underneath (media/, models/, services/, utils/, support/)
   mpv/                 the Dart side of the player
-  screens/             one folder per section (home, details, player, live_tv, ...),
+  screens/             one folder per section (home, details, player, ...),
                          with the widgets only that section uses
   widgets/             shared pieces of interface; dialogs/ holds the shared pop-ups
-  services/, models/   the IPTV, manga, music and audiobook backends
+  services/, models/   the manga, music and audiobook backends
   utils/               the search ranking those backends use
 packages/
   torrserver_flutter/        the torrent engine and its binaries
@@ -425,7 +415,7 @@ The private half of the release key is not in this repository and never will be.
 
 ## Help, bugs and ideas
 
-The [Discord server](https://discord.gg/4y9bnav8hx) is the fastest way to reach me and the other people using the app. Bugs and requests can also go in this project's issues. For a bug, say which platform, which version (Settings, About) and what you were playing from: a built-in source, an addon, a torrent, a debrid link, live TV or your own server. Most problems turn out to depend on that.
+The [Discord server](https://discord.gg/4y9bnav8hx) is the fastest way to reach me and the other people using the app. Bugs and requests can also go in this project's issues. For a bug, say which platform, which version (Settings, About) and what you were playing from: a built-in source, an addon, a torrent, a debrid link or your own server. Most problems turn out to depend on that.
 
 Merge requests are welcome. Small and focused ones get looked at soonest.
 
@@ -453,7 +443,7 @@ If something of yours is in here and isn't credited properly, tell me and I'll f
 
 ## Disclaimer
 
-VyseTV is a player and a browser. It doesn't host, store or distribute any video, music, books or streams. What it plays comes from sources on the internet, from your own servers, and from the addons, portals and playlists you add yourself. What you open with it, and whether that is allowed where you live, is up to you.
+VyseTV is a player and a browser. It doesn't host, store or distribute any video, music, books or streams. What it plays comes from sources on the internet, from your own servers, and from the addons and playlists you add yourself. What you open with it, and whether that is allowed where you live, is up to you.
 
 ## Licence
 

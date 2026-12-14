@@ -4,7 +4,7 @@
 // window, so the video only shows where Flutter leaves pixels transparent.
 // Upstream only plays full screen on a transparent route, so that is enough
 // there. VyseTV also shows video inside screens that paint their own
-// background (the Live TV browser's preview, the shell), so
+// background (the minimized player, the shell), so
 // this widget first clears ("punches") the pixels under the video, then lays
 // Upstream's [Video] on top. Controls drawn above it still paint normally.
 //

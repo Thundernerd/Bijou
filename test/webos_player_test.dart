@@ -484,7 +484,7 @@ void main() {
       'srcRect': [0, 0, 1920, 800],
       'dstRect': [0, 140, 1920, 800],
     });
-    // a tile (the Live TV browser's preview)
+    // a tile (the minimized player)
     await player.setVideoRect(left: 100, top: 50, right: 740, bottom: 410, devicePixelRatio: 1);
     expect(tv.resizes.last['dstRect'], [100, 96, 640, 267]);
   });
