@@ -34,14 +34,13 @@ import 'player_page.dart';
 import '../profile/profile_page.dart';
 import '../../core/interface_scale.dart' show InterfaceScale;
 
-/// Streaming mode off: before a film or an episode plays, its sources from your Stremio addons,
+/// Before a film or an episode plays, its sources from your Stremio addons,
 /// to pick one. Each source reads as its addon wrote it (the way Stremio shows them),
 /// with badges from your badge template under it. Anime come through here too (by Kitsu id).
-/// [notice]: a line said over it as it opens (why it opened instead of the player).
 /// [again]: the source it was last played from (picking it up from Continue watching), played
 /// again as soon as its addon answers with it; when it doesn't, the page says so.
-Future<void> openSources(BuildContext context, Media media, {PlayerEpisode? episode, int? runtime, AnimeTarget? anime, String? notice, LastSource? again}) =>
-    Navigator.of(context, rootNavigator: true).push(_fade(SourcesPage(media: media, episode: episode, runtime: runtime, anime: anime, notice: notice, again: again), name: SourcesPage.route));
+Future<void> openSources(BuildContext context, Media media, {PlayerEpisode? episode, int? runtime, AnimeTarget? anime, LastSource? again}) =>
+    Navigator.of(context, rootNavigator: true).push(_fade(SourcesPage(media: media, episode: episode, runtime: runtime, anime: anime, again: again), name: SourcesPage.route));
 
 PageRouteBuilder<void> _fade(Widget page, {String? name}) => PageRouteBuilder(
   settings: RouteSettings(name: name),
@@ -115,15 +114,12 @@ class _Info {
 }
 
 class SourcesPage extends StatefulWidget {
-  const SourcesPage({super.key, required this.media, this.episode, this.runtime, this.anime, this.overlay = false, this.playing, this.onPick, this.onClose, this.notice, this.again});
+  const SourcesPage({super.key, required this.media, this.episode, this.runtime, this.anime, this.overlay = false, this.playing, this.onPick, this.onClose, this.again});
   final Media media;
 
   /// The source it was last played from: played again when its addon has it (see [openSources]).
   final LastSource? again;
 
-  /// Said over the page as it opens (a title from a metadata addon that TMDB doesn't have:
-  /// why it plays from your addons with Streaming mode on).
-  final String? notice;
   final PlayerEpisode? episode;
   final int? runtime;
   final AnimeTarget? anime;
@@ -182,12 +178,6 @@ class _SourcesPageState extends State<SourcesPage> {
     Badges.list.addListener(_badgesChanged);
     _ask();
     _lookForAgain();
-    final notice = widget.notice;
-    if (notice != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) showToast(context, Text(notice, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)), icon: Icons.info_outline_rounded);
-      });
-    }
   }
 
   @override
@@ -533,26 +523,6 @@ class _SourcesPageState extends State<SourcesPage> {
     return p.sameAs(s);
   }
 
-  /// VyseTV's own servers instead. A title from a metadata addon plays there as its TMDB match;
-  /// one TMDB doesn't have says so and stays here.
-  Future<void> _builtIn() async {
-    var m = _m;
-    if (m.isAddon && !m.tmdbKnown) {
-      final twin = await MetaAddons.twin(m).catchError((Object _) => null);
-      if (!mounted) return;
-      if (twin == null || !twin.tmdbKnown) {
-        showToast(
-          context,
-          Text("${m.title} isn't on TMDB, so VyseTV's servers can't find it", style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-          icon: Icons.info_outline_rounded,
-        );
-        return;
-      }
-      m = twin;
-    }
-    unawaited(Navigator.of(context).pushReplacement(_fade(PlayerPage(media: m, episode: _ep, runtime: widget.runtime, anime: widget.anime))));
-  }
-
   void _openAddons() => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ProfilePage(addons: true)));
 
   @override
@@ -740,7 +710,6 @@ class _SourcesPageState extends State<SourcesPage> {
                         runSpacing: 10,
                         children: [
                           if (best != null) _Primary(label: 'Play best', onTap: () => _play(best)),
-                          if (!widget.overlay) _Secondary(label: 'VyseTV servers', onTap: _builtIn),
                         ],
                       ),
                     ],
@@ -887,7 +856,6 @@ class _SourcesPageState extends State<SourcesPage> {
                 : 'None of your enabled addons cover $category sources. Enable or install a $category extension in Settings › Sources › Addons.',
             actions: [
               _Primary(label: 'Add addons', onTap: _openAddons),
-              if (!widget.overlay) _Secondary(label: 'VyseTV servers', onTap: _builtIn),
             ],
           ),
         ),
@@ -914,7 +882,6 @@ class _SourcesPageState extends State<SourcesPage> {
                 : 'Your addons have nothing for this right now.',
             actions: [
               if (_filtered) _Secondary(label: 'Clear filters', onTap: _clear),
-              if (!widget.overlay) _Secondary(label: 'VyseTV servers', onTap: _builtIn),
             ],
           ),
         ),
@@ -924,18 +891,9 @@ class _SourcesPageState extends State<SourcesPage> {
       SliverPadding(
         padding: pad,
         sliver: SliverList.builder(
-          itemCount: list.length + (widget.overlay ? 0 : 1),
-          itemBuilder: (context, i) => i == list.length
-              ? Padding(
-                  padding: const EdgeInsets.only(top: 10),
-                  child: Center(
-                    child: TextButton(
-                      onPressed: _builtIn,
-                      child: const Text('Play with VyseTV’s servers instead', style: TextStyle(color: VyseDark.textDim, fontSize: 13)),
-                    ),
-                  ),
-                )
-              : _SourceRow(stream: list[i], phone: phone, playing: _isPlaying(list[i]), onTap: () => _play(list[i]), onReportBad: () => _toggleBad(list[i])),
+          itemCount: list.length,
+          itemBuilder: (context, i) =>
+              _SourceRow(stream: list[i], phone: phone, playing: _isPlaying(list[i]), onTap: () => _play(list[i]), onReportBad: () => _toggleBad(list[i])),
         ),
       ),
     ];

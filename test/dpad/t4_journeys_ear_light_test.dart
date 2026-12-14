@@ -1,21 +1,5 @@
 // Subtitle sync by ear must not cost the film its own download (2026-11-26).
-//
-// A tester: CNO's 4K films play without a stop on an iPhone and an Android phone, and "buffer
-// every 5-10 seconds" on a Google TV; then: "I've tried the older version 1.0.1 and I can
-// completely watch 4K movies using CNO on my Google TV". What 1.0.2 added on that path is the
-// subtitle sync by ear: with a downloaded subtitle on (they come on by themselves), up to four
-// 45-second stretches of the film's sound are fetched by a second player, as fast as the line
-// gives them, while the film plays. A stream's sound is inside its picture's pieces: measured on
-// CNO's 4K stream with the app's own mpv, one stretch is about 70 MB; from its 480p version,
-// 3.7 MB, and the two sounds are in step to the hundredth of a second.
-//
-// So: the listener takes the smallest version of the stream there is; on a TV a stream taller
-// than 1080p with no smaller version is not listened to; and on any device the listening ends
-// the moment the film has to stop to load. CNO's scraper kept only the first of the four sizes
-// its server lists, so there was nothing smaller to take: it keeps them all now.
-//
-// On a PC, with the bed standing in for Media3 and for the listener's mpv. That a TV now plays
-// CNO's 4K without stopping is the tester's to say.
+// Listen to the smallest stream available and stop listening when playback buffers.
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -25,10 +9,7 @@ import 'package:vyse_tv/data/app_settings.dart';
 import 'package:vyse_tv/data/playback/player_engine.dart';
 import 'package:vyse_tv/data/playback/stream_proxy.dart';
 import 'package:vyse_tv/data/playback/watch_progress.dart';
-import 'package:vyse_tv/data/sources/film_sources/common.dart';
-import 'package:vyse_tv/data/sources/film_sources/film_sources.dart';
-import 'package:vyse_tv/data/sources/film_sources/scrapers.dart' show cnoStream;
-import 'package:vyse_tv/data/sources/film_sources/source_settings.dart';
+import 'package:vyse_tv/data/sources/source_utils.dart';
 import 'package:vyse_tv/data/subtitles/sound_sync.dart';
 import 'package:vyse_tv/mpv/mpv.dart' show Player;
 
@@ -60,7 +41,7 @@ void main() {
     PlayerEngine.debugOffered = null;
     Player.debugExoOnAnyPlatform = false;
     AppSettings.playerEngine.set('');
-    debugFilmSources = null;
+    Bed.streams = null;
     Bed.http.route = route;
     Bed.exoAnswers.clear();
   });
@@ -115,22 +96,15 @@ void main() {
   }
 
   testWidgets('a 4K link whose server also has a 480p version: the 4K plays, and the 480p is what is listened to', (t) async {
-    debugFilmSources = [
-      FilmSource(
-        id: 'first',
-        name: 'First',
-        note: '',
-        scraper: (_) async => const [
-          FoundStream(
-            url: 'http://files.test/film.2160.mp4',
-            type: 'mp4',
-            quality: '3840x2160',
-            qualities: [
-              (label: '4K', url: 'http://files.test/film.2160.mp4'),
-              (label: '1080p', url: 'http://files.test/film.1080.mp4'),
-              (label: '480p', url: 'http://files.test/film.480.mp4'),
-            ],
-          ),
+    Bed.streams = [
+      FoundStream(
+        url: 'http://files.test/film.2160.mp4',
+        type: 'mp4',
+        quality: '3840x2160',
+        qualities: [
+          (label: '4K', url: 'http://files.test/film.2160.mp4'),
+          (label: '1080p', url: 'http://files.test/film.1080.mp4'),
+          (label: '480p', url: 'http://files.test/film.480.mp4'),
         ],
       ),
     ];
@@ -142,8 +116,8 @@ void main() {
   }, variant: tv);
 
   testWidgets('a 4K stream with no smaller version, on a TV: not listened to at all', (t) async {
-    debugFilmSources = [
-      FilmSource(id: 'first', name: 'First', note: '', scraper: (_) async => const [FoundStream(url: 'http://files.test/film.2160.mp4', type: 'mp4')]),
+    Bed.streams = [
+      FoundStream(url: 'http://files.test/film.2160.mp4', type: 'mp4'),
     ];
     await play(t, width: 3840, height: 2160, seconds: 20);
     expect(opened(), ['film.2160.mp4']);
@@ -153,8 +127,8 @@ void main() {
   }, variant: tv);
 
   testWidgets('a 1080p stream on a TV is listened to, until the film has to stop to load: then never again for that film', (t) async {
-    debugFilmSources = [
-      FilmSource(id: 'first', name: 'First', note: '', scraper: (_) async => const [FoundStream(url: 'http://files.test/film.1080.mp4', type: 'mp4')]),
+    Bed.streams = [
+      FoundStream(url: 'http://files.test/film.1080.mp4', type: 'mp4'),
     ];
     await play(t, width: 1920, height: 1080);
     expect(listenedTo(), ['film.1080.mp4'], reason: 'the first stretch is being fetched: ${Bed.audioCalls.take(8)}');
@@ -173,28 +147,6 @@ void main() {
   }, variant: tv);
 
   // ── the pieces ──
-
-  test("CNO's answer: the first size plays, as before, and every size listed is kept", () {
-    const answer = '#EXTM3U\n#EXT-X-VERSION:3\n'
-        '#EXT-X-STREAM-INF:BANDWIDTH=16100000,RESOLUTION=3840x2160,CODECS="avc1.640033,mp4a.40.2"\nhttps://v.example.top/v/abc/3840x2160/index.m3u8\n'
-        '#EXT-X-STREAM-INF:BANDWIDTH=6100000,RESOLUTION=1920x1080,CODECS="avc1.640028,mp4a.40.2"\nhttps://v.example.top/v/abc/1920x1080/index.m3u8\n'
-        '#EXT-X-STREAM-INF:BANDWIDTH=3100000,RESOLUTION=1280x720,CODECS="avc1.4d401f,mp4a.40.2"\n/v/abc/1280x720/index.m3u8\n'
-        '#EXT-X-STREAM-INF:BANDWIDTH=1300000,RESOLUTION=852x480,CODECS="avc1.4d401e,mp4a.40.2"\nhttps://v.example.top/v/abc/852x480/index.m3u8\n';
-    final s = cnoStream(answer, 'https://cno.example');
-    expect(s.url, 'https://v.example.top/v/abc/3840x2160/index.m3u8');
-    expect(s.quality, '3840x2160');
-    expect([for (final q in s.qualities) q.label], ['4K', '1080p', '720p', '480p']);
-    expect(s.qualities[2].url, 'https://cno.example/v/abc/1280x720/index.m3u8', reason: "a path is the site's own");
-    expect(s.qualities.first.url, s.url);
-    // one size only: nothing to choose from, as before
-    final one = cnoStream('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=6100000,RESOLUTION=1920x1080\nhttps://v.example.top/a.m3u8\n', 'https://cno.example');
-    expect((one.url, one.quality), ('https://v.example.top/a.m3u8', '1920x1080'));
-    expect(one.qualities, isEmpty);
-    // a plain playlist (no sizes at all): its first address, as before
-    final plain = cnoStream('#EXTM3U\n#EXTINF:6.0,\nseg-1.ts\n', 'https://cno.example');
-    expect((plain.url, plain.quality), ('seg-1.ts', 'Auto'));
-    expect(plain.qualities, isEmpty);
-  });
 
   test('the smallest version of a stream, by size and then by bitrate', () {
     const v4k = StreamVariant(url: 'a', name: '4K'), v1080 = StreamVariant(url: 'b', name: '1080p'), v480 = StreamVariant(url: 'c', name: '480p');

@@ -11,9 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/data/app_settings.dart';
 import 'package:vyse_tv/data/playback/player_engine.dart';
 import 'package:vyse_tv/data/playback/watch_progress.dart';
-import 'package:vyse_tv/data/sources/film_sources/common.dart';
-import 'package:vyse_tv/data/sources/film_sources/film_sources.dart';
-import 'package:vyse_tv/data/sources/film_sources/source_settings.dart';
+import 'package:vyse_tv/data/sources/source_utils.dart';
 import 'package:vyse_tv/data/subtitles/sound_listener.dart' show debugSileroModel;
 import 'package:vyse_tv/data/subtitles/auto_sync.dart';
 import 'package:vyse_tv/data/subtitles/opening_line.dart';
@@ -153,8 +151,8 @@ void main() {
     late FakeRoute route;
     late String file; // the downloaded file, as its host sends it
     setUp(() {
-      debugFilmSources = [
-        FilmSource(id: 'first', name: 'First', note: '', scraper: (_) async => const [FoundStream(url: 'http://files.test/film.mkv', type: 'mkv')]),
+      Bed.streams = [
+        FoundStream(url: 'http://files.test/film.mkv', type: 'mkv'),
       ];
       route = Bed.http.route;
       Bed.http.route = (method, uri) => switch (uri.host) {
@@ -176,7 +174,7 @@ void main() {
       });
     });
     tearDown(() {
-      debugFilmSources = null;
+      Bed.streams = null;
       Bed.http.route = route;
       Bed.videoProperties.clear();
       AppSettings.autoSyncSubtitles.set(true);
@@ -238,14 +236,9 @@ void main() {
       }
     }
 
-    /// Leaves the player. Leaving saves your progress, and Home's Continue watching hears of it
-    /// while Flutter is still taking the player down, which a debug build's check reports. That
-    /// is how the app was before this feature; it is taken here so the test sees past it.
     Future<void> close(WidgetTester t) async {
       await Bed.closePlayer(t);
-      final e = t.takeException();
-      expect(e == null || '$e'.contains('locked') || '$e'.contains('Multiple exceptions'), isTrue, reason: '$e');
-      await t.pump(const Duration(seconds: 31)); // (the film sources' timers)
+      await t.pump(const Duration(seconds: 3)); // let the subtitle sync toast expire
     }
 
     String set(String name) => 'setProperty {name: $name, ';
@@ -455,8 +448,8 @@ void main() {
     late String file;
     final video = mkv(own);
     setUp(() {
-      debugFilmSources = [
-        FilmSource(id: 'first', name: 'First', note: '', scraper: (_) async => const [FoundStream(url: 'http://files.test/indexed.mkv', type: 'mkv')]),
+      Bed.streams = [
+        FoundStream(url: 'http://files.test/indexed.mkv', type: 'mkv'),
       ];
       route = Bed.http.route;
       Bed.http.route = (method, uri) => switch (uri.host) {
@@ -466,7 +459,7 @@ void main() {
       };
     });
     tearDown(() {
-      debugFilmSources = null;
+      Bed.streams = null;
       Bed.http.route = route;
       PlayerEngine.debugOffered = null;
       Player.debugExoOnAnyPlatform = false;
@@ -713,8 +706,8 @@ void main() {
       // (its voices are made up: only WebRTC's detector takes them for speech; Silero, which the
       // app hears with, is checked on real films)
       debugSileroModel = () async => null;
-      debugFilmSources = [
-        FilmSource(id: 'first', name: 'First', note: '', scraper: (_) async => const [FoundStream(url: 'http://files.test/film.mp4', type: 'mp4')]),
+      Bed.streams = [
+        FoundStream(url: 'http://files.test/film.mp4', type: 'mp4'),
       ];
       route = Bed.http.route;
       Bed.http.route = (method, uri) => switch (uri.host) {
@@ -725,7 +718,7 @@ void main() {
     });
     tearDown(() {
       debugSileroModel = null;
-      debugFilmSources = null;
+      Bed.streams = null;
       Bed.http.route = route;
     });
 

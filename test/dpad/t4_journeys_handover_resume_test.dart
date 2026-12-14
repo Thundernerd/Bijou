@@ -1,5 +1,5 @@
 // Media3's hand-over to mpv as a setting (on unless turned off), the title page's Resume, and the
-// VyseTV source a title last played from asked first when you carry on.
+// addon stream a title last played from.
 
 import 'dart:convert';
 
@@ -11,13 +11,13 @@ import 'package:vyse_tv/data/phone_edit/phone_settings.dart';
 import 'package:vyse_tv/data/playback/player_engine.dart';
 import 'package:vyse_tv/data/playback/stream_proxy.dart';
 import 'package:vyse_tv/data/playback/watch_progress.dart';
-import 'package:vyse_tv/data/sources/film_sources/common.dart';
-import 'package:vyse_tv/data/sources/film_sources/film_sources.dart';
-import 'package:vyse_tv/data/sources/film_sources/source_settings.dart';
+import 'package:vyse_tv/data/sources/addons.dart';
+import 'package:vyse_tv/data/sources/last_source.dart';
+import 'package:vyse_tv/data/sources/source_utils.dart';
 import 'package:vyse_tv/data/subtitles/subtitle_style.dart';
 import 'package:vyse_tv/mpv/mpv.dart' show Player;
 import 'package:vyse_tv/screens/details/details_page.dart';
-import 'package:vyse_tv/screens/player/player_page.dart';
+import 'package:vyse_tv/screens/player/sources_page.dart';
 import 'package:vyse_tv/widgets/common.dart';
 
 import 'bed/fake_net.dart';
@@ -31,24 +31,13 @@ void main() {
   setUpAll(() => Bed.boot(as: TargetPlatform.windows));
   final desktop = OnScreens([Screens.desktop]);
   late FakeRoute route;
-  final asked = <String>[];
   setUp(() {
-    asked.clear();
-    FilmSource source(String id) => FilmSource(
-      id: id,
-      name: id,
-      note: '',
-      scraper: (_) async {
-        asked.add(id);
-        return [FoundStream(url: 'http://files.test/$id.mp4', type: 'mp4')];
-      },
-    );
-    debugFilmSources = [source('first'), source('second')];
+    Bed.streams = const [FoundStream(url: 'http://files.test/first.mp4')];
     route = Bed.http.route;
     Bed.http.route = (method, uri) => uri.host == 'files.test' ? const FakeReply(206, [0, 0, 0, 0], type: 'video/mp4') : route(method, uri);
   });
   tearDown(() {
-    debugFilmSources = null;
+    Bed.streams = null;
     Bed.http.route = route;
   });
 
@@ -128,8 +117,8 @@ void main() {
           '#EXT-X-STREAM-INF:BANDWIDTH=3100000,RESOLUTION=1280x720\nv720.m3u8\n'
           '#EXT-X-STREAM-INF:BANDWIDTH=1300000,RESOLUTION=852x480\nv480.m3u8\n';
       const playlist = '#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6.0,\nseg-1.ts\n#EXT-X-ENDLIST\n';
-      debugFilmSources = [
-        FilmSource(id: 'hls', name: 'Hls', note: '', scraper: (_) async => const [FoundStream(url: 'http://hls.test/master.m3u8')]),
+      Bed.streams = [
+        FoundStream(url: 'http://hls.test/master.m3u8'),
       ];
       final files = Bed.http.route;
       Bed.http.route = (method, uri) => uri.host == 'hls.test'
@@ -158,21 +147,18 @@ void main() {
   });
 
   group('carrying on', () {
-    testWidgets('a film played from the second source: that source is asked first next time, and stays remembered', (t) async {
-      // (sources asked one at a time: with every source asked at once, the default on a computer
-      // since 2026-12-12, the best link plays whichever source it played from last time)
-      AppSettings.sourcesAllAtOnce.set(false);
-      addTearDown(() => AppSettings.sourcesAllAtOnce.set(AppSettings.sourcesAllAtOnce.fallback));
+    test('a film remembers the chosen stream even when the addon changes the order', () {
+      final saved = AppSettings.lastSources.value;
+      addTearDown(() => AppSettings.lastSources.set(saved));
       final film = Bed.freshTitle();
-      WatchProgress.record(film, position: const Duration(minutes: 12), duration: const Duration(minutes: 100), server: 'second');
-      Bed.videoCalls.clear();
-      await play(t, media: film);
-      expect(asked.first, 'second', reason: 'the source it played from, before the first in your order');
-      expect(Bed.videoCalls.where((c) => c.contains('files.test/')).first, contains('files.test/second.mp4'));
-      await Bed.closePlayer(t);
-      t.takeException();
-      expect(WatchProgress.find(film)?.server, 'second');
-    }, variant: desktop);
+      const addon = Addon(id: 'test', name: 'Example', manifestUrl: 'https://addon.test/manifest.json');
+      final first = AddonStream(addon: addon, url: 'https://files.test/one.mp4', text: '720p');
+      final second = AddonStream(addon: addon, url: 'https://files.test/two.mp4', text: '1080p');
+      LastSource.remember(film, second);
+      final last = LastSource.of(film)!;
+      expect(last.find([first, second]), same(second));
+      expect(last.find([first]), isNull);
+    });
 
     testWidgets("a title's page offers to carry on: Resume a film; a show's episode, by name, opened with a remote", (t) async {
       final film = Bed.freshTitle();
@@ -189,9 +175,9 @@ void main() {
       expect(resume, findsOneWidget);
       await pressOn(t, resume);
       await Bed.settle(t, rounds: 4);
-      final player = t.widget<PlayerPage>(find.byType(PlayerPage));
+      final player = t.widget<SourcesPage>(find.byType(SourcesPage));
       expect((player.episode?.season, player.episode?.number), (2, 3));
-      await Bed.closePlayer(t);
+      await Bed.back(t);
       t.takeException();
     }, variant: desktop);
   });

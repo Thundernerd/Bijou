@@ -19,9 +19,6 @@ import '../playback/intro_db.dart' show SegmentKind;
 import '../playback/player_engine.dart';
 import '../sources/addons.dart';
 import '../sources/debrid/debrid.dart';
-import '../sources/film_sources/febbox_account.dart';
-import '../sources/film_sources/film_sources.dart' show FilmSource;
-import '../sources/film_sources/source_settings.dart';
 import '../sources/torrents.dart';
 import '../subtitles/subtitle_style.dart';
 
@@ -233,7 +230,7 @@ class _SkipButton extends PhoneItem {
   }
 }
 
-/// A list in an order of your own, each one on or off: the navbar, the film sources.
+/// A list in an order of your own, each one on or off: the navbar.
 class _Order<T> extends PhoneItem {
   _Order(
     String id,
@@ -371,36 +368,6 @@ class _DebridKey extends PhoneItem {
     if (user == null) return PhoneTook(null, PhoneNote("${p.label} didn't accept that key. Check you copied all of it.", bad: true));
     await Debrid.saveKey(p, key.trim());
     return PhoneTook('Connected to ${p.label}', PhoneNote('Connected to ${p.label}. ${Debrid.describe(user)}'.trim()));
-  }
-}
-
-/// The FebBox token, pasted on the phone: checked with FebBox, then kept in the TV's keychain
-/// like one typed on the TV (and FebBox is switched on and asked first). It never comes back to
-/// the phone.
-class _FebBoxToken extends PhoneItem {
-  _FebBoxToken() : super('febbox.token', 'FebBox UI token', "For films and shows from your own FebBox account. Kept in this TV's keychain; it never goes to your VyseTV account.");
-  @override
-  String get kind => 'secret';
-  @override
-  Map<String, Object?> get fields => {
-    'value': FebBox.signedIn.value ? 'saved' : '',
-    'placeholder': 'Paste your FebBox UI token',
-    'button': 'Save',
-  };
-
-  @override
-  List<Listenable> get watched => [FebBox.signedIn];
-  @override
-  Future<PhoneTook?> take(Map<String, Object?> change) async {
-    final token = change['v'];
-    if (token is! String || token.trim().isEmpty || token.length > 2000) return null;
-    try {
-      final u = await FebBox.signIn(token);
-      if (u == null) return const PhoneTook(null, PhoneNote("FebBox didn't accept that token. Check you copied all of it.", bad: true));
-      return PhoneTook('FebBox is on and asked first', PhoneNote('Signed in to FebBox (${u.describe}). It is on and asked first.'));
-    } catch (_) {
-      return const PhoneTook(null, PhoneNote("Couldn't reach FebBox. Try again in a moment.", bad: true));
-    }
   }
 }
 
@@ -573,11 +540,11 @@ List<PhoneSection> phoneSections({required List<SubtitleFontChoice> fonts}) {
   final lg = LinuxTv.isTv;
   return [
     PhoneSection('playback', 'Playback', 'How videos play by default.', [
-      _Toggle(AppSettings.streamingMode, 'Streaming mode', "On: videos play right away from VyseTV's servers. Off: pick a source from your addons first"),
+      _Toggle(AppSettings.streamingMode, 'Anime servers', 'Play anime directly from anime servers instead of picking an addon'),
       _Toggle(
         AppSettings.autoplayBest,
         'Autoplay the best source',
-        'With streaming mode off: the Next episode button plays the best match from your addons. Nothing starts by itself',
+        'The Next episode button plays the best match from your addons. Nothing starts by itself',
       ),
       _Toggle(AppSettings.autoSourceSwap, 'Auto-swap stalled sources', 'Try the next source automatically if one fails to start or stalls'),
       _Toggle(AppSettings.hideCamStreams, 'Hide CAM / TS copies', 'Hide camera and telesync copies from source lists and autoplay'),
@@ -594,7 +561,7 @@ List<PhoneSection> phoneSections({required List<SubtitleFontChoice> fonts}) {
       _Toggle(AppSettings.p2pStreaming, 'P2P streaming', 'Play torrent sources. You connect directly to other people, who can see your IP address'),
       _Choice<String>(AppSettings.preferredQuality, 'Preferred quality',
           const [('auto', 'Automatic'), ('best', 'Best there is'), ('2160', '4K'), ('1080', '1080p'), ('720', '720p'), ('480', '480p')],
-          kind: 'select', sub: 'The quality a video starts in when its source has several, and on a phone or computer the link that plays when several answer. Automatic: where each source plays best'),
+          kind: 'select', sub: 'The quality a video starts in when its source has several. Automatic: where each source plays best'),
       _Choice<String>(AppSettings.audioLanguage, 'Audio language', [('', "The video's own"), for (final l in subtitleLanguages) (l, l)],
           kind: 'select', sub: 'The sound a video starts in when it has several'),
       _Toggle(AppSettings.audioServers, 'Servers in that language first',
@@ -726,25 +693,6 @@ List<PhoneSection> phoneSections({required List<SubtitleFontChoice> fonts}) {
         setOn: NavLayout.setOn,
         reset: NavLayout.reset,
         watched: [NavLayout.changes],
-      ),
-    ]),
-    PhoneSection('sources', 'Sources', 'Where films and shows play from, and in what order.', [
-      _FebBoxToken(),
-      _Order<FilmSource>(
-        'sources',
-        'Film and TV sources',
-        sub: 'Asked from the top down, and the first to answer plays. Switch one off to skip it.',
-        list: orderedFilmSources,
-        idOf: (s) => s.id,
-        labelOf: (s) => s.name,
-        isOn: filmSourceOn,
-        setOrder: setFilmSourceOrder,
-        setOn: setFilmSourceOn,
-        reset: () {
-          AppSettings.sourceOrder.set('');
-          AppSettings.sourcesOff.set('');
-        },
-        watched: [AppSettings.sourceOrder, AppSettings.sourcesOff, FebBox.signedIn],
       ),
     ]),
     PhoneSection('addons', 'Addons', 'Stremio addons for sources and subtitles.', [

@@ -17,9 +17,7 @@ import 'package:vyse_tv/data/anime/anilist.dart';
 import 'package:vyse_tv/data/app_settings.dart';
 import 'package:vyse_tv/data/audiobooks/audiobook_player.dart';
 import 'package:vyse_tv/data/playback/player_engine.dart';
-import 'package:vyse_tv/data/sources/film_sources/common.dart';
-import 'package:vyse_tv/data/sources/film_sources/film_sources.dart';
-import 'package:vyse_tv/data/sources/film_sources/source_settings.dart';
+import 'package:vyse_tv/data/sources/source_utils.dart';
 import 'package:vyse_tv/mpv/mpv.dart';
 import 'package:vyse_tv/screens/details/details_page.dart';
 import 'package:vyse_tv/screens/player/player_episodes.dart';
@@ -137,11 +135,21 @@ void main() {
       PlayerEngine.debugOffered = true;
       Player.debugExoOnAnyPlatform = true;
       AppSettings.playerEngine.set('');
-      debugFilmSources = [
-        FilmSource(id: 'first', name: 'First', note: '', scraper: (_) async => const [FoundStream(url: 'http://files.test/episode.mkv', type: 'mkv')]),
+      Bed.streams = [
+        FoundStream(url: 'http://files.test/episode.mkv', type: 'mkv'),
       ];
       route = Bed.http.route;
-      Bed.http.route = (method, uri) => uri.host == 'files.test' ? const FakeReply(206, [0, 0, 0, 0], type: 'video/x-matroska') : route(method, uri);
+      Bed.http.route = (method, uri) {
+        if (uri.host == 'addon.test' && uri.path.startsWith('/stream/series/')) {
+          return FakeReply.json({
+            'streams': [
+              {'url': 'https://files.test/next.mkv'},
+            ],
+          });
+        }
+        if (uri.host == 'files.test') return const FakeReply(206, [0, 0, 0, 0], type: 'video/x-matroska');
+        return route(method, uri);
+      };
     });
     tearDown(() {
       PlayerEngine.debugOffered = null;
@@ -149,7 +157,7 @@ void main() {
       AppSettings.playerEngine.set('');
       AppSettings.skipButtonsOff.set('');
       AppSettings.autoNext.set(true);
-      debugFilmSources = null;
+      Bed.streams = null;
       Bed.http.route = route;
     });
 

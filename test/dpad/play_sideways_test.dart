@@ -13,9 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/core/platform/platform_detector.dart';
 import 'package:vyse_tv/data/app_settings.dart';
 import 'package:vyse_tv/data/live_tv/live_tv.dart';
-import 'package:vyse_tv/data/sources/film_sources/common.dart';
-import 'package:vyse_tv/data/sources/film_sources/film_sources.dart';
-import 'package:vyse_tv/data/sources/film_sources/source_settings.dart';
+import 'package:vyse_tv/data/sources/source_utils.dart';
 import 'package:vyse_tv/screens/live_tv/live_tv_player_page.dart';
 import 'package:vyse_tv/screens/profile/profile_page.dart';
 import 'package:vyse_tv/widgets/common.dart' show Pressable;
@@ -29,16 +27,16 @@ void main() {
   late FakeRoute route;
   setUp(() {
     AppSettings.playSideways.set(true);
-    // a made-up film source with one link that answers, so the player gets past "No sources"
-    debugFilmSources = [
-      FilmSource(id: 'first', name: 'First', note: '', scraper: (_) async => const [FoundStream(url: 'http://files.test/first.mkv', type: 'mkv')]),
+    // a fake addon with one link that answers, so the player gets past "No sources"
+    Bed.streams = [
+      FoundStream(url: 'http://files.test/first.mkv', type: 'mkv'),
     ];
     route = Bed.http.route;
     Bed.http.route = (method, uri) => uri.host == 'files.test' ? const FakeReply(206, [0, 0, 0, 0], type: 'video/x-matroska') : route(method, uri);
   });
   tearDown(() {
     AppSettings.playSideways.set(true);
-    debugFilmSources = null;
+    Bed.streams = null;
     Bed.http.route = route;
   });
   final phone = OnScreens([Screens.phone]);

@@ -7,7 +7,7 @@ import '../anime/anilist.dart';
 import '../app_settings.dart';
 import 'badges.dart';
 import 'debrid/utils/parse_torrent_title.dart';
-import 'film_sources/common.dart' show getTmdbMetadata, fetchText, HttpError;
+import 'source_utils.dart' show getTmdbMetadata, fetchText, HttpError;
 import 'knaben.dart';
 import 'plugins/js_plugins.dart';
 import 'plugins/plugin_catalogs.dart';

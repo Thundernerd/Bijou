@@ -23,6 +23,8 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:vyse_tv/data/sources/addons.dart';
+import 'package:vyse_tv/data/sources/source_utils.dart';
 import 'package:vyse_tv/core/nav.dart';
 import 'package:vyse_tv/core/nav_sections.dart';
 import 'package:vyse_tv/data/anime/anilist.dart';
@@ -132,6 +134,28 @@ class _Paths extends PathProviderPlatform {
 }
 
 abstract final class Bed {
+  /// What the player opened by [openPlayer] plays, in order (null: one plain file). Each is its
+  /// own addon's stream, the first picked.
+  static List<FoundStream>? streams;
+
+  static AddonPick _pick(Media media, PlayerEpisode? episode) {
+    final files = streams ?? const [FoundStream(url: 'http://files.test/film.mkv')];
+    final choices = [
+      for (final f in files)
+        AddonStream(
+          addon: Addon(
+            manifestUrl: 'https://addon.test/manifest.json',
+            id: 'test',
+            name: files.indexOf(f) == 0 ? 'First' : 'Second',
+            streams: true,
+            streamPrefixes: const ['tmdb:'],
+          ),
+          url: f.url, text: f.quality, qualities: f.qualities, subtitles: f.subtitles, hls: f.type == 'hls',
+        ),
+    ];
+    return AddonPick(choices.first, AddonTarget(type: media.isTv ? 'series' : 'movie', tmdb: media.id, season: episode?.season, episode: episode?.number), rest: choices.skip(1).toList());
+  }
+
   /// The platform this test file runs as. Set by [boot].
   static TargetPlatform platform = TargetPlatform.windows;
 
@@ -661,8 +685,10 @@ abstract final class Bed {
   /// is while sources are looked for: every control and menu is there.
   static Future<void> openPlayer(WidgetTester t, {bool series = false, Media? media, PlayerEpisode? episode}) async {
     await pumpShell(t);
+    final title = media ?? freshTitle(series: series);
+    final ep = series ? (episode ?? const PlayerEpisode(season: 1, number: 1)) : null;
     unawaited(rootNavigatorKey.currentState!.push(MaterialPageRoute<void>(
-      builder: (_) => PlayerPage(media: media ?? freshTitle(series: series), episode: series ? (episode ?? const PlayerEpisode(season: 1, number: 1)) : null),
+      builder: (_) => PlayerPage(media: title, episode: ep, pick: _pick(title, ep)),
     )));
     await settle(t, rounds: 6);
     expect(find.byType(PlayerPage), findsOneWidget);

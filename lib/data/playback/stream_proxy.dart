@@ -9,7 +9,7 @@ import '../../mpv/support/relay_log.dart';
 
 /// Local HLS relay on 127.0.0.1, modelled on the London relay's stream-proxy + nginx pipes.
 ///
-/// * Playlists are fetched with spoofed Referer/Origin and every URL is rewritten back through here.
+/// * Playlists are fetched with source headers and every URL is rewritten back through here.
 /// * Segments are piped with the same headers, no compression, and their real content type.
 /// * mpv's HLS demuxer can't seek inside fMP4 playlists (it reads the new segment with stale
 ///   sample offsets). Those play as an EDL timeline of their segments instead ([timeline]);
@@ -41,20 +41,11 @@ class StreamProxy {
   }
   final _vod = <String, String>{}; // finished (VOD) playlists never change; keep their text
   final _hosts = <String, Map<String, String>>{}; // hosts that want their own headers (anime sources)
-  final _exact = <String>{}; // of those, the ones that get nothing else (a link you pasted)
 
-  /// The headers [url]'s host insists on (Referer, Origin, a cookie…), sent instead of the
-  /// spoofed ones. The hosts its playlists point to (segment CDNs) get the same, unless they
-  /// have their own.
-  ///
-  /// [exact]: and nothing more. Without it the relay still adds the Referer and Origin it sends
-  /// everywhere (Movy's), which the sources were tested with; a link of your own gets none.
+  /// Apply source headers to playlists and their segments. With [exact], an empty map clears previous headers.
   void useHeaders(String url, Map<String, String> headers, {bool exact = false}) {
     final host = Uri.parse(url).host;
-    if (exact) {
-      _exact.add(host);
-      _hosts[host] = headers;
-    } else if (headers.isNotEmpty) {
+    if (exact || headers.isNotEmpty) {
       _hosts[host] = headers;
     }
   }
@@ -138,7 +129,7 @@ class StreamProxy {
   }
 
   /// Off for now: after seeking around, mpv carried on from wherever it was last reading and
-  /// jumped ahead (a Movy episode skipped 32:01 to 32:30 every time). Without it, fMP4 streams use
+  /// jumped ahead. Without it, fMP4 streams use
   /// trimmed playlists, reopened on far seeks.
   static const _useTimeline = false;
 
@@ -336,7 +327,6 @@ class StreamProxy {
         final host = Uri.parse(r).host;
         if (!_hosts.containsKey(host)) {
           _hosts[host] = own;
-          if (_exact.contains(base.host)) _exact.add(host);
         }
       }
       return r;
@@ -632,7 +622,7 @@ class StreamProxy {
 
   final _hidden = <String, ({int start, int length})>{}; // pieces hidden in a picture: where their video sits
 
-  /// Some hosts dress MPEG-TS pieces up as PNG pictures (Cinejoy's Polaris, on TikTok's picture
+  /// Some hosts dress MPEG-TS pieces up as PNG pictures (on a picture
   /// CDN: a 1x1 picture with the video in a chunk of its own; others put it after the picture's
   /// end). mpv opens such a piece as a picture, so the relay hands over the video alone. Where
   /// the video sits in [head] (the piece's first bytes), or null when it isn't one of those (or
@@ -1136,18 +1126,12 @@ class StreamProxy {
   Future<HttpClientResponse> _get(String url, {String? range}) async {
     _lastGet = DateTime.now();
     final uri = Uri.parse(url);
-    final (referer, origin) = _spoof(uri.host);
     try {
       final rq = await _client.getUrl(uri);
       rq.headers
         ..removeAll(HttpHeaders.acceptEncodingHeader)
         ..set(HttpHeaders.userAgentHeader, _ua)
         ..set(HttpHeaders.acceptHeader, '*/*');
-      if (referer.isNotEmpty && !_exact.contains(uri.host)) {
-        rq.headers
-          ..set(HttpHeaders.refererHeader, referer)
-          ..set('Origin', origin);
-      }
       _hosts[uri.host]?.forEach(rq.headers.set);
       if (range != null) rq.headers.set(HttpHeaders.rangeHeader, range);
       return await rq.close().timeout(const Duration(seconds: 20));
@@ -1157,17 +1141,6 @@ class StreamProxy {
       }
       rethrow;
     }
-  }
-
-  /// `.top` video hosts and the Movy API take movy.sx, as in the relay's `$pipe_referer` map;
-  /// vimeos.net answers 403 to any site at all, so it gets neither; everything else (the
-  /// workers.dev shards) answers to vidy.st.
-  static (String, String) _spoof(String host) {
-    if (host.endsWith('vimeos.net')) return ('', '');
-    if (host.endsWith('.top') || host.contains('wecollege') || host.contains('movy.sx')) {
-      return ('https://www.movy.sx/', 'https://www.movy.sx');
-    }
-    return ('https://www.vidy.st/', 'https://www.vidy.st');
   }
 
   /// Some hosts compress whatever they send, asked or not (the relay never asks).

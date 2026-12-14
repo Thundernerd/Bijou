@@ -158,13 +158,13 @@ void main() {
   test("TMDB matching: an addon's own TMDB id, else IMDb's, else the same name and year on TMDB", () async {
     Addons.list.value = Addons.withBuiltIns([shelfmark]);
     final x = await MetaAddons.meta((await MetaAddons.page(shelfmark, shelfmark.catalogs.single)).single);
-    final byName = await MetaAddons.twin(x.parts.last);
+    final byName = await MetaAddons.match(x.parts.last);
     expect((byName?.id, byName?.isTv, byName?.key), (1001, false, 'meta/tt1000004'), reason: 'Harbour Lights (2013) is TMDB 1001');
     expect(net.seen.where((r) => r.contains('/3/search/movie') && r.contains('Harbour')), isNotEmpty);
     final nameless = MetaAddons.media({'id': 'zz:1', 'type': 'movie', 'name': 'No Such Film Anywhere', 'releaseInfo': '2001'})!;
-    expect(await MetaAddons.twin(nameless), isNull, reason: 'a name TMDB has no film of');
+    expect(await MetaAddons.match(nameless), isNull, reason: 'a name TMDB has no film of');
     final known = MetaAddons.media(lanternFilm(3), type: 'movie')!;
-    expect((await MetaAddons.twin(known))?.id, 1003, reason: 'by its IMDb id (/find)');
+    expect((await MetaAddons.match(known))?.id, 1003, reason: 'by its IMDb id (/find)');
   });
 
   test("no addon has the details: TMDB's, while TMDB is on (the key stays the addon's); else what the catalog said", () async {

@@ -22,7 +22,7 @@ import 'package:vyse_tv/data/catalog/meta_addons.dart';
 import 'package:vyse_tv/data/manga/plugin_comics.dart';
 import 'package:vyse_tv/data/novel/novel_plugins.dart';
 import 'package:vyse_tv/data/sources/addons.dart';
-import 'package:vyse_tv/data/sources/film_sources/common.dart' show sdkUA;
+import 'package:vyse_tv/data/sources/source_utils.dart' show sdkUA;
 import 'package:vyse_tv/data/sources/plugins/js_plugins.dart';
 import 'package:vyse_tv/data/sources/plugins/plugin_catalogs.dart';
 

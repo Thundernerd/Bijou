@@ -20,9 +20,7 @@ import 'package:vyse_tv/data/app_settings.dart';
 import 'package:vyse_tv/data/live_tv/live_tv.dart';
 import 'package:vyse_tv/data/phone_edit/phone_settings.dart';
 import 'package:vyse_tv/data/playback/player_engine.dart';
-import 'package:vyse_tv/data/sources/film_sources/common.dart';
-import 'package:vyse_tv/data/sources/film_sources/film_sources.dart';
-import 'package:vyse_tv/data/sources/film_sources/source_settings.dart';
+import 'package:vyse_tv/data/sources/source_utils.dart';
 import 'package:vyse_tv/data/sources/torrents.dart';
 import 'package:vyse_tv/data/subtitles/subtitle_style.dart';
 import 'package:vyse_tv/dpad/dpad_root.dart';
@@ -79,8 +77,8 @@ void main() {
       Player.debugExoOnAnyPlatform = true;
       AppSettings.playerEngine.set('');
       wakelockPlusPlatformInstance = lock = _Lock();
-      debugFilmSources = [
-        FilmSource(id: 'first', name: 'First', note: '', scraper: (_) async => const [FoundStream(url: 'http://files.test/film.mkv', type: 'mkv')]),
+      Bed.streams = [
+        FoundStream(url: 'http://files.test/film.mkv', type: 'mkv'),
       ];
       route = Bed.http.route;
       Bed.http.route = (method, uri) => uri.host == 'files.test' ? const FakeReply(206, [0, 0, 0, 0], type: 'video/x-matroska') : route(method, uri);
@@ -89,7 +87,7 @@ void main() {
       PlayerEngine.debugOffered = null;
       Player.debugExoOnAnyPlatform = false;
       wakelockPlusPlatformInstance = was;
-      debugFilmSources = null;
+      Bed.streams = null;
       Bed.http.route = route;
     });
 
@@ -120,7 +118,6 @@ void main() {
       await t.pump(const Duration(seconds: 15));
       expect(lock.on, isFalse, reason: 'paused 30 s: the screen may sleep again');
       await Bed.closePlayer(t);
-      await t.pump(const Duration(seconds: 31)); // (the film sources' timers)
     }, variant: tv);
 
     testWidgets('the app stopped (Home, the TV going to sleep) pauses the film; the player is there to carry on', (t) async {

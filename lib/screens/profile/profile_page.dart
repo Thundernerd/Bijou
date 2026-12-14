@@ -17,10 +17,6 @@ import '../../data/net.dart' show EncryptedDns;
 import '../home/addon_home.dart' show AddonHome;
 import '../home/home_look.dart';
 import '../../data/catalog/unreleased.dart';
-import '../../data/sources/film_sources/febbox.dart' show FebBoxUser;
-import '../../data/sources/film_sources/febbox_account.dart';
-import '../../data/sources/film_sources/film_sources.dart';
-import '../../data/sources/film_sources/source_settings.dart';
 import '../../data/sources/torrents.dart';
 import '../../data/playback/intro_db.dart' show SegmentKind;
 import '../../data/account/account.dart';
@@ -94,7 +90,7 @@ enum _Tab {
   account('Account', 'Signing in, your profiles and sync.', Icons.person_outline_rounded),
   appearance('Appearance', 'How VyseTV looks: the style, Home, title pages, the player and the navbar.', Icons.palette_outlined),
   playback('Playback', 'How videos play, and their subtitles. Saved on this device.', Icons.play_circle_outline_rounded),
-  sources('Sources', 'Where films and shows come from: the built-in sources, your addons and your own services.', Icons.dns_outlined),
+  sources('Sources', 'Where films and shows come from: your addons, plugins and debrid services.', Icons.dns_outlined),
   reading('Reading', 'Novels and manga: the reader, and translating them with AI.', Icons.menu_book_outlined),
   devices('Devices & backup', 'Your other devices on this network, and backups of your settings and libraries.', Icons.devices_rounded),
   about('About', 'VyseTV, its version and where to find us, and resets.', Icons.info_outline_rounded);
@@ -182,7 +178,6 @@ class _ProfilePageState extends State<ProfilePage> {
             _Tab.appearance => _AppearanceTab(open: _askedOf(_Tab.appearance)),
             _Tab.playback => _PlaybackTab(open: _askedOf(_Tab.playback)),
             _Tab.sources => _Parts(tab: 'Sources', open: _askedOf(_Tab.sources), parts: [
-                _Part('Built-in sources', 'Where films and shows play from, and in what order. Synced with your account', Icons.dns_outlined, (_) => const _SourcesTab()),
                 _Part('Addons', 'Stremio addons and plugins for catalogs, sources and subtitles. Synced with your account', Icons.extension_outlined, (_) => const _AddonsTab()),
                 _Part('Debrid', 'Stream torrents from a debrid service instead of peer to peer. Saved on this device', Icons.cloud_download_outlined, (_) => const _DebridTab()),
               ]),
@@ -569,72 +564,6 @@ class _SideItem extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Settings > Addons: sources come from your addons and plugins only with Streaming mode off. Says
-/// which way it is, with the switch right there (the button stays put either way, so a remote's
-/// focus does too).
-class _StreamingModeNote extends StatelessWidget {
-  const _StreamingModeNote();
-
-  @override
-  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
-    valueListenable: AppSettings.streamingMode,
-    builder: (context, on, _) {
-      final text = Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(on ? 'Streaming mode is on' : 'Streaming mode is off', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 4),
-          Text(
-            on
-                ? "Videos play from VyseTV's own sources, so your addons and plugins aren't used for sources. To use them, turn Streaming mode off."
-                : 'When you play something, you pick a source from your addons and plugins.',
-            style: TextStyle(fontSize: 13, color: VyseColors.textDim, height: 1.35),
-          ),
-        ],
-      );
-      final button = _SmallButton(
-        label: on ? 'Turn off Streaming mode' : 'Turn Streaming mode back on',
-        icon: on ? Icons.toggle_off_outlined : Icons.toggle_on_outlined,
-        primary: on,
-        onTap: () => AppSettings.streamingMode.set(!on),
-      );
-      final icon = Icon(on ? Icons.info_outline_rounded : Icons.check_circle_outline_rounded, size: 20, color: on ? VyseColors.accent : VyseColors.textDim);
-      return Container(
-        margin: const EdgeInsets.only(bottom: 30),
-        padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(
-          color: on ? VyseColors.accent.withValues(alpha: .1) : Colors.white.withValues(alpha: .03),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: on ? VyseColors.accent.withValues(alpha: .45) : VyseColors.stroke),
-        ),
-        child: LayoutBuilder(
-          builder: (context, c) => c.maxWidth >= 560
-              ? Row(
-                  children: [
-                    icon,
-                    const SizedBox(width: 14),
-                    Expanded(child: text),
-                    const SizedBox(width: 16),
-                    button,
-                  ],
-                )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [icon, const SizedBox(width: 12), Expanded(child: text)],
-                    ),
-                    const SizedBox(height: 14),
-                    button,
-                  ],
-                ),
-        ),
-      );
-    },
-  );
 }
 
 /// Titled group of rows on a flat card.
@@ -2145,7 +2074,7 @@ class _PlaybackTab extends StatelessWidget {
     tab: 'Playback',
     open: open,
     parts: [
-      _Part('Player', 'The engine, streaming mode, picture-in-picture and brightness', Icons.play_circle_outline_rounded, (context) => _Section(
+      _Part('Player', 'The engine, anime servers, picture-in-picture and brightness', Icons.play_circle_outline_rounded, (context) => _Section(
         title: 'Player',
         children: [
           if (PlayerEngine.offered) const _EngineRow(),
@@ -2178,13 +2107,13 @@ class _PlaybackTab extends StatelessWidget {
               trailing: _Toggle(AppSettings.tvConverter),
             ),
           _Row(
-            title: 'Streaming mode',
-            subtitle: "On: videos play right away from VyseTV's servers. Off: pick a source from your addons first",
+            title: 'Anime servers',
+            subtitle: 'Play anime directly from anime servers instead of picking an addon',
             trailing: _Toggle(AppSettings.streamingMode),
           ),
           _Row(
             title: 'Autoplay the best source',
-            subtitle: 'With streaming mode off: the Next episode button plays the best match from your addons. '
+            subtitle: 'The Next episode button plays the best match from your addons. '
                 'Nothing starts by itself, and opening a title still shows its sources first. '
                 'What counts as best is yours to set: Autoplay order',
             trailing: _Toggle(AppSettings.autoplayBest),
@@ -2229,12 +2158,8 @@ class _PlaybackTab extends StatelessWidget {
               title: 'Preferred quality',
               subtitle: switch (q) {
                 'auto' => 'Each source starts where it plays best (most on 1080p). The player\'s Quality menu changes it',
-                'best' => askAllSourcesAtOnce
-                    ? 'The highest there is, 4K when a source has it. Links are gathered for a few seconds and the best of them plays'
-                    : 'The highest a source has, 4K when there is one',
-                _ => askAllSourcesAtOnce
-                    ? '${_quality(q)} when a source has it, or the nearest below. Links are gathered for a few seconds and the nearest plays'
-                    : '${_quality(q)} when a source has it, or the nearest below',
+                'best' => 'The highest a source has, 4K when there is one',
+                _ => '${_quality(q)} when a source has it, or the nearest below',
               },
               trailing: _Dropdown<String>(setting: AppSettings.preferredQuality, options: _qualities, label: _quality),
             ),
@@ -3225,8 +3150,6 @@ class _SubtitlesTab extends StatelessWidget {
 
 String _tenths(int v) => (v / 10).toStringAsFixed(v % 10 == 0 ? 0 : 1);
 
-
-
 /// A row of colour dots for a colour setting.
 class _Swatches extends StatelessWidget {
   const _Swatches({required this.setting, required this.colors});
@@ -3835,11 +3758,10 @@ class _AddonsTabState extends State<_AddonsTab> {
   @override
   Widget build(BuildContext context) => Column(
     children: [
-      const _StreamingModeNote(),
       _Section(
         title: 'Add an addon',
         subtitle: 'Paste a Stremio addon link, or a plugin repository (a repo.json or a scraper list). Metadata addons add their catalogs to Home, Discover and search; '
-            'stream addons and plugins fill the sources screen (with Streaming mode off); subtitle addons add their files to every video.',
+            'stream addons and plugins fill the sources screen; subtitle addons add their files to every video.',
         children: [
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 18),
@@ -3927,7 +3849,7 @@ class _AddonsTabState extends State<_AddonsTab> {
         children: [
           _Row(
             title: 'Use your own sources only',
-            subtitle: 'Hides built-in film, anime, manga, and novel scrapers so only repositories and addons you add are used (supports repo.json, manifest.json, and vyse://plugin?repo=… links)',
+            subtitle: 'Hides built-in anime, manga, and novel scrapers so only repositories and addons you add are used (supports repo.json, manifest.json, and vyse://plugin?repo=… links)',
             trailing: _Toggle(AppSettings.userSourcesOnly),
           ),
         ],
@@ -4909,358 +4831,6 @@ class _IconAction extends StatelessWidget {
 }
 
 // ── Sources ──
-
-/// Settings → Sources: the film and TV sources in the order the player asks them, each with a
-/// switch. Drag a row by its handle or use the arrows; the order is saved and synced.
-class _SourcesTab extends StatelessWidget {
-  const _SourcesTab();
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([AppSettings.sourceOrder, AppSettings.sourcesOff, AppSettings.sourcesAllAtOnce, FebBox.signedIn]),
-    builder: (context, _) {
-      final list = orderedFilmSources();
-      final firstOn = list.indexWhere(filmSourceOn);
-      final onCount = list.where(filmSourceOn).length;
-      final together = askAllSourcesAtOnce;
-      void save(int from, int to) {
-        final next = [...list];
-        next.insert(to, next.removeAt(from));
-        setFilmSourceOrder(next);
-      }
-
-      return Column(children: [
-        const _FebBoxSection(),
-        _Section(
-        title: 'Film and TV sources',
-        subtitle: together
-            ? 'When a film or episode starts, every source that is on is asked at once, and the best link of the first few seconds '
-                'plays (Playback > Preferred quality; on Automatic, the first that plays). '
-                'Switch a source off to leave it out; the order is the one the player lists them in. Anime has servers of its own.'
-            : 'When a film or episode starts these are asked from the top down, and the first to answer plays. '
-                'Drag a row or use the arrows to change the order; switch one off to skip it. Anime has servers of its own.',
-        children: [
-          _Row(
-            title: 'Ask every source at once',
-            subtitle: 'Instead of one after another. Links are gathered for up to five seconds and the best plays, and the other '
-                "sources keep looking while you watch: their links show up in the player's Sources menu as they come. "
-                'Uses more data at the start. This device only',
-            trailing: _Toggle(AppSettings.sourcesAllAtOnce),
-          ),
-          ReorderableListView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            buildDefaultDragHandles: false,
-            itemCount: list.length,
-            // ignore: deprecated_member_use
-            onReorder: reorderTo(save),
-            proxyDecorator: (child, _, _) => Material(
-              color: Colors.transparent,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: const Color(0xFF151826),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: VyseColors.accent.withValues(alpha: .35)),
-                  boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 18, offset: Offset(0, 6))],
-                ),
-                child: child,
-              ),
-            ),
-            itemBuilder: (context, i) => _SourceRow(
-              key: ValueKey(list[i].id),
-              source: list[i],
-              index: i,
-              count: list.length,
-              first: !together && i == firstOn,
-              // the last one on stays on: with none, nothing would play
-              locked: onCount == 1 && filmSourceOn(list[i]),
-              onMove: (d) => save(i, i + d),
-            ),
-          ),
-          _Row(
-            title: 'Default order',
-            subtitle: 'Movy first and every source on',
-            trailing: _SmallButton(
-              label: 'Reset',
-              icon: Icons.restart_alt_rounded,
-              onTap: () {
-                AppSettings.sourceOrder.set('');
-                AppSettings.sourcesOff.set('');
-              },
-            ),
-          ),
-        ],
-        ),
-      ]);
-    },
-  );
-}
-
-/// Settings → Sources → FebBox, above the list: your FebBox account's "ui" token. FebBox checks
-/// it; a valid account's token is kept in the keychain, and the FebBox source is switched on
-/// and put first in the list below.
-class _FebBoxSection extends StatefulWidget {
-  const _FebBoxSection();
-
-  @override
-  State<_FebBoxSection> createState() => _FebBoxSectionState();
-}
-
-class _FebBoxSectionState extends State<_FebBoxSection> {
-  bool _stale = false; // FebBox no longer takes the saved token
-
-  @override
-  void initState() {
-    super.initState();
-    if (FebBox.signedIn.value && FebBox.user.value == null) _look();
-  }
-
-  /// Whose the saved token is, for the row. (FebBox not reached: the row says a token is
-  /// saved, and no more.)
-  Future<void> _look() async {
-    try {
-      final u = await FebBox.check();
-      if (mounted) setState(() => _stale = u == null);
-    } catch (_) {}
-  }
-
-  Future<void> _ask() async {
-    final u = await showDialog<FebBoxUser>(context: context, builder: (_) => const _FebBoxTokenDialog());
-    if (u == null || !mounted) return;
-    setState(() => _stale = false);
-    showToast(context, const Text('FebBox is on and asked first', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)), icon: Icons.check_circle_rounded);
-  }
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([FebBox.signedIn, FebBox.user]),
-    builder: (context, _) {
-      final on = FebBox.signedIn.value;
-      final u = FebBox.user.value;
-      return _Section(
-        title: 'FebBox',
-        subtitle: "Films and shows from your own FebBox account. Its token stays in this device's keychain and never goes to your VyseTV account.",
-        children: [
-          _Row(
-            title: !on ? 'FebBox UI token' : (_stale ? 'Token not accepted' : (u == null ? 'Token saved' : 'Signed in')),
-            subtitle: !on
-                ? 'Add it, and FebBox is switched on and asked first'
-                : _stale
-                ? 'FebBox no longer takes the saved token. Add a new one'
-                : (u?.describe ?? 'FebBox is asked with it'),
-            trailing: on ? null : _SmallButton(label: 'Add token', icon: Icons.key_rounded, primary: true, onTap: _ask),
-            below: !on
-                ? null
-                : Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      _SmallButton(label: 'Change token', icon: Icons.key_rounded, onTap: _ask),
-                      _SmallButton(
-                        label: 'Remove',
-                        icon: Icons.logout_rounded,
-                        danger: true,
-                        onTap: () {
-                          setState(() => _stale = false);
-                          FebBox.signOut();
-                        },
-                      ),
-                    ],
-                  ),
-          ),
-        ],
-      );
-    },
-  );
-}
-
-/// The box the FebBox token is pasted into. "Check and save" asks FebBox whose it is: a token
-/// FebBox doesn't take stays in the box with the reason under it, and nothing is saved.
-class _FebBoxTokenDialog extends StatefulWidget {
-  const _FebBoxTokenDialog();
-
-  @override
-  State<_FebBoxTokenDialog> createState() => _FebBoxTokenDialogState();
-}
-
-class _FebBoxTokenDialogState extends State<_FebBoxTokenDialog> {
-  final _token = TextEditingController();
-  bool _busy = false;
-  String? _error;
-
-  @override
-  void dispose() {
-    _token.dispose();
-    super.dispose();
-  }
-
-  Future<void> _check() async {
-    final text = _token.text.trim();
-    if (_busy || text.isEmpty) return;
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    FebBoxUser? u;
-    var problem = "FebBox didn't accept that token. Check you copied all of it";
-    try {
-      u = await FebBox.signIn(text);
-    } catch (_) {
-      problem = "Couldn't reach FebBox. Try again in a moment";
-    }
-    if (!mounted) return;
-    if (u != null) return Navigator.pop(context, u);
-    setState(() {
-      _busy = false;
-      _error = problem;
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    backgroundColor: VyseColors.surface,
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-    title: const Text('FebBox UI token', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-    content: SizedBox(
-      width: 420,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Sign in at febbox.com in a browser, then copy the value of its "ui" cookie and paste it here.',
-            style: TextStyle(color: VyseColors.textDim, height: 1.35),
-          ),
-          const SizedBox(height: 16),
-          TextField(
-            controller: _token,
-            autofocus: true,
-            enabled: !_busy,
-            autocorrect: false,
-            enableSuggestions: false,
-            onChanged: (_) => setState(() {}),
-            onSubmitted: (_) => _check(),
-            cursorColor: VyseColors.accent,
-            style: const TextStyle(fontSize: 14),
-            decoration: InputDecoration(
-              hintText: 'Paste your FebBox UI token',
-              hintStyle: TextStyle(color: VyseColors.textFaint, fontSize: 14),
-              errorText: _error,
-              errorMaxLines: 3,
-            ),
-          ),
-        ],
-      ),
-    ),
-    actions: [
-      TextButton(onPressed: _busy ? null : () => Navigator.pop(context), child: const Text('Cancel')),
-      TextButton(
-        onPressed: _busy || _token.text.trim().isEmpty ? null : _check,
-        child: Text(_busy ? 'Checking…' : 'Check and save', style: const TextStyle(fontWeight: FontWeight.w700)),
-      ),
-    ],
-  );
-}
-
-class _SourceRow extends StatelessWidget {
-  const _SourceRow({
-    super.key,
-    required this.source,
-    required this.index,
-    required this.count,
-    required this.first,
-    required this.locked,
-    required this.onMove,
-  });
-  final FilmSource source;
-  final int index;
-  final int count;
-  final bool first;
-  final bool locked;
-  final ValueChanged<int> onMove;
-
-  @override
-  Widget build(BuildContext context) {
-    final s = source;
-    final on = filmSourceOn(s);
-    final ready = filmSourceReady(s); // (FebBox: only with its token on this device)
-    final phone = Layout.isPhone(context);
-    final handle = ReorderableDragStartListener(
-      index: index,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.grab,
-        child: Padding(
-          padding: EdgeInsets.only(right: 10),
-          child: Icon(Icons.drag_indicator_rounded, size: 20, color: VyseColors.textFaint),
-        ),
-      ),
-    );
-    final badge = AnimatedContainer(
-      duration: const Duration(milliseconds: 200),
-      width: 34,
-      height: 34,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(9),
-        color: on ? VyseColors.accent.withValues(alpha: .16) : VyseColors.ink.withValues(alpha: .06),
-      ),
-      child: Text(
-        '${index + 1}',
-        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: on ? VyseColors.accent : VyseColors.textFaint),
-      ),
-    );
-    final info = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Wrap(
-          spacing: 8,
-          runSpacing: 6,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text(s.name, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: on ? VyseColors.text : VyseColors.textDim)),
-            if (first) const _Kind('Asked first', Icons.bolt_rounded),
-            if (s.filmsOnly) const _Kind('Films only', Icons.movie_outlined),
-            if (s.showsOnly) const _Kind('Shows only', Icons.live_tv_rounded),
-            if (!ready) const _Kind('Needs its token', Icons.key_rounded) else if (!on) const _Kind('Off', Icons.block_rounded),
-          ],
-        ),
-        const SizedBox(height: 4),
-        Text(s.note, style: TextStyle(fontSize: 12.5, color: VyseColors.textDim, height: 1.35)),
-      ],
-    );
-    final controls = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _IconAction(icon: Icons.arrow_upward_rounded, tooltip: 'Move up', onTap: index == 0 ? null : () => onMove(-1)),
-        _IconAction(icon: Icons.arrow_downward_rounded, tooltip: 'Move down', onTap: index == count - 1 ? null : () => onMove(1)),
-        const SizedBox(width: 8),
-        Tooltip(
-          message: !ready ? 'Add its token above first' : (locked ? 'At least one source stays on' : (on ? 'Skip this source' : 'Use this source')),
-          child: _Switch(value: on, onChanged: (v) => locked || !ready ? null : setFilmSourceOn(s, v)),
-        ),
-      ],
-    );
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (index > 0) Divider(height: 1, thickness: 1, color: VyseColors.stroke),
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 14),
-          child: phone
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(children: [handle, badge, const SizedBox(width: 14), Expanded(child: info)]),
-                    const SizedBox(height: 8),
-                    Align(alignment: Alignment.centerRight, child: controls),
-                  ],
-                )
-              : Row(children: [handle, badge, const SizedBox(width: 16), Expanded(child: info), const SizedBox(width: 16), controls]),
-        ),
-      ],
-    );
-  }
-}
 
 // ───────────────────────── Debrid ─────────────────────────
 

@@ -5,9 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/core/platform/platform_detector.dart';
 import 'package:vyse_tv/core/theme.dart';
-import 'package:vyse_tv/data/sources/film_sources/common.dart';
-import 'package:vyse_tv/data/sources/film_sources/film_sources.dart';
-import 'package:vyse_tv/data/sources/film_sources/source_settings.dart';
+import 'package:vyse_tv/data/sources/source_utils.dart';
 import 'package:vyse_tv/screens/player/player_page.dart';
 import 'package:vyse_tv/screens/player/volume_slider.dart';
 
@@ -26,21 +24,20 @@ void main() {
   });
   late FakeRoute route;
   setUp(() {
-    debugFilmSources = [
-      FilmSource(id: 'first', name: 'First', note: '', scraper: (_) async => const [FoundStream(url: 'http://files.test/film.mkv', type: 'mkv')]),
+    Bed.streams = [
+      FoundStream(url: 'http://files.test/film.mkv', type: 'mkv'),
     ];
     route = Bed.http.route;
     Bed.http.route = (method, uri) => uri.host == 'files.test' ? const FakeReply(206, [0, 0, 0, 0], type: 'video/x-matroska') : route(method, uri);
   });
   tearDown(() {
-    debugFilmSources = null;
+    Bed.streams = null;
     Bed.http.route = route;
   });
 
   Future<void> leave(WidgetTester t) async {
     await Bed.closePlayer(t);
     t.takeException(); // (Continue watching hears the progress saved as the player closes)
-    await t.pump(const Duration(seconds: 31)); // (the film sources' timers)
   }
 
   /// The swipe's level, while it shows: its number (by what it says to a screen reader) and bar.

@@ -27,8 +27,6 @@ import '../../data/sources/torrents.dart';
 import '../../data/anime/anime_sources.dart';
 import '../../data/anime/anime_tmdb.dart';
 import '../../data/playback/intro_db.dart';
-import '../../data/sources/film_sources/film_sources.dart';
-import '../../data/sources/film_sources/source_settings.dart';
 import '../../data/live_tv/iptv_playback.dart' show IptvPlayback;
 import '../../data/playback/outside_play.dart';
 import '../../data/playback/playback_failure.dart';
@@ -93,9 +91,9 @@ class PlayerEpisode {
   String get code => '${season == 0 ? '' : 'S${season.toString().padLeft(2, '0')}'}E${number.toString().padLeft(2, '0')}';
 }
 
-/// Opens the player for [media] (or its sources first, with Streaming mode off).
+/// Opens the player for [media] through its sources page.
 ///
-/// [again]: picked up from Continue watching. With Streaming mode off, the source it was last
+/// [again]: picked up from Continue watching. The source it was last
 /// played from plays again when its addon still has it (LastSource).
 Future<void> openPlayer(BuildContext context, Media media, {PlayerEpisode? episode, int? runtime, bool again = false}) async {
   if (media.anime) {
@@ -119,32 +117,7 @@ Future<void> openPlayer(BuildContext context, Media media, {PlayerEpisode? episo
     if (!context.mounted) return;
     if (part != null) media = part;
   }
-  // A title from a metadata addon, with Streaming mode on: VyseTV's sources play it as its TMDB
-  // match. One that can't be matched plays from your addons' sources, and says so.
-  if (media.isAddon && !media.tmdbKnown && AppSettings.streamingMode.value) {
-    Media? twin;
-    var unreachable = false;
-    try {
-      twin = await MetaAddons.twin(media);
-    } catch (_) {
-      unreachable = true;
-    }
-    if (!context.mounted) return;
-    if (twin == null || !twin.tmdbKnown) {
-      final why = unreachable ? "Couldn't reach TMDB to find ${media.title}" : "${media.title} isn't on TMDB";
-      return openSources(context, media, episode: episode, runtime: runtime, notice: '$why, so it plays from your addons');
-    }
-    media = twin;
-  }
-  // Streaming mode off: you pick a source from your addons first, always. "Autoplay the best
-  // source" only chooses for the next episode (see _loadPicked).
-  if (!AppSettings.streamingMode.value) return openSources(context, media, episode: episode, runtime: runtime, again: again ? LastSource.of(media) : null);
-  await Navigator.of(context, rootNavigator: true).push(PageRouteBuilder(
-    transitionDuration: const Duration(milliseconds: 360),
-    reverseTransitionDuration: const Duration(milliseconds: 260),
-    pageBuilder: (_, _, _) => PlayerPage(media: media, episode: episode, runtime: runtime),
-    transitionsBuilder: (_, a, _, child) => FadeTransition(opacity: a, child: child),
-  ));
+  return openSources(context, media, episode: episode, runtime: runtime, again: again ? LastSource.of(media) : null);
 }
 
 /// Plays episode [episode] of an anime from the anime servers. It's saved to Continue watching
@@ -181,10 +154,6 @@ bool get _playsBest => AppSettings.autoplayBest.value && Addons.streamAddons.isN
 
 typedef _Tab = MenuTab;
 typedef _Srv = SourceState;
-
-
-
-
 
 const _speeds = [.5, .75, 1.0, 1.25, 1.5, 2.0];
 const _moreSpeeds = [.25, 1.75, 2.5, 3.0, 4.0, 8.0]; // the player goes 0.25x to 8x
@@ -435,10 +404,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
   SeekThumbTrack? _thumbs;
   DateTime _savedAt = DateTime.fromMillisecondsSinceEpoch(0);
   Duration? _resumeAt; // where this film or episode was left last time
-  FilmSession? _session;
-  FilmLink? _playingLink; // the film or episode link on screen
-  FilmLink? _wanted; // the last one you picked, while it's being checked
-  bool _allAtOnce = false; // every source asked together (Settings > Sources)
   final _serverState = <String, _Srv>{}; // per server name; missing = not asked yet
   bool _userPicked = false; // a server was chosen by hand, so the start-up fallback stops
   // playing a source picked from your addons
@@ -624,7 +589,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
   final _subFailed = <String>{}; // subtitle links that wouldn't load for this video
   Timer? _swapTimer;
   Timer? _startTimer;
-  Timer? _audiosTimer; // every source asked at once: when the links' sound tracks are read
   (StreamSource, int)? _watched; // what the start-up watch is on: the source and its load
 
   /// The title's own language, as TMDB writes it ('en'): the sources' country tags and the
@@ -701,7 +665,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
           setState(() => _started = true);
           _discord();
           _showWarning();
-          // (Streaming mode off: where it played from, for picking it up again)
+          // (Where it played from, for picking it up again)
           final pick = _pick;
           if (pick != null) LastSource.remember(widget.media, pick.stream, season: _ep?.season, episode: _ep?.number);
         }
@@ -814,7 +778,10 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
       ScreenBrightness.instance.application.then<void>((b) => _brightness = b, onError: (Object _) {});
     }
     _openSideways();
-    _loadAndPlay();
+    // A direct addon stream can claim audio focus immediately, notifying the shell.
+    scheduleMicrotask(() {
+      if (mounted) _loadAndPlay();
+    });
     // Opened from a plain Play button: fill in the episode's name and length.
     final ep = _ep;
     if (_store != null && ep != null && ep.name == null) {
@@ -856,7 +823,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     AppSettings.videoBrightness.removeListener(_pictureBrightnessChanged);
     _warningTimer?.cancel();
     _subCheckTimer?.cancel();
-    _audiosTimer?.cancel();
     _syncTimer?.cancel();
     SubLog.line('==== player closed');
     _letGoOfTurn();
@@ -883,7 +849,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     unawaited(_whisper?.then((w) => w?.close()));
     unawaited(_display.restore());
     _scanTimer?.cancel();
-    _saveProgress();
+    _saveProgress(closing: true);
     if (widget.server case final s?) unawaited(s.close()); // tells the server, then its pages reload
     TrackerHub.playerClosed(this);
     _torrentTimer?.cancel();
@@ -1432,10 +1398,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     if (lang != null && lang.isNotEmpty && lang != 'und') return sub.languageName(lang);
     final title = t.title;
     if (title != null && title.isNotEmpty) return title;
-    // one unnamed track, on a link whose source says what language it's in: that's the language
-    // ('English sub' says the subtitles, not the sound)
-    final said = _films ? _playingLink?.audio : null;
-    if (said != null && _audioTracks.length == 1 && audioLabel(said) == said) return said;
     return 'Track ${t.id}';
   }
 
@@ -1905,7 +1867,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
           meta: meta,
         );
       } else if (_linkIsLocal || u == null || !u.scheme.startsWith('http')) {
-        // a manifest VyseTV wrote for this play (some of Movy's servers): nothing to fetch as it is
+        // a manifest VyseTV wrote for this play: nothing to fetch as it is
         throw const DownloadRefused("This source can't be downloaded. Pick another one from Sources and try again.");
       } else {
         r = DownloadRequest(
@@ -2055,88 +2017,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     if (widget.server != null) return _loadServer(id);
     if (_pick != null) return _loadPicked(id, viaNext: viaNext);
     if (widget.anime != null) return _loadAnime(id);
-    // A title from a metadata addon plays from the film sources as its TMDB match, with its
-    // episodes where TMDB counts them. One that isn't matched has nothing for them to find.
-    if (!widget.media.tmdbKnown) {
-      setState(() {
-        _loadingSources = false;
-        _error = "${widget.media.title} isn't on TMDB, so VyseTV's sources can't find it. Turn off Streaming mode to play it from your addons.";
-      });
-      return;
-    }
-    final (fs, fe) = await MetaAddons.tmdbEpisode(widget.media, ep?.season, ep?.number);
-    if (!mounted || id != _loadId) return;
-    final subs = _filmSubtitles(ep);
-    if (!widget.media.isTv || ep != null) {
-      fetchSegments(tmdbId: widget.media.id, season: fs, episode: fe).then((s) {
-        if (mounted && id == _loadId) setState(() => _segments = s);
-      });
-    }
-    // in your own order (Settings → Sources)
-    final session = _session = FilmSession(
-      tmdbId: widget.media.id,
-      isTv: widget.media.isTv,
-      season: fs,
-      episode: fe,
-      order: activeFilmSources(),
-      dash: _notMpv || !Platform.isLinux,
-      onChange: () {
-        if (mounted && id == _loadId) setState(() {});
-      },
-    )..warmUp();
-    _playingLink = null;
-    _wanted = null;
-    // One source at a time: the first link that plays is used, and nothing else is asked
-    // unless you pick another source from the menu.
-    // (carrying on, the one it played from last time)
-    // With Ask every source at once, all of them together instead, and the first link that
-    // plays from any of them starts (not held for the source it played from last time); the
-    // lookups still running carry on in the background for the Sources menu.
-    _allAtOnce = askAllSourcesAtOnce;
-    final first = saved?.server;
-    bool stop() => !mounted || id != _loadId || _userPicked;
-    // Settings > Playback > Audio language, with servers in it first: a title not in that
-    // language already starts on a server that says it is (a dubbed one), when one plays
-    final want = AppSettings.audioLanguage.value;
-    FilmLink? inLanguage;
-    if (first == null && want.isNotEmpty && AppSettings.audioServers.value) {
-      final own = _ownLanguage ?? await TitleFacts.language(widget.media);
-      if (!mounted || id != _loadId) return;
-      if (!sameLanguage(own, want)) {
-        setState(() => _loadNote = 'Looking for a server in $want…');
-        inLanguage = await session.firstHitIn(want, stop: stop);
-        if (!mounted || id != _loadId) return;
-        setState(() => _loadNote = null);
-      }
-    }
-    // (every source asked at once, with a quality preferred: the best of the links that answer
-    // in the first seconds, not the first; said while it waits)
-    final gathering = inLanguage == null && _allAtOnce && AppSettings.preferredQuality.value != 'auto';
-    if (gathering) setState(() => _loadNote = 'Finding the best quality…');
-    final hit = inLanguage ?? await (_allAtOnce ? _hitAll(session, stop) : session.firstHit(first: first, stop: stop));
-    if (!mounted || id != _loadId) return;
-    if (gathering && _loadNote == 'Finding the best quality…') setState(() => _loadNote = null);
-    if (!_userPicked) {
-      if (hit == null) {
-        setState(() {
-          _loadingSources = false;
-          _error = 'No sources found';
-        });
-      } else {
-        await _playLink(hit);
-        // every source asked at once: once the film is going, what each link offers to hear is
-        // read too (its playlist or file's track list), for the Audio menu
-        // (a timer the player keeps: it goes with the player, or with this film when another
-        // is loaded)
-        if (_allAtOnce) {
-          _audiosTimer?.cancel();
-          _audiosTimer = Timer(const Duration(seconds: 20), () {
-            if (mounted && id == _loadId) unawaited(session.readAudios(skip: (l) => l == _playingLink));
-          });
-        }
-      }
-    }
-    _loadSubtitles(id, await subs);
+    _toSources(ep);
   }
 
   // ── your own server (Plex, Jellyfin, Emby) ──
@@ -2416,7 +2297,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     _loadAndPlay();
   }
 
-  // ── "Autoplay the best source" (Settings → Playback, for streaming mode off) ──
+  // ── "Autoplay the best source" (Settings → Playback) ──
   // It never plays anything by itself. You pick the first source; the Next episode button (the
   // Up next card too) then plays the best match for the next one, by your autoplay order.
 
@@ -2524,8 +2405,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
   /// source said.
   String get _swapQuality {
     if (_videoW > 0) return qualityLabel(_videoW, _videoH);
-    final l = _playingLink;
-    if (_pick == null && l != null) return l.quality;
     return _pick?.stream.quality ?? (_sources.isEmpty ? '' : _sources[_source].quality);
   }
 
@@ -2567,31 +2446,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
       say();
       return true;
     }
-    final session = _session, l = _playingLink, seq = _openSeq;
-    if (!_films || session == null || l == null || _sources.isEmpty || _source >= _sources.length || l.stream != _sources[_source]) return false;
-    final at = _position.value;
-    session.giveUp(l, wholeSource: stalled);
-    say();
-    setState(() {
-      _error = null;
-      _failure = null;
-      _loadingSources = true;
-      _loadNote = stalled ? 'That one stalled. Trying $label…' : "That one didn't start. Trying $label…";
-    });
-    bool stop() => !mounted || id != _loadId || seq != _openSeq;
-    final next = await session.firstHitLike(after: l, quality: like, stop: stop);
-    if (!mounted || id != _loadId) return true;
-    if (next == null || stop()) {
-      setState(() {
-        _loadingSources = false;
-        _loadNote = null;
-      });
-      return false;
-    }
-    _resumeOverride = stalled && at > const Duration(seconds: 5) ? at : null;
-    setState(() => _loadNote = null);
-    await _playLink(next);
-    return true;
+    return false;
   }
 
   void _reportBadCurrentSource() {
@@ -2610,9 +2465,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
       });
       showToast(context, const Text('Flagged bad source · choose another source', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)), icon: Icons.flag_rounded);
       return;
-    }
-    if (_films && _sources.isNotEmpty && _source < _sources.length) {
-      unawaited(_moveOn(_sources[_source], _openSeq, id, busy: true));
     }
   }
 
@@ -2782,7 +2634,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
 
   final _animeStreams = <String, AnimeStream>{}; // server name → its stream, with subtitles and skip times
 
-  /// The servers on offer: the anime ones for anime, the film ones otherwise.
+  /// The servers on offer: your own server, the picked addon, or the anime servers.
   List<({String name, String? audio, String? note})> get _servers => widget.server != null
       ? [(name: widget.server!.label, audio: null, note: widget.server!.note)]
       : _pick != null
@@ -2795,106 +2647,9 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
         ]
       : widget.anime != null
       ? [for (final s in animeServersFor(widget.anime!.anime)) (name: s.name, audio: s.audio, note: s.note)]
-      // films: Movy's servers, for the dubbed-audio rows (the Sources menu has its own pane)
-      : [
-          for (final l in _session?.links ?? const <FilmLink>[])
-            if (l.source.scraper == null && l.state != FilmState.dead) (name: l.name, audio: l.audio, note: null),
-        ];
+      : const [];
 
-  bool get _films => widget.server == null && _pick == null && widget.anime == null;
-
-  /// The other languages the source that's playing has, each on a link of its own (VidBolt can
-  /// have twenty): one row per language, on the first of its links that hasn't failed. Movy's
-  /// dubbed servers have their own rows.
-  List<MenuAudio> get _linkLanguages {
-    final now = _playingLink, session = _session;
-    if (!_films || now == null || session == null || now.source.scraper == null) return const [];
-    final seen = <String>{?now.audio?.toLowerCase()};
-    return [
-      for (final l in session.links)
-        if (l.source == now.source && l != now && l.audio != null && l.state != FilmState.dead && seen.add(l.audio!.toLowerCase()))
-          MenuAudio(
-            title: audioLabel(l.audio!),
-            detail: [l.name, if (l.quality.isNotEmpty) l.quality, ?l.format].join(' · '),
-            onTap: () => _tapLink(l),
-          ),
-    ];
-  }
-
-  /// The languages the other links found offer to hear, and not this one (nor the playing
-  /// source's other links, listed above them): read from their playlists or files, or as their
-  /// source labels them. One row a language, on the best link that has it (one that played
-  /// first, then in the Sources order); a pick switches to it with that sound chosen.
-  List<MenuAudio> get _otherSourceLanguages {
-    final now = _playingLink, session = _session;
-    if (!_films || now == null || session == null) return const [];
-    String? named(({String lang, String name}) t) {
-      final code = t.lang.trim().toLowerCase();
-      if (code.isNotEmpty && code != 'und' && code != 'mul') return sub.languageName(code);
-      final n = t.name.trim();
-      // (a name that isn't a language says nothing: "Audio 1", "Stereo", "Default")
-      if (n.isEmpty || RegExp(r'^(audio|track|stereo|mono|default|main|original|surround|aac|ac3|eac3|dd)\b|^\d', caseSensitive: false).hasMatch(n)) return null;
-      return n;
-    }
-
-    final have = {
-      for (final t in _audioTracks) _audioName(t).toLowerCase(),
-      for (final l in _linkLanguages) l.title.toLowerCase(),
-    };
-    final found = <String, List<FilmLink>>{};
-    for (final s in session.sources) {
-      for (final l in s.links) {
-        if (l == now || l.state == FilmState.dead || (l.source == now.source && l.audio != null)) continue;
-        final names = <String>{
-          for (final t in l.tracks ?? const <({String lang, String name})>[]) ?named(t),
-          // (a link its source says is in a language, with no list of its own)
-          if ((l.tracks?.isEmpty ?? true) && l.audio != null && audioLabel(l.audio!) == l.audio) l.audio!,
-        };
-        for (final n in names) {
-          if (!have.contains(n.toLowerCase())) (found[n] ??= []).add(l);
-        }
-      }
-    }
-    int rank(FilmLink l) => l.state == FilmState.ready ? 0 : 1;
-    return [
-      for (final MapEntry(key: name, value: links) in (found.entries.toList()..sort((a, b) => a.key.compareTo(b.key))))
-        () {
-          final best = ([...links]..sort((a, b) => rank(a).compareTo(rank(b)))).first;
-          final more = {for (final l in links) l.source}.length - 1;
-          return MenuAudio(
-            title: name,
-            detail: [best.source.name, if (best.source.scraper == null || best.name.isNotEmpty) best.name, if (more > 0) 'and $more more ${more == 1 ? 'source' : 'sources'}'].join(' · '),
-            onTap: () {
-              _audioWanted = name; // (put on when its tracks are known: _audioByLanguage)
-              _audioSetFor = -1;
-              _tapLink(best);
-            },
-          );
-        }(),
-    ];
-  }
-
-  /// While the first link is being found: which source it's on.
-  String? get _searchNote {
-    final session = _session;
-    if (!_loadingSources || !_films || session == null) return null;
-    final list = session.sources;
-    if (_allAtOnce) {
-      // (Movy isn't counted: it has nothing to look up, its servers are known from the start)
-      final done = list.where((s) => !s.isMovy && (s.state == FilmState.ready || s.state == FilmState.dead)).length;
-      return 'Asking all ${list.length} sources at once  ·  $done answered';
-    }
-    for (var i = 0; i < list.length; i++) {
-      final s = list[i];
-      final l = s.links.where((l) => l.state == FilmState.trying).firstOrNull;
-      if (s.state == FilmState.trying || l != null) {
-        return 'Trying ${s.isMovy && l != null ? l.name : s.source.name}  ·  ${i + 1} of ${list.length}';
-      }
-    }
-    return null;
-  }
-
-  /// Anime: the anime servers in order, each with a 2.5 s head start, as for films. The dub
+  /// Anime: the anime servers in order, each with a 2.5 s head start. The dub
   /// first when that's what was last picked (falling back to the original when there's none),
   /// otherwise the original only. Subtitles and skip times come with whichever stream plays.
   Future<void> _loadAnime(int id) async {
@@ -3033,9 +2788,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     if (widget.anime != null) {
       final s = animeServers.where((x) => x.name == name).firstOrNull;
       if (s != null) _pickAnime(s);
-    } else {
-      final l = _session?.links.where((x) => x.source.scraper == null && x.name == name).firstOrNull;
-      if (l != null) _tapLink(l);
     }
   }
 
@@ -3058,52 +2810,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     _poke();
     _nextPressed = true;
     _loadAndPlay();
-  }
-
-  /// Plays [l], which answered: the first one, or in place of what's on.
-  /// [at]: where to start it, in place of where the film was left last time (carrying on after
-  /// a link that failed in the middle of a film).
-  Future<void> _playLink(FilmLink l, {Duration? at}) async {
-    final src = l.stream;
-    if (src == null || !mounted) return;
-    var i = _sources.indexOf(src);
-    if (i < 0) {
-      _sources.add(src);
-      i = _sources.length - 1;
-    }
-    _playingLink = l;
-    if (_loadingSources || i == _source) {
-      // nothing is playing yet
-      setState(() {
-        _loadingSources = false;
-        _error = null;
-        _source = i;
-      });
-      await _playSource(src, at: at ?? _resumeAt);
-    } else {
-      _pickSource(i);
-    }
-  }
-
-  /// From the Sources menu (or a dubbed audio row): check that link now and switch to it. The
-  /// start-up search stops here.
-  Future<void> _tapLink(FilmLink l) async {
-    final session = _session;
-    if (session == null || l == _playingLink) return;
-    final id = _loadId;
-    _userPicked = true;
-    _startTimer?.cancel();
-    _wanted = l;
-    final src = await session.open(l);
-    if (!mounted || id != _loadId || _wanted != l) return;
-    _wanted = null;
-    if (src == null) {
-      final what = l.source.scraper == null ? l.name : '${l.name} on ${l.source.name}';
-      final msg = l.format == 'DASH' && !session.dash ? "$what is DASH, which this player can't play" : "$what isn't playing this one";
-      showToast(context, Text(msg, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)), icon: Icons.error_outline_rounded);
-      return;
-    }
-    await _playLink(l);
   }
 
   int _subsPicked = -1; // the load whose subtitle was picked automatically
@@ -3164,7 +2870,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     );
   }
 
-  /// [tracks] with the playing link's own subtitle files first (a Cinejoy server's captions, made
+  /// [tracks] with the playing link's own subtitle files first (made
   /// for that very stream), in place of any other link's.
   List<sub.SubtitleTrack> _withStreamSubs(List<sub.SubtitleTrack> tracks) {
     final own = _sources.isEmpty || _source >= _sources.length ? const <sub.SubtitleTrack>[] : _sources[_source].subtitles;
@@ -4465,11 +4171,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     final seq = _openSeq, id = _loadId;
     final src = _sources.isEmpty || _source >= _sources.length ? null : _sources[_source];
     SubLog.line('the player gave the video up: ${PlaybackReport.scrub(e.message)}');
-    // (a server that kept saying it is busy refuses its other links too: 111477's limit is per
-    // client, so the next source is asked instead)
-    // (also a link switched to that never showed a picture: the film goes on, from where it
-    // was, on the next link that plays)
-    if ((!_started || !_reportFrame) && src != null && await _moveOn(src, seq, id, busy: e.cause == pz.PlayerError.serverHttp429)) return;
+    if ((!_started || !_reportFrame) && src != null && _pick != null && _nextBest(id)) return;
     if (!mounted || seq != _openSeq || id != _loadId) return;
     final w = PlaybackFailure.words(
       e.message,
@@ -4490,44 +4192,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     _poke();
   }
 
-  /// Carries the search on past a link that will not play: an addon's next best, or the next
-  /// film source that answers. A link you picked yourself is moved on from too, with Settings >
-  /// Playback > Auto-swap stalled sources on, as one that stalls is (it used to stop on "Pick
-  /// another source"; the user, 2026-12-12: "a link fails, it doesn't try the next link").
-  /// False when there is nothing to move on to, or your own pick stays with Auto-swap off.
-  Future<bool> _moveOn(StreamSource src, int seq, int id, {bool busy = false}) async {
-    if (!mounted || seq != _openSeq || id != _loadId) return false;
-    if (_userPicked && !(AppSettings.autoSourceSwap.value && _pick == null)) return false;
-    if (_pick != null) return _nextBest(id);
-    final session = _session, l = _playingLink;
-    if (session == null || l == null || l.stream != src) return false;
-    session.giveUp(l, wholeSource: busy);
-    // (the search is on again: it stops for a pick of yours, and that pick is the one given up)
-    _userPicked = false;
-    // where the film was, when it had been playing from another link
-    final at = _started ? _position.value : null;
-    setState(() {
-      _error = null;
-      _failure = null;
-      _loadingSources = true;
-      _loadNote = "That one didn't play. Trying the next…";
-    });
-    bool stop() => !mounted || id != _loadId || seq != _openSeq || _userPicked;
-    final next = await _carryOn(session, l, stop);
-    if (!mounted || id != _loadId) return true;
-    if (next == null || stop()) {
-      // (nothing else answers: what the first one said is what is shown)
-      setState(() {
-        _loadingSources = false;
-        _loadNote = null;
-      });
-      return _userPicked || seq != _openSeq;
-    }
-    setState(() => _loadNote = null);
-    await _playLink(next, at: at);
-    return true;
-  }
-
   /// A link that was picked for you and never gets going shouldn't leave you on the spinner:
   /// after a while, carry on the search from there, one at a time, to the next that plays.
   void _watchStart(StreamSource src, int seq, {Duration extra = Duration.zero}) {
@@ -4537,38 +4201,14 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     if (_userPicked && !AppSettings.autoSourceSwap.value) return;
     _watched = (src, seq);
     _startTimer = Timer(const Duration(seconds: 25) + extra, () async {
-      final session = _session, l = _playingLink, id = _loadId;
+      final id = _loadId;
       if (!mounted || seq != _openSeq || _player.state.duration > Duration.zero) return;
       // nothing loaded: another source, of the same quality first (a torrent still finding
       // peers is left be)
-      if (AppSettings.autoSourceSwap.value && (_pick != null || _films)) {
+      if (AppSettings.autoSourceSwap.value && _pick != null) {
         await _swapAway(id, stalled: false);
-        return;
       }
-      if (session == null || l == null || l.stream != src || _userPicked) {
-        return;
-      }
-      session.giveUp(l);
-      bool stop() => !mounted || id != _loadId || seq != _openSeq || _userPicked;
-      final next = await _carryOn(session, l, stop);
-      if (next != null && !stop()) await _playLink(next);
     });
-  }
-
-  /// The next link that plays after [l] (already given up): the next in order, or, with every
-  /// source asked at once, the first to play from any of them (with a quality preferred: the
-  /// best of the links that have answered, at once).
-  Future<FilmLink?> _carryOn(FilmSession session, FilmLink l, bool Function() stop) =>
-      _allAtOnce ? _hitAll(session, stop, gather: false) : session.firstHit(after: l, stop: stop);
-
-  /// Every source asked at once. Settings > Playback > Preferred quality on Automatic: the
-  /// first link that plays ([FilmSession.firstHitAll]). On Best there is, or a size: the links
-  /// that answer are gathered for a few seconds ([gather]; about twenty are enough) and the
-  /// best of them plays ([FilmSession.bestHitAll]).
-  Future<FilmLink?> _hitAll(FilmSession session, bool Function() stop, {bool gather = true}) {
-    final want = AppSettings.preferredQuality.value;
-    if (want == 'auto') return session.firstHitAll(stop: stop);
-    return session.bestHitAll(stop: stop, lines: want == 'best' ? null : int.tryParse(want), wait: gather ? const Duration(seconds: 5) : Duration.zero);
   }
 
   // ── Stream info and the report card (player_info.dart, data/playback/playback_report.dart) ──
@@ -4590,7 +4230,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
 
   /// A new report, for [src] being opened now.
   void _beginReport(StreamSource src) {
-    final l = _films ? _playingLink : null;
     final addon = _pick?.stream.addon.name;
     final ep = _ep;
     _reportClock
@@ -4600,10 +4239,10 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     _saidLesser = false;
     _report.value = PlaybackReport.begin(
       title: ep == null ? widget.media.title : '${widget.media.title} · ${episodeLabel(ep.season, ep.number)}',
-      source: l?.source.name ?? addon ?? widget.server?.label ?? src.server,
+      source: addon ?? widget.server?.label ?? src.server,
       link: _torrent != null
           ? 'Torrent'
-          : (l != null ? [l.name, l.quality, ?l.format].where((x) => x.isNotEmpty).join(' · ') : [if (addon != null || widget.server != null) src.server, src.quality].where((x) => x.isNotEmpty).toSet().join(' · ')),
+          : [if (addon != null || widget.server != null) src.server, src.quality].where((x) => x.isNotEmpty).toSet().join(' · '),
       url: src.url,
       // (a Media3 player that has handed one video to mpv plays the next ones on mpv too)
       engine: _tvPlayer ? _player.playerType : (!_media3 ? 'mpv' : (_player.mpvCore ? 'mpv-kept' : 'media3')),
@@ -4781,7 +4420,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     final variants = await DecodeCheck.playable(listed);
     if (!mounted || _playUrl != entryUrl) return;
     final hdVar = variants.indexWhere((v) => v.label == '1080p');
-    // (a film source's link starts on the size its source picked: CNO's is its 4K)
     final ownVar = src.playsUrlFirst ? variants.indexWhere((v) => v.url == src.url) : -1;
     // (Settings > Playback > Preferred quality, when it isn't Automatic, comes before both)
     // "Best there is" on Media3 or a TV's own player, with a master playlist: the whole master.
@@ -4866,7 +4504,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
       }
     });
     // (the Audio menu lists what the other links found offer to hear: read when it opens)
-    if (_panel && _tab == _Tab.audio && _films) unawaited(_session?.readAudios(skip: (l) => l == _playingLink));
     _poke();
   }
 
@@ -5224,7 +4861,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     );
   }
 
-  void _saveProgress() {
+  void _saveProgress({bool closing = false}) {
     _discord();
     if (!_started || _sources.isEmpty) return;
     final d = _duration.value;
@@ -5236,17 +4873,24 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
       return;
     }
     final ep = _ep;
-    WatchProgress.record(
-      widget.media,
-      position: _position.value,
+    // A closing player can be unmounted while Continue watching is still in the tree.
+    final media = widget.media, position = _position.value, subtitle = _subMemo;
+    final delay = subtitle == null ? 0.0 : _subOffset;
+    void record() => WatchProgress.record(
+      media,
+      position: position,
       duration: d,
       season: ep?.season,
       episode: ep?.number,
       episodeName: ep?.name,
-      subtitle: _subMemo,
-      subDelay: _subMemo == null ? 0 : _subOffset,
-      server: _films ? _playingLink?.resumeKey : null,
+      subtitle: subtitle,
+      subDelay: delay,
     );
+    if (closing) {
+      scheduleMicrotask(record);
+    } else {
+      record();
+    }
     _savedAt = DateTime.now();
     // an anime episode (or film) watched to VyseTV's "finished" point: AniList
     // hear about it
@@ -5347,7 +4991,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     _player.setRate(_speed);
     if (mounted) setState(() => _held = false);
   }
-
 
   /// Shows the controls and restarts the idle timer. They stay while the panel is open.
   void _poke() {
@@ -5502,7 +5145,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                   Positioned.fill(child: RepaintBoundary(child: _Backdrop(media: widget.media))),
                 // on a phone the middle button turns into the spinner while the controls are up
                 if (_loadingSources || (_buffering && (!phone || !_chromeUp)))
-                  Center(child: RepaintBoundary(child: _Spinner(note: _error ?? _note ?? _loadNote ?? (_torrent != null ? _torrentNote : _searchNote))))
+                  Center(child: RepaintBoundary(child: _Spinner(note: _error ?? _note ?? _loadNote ?? (_torrent != null ? _torrentNote : null))))
                 // the player gave the video up: why, where the spinner was
                 else if (_failureNow case final f? when !(phone && _chromeUp))
                   Center(child: RepaintBoundary(child: PlaybackProblem(title: f.title, why: f.why, hint: f.hint))),
@@ -5950,55 +5593,10 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     ),
   );
 
-  /// Films and shows: each source in the order it's asked, opening to its links.
-  Widget _filmSourcesPane(FilmSession session) {
-    SourceState? shown(FilmState s) => switch (s) {
-      FilmState.untried => null,
-      FilmState.trying => SourceState.loading,
-      FilmState.ready => SourceState.ready,
-      FilmState.dead => SourceState.dead,
-    };
-    return FilmSourcesPane(
-      allAtOnce: _allAtOnce,
-      sources: [
-        for (final s in session.sources)
-          MenuFilmSource(
-            id: s.source.id,
-            name: s.source.name,
-            note: s.source.note,
-            servers: s.isMovy,
-            state: s.isMovy ? SourceState.ready : shown(s.state),
-            // (what its links are in, once it has looked: Movy's servers say from the start)
-            regions: s.isMovy || s.state == FilmState.ready
-                ? regionsOf([for (final l in s.links) if (l.state != FilmState.dead) l.audio], original: _ownLanguage)
-                : const [],
-            links: [
-              for (final l in s.links)
-                MenuLink(
-                  name: l.name,
-                  quality: switch (l == _playingLink ? _nowQuality : l.quality) {
-                    '' => null,
-                    final q => q,
-                  },
-                  format: l.format,
-                  audio: l.audio,
-                  state: shown(l.state),
-                  current: l == _playingLink,
-                  unsupported: l.format == 'DASH' && !(_session?.dash ?? true),
-                  onTap: () => _tapLink(l),
-                ),
-            ],
-            onOpen: s.isMovy ? null : () => session.scrape(s),
-          ),
-      ],
-    );
-  }
-
   Widget _body(PanelFit fit) => _pane(_tab, fit);
 
   /// What [tab]'s menu holds.
   Widget _pane(_Tab tab, PanelFit fit) => switch (tab) {
-    _Tab.sources when _films && _session != null => _filmSourcesPane(_session!),
     _Tab.sources => SourcesPane(
       now: _pick == null
           ? null
@@ -6007,7 +5605,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
               leading: AddonLogo(addon: _pick!.stream.addon, size: 30),
               badges: _nowBadges.isEmpty ? null : BadgeRow(badges: _nowBadges, height: 14),
             ),
-      onReportBad: _pick != null || (_films && _session != null) ? _reportBadCurrentSource : null,
+      onReportBad: _pick != null ? _reportBadCurrentSource : null,
       onMore: _pick == null
           ? null
           : () => setState(() {
@@ -6079,16 +5677,11 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
             },
           ),
       ],
-      // the source that's playing, when its languages are links of their own
-      links: _linkLanguages,
-      others: _otherSourceLanguages,
-      linksCaption: 'ALSO ON ${(_playingLink?.source.name ?? '').toUpperCase()}',
       elsewhere: [
         // other languages live on their own servers
         for (final s in _servers)
           if (s.audio != null &&
               (_sources.isEmpty || _sources[_source].server != s.name) &&
-              s.audio!.toLowerCase() != _playingLink?.audio?.toLowerCase() &&
               _servers.where((x) => x.audio == s.audio && _serverState[x.name] != _Srv.dead).firstOrNull == s)
             MenuAudio(title: s.audio!, detail: 'Dubbed · switches to ${s.name}', onTap: () => _pickNamed(s.name)),
         // on an anime dub: back to the original

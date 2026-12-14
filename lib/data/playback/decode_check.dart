@@ -9,8 +9,7 @@ import 'stream_proxy.dart';
 ///
 /// A 4K quality is where TVs differ: many decode 4K HEVC but not 4K H.264 at level 5.1, or AV1
 /// not at all. Media3 handed such a quality used to try it anyway, and its failure went on to
-/// mpv, which decodes with the same decoders (testers, 2026-11-29: Movy's 4K, H.264 at level 5.1,
-/// "shows 4K but won't play it").
+/// mpv, which uses the same decoders.
 ///
 /// Only qualities bigger than 1080p whose master playlist names their codec and size are asked
 /// about. One no decoder here takes at that size is left out; one whose size a decoder takes but

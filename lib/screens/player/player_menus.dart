@@ -8,7 +8,6 @@ import '../../core/theme.dart';
 import '../../core/lean.dart';
 import '../../data/anime/anime_sources.dart' show animeServers;
 import '../../data/app_settings.dart';
-import '../../data/sources/regions.dart' show regionsLabel;
 import '../../data/subtitles/subtitle_style.dart';
 import '../../data/subtitles/subtitles.dart' as sub;
 import '../../dpad/dpad_traversal.dart';
@@ -886,277 +885,6 @@ class _Dot extends StatelessWidget {
   );
 }
 
-/// One way to play from a film source: a Movy server, or one of a source's links.
-class MenuLink {
-  const MenuLink({required this.name, this.quality, this.format, this.audio, this.state, this.current = false, this.unsupported = false, this.onTap});
-  final String name;
-
-  /// This player can't play this kind of link (DASH in the Linux build): trying again won't help.
-  final bool unsupported;
-  final String? quality; // '1080p', '4K'… when it's known
-  final String? format; // 'HLS', 'MP4', 'MKV'…
-  final String? audio; // dubbed into this language
-  final SourceState? state; // null: not tried yet
-  final bool current;
-  final VoidCallback? onTap;
-}
-
-class MenuFilmSource {
-  const MenuFilmSource({
-    required this.id,
-    required this.name,
-    required this.note,
-    this.servers = false,
-    this.state,
-    this.links = const [],
-    this.regions = const [],
-    this.onOpen,
-  });
-  final String id;
-  final String name;
-  final String note;
-
-  /// What its links are in, as country tags ('US', 'IN'): known once it has looked.
-  final List<String> regions;
-  final bool servers; // its links are servers, each asked when it's tried (Movy)
-  final SourceState? state; // its own lookup; null: not looked up yet
-  final List<MenuLink> links;
-  final VoidCallback? onOpen; // look it up (again)
-}
-
-/// Film and TV sources in the order they're asked. Each opens to its links, with their quality
-/// and format, the way a subtitle language opens to its files. Nothing is looked up until it's
-/// reached in the search, or opened here.
-class FilmSourcesPane extends StatefulWidget {
-  const FilmSourcesPane({super.key, required this.sources, this.allAtOnce = false});
-  final List<MenuFilmSource> sources;
-
-  /// Every source was asked at once (Settings > Sources): one still looking is still extracting.
-  final bool allAtOnce;
-  @override
-  State<FilmSourcesPane> createState() => _FilmSourcesPaneState();
-}
-
-class _FilmSourcesPaneState extends State<FilmSourcesPane> {
-  String? _open; // the source being browsed
-
-  @override
-  Widget build(BuildContext context) {
-    if (TvMenuScope.isIn(context)) return _tvRails();
-    final open = widget.sources.where((s) => s.id == _open).firstOrNull;
-    return MenuSlide(index: open == null ? 0 : 1, child: open == null ? _sources() : _links(open));
-  }
-
-  void _openSource(MenuFilmSource s) {
-    setState(() => _open = s.id);
-    if (s.state == null || s.state == SourceState.dead) s.onOpen?.call();
-    // (on a TV its links are the column beside it: OK on a source goes on into them)
-    if (TvMenuScope.isIn(context)) stepRightSoon(this);
-  }
-
-  /// On a TV: the sources in one column and, beside it, the links of the one opened (the one
-  /// playing, until another is opened). Nothing is looked up until its source is opened.
-  Widget _tvRails() {
-    final sources = widget.sources;
-    final playing = sources.where((s) => s.links.any((l) => l.current)).firstOrNull;
-    final open = sources.where((s) => s.id == _open).firstOrNull ?? playing;
-    return TvRails([
-      TvRail(
-        title: 'In your order',
-        width: 330,
-        children: [
-          for (var n = 0; n < sources.length; n++)
-            // the menu opens on the source that is playing (its link does nothing when pressed, so
-            // the ring does not stop on it); with nothing playing, on the first source
-            _source(n + 1, sources[n], start: playing == null ? n == 0 : identical(sources[n], playing), entry: open == null ? n == 0 : identical(sources[n], open)),
-          const TvNote('Change the order in Settings > Sources > Built-in sources'),
-        ],
-      ),
-      if (open != null)
-        TvRail(title: open.name, width: 420, count: open.links.isEmpty ? null : open.links.length, children: _tvLinks(open)),
-    ]);
-  }
-
-  List<Widget> _tvLinks(MenuFilmSource s) {
-    if (s.state == SourceState.loading && s.links.isEmpty) return [TvNote(_lookingFor(s), busy: true)];
-    if (s.state == SourceState.dead) {
-      return [
-        TvNote('${s.name} has nothing for this one'),
-        if (s.onOpen != null) _Onward(title: 'Look again', detail: 'Asks ${s.name} once more', onTap: s.onOpen!),
-      ];
-    }
-    if (s.links.isEmpty) return [TvNote(s.note)];
-    // (coming in from the sources: the first link there is something to do with)
-    final into = s.links.where((l) => !l.current && l.state != SourceState.loading).firstOrNull;
-    return [for (final l in s.links) _link(l, entry: identical(l, into))];
-  }
-
-  Widget _sources() {
-    var i = 0;
-    return MenuScroll(
-      children: [
-        MenuCaption(widget.allAtOnce ? 'ALL ASKED AT ONCE' : 'IN YOUR ORDER'),
-        for (var n = 0; n < widget.sources.length; n++) Rise(index: i++, child: _source(n + 1, widget.sources[n])),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(14, 10, 14, 2),
-          child: Text(
-            widget.allAtOnce
-                ? 'Turn sources off in Settings > Sources > Built-in sources'
-                : 'Change the order in Settings > Sources > Built-in sources',
-            style: const TextStyle(fontSize: 11.5, color: MenuInk.faint),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _source(int rank, MenuFilmSource s, {bool? start, bool entry = false}) {
-    final now = s.links.where((l) => l.current).firstOrNull;
-    final trying = s.links.where((l) => l.state == SourceState.loading).firstOrNull;
-    final looking = s.state == SourceState.loading || trying != null;
-    final dead = s.state == SourceState.dead;
-    final failed = s.links.where((l) => l.state == SourceState.dead && !l.current).length;
-    final unit = s.servers ? 'server' : 'link';
-    final best = _best(s.links);
-    final detail = now != null
-        ? 'Playing ${now.name}'
-        : s.state == SourceState.loading
-        ? (widget.allAtOnce ? 'Still extracting…' : 'Looking for links…')
-        : trying != null
-        ? 'Trying ${trying.name}…'
-        : dead
-        ? 'Nothing for this one · look again'
-        : s.servers && failed == 0 && s.regions.isNotEmpty
-        ? '${s.links.length} ${unit}s · ${regionsLabel(s.regions, most: 5)}'
-        : s.state == null || (s.servers && failed == 0)
-        ? s.note
-        : [
-            '${s.links.length} ${s.links.length == 1 ? unit : '${unit}s'}',
-            if (best != null && !s.servers) 'up to $best',
-            if (failed > 0) '$failed didn’t play',
-            if (s.regions.isNotEmpty) regionsLabel(s.regions, most: s.servers ? 5 : 3),
-          ].join(' · ');
-    return MenuRow(
-      title: s.name,
-      detail: detail,
-      value: now?.quality,
-      selected: now != null,
-      start: start,
-      entry: entry,
-      quiet: dead,
-      chevron: true,
-      leading: SizedBox(
-        width: 18,
-        child: Center(
-          child: looking
-              ? const SizedBox.square(dimension: 11, child: CircularProgressIndicator(strokeWidth: 1.5, color: MenuInk.body))
-              : dead
-              ? const _Dot(color: Color(0xFFFF5A5F))
-              : Text(
-                  '$rank',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: now != null ? VyseColors.accent : MenuInk.faint,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-        ),
-      ),
-      onTap: () => _openSource(s),
-    );
-  }
-
-  static const _ranks = ['4K', '2160p', '1440p', '1080p', '720p', '480p', '360p'];
-
-  /// The best quality a source's links say they have.
-  static String? _best(List<MenuLink> links) {
-    String? best;
-    for (final l in links) {
-      final r = _ranks.indexOf(l.quality ?? '');
-      if (r >= 0 && (best == null || r < _ranks.indexOf(best))) best = l.quality;
-    }
-    return best;
-  }
-
-  Widget _links(MenuFilmSource s) {
-    final looking = s.state == SourceState.loading || (s.state == null && !s.servers);
-    final unit = s.servers ? 'servers' : 'links';
-    return MenuScroll(
-      children: [
-        Pressable(
-          onTap: () => setState(() => _open = null),
-          builder: (context, hovered, _) => Padding(
-            padding: const EdgeInsets.fromLTRB(6, 4, 12, 6),
-            child: Row(
-              children: [
-                Icon(Icons.chevron_left_rounded, size: 23, color: hovered ? Colors.white : MenuInk.dim),
-                const SizedBox(width: 3),
-                Expanded(
-                  child: Text(s.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, letterSpacing: -.15, color: MenuInk.title)),
-                ),
-                const SizedBox(width: 8),
-                if (s.links.isNotEmpty) Text('${s.links.length} $unit', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: MenuInk.faint)),
-              ],
-            ),
-          ),
-        ),
-        if (looking && s.links.isEmpty)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 14, 14, 16),
-            child: Row(
-              children: [
-                const SizedBox.square(dimension: 15, child: CircularProgressIndicator(strokeWidth: 1.8, color: Colors.white)),
-                const SizedBox(width: 12),
-                Expanded(child: Text(_lookingFor(s), style: const TextStyle(fontSize: 13, color: MenuInk.body))),
-              ],
-            ),
-          )
-        else if (s.state == SourceState.dead) ...[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
-            child: Text('${s.name} has nothing for this one', style: const TextStyle(fontSize: 13, color: MenuInk.dim)),
-          ),
-          if (s.onOpen != null) _Onward(title: 'Look again', detail: 'Asks ${s.name} once more', onTap: s.onOpen!),
-        ] else
-          for (var i = 0; i < s.links.length; i++) Rise(index: i, child: _link(s.links[i])),
-      ],
-    );
-  }
-
-  String _lookingFor(MenuFilmSource s) => widget.allAtOnce ? 'Still extracting links on ${s.name}…' : 'Looking for links on ${s.name}…';
-
-  Widget _link(MenuLink l, {bool entry = false}) {
-    final dead = !l.current && l.state == SourceState.dead;
-    final trying = l.state == SourceState.loading;
-    return MenuRow(
-      title: l.name,
-      detail: l.current
-          ? 'Playing now'
-          : trying
-          ? 'Checking it plays…'
-          : dead
-          ? (l.unsupported ? 'This player can’t play ${l.format ?? 'these'} links' : 'Didn’t play · try again')
-          : null,
-      value: l.quality ?? (l.format == 'HLS' ? 'Auto' : null),
-      tags: [
-        if (l.audio != null) MenuTag(audioTag(l.audio!), strong: true),
-        if (l.format != null) MenuTag(l.format!),
-      ],
-      selected: l.current,
-      entry: entry,
-      live: true,
-      quiet: dead,
-      leading: trying
-          ? const SizedBox.square(dimension: 10, child: CircularProgressIndicator(strokeWidth: 1.5, color: MenuInk.body))
-          : dead
-          ? const _Dot(color: Color(0xFFFF5A5F))
-          : null,
-      onTap: l.current || trying ? null : l.onTap,
-    );
-  }
-}
-
 /// What's playing from an addon: its logo, its line, its badges.
 class MenuNow extends StatelessWidget {
   const MenuNow({super.key, required this.title, required this.leading, this.badges});
@@ -1243,34 +971,14 @@ class MenuAudio {
   final VoidCallback? onTap;
 }
 
-/// A link's or server's language as its source words it, for a menu: 'Hindi', and 'English
-/// subtitles' for the sources' 'English sub' (the sound stays as it is, the subtitles are in).
-String audioLabel(String audio) {
-  final a = audio.trim();
-  final m = RegExp(r'^(.*\S)\s+subs?$', caseSensitive: false).firstMatch(a);
-  return m == null ? a : '${m[1]} subtitles';
-}
-
-/// The same as a tag on a link: 'Hindi audio', 'English subtitles'.
-String audioTag(String audio) {
-  final label = audioLabel(audio);
-  return label.endsWith(' subtitles') ? label : '$label audio';
-}
-
 class AudioPane extends StatelessWidget {
   const AudioPane({
     super.key,
     required this.tracks,
-    this.links = const [],
-    this.linksCaption = 'ON ANOTHER LINK',
-    this.others = const [],
     this.elsewhere = const [],
     this.sound = const [],
   });
   final List<MenuAudio> tracks;
-  final List<MenuAudio> links; // languages on the playing source's other links
-  final String linksCaption;
-  final List<MenuAudio> others; // languages the other sources' links offer
   final List<MenuAudio> elsewhere; // languages on other servers
   final List<Widget> sound; // sync, passthrough, channels, levelling
 
@@ -1287,14 +995,6 @@ class AudioPane extends StatelessWidget {
           children: [
             if (tracks.isEmpty) const TvNote('Loading…', busy: true),
             for (final t in tracks) MenuRow(title: t.title, detail: t.detail, selected: t.current, entry: t.current, live: true, onTap: t.onTap),
-            if (links.isNotEmpty) ...[
-              MenuCaption(linksCaption),
-              for (final t in links) MenuRow(title: t.title, detail: t.detail, chevron: true, onTap: t.onTap),
-            ],
-            if (others.isNotEmpty) ...[
-              const MenuCaption('ON OTHER SOURCES'),
-              for (final t in others) MenuRow(title: t.title, detail: t.detail, chevron: true, onTap: t.onTap),
-            ],
             if (elsewhere.isNotEmpty) ...[
               const MenuCaption('ON ANOTHER SERVER'),
               for (final t in elsewhere) MenuRow(title: t.title, detail: t.detail, chevron: true, onTap: t.onTap),
@@ -1312,22 +1012,6 @@ class AudioPane extends StatelessWidget {
             index: i++,
             child: MenuRow(title: t.title, detail: t.detail, selected: t.current, live: true, onTap: t.onTap),
           ),
-        if (links.isNotEmpty) ...[
-          MenuCaption(linksCaption),
-          for (final t in links)
-            Rise(
-              index: i++,
-              child: MenuRow(title: t.title, detail: t.detail, chevron: true, onTap: t.onTap),
-            ),
-        ],
-        if (others.isNotEmpty) ...[
-          const MenuCaption('ON OTHER SOURCES'),
-          for (final t in others)
-            Rise(
-              index: i++,
-              child: MenuRow(title: t.title, detail: t.detail, chevron: true, onTap: t.onTap),
-            ),
-        ],
         if (elsewhere.isNotEmpty) ...[
           const MenuCaption('ON ANOTHER SERVER'),
           for (final t in elsewhere)

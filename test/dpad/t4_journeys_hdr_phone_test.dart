@@ -6,9 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/data/app_settings.dart';
 import 'package:vyse_tv/data/playback/playback_failure.dart';
-import 'package:vyse_tv/data/sources/film_sources/common.dart';
-import 'package:vyse_tv/data/sources/film_sources/film_sources.dart';
-import 'package:vyse_tv/data/sources/film_sources/source_settings.dart';
+import 'package:vyse_tv/data/sources/source_utils.dart';
 import 'package:vyse_tv/screens/player/player_page.dart';
 
 import 'harness.dart';
@@ -21,15 +19,15 @@ void main() {
   late FakeRoute route;
   setUp(() {
     PlayerPage.debugTouch = true;
-    debugFilmSources = [
-      FilmSource(id: 'first', name: 'First', note: '', scraper: (_) async => const [FoundStream(url: 'http://files.test/film.mkv', type: 'mkv')]),
+    Bed.streams = [
+      FoundStream(url: 'http://files.test/film.mkv', type: 'mkv'),
     ];
     route = Bed.http.route;
     Bed.http.route = (method, uri) => uri.host == 'files.test' ? const FakeReply(206, [0, 0, 0, 0], type: 'video/x-matroska') : route(method, uri);
   });
   tearDown(() {
     PlayerPage.debugTouch = null;
-    debugFilmSources = null;
+    Bed.streams = null;
     Bed.http.route = route;
   });
 

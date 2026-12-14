@@ -128,7 +128,7 @@ class AppSettings {
   static final addons = Setting<String>('addons.list', '[]');
   static final showAdultHomeCatalogs = Setting<bool>('addons.adultHome', true);
 
-  /// User Sources Only (Issue #5): hides built-in film, anime, manga, and novel scrapers so only
+  /// User Sources Only (Issue #5): hides built-in anime, manga, and novel scrapers so only
   /// user-installed JS plugins, Stremio addons, media servers, IPTV, and local libraries run.
   static const bool defaultUserSourcesOnly = bool.fromEnvironment('USER_SOURCES_ONLY');
   static final userSourcesOnly = Setting<bool>('sources.userOnly', defaultUserSourcesOnly);
@@ -155,11 +155,9 @@ class AppSettings {
   static final seekSeconds = Setting<int>('play.seek', 10);
 
   /// The quality a link starts on when it comes in several (Settings > Playback > Quality):
-  /// 'auto' (as each source plays best: most start on 1080p, CNO on its 4K), 'best' (the
+  /// 'auto' (as each source plays best: most start on 1080p), 'best' (the
   /// highest there is), or a height: '2160', '1080', '720', '480' (that, or the nearest below).
-  /// With every source asked at once it also picks the link: anything but 'auto' waits a few
-  /// seconds for links and plays the best of them (FilmSession.bestHitAll), 'auto' the first
-  /// that plays. 'best' unless chosen otherwise (the user, 2026-12-12: "default it to best
+  /// 'best' unless chosen otherwise (the user, 2026-12-12: "default it to best
   /// there is"; it was 'auto').
   static final preferredQuality = Setting<String>('play.quality', 'best');
 
@@ -190,7 +188,7 @@ class AppSettings {
   /// film or an episode starts (Settings > Appearance > Player).
   static final contentWarning = Setting<bool>('look.contentWarning', true);
 
-  /// Streaming mode off: the source each title was last played from (data/sources/last_source.dart),
+  /// The source each title was last played from (data/sources/last_source.dart),
   /// on this device only.
   static final lastSources = Setting<String>('device.lastSources', '{}');
   // Skip buttons the player doesn't offer (SegmentKind names, comma-separated: intro, recap,
@@ -198,16 +196,6 @@ class AppSettings {
   static final skipButtonsOff = Setting<String>('play.skipOff', '');
   // P2P (torrent) sources: off until you allow them, since peers can see your IP address
   static final p2pStreaming = Setting<bool>('play.p2p', false);
-
-  // Film and TV sources (Settings > Sources): the order they're asked in (source ids,
-  // comma-separated; '' = the default, Movy first) and the ones turned off
-  static final sourceOrder = Setting<String>('sources.order', '');
-  static final sourcesOff = Setting<String>('sources.off', '');
-  // Ask every source at once (Settings > Sources > Built-in sources, TVs too): a play asks
-  // all of them together, the best link of the first seconds plays (or the first, with the
-  // quality on Automatic), and the rest keep looking. This device's own, never synced. On unless
-  // switched off (the user, 2026-12-12: "default ask every source at once ON"; it was off)
-  static final sourcesAllAtOnce = Setting<bool>('device.sourcesAllAtOnce', true);
 
   // Anime lists: episodes you finish here update AniList (once connected)
   static final trackAniList = Setting<bool>('trackers.anilist', true);
@@ -363,7 +351,7 @@ class AppSettings {
   static List<Setting<Object?>> get _all => [
         displayName, avatarUrl, avatarLabel, themeId, themeMode, themeStyle, phoneNav, uiScale, navOrder, navOff,
         homeCards, homeCardSize, homeHero, homeCategories, homeLogos, homeNames, homeAddonRows, homePluginRows, franchise, unreleased,
-        addons, userSourcesOnly, showAdultHomeCatalogs, streamingMode, autoNext, autoplayBest, autoplayOrder, autoplayRest, hideCamStreams, autoSourceSwap, reportedBadStreams, autoSubtitles, avoidSoftwareAv1, seekSeconds, skipButtonsOff, p2pStreaming, sourceOrder, sourcesOff, sourcesAllAtOnce, trackAniList, trackAniListManga, trackRewatches, simklScrobble, simklList, simklHistory,
+        addons, userSourcesOnly, showAdultHomeCatalogs, streamingMode, autoNext, autoplayBest, autoplayOrder, autoplayRest, hideCamStreams, autoSourceSwap, reportedBadStreams, autoSubtitles, avoidSoftwareAv1, seekSeconds, skipButtonsOff, p2pStreaming, trackAniList, trackAniListManga, trackRewatches, simklScrobble, simklList, simklHistory,
         traktScrobble, traktList, traktHistory,
         subtitleLanguage, autoSyncSubtitles, subtitleSyncAi, subtitleSyncMemory, subtitleSize, subtitleColor,
         subtitleBackground, subtitleFont, subtitleBold, subtitleItalic, subtitleBackColor, subtitleOutline, subtitleOutlineColor,

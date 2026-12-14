@@ -13,7 +13,7 @@
 //
 // As the engine tests are: the real player page on a PC, with the bed standing in for the
 // Media3 plugin and the device (Bed.exoEvent, Bed.exoAnswers, Bed.deviceAnswers) and made-up
-// film sources. No TV is involved: what a decoder or a receiver does with a stream is not
+// addon streams. No TV is involved: what a decoder or a receiver does with a stream is not
 // something these can show.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -22,9 +22,7 @@ import 'package:vyse_tv/data/app_settings.dart';
 import 'package:vyse_tv/data/playback/playback_failure.dart';
 import 'package:vyse_tv/data/playback/playback_report.dart';
 import 'package:vyse_tv/data/playback/player_engine.dart';
-import 'package:vyse_tv/data/sources/film_sources/common.dart';
-import 'package:vyse_tv/data/sources/film_sources/film_sources.dart';
-import 'package:vyse_tv/data/sources/film_sources/source_settings.dart';
+import 'package:vyse_tv/data/sources/source_utils.dart';
 import 'package:vyse_tv/mpv/mpv.dart';
 import 'package:vyse_tv/screens/player/player_menus.dart';
 import 'package:vyse_tv/screens/player/player_page.dart';
@@ -84,9 +82,9 @@ void main() {
     Player.debugExoOnAnyPlatform = true;
     AppSettings.playerEngine.set('');
     PlaybackReport.debugReset();
-    debugFilmSources = [
-      FilmSource(id: 'first', name: 'First', note: '', scraper: (_) async => const [FoundStream(url: 'http://files.test/first.mkv?token=SECRET123', type: 'mkv')]),
-      FilmSource(id: 'second', name: 'Second', note: '', scraper: (_) async => const [FoundStream(url: 'http://files.test/second.mkv', type: 'mkv')]),
+    Bed.streams = [
+      FoundStream(url: 'http://files.test/first.mkv?token=SECRET123', type: 'mkv'),
+      FoundStream(url: 'http://files.test/second.mkv', type: 'mkv'),
     ];
     route = Bed.http.route;
     Bed.http.route = (method, uri) => uri.host == 'files.test' ? const FakeReply(206, [0, 0, 0, 0], type: 'video/x-matroska') : route(method, uri);
@@ -96,7 +94,7 @@ void main() {
     Player.debugExoOnAnyPlatform = false;
     AppSettings.playerEngine.set('');
     AppSettings.mpvHandOver.set(true);
-    debugFilmSources = null;
+    Bed.streams = null;
     Bed.http.route = route;
     Bed.exoAnswers.clear();
     Bed.deviceAnswers.clear();
@@ -144,7 +142,7 @@ void main() {
   }, variant: tv);
 
   testWidgets('when nothing else plays either, the screen says why, and the remote reaches Sources', (t) async {
-    debugFilmSources = [debugFilmSources!.first];
+    Bed.streams = [Bed.streams!.first];
     Bed.deviceAnswers['getPlaybackCapabilities'] = hdr10Tv;
     Bed.exoCalls.clear();
     await Bed.openPlayer(t);
@@ -177,7 +175,7 @@ void main() {
   }, variant: tv);
 
   testWidgets('with the switch to mpv turned off, a picture Media3 cannot decode says where to turn it on', (t) async {
-    debugFilmSources = [debugFilmSources!.first];
+    Bed.streams = [Bed.streams!.first];
     AppSettings.mpvHandOver.set(false);
     await Bed.openPlayer(t);
     await t.pump(const Duration(seconds: 2));
@@ -190,7 +188,7 @@ void main() {
   }, variant: tv);
 
   testWidgets('a film that stops part way says Playback stopped, over the picture', (t) async {
-    debugFilmSources = [debugFilmSources!.first];
+    Bed.streams = [Bed.streams!.first];
     await Bed.openPlayer(t);
     await Bed.exoEvent(t, 'playback-restart');
     await Bed.exoProperty(t, 'paused-for-cache', false);
@@ -209,7 +207,7 @@ void main() {
   // ── A lesser form is never silent ──
 
   testWidgets('Dolby Vision shown as HDR10 says so once, and Stream info says what is on screen and how the sound leaves', (t) async {
-    debugFilmSources = [debugFilmSources!.first];
+    Bed.streams = [Bed.streams!.first];
     AppSettings.audioPassthrough.set(false);
     addTearDown(() => AppSettings.audioPassthrough.set(AppSettings.passthroughStartsOn));
     Bed.exoAnswers['getStats'] = p8AsHdr10;
@@ -236,7 +234,7 @@ void main() {
   }, variant: tv);
 
   testWidgets('a film that plays as it is says nothing', (t) async {
-    debugFilmSources = [debugFilmSources!.first];
+    Bed.streams = [Bed.streams!.first];
     Bed.exoAnswers['getStats'] = {...playing, 'audioMimeType': 'audio/eac3-joc', 'audioOutputEncoding': 18};
     Bed.deviceAnswers['getPlaybackCapabilities'] = tcl;
     await Bed.openPlayer(t);
@@ -255,7 +253,7 @@ void main() {
   testWidgets('an Android TV starts with Passthrough on, and the player tells the engine so', (t) async {
     expect(AppSettings.passthroughStartsOn, isTrue);
     AppSettings.audioPassthrough.set(AppSettings.passthroughStartsOn);
-    debugFilmSources = [debugFilmSources!.first];
+    Bed.streams = [Bed.streams!.first];
     Bed.exoCalls.clear();
     await Bed.openPlayer(t);
     final said = Bed.exoCalls.where((c) => c.startsWith('setAudioPassthrough') || (c.startsWith('initialize') && c.contains('audioPassthroughEnabled')));
@@ -287,7 +285,7 @@ void main() {
   // (32 to 100 MB); the player page replaced it with 400 MB ahead and 128 MB behind, which only
   // a high-bitrate film (a 4K HDR or Dolby Vision remux) ever fills, on TVs with 2 GB in all.
   testWidgets('on Android the player leaves the read-ahead memory to the engine, also for the mpv Media3 hands over to', (t) async {
-    debugFilmSources = [debugFilmSources!.first];
+    Bed.streams = [Bed.streams!.first];
     Bed.exoCalls.clear();
     await Bed.openPlayer(t);
     final queued = [for (final c in Bed.exoCalls) if (c.startsWith('setMpvProperty')) c];
@@ -303,7 +301,7 @@ void main() {
   // `network-timeout` as Media3's patience too (SlowLinkPolicy.kt): it has to be said before the
   // video is opened, each time.
   testWidgets('the player says how long to wait for a link before it opens it, on Media3 as on mpv', (t) async {
-    debugFilmSources = [debugFilmSources!.first];
+    Bed.streams = [Bed.streams!.first];
     Bed.exoCalls.clear();
     await Bed.openPlayer(t);
     final said = Bed.exoCalls.indexWhere((c) => c.startsWith('setMpvProperty') && c.contains('name: network-timeout'));

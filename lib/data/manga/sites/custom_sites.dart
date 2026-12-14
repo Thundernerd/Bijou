@@ -7,7 +7,7 @@ import 'dart:convert';
 
 import '../../../models/manga/manga.dart';
 import '../../../models/manga/manga_chapter.dart';
-import '../../sources/film_sources/extra_scrapers.dart' show unpackJs;
+import 'unpack_js.dart' show unpackJs;
 import 'manga_site.dart';
 import 'selector_site.dart';
 

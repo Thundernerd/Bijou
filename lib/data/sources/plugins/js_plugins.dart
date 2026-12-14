@@ -1,7 +1,7 @@
 // Scraper plugins: JavaScript files from a repository you add as an addon (Settings > Addons),
 // each run in a sandboxed JavaScript engine to find the streams for a film or an episode. The
 // app ships none. A repository answers as one addon, next to your Stremio addons
-// (addons.dart); VyseTV's own sources are not touched.
+// (addons.dart).
 //
 // A repository is a `repo.json` (README.md here), a Vega provider manifest (a JSON list), or a
 // scraper list (a manifest.json with a "scrapers" list of CommonJS scrapers). Its
@@ -33,7 +33,7 @@ import '../../../core/platform/webos.dart';
 import '../../../core/platform/tizen_tv.dart';
 import '../../net.dart';
 import '../../subtitles/subtitles.dart' show SubtitleTrack, streamSubtitle;
-import '../film_sources/common.dart';
+import '../source_utils.dart';
 import 'web_crypto.dart';
 
 const _maxPlugins = 100;

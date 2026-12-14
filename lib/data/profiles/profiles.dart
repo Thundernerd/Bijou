@@ -10,7 +10,7 @@
 //
 // Changing profile happens while VyseTV runs ([swapTo], then the app reloads each of those parts:
 // screens/profiles/profile_switch.dart). Everything else is the device's and shared by every
-// profile: Downloads, this device's own settings (device.*), debrid, FebBox, media
+// profile: Downloads, this device's own settings (device.*), debrid, media
 // servers, IPTV playlists, caches and the update checks.
 
 import 'dart:async';

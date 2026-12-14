@@ -247,7 +247,7 @@ class _ResumeCardState extends State<_ResumeCard> {
     openPlayer(
       context,
       e.media,
-      again: true, // (Streaming mode off: on the source it played from last time)
+      again: true, // (On the source it played from last time)
       // (Up next: from its start; nothing of it was played)
       episode: widget.next ?? (e.season != null && e.episode != null ? PlayerEpisode(season: e.season!, number: e.episode!, name: e.episodeName) : null),
     );

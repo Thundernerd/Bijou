@@ -110,8 +110,7 @@ The video is a native mpv surface that sits behind the Flutter interface, not a 
 
 ### Where things play from
 
-- **Built-in sources.** The app works the moment it is installed. In Settings you choose the order sources are asked in and switch off the ones you don't want.
-- **Stremio addons.** Paste an addon's link and its streams show up next to everything else. Stream addons and subtitle addons are used; catalogue and metadata addons are left alone, because the catalogue is already there.
+- **Stremio addons.** Add a manifest link in Settings. Pick a stream on the sources page or choose Play best. Continue watching reuses the last stream when the addon still offers it.
 - **Scraper plugins.** JavaScript plugins from a repository you choose. Paste its link (a `repo.json`) where Stremio addons go, and its plugins' streams show with your other addons. They run in a sandbox and can't reach your own network, but they are code from someone else, so only add repositories you trust. How to write one: [lib/data/sources/plugins/README.md](lib/data/sources/plugins/README.md).
 - **P2P streaming.** Torrents play while they download. The engine (TorrServer) is inside the app and runs next to it. It fetches pieces in the order the player reads them, and when a torrent holds many files it picks the right one by name or asks you. The app asks before the first torrent plays, because P2P shows your address to the other peers.
 - **Debrid.** Real-Debrid, AllDebrid, Premiumize, Debrid-Link and TorBox, for instant links instead of P2P.
@@ -366,7 +365,7 @@ lib/
     account/             the account server client and what it keeps in step
     catalog/             TMDB and its genres
     sources/             a playable stream and where to ask for one: Stremio addons,
-                         the built-in film sources, torrents, Knaben, the debrid providers
+                         JavaScript plugins, torrents, Knaben, the debrid providers
     playback/            watch progress, intro timings, the local relay, audio focus
     subtitles/           finding, decoding and styling subtitles
     anime/  manga/  music/  audiobooks/  live_tv/  downloads/
@@ -441,7 +440,7 @@ VyseTV stands on a lot of other people's work.
 - **PlayTorrio** (GPL-3.0): the anime sources, the built-in torrent search and the debrid providers were ported from it.
 - **[nextlib](https://github.com/anilbeesetti/nextlib)** (GPL-3.0), by Anil Beesetti: the FFmpeg video decoder inside Media3 on Android TV, under `android/app/src/main/java/io/github/anilbeesetti` and `android/app/src/main/cpp/nextlib_ffvideo`.
 - **[Metrolist](https://github.com/MetrolistGroup/Metrolist)** and its **InnerTubeX** library (GPL-3.0): VyseTV's own YouTube Music lookup (`lib/data/music/yt_audio.dart`) is translated from their Kotlin.
-- **The Vyla SDK**: the film and TV sources were ported from its scrapers.
+- **The Vyla SDK** provided shared plugin and metadata helpers.
 - **Anime4K**, **ArtCNN** and **NVIDIA Image Scaling**: the upscaling shaders in `assets/shaders`.
 - **[TMDB](https://www.themoviedb.org/)**: the catalogue. This product uses the TMDB API but is not endorsed or certified by TMDB.
 - **[AniList](https://anilist.co/)**: the anime catalogue and lists.

@@ -125,13 +125,12 @@ void main() {
     expect(InputModeTracker.isKeyboardMode(page()), isTrue, reason: "an arrow: the remote's keys again");
   }, variant: tv);
 
-  // (an LG tester, 2026-11-27: he "can't edit streaming mode settings")
-  testWidgets('Settings > Playback: Streaming mode is reached with the remote and switches', (t) async {
+  testWidgets('Settings > Playback: Anime servers is reached with the remote and switches', (t) async {
     final before = AppSettings.streamingMode.value;
     addTearDown(() => AppSettings.streamingMode.value = before);
     await openSettings(t, 'Playback', part: 'Player');
     await Bed.settle(t);
-    final row = find.ancestor(of: find.text('Streaming mode'), matching: find.byType(Row)).first;
+    final row = find.ancestor(of: find.text('Anime servers'), matching: find.byType(Row)).first;
     bool onIt() {
       final node = FocusManager.instance.primaryFocus;
       return node != null && node.context != null && t.getRect(row).contains(node.rect.center);

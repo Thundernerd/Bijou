@@ -10,9 +10,7 @@ import 'package:vyse_tv/core/platform/platform_detector.dart';
 import 'package:vyse_tv/data/app_settings.dart';
 import 'package:vyse_tv/data/phone_edit/phone_settings.dart';
 import 'package:vyse_tv/data/playback/player_engine.dart';
-import 'package:vyse_tv/data/sources/film_sources/common.dart';
-import 'package:vyse_tv/data/sources/film_sources/film_sources.dart';
-import 'package:vyse_tv/data/sources/film_sources/source_settings.dart';
+import 'package:vyse_tv/data/sources/source_utils.dart';
 import 'package:vyse_tv/data/subtitles/subtitle_style.dart';
 import 'package:vyse_tv/mpv/mpv.dart' show Media, Player, SubtitleTrack;
 import 'package:vyse_tv/screens/player/player_menus.dart';
@@ -73,13 +71,13 @@ void main() {
   });
 
   testWidgets("Right held on a TV's remote (a key repeat every 50 ms): Media3 gets the first seek at once and one more, to where the keys ended", (t) async {
-    debugFilmSources = [
-      FilmSource(id: 'first', name: 'First', note: '', scraper: (_) async => const [FoundStream(url: 'http://files.test/film.mkv', type: 'mkv')]),
+    Bed.streams = [
+      FoundStream(url: 'http://files.test/film.mkv', type: 'mkv'),
     ];
     final route = Bed.http.route;
     Bed.http.route = (method, uri) => uri.host == 'files.test' ? const FakeReply(206, [0, 0, 0, 0], type: 'video/x-matroska') : route(method, uri);
     addTearDown(() {
-      debugFilmSources = null;
+      Bed.streams = null;
       Bed.http.route = route;
     });
     Bed.exoCalls.clear();
@@ -113,7 +111,6 @@ void main() {
     expect(seeks(), hasLength(2));
     await Bed.closePlayer(t);
     t.takeException(); // (Continue watching hears the progress saved as the player closes)
-    await t.pump(const Duration(seconds: 31)); // (the film sources' timers)
   }, variant: tv);
 
   testWidgets('the player on a TV is a Media3 one; ambient lighting, upscaling and the 5.1 limit are not in its menus', (t) async {

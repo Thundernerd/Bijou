@@ -1,24 +1,21 @@
-// Android TV playback, 2026-11-29 (testers: "4K plays only from MP4", "Movy shows 4K but won't
-// play it", "111477 plays nothing"):
+// Android TV playback with addon streams.
 //  - a picture too big for the TV's decoder, with a smaller quality of the same video to go to:
 //    Media3 says so (video-too-big) instead of handing it to mpv, and the player opens the smaller
 //    one at the same spot, with a line saying so. Media3 is told with each open whether there is
 //    one to go to;
 //  - a server that says it is busy (HTTP 429): said on screen while Media3 waits as it asks, and
 //    once it has given up, the rest of that source's links are passed over;
-//  - a Cinejoy server's own captions come first in the subtitle list, and the automatic pick
+//  - an addon's own captions come first in the subtitle list, and the automatic pick
 //    goes on to the next file in your language when the first one won't load.
 // As the engine tests are: the real player page, the bed standing in for the Media3 plugin, and
-// made-up film sources. No TV: what its decoder does is not something these can show.
+// made-up addon streams. No TV: what its decoder does is not something these can show.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/core/platform/platform_detector.dart';
 import 'package:vyse_tv/data/app_settings.dart';
 import 'package:vyse_tv/data/playback/playback_report.dart';
 import 'package:vyse_tv/data/playback/player_engine.dart';
-import 'package:vyse_tv/data/sources/film_sources/common.dart';
-import 'package:vyse_tv/data/sources/film_sources/film_sources.dart';
-import 'package:vyse_tv/data/sources/film_sources/source_settings.dart';
+import 'package:vyse_tv/data/sources/source_utils.dart';
 import 'package:vyse_tv/data/subtitles/subtitles.dart';
 import 'package:vyse_tv/mpv/mpv.dart';
 
@@ -41,8 +38,8 @@ void main() {
       if (uri.host == 'subs.test') {
         if (uri.path.endsWith('dead.vtt')) return FakeReply.notFound;
         final sent = Bed.http.sent['$method $uri'] ?? const {};
-        // (a Cinejoy host: only with Cinejoy's Referer)
-        if (sent['referer'] != 'https://cinejoy.pk/') return FakeReply.notFound;
+        // (a Test host: only with Test's Referer)
+        if (sent['referer'] != 'https://example.test/') return FakeReply.notFound;
         return const FakeReply(200, [87, 69, 66, 86, 84, 84, 10, 10, 48, 48, 58, 48, 49, 46, 48, 48, 48, 32, 45, 45, 62, 32, 48, 48, 58, 48, 50, 46, 48, 48, 48, 10, 72, 105, 10], type: 'text/vtt');
       }
       return route(method, uri);
@@ -52,7 +49,7 @@ void main() {
     PlayerEngine.debugOffered = null;
     Player.debugExoOnAnyPlatform = false;
     AppSettings.playerEngine.set('');
-    debugFilmSources = null;
+    Bed.streams = null;
     Bed.http.route = route;
     Bed.exoAnswers.clear();
   });
@@ -83,7 +80,7 @@ void main() {
   );
 
   testWidgets('a 4K picture the decoder refuses, with 1080p there: the player opens 1080p at the same spot and says so', (t) async {
-    debugFilmSources = [FilmSource(id: 'one', name: 'One', note: '', scraper: (_) async => [sized('film')])];
+    Bed.streams = [sized('film')];
     Bed.exoCalls.clear();
     await Bed.openPlayer(t);
     await waitForOpens(t, 1);
@@ -104,8 +101,8 @@ void main() {
   }, variant: tv);
 
   testWidgets('a link with one size: Media3 is not told of a smaller one (it hands over as before)', (t) async {
-    debugFilmSources = [
-      FilmSource(id: 'one', name: 'One', note: '', scraper: (_) async => const [FoundStream(url: 'http://files.test/only-4k.mp4', type: 'mp4', quality: '4K')]),
+    Bed.streams = [
+      FoundStream(url: 'http://files.test/only-4k.mp4', type: 'mp4', quality: '4K'),
     ];
     Bed.exoCalls.clear();
     await Bed.openPlayer(t);
@@ -114,15 +111,10 @@ void main() {
     await Bed.closePlayer(t);
   }, variant: tv);
 
-  testWidgets('a busy server: said while Media3 waits; given up, the rest of that source is passed over', (t) async {
-    debugFilmSources = [
-      FilmSource(
-        id: 'busyhost',
-        name: 'Busy host',
-        note: '',
-        scraper: (_) async => const [FoundStream(url: 'http://files.test/busy-a.mp4', type: 'mp4'), FoundStream(url: 'http://files.test/busy-b.mp4', type: 'mp4')],
-      ),
-      FilmSource(id: 'next', name: 'Next', note: '', scraper: (_) async => const [FoundStream(url: 'http://files.test/next.mp4', type: 'mp4')]),
+  testWidgets('a busy server: said while Media3 waits; the next addon stream plays after it gives up', (t) async {
+    Bed.streams = [
+      FoundStream(url: 'http://files.test/busy-a.mp4', type: 'mp4'),
+      FoundStream(url: 'http://files.test/next.mp4', type: 'mp4'),
     ];
     Bed.exoCalls.clear();
     await Bed.openPlayer(t);
@@ -138,23 +130,16 @@ void main() {
     expect(opens().length, 1);
     await ended(t, 'Source error', cause: PlayerError.serverHttp429);
     await waitForOpens(t, 2);
-    expect(opens().map(file), ['busy-a', 'next'], reason: "busy-b is the same server's: it is not asked");
+    expect(opens().map(file), ['busy-a', 'next']);
     await Bed.closePlayer(t);
   }, variant: tv);
 
-  testWidgets("a Cinejoy server's own captions first; the automatic pick goes on past one that won't load", (t) async {
-    debugFilmSources = [
-      FilmSource(
-        id: 'cj',
-        name: 'CJ',
-        note: '',
-        scraper: (_) async => [
-          FoundStream(url: 'http://files.test/cj.mp4', type: 'mp4', subtitles: [
-            streamSubtitle(1, 'Cinejoy Light', 'en', 'http://subs.test/dead.vtt'),
-            streamSubtitle(2, 'Cinejoy Light', 'en', 'http://subs.test/sub-en.vtt', headers: const {'Referer': 'https://cinejoy.pk/', 'Origin': 'https://cinejoy.pk'}),
-          ]),
-        ],
-      ),
+  testWidgets("an addon's own captions first; the automatic pick goes on past one that won't load", (t) async {
+    Bed.streams = [
+      FoundStream(url: 'http://files.test/cj.mp4', type: 'mp4', subtitles: [
+        streamSubtitle(1, 'Addon', 'en', 'http://subs.test/dead.vtt'),
+        streamSubtitle(2, 'Addon', 'en', 'http://subs.test/sub-en.vtt', headers: const {'Referer': 'https://example.test/', 'Origin': 'https://example.test'}),
+      ]),
     ];
     Bed.http.seen.clear();
     Bed.exoCalls.clear();
@@ -165,7 +150,7 @@ void main() {
     }
     final asked = [for (final s in Bed.http.seen) if (s.contains('subs.test')) s];
     expect(asked, ['GET http://subs.test/dead.vtt', 'GET http://subs.test/sub-en.vtt'], reason: "the link's own first, then the next in English");
-    expect(Bed.http.sent['GET http://subs.test/sub-en.vtt']?['referer'], 'https://cinejoy.pk/');
+    expect(Bed.http.sent['GET http://subs.test/sub-en.vtt']?['referer'], 'https://example.test/');
     await Bed.settle(t, rounds: 4);
     expect(find.textContaining("Couldn't load"), findsNothing, reason: 'the second one loaded: nothing to say');
     await Bed.closePlayer(t);

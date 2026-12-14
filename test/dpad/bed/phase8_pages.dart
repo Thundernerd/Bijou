@@ -36,7 +36,7 @@ const settingsTabs = ['Account', 'Appearance', 'Playback', 'Sources', 'Reading',
 const movedTabs = {
   'Account': ('Account', 'Profile and sign-in'),
   'Addons': ('Sources', 'Addons'),
-  'Sources': ('Sources', 'Built-in sources'),
+  'Sources': ('Sources', 'Addons'),
   'Debrid': ('Sources', 'Debrid'),
   'Subtitles': ('Playback', 'Subtitles'),
   'AI Translation': ('Reading', 'AI translation'),

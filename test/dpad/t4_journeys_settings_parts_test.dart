@@ -75,7 +75,7 @@ void main() {
     const parts = {
       'Account': ['Profile and sign-in'],
       'Playback': ['Subtitles'],
-      'Sources': ['Built-in sources', 'Addons', 'Debrid'],
+      'Sources': ['Addons', 'Debrid'],
       'Reading': ['WebNovel reader', 'AI translation'],
       'Devices & backup': ['LAN Sync', 'Backup & Restore'],
       'About': ['About VyseTV', 'Danger zone'],

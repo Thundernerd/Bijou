@@ -13,7 +13,6 @@ import '../lan_sync/lan_bubble_sync.dart';
 import '../lan_sync/lan_sync_models.dart';
 import '../profiles/profiles.dart';
 import '../sources/debrid/debrid.dart';
-import '../sources/film_sources/febbox_account.dart';
 import '../translation/translation_settings.dart';
 import 'account_sync.dart' show SyncSource;
 
@@ -57,7 +56,7 @@ abstract final class VyseBackupScopes {
     VyseBackupScopeDescriptor(
       id: credentials,
       title: 'API Keys',
-      subtitle: 'Debrid keys, FebBox token, custom TMDB key and AI Translation keys. Keep private.',
+      subtitle: 'Debrid keys, custom TMDB key and AI Translation keys. Keep private.',
       isCredential: true,
     ),
   ];
@@ -303,7 +302,6 @@ class VyseBackupDocument {
     if (credentials != null && credentials!.isNotEmpty) {
       var credCount = 0;
       if (credentials!['debrid'] is Map) credCount += (credentials!['debrid'] as Map).length;
-      if (credentials!['febbox'] is String && (credentials!['febbox'] as String).isNotEmpty) credCount++;
       if (credentials!['tmdb'] is String && (credentials!['tmdb'] as String).isNotEmpty) credCount++;
       if (credentials!['aiTranslationKeys'] is Map) {
         credCount += (credentials!['aiTranslationKeys'] as Map).length;
@@ -691,9 +689,6 @@ class VyseBackupService {
     }
     if (debrid.isNotEmpty) out['debrid'] = debrid;
 
-    final fb = await FebBox.exportTokenForBackup();
-    if (fb != null && fb.isNotEmpty) out['febbox'] = fb;
-
     final tmdb = await TmdbKey.exportKeyForBackup();
     if (tmdb != null && tmdb.isNotEmpty) out['tmdb'] = tmdb;
 
@@ -845,19 +840,6 @@ class VyseBackupService {
           warnings.add('Could not restore ${p.label} key: $e');
         }
       }
-    }
-
-    if (creds['febbox'] is String) {
-      try {
-        await FebBox.restoreTokenFromBackup(creds['febbox'] as String);
-        count++;
-      } catch (e) {
-        warnings.add('Could not restore FebBox token: $e');
-      }
-    } else if (replaceMissing) {
-      try {
-        await FebBox.signOut();
-      } catch (_) {}
     }
 
     if (creds['tmdb'] is String) {

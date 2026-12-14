@@ -31,7 +31,6 @@ import 'data/music/music_downloads.dart' show MusicDownloads;
 import 'data/sources/torrents.dart' show Torrents;
 import 'data/music/music_library.dart' show MusicLibrary;
 import 'data/sources/debrid/debrid.dart' show Debrid;
-import 'data/sources/film_sources/febbox_account.dart' show FebBox;
 import 'data/playback/watch_progress.dart';
 import 'data/trackers/tracker_hub.dart';
 import 'package:flutter/foundation.dart';
@@ -170,7 +169,7 @@ Future<void> _prepare() async {
   _safely(Badges.start);
   // Read together: each of these reads only its own saved data and the settings above, never
   // what another of them reads, and the first frame waits for all of them. One after another,
-  // every keychain read (Debrid's five, FebBox's, the TMDB key's) was a trip to the
+  // every keychain read (Debrid's five, the TMDB key's) was a trip to the
   // Android side and back before the next was even asked for; now they are all asked at once
   // (the keychain still answers them in turn) while the rest is read in the meantime.
   // (One that fails leaves its own part empty or off; the app still opens.)
@@ -190,7 +189,6 @@ Future<void> _prepare() async {
     AiTranslationSettings.reload(),
     LocalModelManager.instance.refresh(),
     Debrid.initialize(),
-    FebBox.initialize(), // (its token, from the keychain: the FebBox source is asked with one)
     TmdbKey.initialize(), // (your own TMDB key, from the keychain: TMDB is asked with it)
     Account.initialize(),
     ])

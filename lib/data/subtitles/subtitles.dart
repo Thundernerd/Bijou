@@ -36,7 +36,7 @@ class SubtitleTrack {
   /// Machine translated on demand (SubtitleCat), not a real file in this language.
   final bool translated;
 
-  /// What the file's host wants asked with it (a Cinejoy server's captions: its Referer and
+  /// What the file's host wants asked with it (a plugin's captions: its Referer and
   /// Origin; without them they answer 404). Empty for most.
   final Map<String, String> headers;
 
@@ -362,11 +362,11 @@ Future<List<SubtitleTrack>> _cinejoy(_Query q) async {
 SubtitleTrack subtitleTrack(String id, String provider, String rawLang, String url, {String release = '', String format = 'srt', Map<String, String> headers = const {}}) =>
     _track(id, provider, rawLang, url, release: release, format: format, headers: headers);
 
-/// What the id of a subtitle file that came with the link playing starts with (a film source's
+/// What the id of a subtitle file that came with the link playing starts with (a plugin's
 /// own captions, [streamSubtitle]): the player lists them first, and only while that link plays.
 const _streamId = 'stream-';
 
-/// A film source's own subtitle file for one of its links (a Cinejoy server's captions), asked
+/// A plugin's own subtitle file for one of its links, asked
 /// with [headers]. [rawLang] as the source gives it; when it says nothing ("und"), the language
 /// is read from the file's name ("albanian.vtt").
 SubtitleTrack streamSubtitle(

@@ -15,7 +15,7 @@ String? fact(List<ReportSection> sections, String section, String label) {
   return null;
 }
 
-PlaybackReport begun() => PlaybackReport.begin(title: 'Far Country', source: 'Movy', link: '4K', url: 'https://files.example/film.mkv?token=abc', engine: 'webos');
+PlaybackReport begun() => PlaybackReport.begin(title: 'Far Country', source: 'Example addon', link: '4K', url: 'https://files.example/film.mkv?token=abc', engine: 'webos');
 
 const _hdrFilm = {
   'engine': 'webos',

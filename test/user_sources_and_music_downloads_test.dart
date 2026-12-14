@@ -14,7 +14,6 @@ import 'package:vyse_tv/data/manga/sites/site_list.dart';
 import 'package:vyse_tv/data/music/music_downloads.dart';
 import 'package:vyse_tv/data/music/yt_audio.dart';
 import 'package:vyse_tv/data/sources/addons.dart';
-import 'package:vyse_tv/data/sources/film_sources/source_settings.dart';
 import 'package:vyse_tv/data/sources/plugins/js_plugins.dart';
 import 'package:vyse_tv/data/sources/plugins/plugin_index.dart';
 import 'package:vyse_tv/models/music/music_track.dart';
@@ -54,11 +53,10 @@ void main() {
       AppSettings.userSourcesOnly.set(false);
     });
 
-    test('hides built-in film, anime, manga, and knaben sources while unwrapping vyse://plugin links', () async {
+    test('hides built-in anime, manga, and knaben sources while unwrapping vyse://plugin links', () async {
       expect(normalizeRepoUrl('vyse://plugin?repo=https%3A%2F%2Fexample.com%2Frepo.json'), 'https://example.com/repo.json');
       expect(normalizeRepoUrl('vysetv://plugin?url=https://github.com/user/my-repo'), 'https://raw.githubusercontent.com/user/my-repo/HEAD/repo.json');
 
-      expect(activeFilmSources(), isNotEmpty);
       expect(animeServersFor(const Anime(id: 1, romaji: 'Test')), isNotEmpty);
       expect(MangaSites.active, isNotEmpty);
 
@@ -76,7 +74,6 @@ void main() {
 
       AppSettings.userSourcesOnly.set(true);
 
-      expect(activeFilmSources(), isEmpty);
       expect(animeServersFor(const Anime(id: 1, romaji: 'Test')), isEmpty);
       expect(MangaSites.active, isEmpty);
       expect(Addons.streamAddons.any((a) => a.manifestUrl == Addon.knaben.manifestUrl), isFalse);
