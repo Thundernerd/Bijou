@@ -14,7 +14,6 @@ import 'package:vyse_tv/data/playback/watch_progress.dart';
 import 'package:vyse_tv/data/sources/source_utils.dart';
 import 'package:vyse_tv/data/subtitles/sound_listener.dart' show debugSileroModel;
 import 'package:vyse_tv/data/subtitles/auto_sync.dart';
-import 'package:vyse_tv/data/subtitles/opening_line.dart';
 import 'package:vyse_tv/mpv/support/subtitle_cues.dart';
 import 'package:vyse_tv/data/subtitles/sound_sync.dart';
 import 'package:vyse_tv/data/subtitles/voice_activity.dart';
@@ -317,19 +316,16 @@ void main() {
       expect(saved.subtitle?['autoSync'], isTrue, reason: "as the automatic sync's: it may time it again next time");
     }, variant: desktop);
 
-    // The line every subtitle opens with (lib/data/subtitles/opening_line.dart) is in the copy
-    // the engine draws, and only there: the test above times the same file by its real lines.
-    testWidgets('the file mpv is handed opens with the line; from ten seconds on it is the downloaded file, line for line', (t) async {
+    // The copy the engine draws is the downloaded file as it came: nothing added, nothing moved.
+    testWidgets('the file mpv is handed is the downloaded file, line for line', (t) async {
       file = srt(retimed(own, 2.4, 22));
       await open(t);
       final call = Bed.videoCalls.firstWhere((c) => c.startsWith('command') && c.contains('sub-add'));
       final path = RegExp(r'sub-add, (.+?\.srt)').firstMatch(call)!.group(1)!;
       final handed = (await t.runAsync(() => File(path).readAsString()))!;
       final was = SubtitleCues.parse(file).cues, now = SubtitleCues.parse(handed).cues;
-      expect(was.where((c) => c.start < 10), isNotEmpty, reason: 'the downloaded file has lines in its first ten seconds, to be replaced');
-      expect('${now.first}', '${const SubtitleCue(0, 10, OpeningLine.text)}', reason: 'the opening line, 0:00 to 0:10');
-      expect(now.skip(1).where((c) => c.start < 10), isEmpty);
-      expect([for (final c in now.skip(1)) '$c'], [for (final c in was.where((c) => c.start >= 10)) '$c'], reason: 'same times, same words');
+      expect(was.where((c) => c.start < 10), isNotEmpty, reason: 'the downloaded file has lines in its first ten seconds, to be kept');
+      expect([for (final c in now) '$c'], [for (final c in was) '$c'], reason: 'same times, same words');
       await close(t);
     }, variant: desktop);
 
