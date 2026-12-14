@@ -11,7 +11,7 @@ import java.util.Locale
  * A server that says it is busy (HTTP 429 "too many requests", 503 "unavailable") and how long to
  * wait (Retry-After) is waited for, as it asks, instead of being asked again at once.
  *
- * 111477's links are Cloudflare Workers that allow a client a few downloads at a time: past that
+ * Some streams are Cloudflare Workers that allow a client a few downloads at a time: past that
  * they answer 429 with `Retry-After: 60` ("id busy, concurrency limit reached"). Media3's own rule
  * asked again after 0, 1 and 2 seconds, then the plugin handed the video to mpv, which asked again
  * at once, and then the next link of the same server was tried: every one of those requests landed

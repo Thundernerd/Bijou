@@ -22,13 +22,10 @@ class MainFlutterWindow: NSWindow {
     self.contentViewController = flutterViewController
     self.setFrame(windowFrame, display: true)
 
-    // The mpv player (Runner/MpvPlayer): video + PiP, and two audio-only
-    // cores (music, audiobooks).
+    // The mpv player (Runner/MpvPlayer): video + PiP, and an audio-only
+    // core (subtitle sync).
     MpvPlayerPlugin.register(with: flutterViewController.registrar(forPlugin: "MpvPlayerPlugin"))
-    MpvAudioPlayerPlugin.register(with: flutterViewController.registrar(forPlugin: "MpvAudioPlayerPlugin"))
-    MpvAudioPlayerPlugin.registerSecondary(with: flutterViewController.registrar(forPlugin: "MpvAudio2PlayerPlugin"))
-    MpvAudioPlayerPlugin.registerRadio(with: flutterViewController.registrar(forPlugin: "MpvAudio3PlayerPlugin"))
-    MpvAudioPlayerPlugin.registerListener(with: flutterViewController.registrar(forPlugin: "MpvAudioListenerPlugin"))
+    MpvAudioPlayerPlugin.register(with: flutterViewController.registrar(forPlugin: "MpvAudioListenerPlugin"))
 
     // Game controllers (lib/dpad/gamepad.dart), read once the app turns them on
     gamepads = Gamepads(messenger: flutterViewController.registrar(forPlugin: "VyseGamepads").messenger, window: self)

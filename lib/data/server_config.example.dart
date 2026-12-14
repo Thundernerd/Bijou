@@ -6,9 +6,8 @@
 // VyseTV's official builds talk to the author's server. Its address is not part of this
 // repository: a build of your own needs a server of your own.
 
-/// The account server: PocketBase with the Party hooks, as `https://accounts.example.com`
-/// (no slash at the end). Left empty, the app has no accounts and no Party; everything else
-/// works.
+/// The account server: PocketBase, as `https://accounts.example.com` (no slash at the end).
+/// Left empty, the app has no accounts; everything else works.
 const accountServer = '';
 
 /// Where your signed `latest.json` is published, asked in order (see scripts/make_update.py).

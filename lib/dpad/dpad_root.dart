@@ -88,7 +88,7 @@ Map<ShortcutActivator, VoidCallback> backBindings(VoidCallback action) => {
     SingleActivator(key, includeRepeats: false): action,
 };
 
-/// For a navigator inside a page (Music's, beside its sidebar): a page opened from a control
+/// For a navigator inside a page (beside a sidebar): a page opened from a control
 /// outside that navigator (a row of the sidebar) gives focus back to that control when it
 /// closes (R6). Opened from inside, the navigator's own restore already does that. D-pad mode
 /// only: with a mouse in charge focus is left where Flutter puts it, as before.
@@ -154,7 +154,7 @@ class DpadReturnObserver extends NavigatorObserver {
   }
 }
 
-/// A page that has pages of its own inside it (Music, beside its sidebar) answers Back before
+/// A page that has pages of its own inside it (Settings) answers Back before
 /// its section does: `DpadBackScope(onBack: ..., child: ...)`. [onBack] says true when it went
 /// back a page, false when it had nowhere to go (Back is then the section's). Whoever handles
 /// Back for the app asks [handle] first.
@@ -333,7 +333,7 @@ class _DpadRootState extends State<DpadRoot> with TickerProviderStateMixin {
       return;
     }
     final now = clock.now();
-    // A held arrow speeds up, or a long list (a portal's thousands of channels) would take an
+    // A held arrow speeds up, or a long list (thousands of items) would take an
     // age: the steady pace for the first second, then twice as fast, and from three seconds on
     // three items a step.
     final held = _heldArrow == null ? Duration.zero : now.difference(_heldSince);
@@ -431,8 +431,7 @@ class _DpadRootState extends State<DpadRoot> with TickerProviderStateMixin {
     final node = FocusManager.instance.primaryFocus;
     TvTextInput.focused(node?.context?.findAncestorStateOfType<EditableTextState>() != null);
     // An LG or a Samsung TV says nothing of its on-screen keyboard (no inset), which covers the
-    // lower half: a text box focused low on the page sat under it (a Samsung tester, Manga's
-    // search, 2026-11-27). It goes up to the top part of the page.
+    // lower half: a text box focused low on the page needs to move above it.
     final box = node?.context;
     if (LinuxTv.isTv && box != null && box.findAncestorStateOfType<EditableTextState>() != null) {
       // (two frames on: the reveal has started its own scroll by then, and this one replaces it)
@@ -533,7 +532,7 @@ class _DpadRootState extends State<DpadRoot> with TickerProviderStateMixin {
     }
     // Left on a page another page covers, where nothing can take it: the page on top instead.
     // A dialog that closes gives focus back to the page it was opened from, and a choice in it
-    // can have opened a page over that one meanwhile (Library or Message on a Party profile).
+    // can have opened a page over that one meanwhile.
     final top = _pageOnTop(scope);
     if (top != null) {
       scope = top;
@@ -609,7 +608,7 @@ class _DpadRootState extends State<DpadRoot> with TickerProviderStateMixin {
   }
 
   /// The page [node] is on, for the watchdog's line: the first widget named like a page
-  /// (DetailsPage, MusicShell, a sheet, a dialog) inside it when it is a page's own scope,
+  /// (DetailsPage, AppShell, a sheet, a dialog) inside it when it is a page's own scope,
   /// else above it.
   static String _pageOf(FocusNode? node) {
     final context = node?.context;

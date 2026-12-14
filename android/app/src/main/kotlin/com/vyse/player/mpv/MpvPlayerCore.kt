@@ -39,7 +39,7 @@ import kotlinx.coroutines.sync.withLock
  * - Video (default): [context] is the host Activity, which is needed for the
  *   SurfaceView/window hierarchy, display refresh-rate reads and frame-rate
  *   matching.
- * - Audio-only ([audioOnly]): the music core. Built on the application
+ * - Audio-only ([audioOnly]): the sound-only core. Built on the application
  *   context (no Activity dependency, so it survives activity teardown);
  *   never creates a surface, view, or frame-rate manager, and mpv is
  *   configured before init to never open a video output (`vid=no`,
@@ -820,7 +820,7 @@ class MpvPlayerCore private constructor(
 
   /** Same semantics as Activity.runOnUiThread, without needing an Activity. */
   // ── VyseTV addition: video in a sub-rectangle of the window ──
-  // Upstream only plays full screen; VyseTV also shows video in watch-party tiles.
+  // Upstream only plays full screen; VyseTV also shows video in a tile (a preview, the mini player).
   // Dart's Video widget reports its bounds (physical px, Flutter view origin),
   // and the whole container (video plane + OSD plane) moves there. Full screen
   // is just the rect that covers the window.
@@ -1193,7 +1193,7 @@ class MpvPlayerCore private constructor(
                   decoderOptions.putAll(initialDecoderEntries(Build.VERSION.SDK_INT))
                   setOption("vd-lavc-o", decoderOptions.compose())
                   // mpv's default hwdec-codecs leaves out mpeg2video, so
-                  // broadcast MPEG-2 (Live TV at Original quality) would decode
+                  // broadcast MPEG-2 would decode
                   // in software and leave the plane for a GL vo, where 1080i with
                   // deinterlacing falls behind on Fire TV-class CPUs (#2748). The
                   // hardware decoder deinterlaces by itself and stays on the
@@ -2448,7 +2448,7 @@ class MpvPlayerCore private constructor(
     Log.e(TAG, "MPV video output failed during $reason", error)
     // Same terminal playback-error envelope as the other Android player.
     // Do not claim that the native call finished or retire its surfaces here.
-    // The audio-only core has no video output to lose, and telling the music
+    // The audio-only core has no video output to lose, and telling the audio
     // delegate its video output failed would be a lie about what broke.
     if (!audioOnly) {
       delegate?.onEvent(

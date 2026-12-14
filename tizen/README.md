@@ -80,8 +80,8 @@ connected (its DUID is filled in), and sign the package again with it:
 - The second round on the same set (27 November, later): a 4K film after a while of browsing
   ended the app (the TV's out-of-memory killer); music looked songs up and never played them;
   catalogues and lists were slow; season numbers sat over Play and Save, and "History" was cut
-  to "Historv"; the hero's picture came seconds after its words; an id under every Live TV
-  channel; two outlines on the playing channel; the keyboard over Manga's search. Changed since,
+  to "Historv"; the hero's picture came seconds after its words.
+  Changed since,
   not yet tried there: the app is laid out at 960 by 540 points as on an Android TV
   (`App.cs` sets the scale; Samsung's engine gave a TV 1.6, so 1200 by 675) and text at the
   app's own size; while a film plays, the pictures nothing shows are let go (the TV's player
@@ -167,13 +167,6 @@ What is proven, and what is not:
   - Whether its player counts an HLS film's time from 0. The pieces' timestamps start 10 s in,
     as FFmpeg's own HLS does.
   - How fast the sound is made Dolby Digital on its processor.
-
-## A party
-
-Voice calls go through Samsung's own WebRTC for Tizen (`flutter_webrtc_tizen`): a TV with no
-microphone is in the call listening; one with a USB microphone talks (the recorder privilege).
-The party's sounds play through Tizen's WAV player, as a notification's sound, so they never
-take the film's player.
 
 ## Not in the Samsung build
 

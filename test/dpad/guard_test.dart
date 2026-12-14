@@ -56,44 +56,21 @@ const rawTaps = [
       'Picture-in-picture on a desktop: a double click on the small window brings the full one back. Its "Back to the full window" button is a focus stop, and Escape does the same.'),
   Reviewed('lib/screens/shell/intro_screen.dart', 'child: GestureDetector(', 1,
       'The intro: a tap anywhere skips it. So does OK, Space or Back.'),
-  Reviewed('lib/screens/live_tv/live_tv_player_page.dart', 'child: GestureDetector(', 1,
-      'The Live TV picture: a click shows or hides the controls and a double click is full screen; with keys that is OK and F.'),
-  Reviewed('lib/screens/live_tv/portal_browser_player.dart', 'child: GestureDetector(', 1,
-      'The portal browser picture: the same. To a D-pad the pane is one focus stop and OK on it is full screen.'),
-  Reviewed('lib/screens/live_tv/portal_browser_page.dart', 'return GestureDetector(', 1,
-      'The pane search box: a click anywhere in the box puts the caret in its text field, which is the focus stop.'),
-  Reviewed('lib/screens/manga/manga_reader_page.dart', 'Widget _scrollView(List<String> pages, double top) => GestureDetector(', 1,
-      'The reader in scroll mode: a tap on the page shows or hides its bar. With keys, holding OK (or Menu) brings the bar up and Back hides it.'),
-  Reviewed('lib/screens/novel/novel_reader_page.dart', 'builder: (context, constraints) => GestureDetector(', 1,
-      'The novel reader: a tap on the page turns it or shows the bar. With keys, Up and Down scroll, Left and Right change chapter, OK brings the bar up and Back leaves (its own key handler).'),
   Reviewed('lib/screens/home/home_page.dart', 'child: Listener(', 1,
       'Home\'s pointer scrolling (wheel, drag, trackpad) and the idle timer. No taps: a D-pad scrolls Home by moving focus.'),
   Reviewed('lib/screens/shell/shell.dart', 'child: GestureDetector(', 1,
       'The shade behind the open rail: a touch outside closes the rail. With a D-pad the rail closes when focus leaves it.'),
-  Reviewed('lib/screens/manga/manga_reader_page.dart', 'builder: (context, c) => GestureDetector(', 1,
-      'The reader in page mode: a tap on the left or right third turns the page, in the middle shows or hides the bar. With keys, Left and Right turn pages and holding OK (or Menu) brings the bar up.'),
-  Reviewed('lib/screens/party/party_live_player.dart', 'child: GestureDetector(', 1,
-      'The picture of a room\'s Live TV: a click shows or hides its controls. To a D-pad the tile is one focus stop and OK fills the window; there OK brings the controls up and Back hides them.'),
-  Reviewed('lib/screens/party/party_music_view.dart', 'child: GestureDetector(', 1,
-      'The host\'s seek line of a room\'s music: a pointer clicks or drags along it. It is a focus stop of its own (Left and Right seek five seconds, further when held).'),
-  Reviewed('lib/screens/party/party_strip.dart', 'builder: (context, on, _) => GestureDetector(', 1,
-      'Hold to talk: it works for as long as it is held, so it is not a Pressable. It is a focus stop, and holding OK on it holds it.'),
-  Reviewed('lib/screens/party/party_strip.dart', 'child: Listener(', 1,
-      'The same button: the pointer going down and coming up. With a D-pad that is OK going down and coming up.'),
 ];
 
 /// Pressables a D-pad passes over (`focusable: false`), each with what it uses instead.
 const passedOver = [
   Reviewed('lib/widgets/media_rows.dart', 'focusable: false,', 1, 'A row\'s paging arrows. A D-pad pages a row by moving along it.'),
-  Reviewed('lib/screens/novel/novels_page.dart', 'focusable: false,', 1, 'A saved novel\'s small remove button. With a D-pad, holding OK on the novel removes it.'),
   Reviewed('lib/widgets/hero_carousel.dart', 'focusable: false,', 1, 'The hero\'s slide dots (4 px each). Slides are browsed in the spotlight: Up from the hero, then Left and Right.'),
   Reviewed('lib/screens/home/continue_watching.dart', 'focusable: false,', 1,
       'The ✓ and × on a Continue watching card, shown under the mouse. Holding OK on the card opens a menu with the same two (t2_controls_test).'),
   Reviewed('lib/screens/player/player_episodes.dart', 'focusable: false,', 1,
       'The tick at the end of an episode row (watched or not), for a pointer. Holding OK on the row marks it (t4_journeys_watched_test).'),
   Reviewed('lib/widgets/tv.dart', 'focusable: false,', 1, 'TV M3\'s carousel dots (8 dp each), for a mouse. Slides are browsed in the spotlight: Up from the hero, then Left and Right.'),
-  Reviewed('lib/screens/manga/manga_widgets.dart', 'focusable: false,', 1, 'The × on a manga card. Holding OK on the card removes it.'),
-  Reviewed('lib/widgets/audiobook_widgets.dart', 'focusable: false,', 1, 'The × on a Continue listening book. Holding OK on the card removes it.'),
 ];
 
 /// `autofocus: true` in the files of finished phases.
@@ -108,56 +85,24 @@ const autofocus = <Reviewed>[
   Reviewed('lib/screens/player/sources_page.dart', 'autofocus: true,', 1, 'The same handler on the sources page.'),
   Reviewed('lib/screens/profile/account_sheet.dart', 'autofocus: true,', 2,
       'The sign-in sheet opens with the caret in its first box (the code, or the new password), as a form should. Arrows leave the box.'),
-  Reviewed('lib/widgets/dialogs/debrid_consent.dart', "TextButton(autofocus: true, onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),", 1,
-      'The safe answer is the one Enter gives.'),
   Reviewed('lib/screens/shell/shell.dart', "TextButton(autofocus: true, onPressed: () => Navigator.pop(ctx, false), child: const Text('Stay')),", 1,
       'Leave VyseTV? (an LG or a Samsung TV, Back at Home): the safe answer is the one Enter gives.'),
   Reviewed('lib/screens/player/player_chrome.dart', 'autofocus: true,', 1,
       'Play: where a D-pad lands when the controls of the player come up. The picture holds focus until then, so it takes nothing by itself.'),
   Reviewed('lib/screens/player/player_page.dart', 'autofocus: true, // with a D-pad, the controls start here when they come up', 1,
       'The same, for the Play button a narrow screen has in the middle of the picture.'),
-  Reviewed('lib/screens/player/player_page.dart', 'autofocus: true,', 1,
-      'Picture-in-picture on a desktop: the key handler of the small window (Escape, Space). Not a focus stop.'),
+  Reviewed('lib/screens/player/player_page.dart', 'autofocus: true,', 2,
+      'Picture-in-picture on a desktop: the key handler of the small window (Escape, Space). And the player\'s own key handler, which holds focus while the controls are hidden. Neither is a focus stop.'),
   Reviewed('lib/screens/player/subtitle_sync_panel.dart', 'autofocus: true, // with a D-pad the panel opens here', 1,
       'The Play button of the sync panel: where a D-pad lands when the panel opens. Inside a region it is only a mark.'),
   Reviewed('lib/screens/player/subtitle_sync_panel.dart', '? _findBox(autofocus: true)', 1,
       'On a short screen the "find a line" box replaces a row when its button is pressed: the caret goes into the box that was asked for.'),
   Reviewed('lib/screens/shell/intro_screen.dart', 'autofocus: true,', 1,
       'The intro listening for the keys that skip it. Not a focus stop: there is nothing on it to press.'),
-  Reviewed('lib/screens/live_tv/live_tv_player_page.dart', 'autofocus: true,', 1,
-      'The Live TV picture: focus rests on it while the controls are hidden (Up and Down change channel). Not a focus stop.'),
-  Reviewed('lib/screens/servers/server_sign_in.dart', "_Field(controller: _user, label: 'Username', hint: 'Your name on the server', icon: Icons.person_outline_rounded, autofocus: true, onSubmit: _login),", 1,
-      'The login step of the server sign-in opens with the caret in Username, as a form should. Arrows leave the box.'),
-  Reviewed('lib/screens/servers/servers_page.dart', 'autofocus: true,', 1,
-      'The PIN box of a Plex Home profile: the box is the one thing in its dialog.'),
-  Reviewed('lib/screens/profile/profile_page.dart', 'autofocus: true,', 7,
-      'Seven boxes that are about one text field and open with the caret in it: the new display name, the font search, the word that confirms deleting the account, your torrent trackers (Down leaves it with the caret at the end), your FebBox token, your TMDB key, and your own DNS-over-HTTPS server.'),
-  Reviewed('lib/screens/audiobooks/audiobook_player_page.dart', 'autofocus: true,', 1,
-      'The audiobook player itself: with a mouse in charge focus rests on the page (Left and Right skip 30 seconds). Not a focus stop: a D-pad is put straight on its controls.'),
-  Reviewed('lib/screens/music/music_player_page.dart', 'autofocus: true,', 1,
-      'The same for the music player (Left and Right seek five seconds).'),
-  Reviewed('lib/screens/novel/novel_reader_page.dart', 'autofocus: true,', 1,
-      'The novel reader: focus rests on the page while reading (its keys scroll and change chapter). Not a focus stop.'),
-  Reviewed('lib/screens/manga/manga_reader_page.dart', 'autofocus: true,', 1,
-      'The reader: focus rests on the page while reading (the arrows turn pages). Not a focus stop.'),
-  Reviewed('lib/screens/manga/manga_details_page.dart', 'autofocus: true,', 1,
-      'The page-wide key handler of a manga series (Escape leaves), holding focus while a mouse is in charge. Not a focus stop.'),
-  Reviewed('lib/screens/audiobooks/audiobooks_page.dart', 'autofocus: true,', 1,
-      'Audiobooks opens with the caret in its search box, as Search does. Arrows leave the box.'),
-  Reviewed('lib/screens/music/music_ui.dart', "TextField(controller: _name, autofocus: true, maxLength: 80, decoration: _field('Name'), onSubmitted: (_) => _save()),", 1,
-      'The "new playlist" box opens with the caret in its name field, as a form should.'),
-  Reviewed('lib/screens/party/party_music_room.dart', 'child: Focus(autofocus: true, child: view),', 1,
-      'A room\'s music filling the window: the key handler (Back returns to the room, Space pauses) holding focus while a mouse is in charge. Not a focus stop: a D-pad is put on its buttons.'),
-  Reviewed('lib/screens/party/party_music_room.dart', 'autofocus: true,', 1,
-      'The "music for the room" picker opens with the caret in its search box, as Search does. Arrows leave the box.'),
-  Reviewed('lib/screens/party/party_widgets.dart', 'autofocus: true,', 2,
-      'Two boxes that are about one text field and open with the caret in it: the link of a picture, and a line of text to change (a name, a bio).'),
-  Reviewed('lib/screens/party/room_page.dart', 'autofocus: true,', 2,
-      'The "edit room" box opens with the caret in the room\'s name. And the "press a key" box of push to talk: the sentence in it is what waits for the key (a remote\'s Back cancels, as Escape does).'),
-  Reviewed('lib/screens/party/rooms_view.dart', "PartyField(controller: _name, label: 'Name', hint: 'Movie night', maxLength: 40, autofocus: true, onSubmit: _create),", 1,
-      'Creating a room opens with the caret in its name, as a form should. Arrows leave the box.'),
-  Reviewed('lib/screens/party/rooms_view.dart', 'autofocus: true,', 1,
-      'Joining by code opens with the caret in the code box: the box is the one thing to fill in.'),
+  Reviewed('lib/screens/profile/profile_page.dart', 'autofocus: true,', 6,
+      'Six boxes that are about one text field and open with the caret in it: the new display name, the font search, the word that confirms deleting the account, your torrent trackers (Down leaves it with the caret at the end), your TMDB key, and your own DNS-over-HTTPS server.'),
+  Reviewed('lib/screens/profile/avatar_picker.dart', 'autofocus: true,', 1,
+      'The link of a picture: the box is about one text field, and opens with the caret in it.'),
 ];
 
 void _check(String kind, List<Reviewed> reviewed, {required bool everyFile}) {
@@ -210,23 +155,12 @@ void main() {
   });
 
   test('the tests and the kit keep out of lib/services and lib/models', () {
-    // The one way in that is allowed: the bed names a few plain data types (a song, a manga and
-    // its chapters, an audiobook and its chapters) so it can hand made-up ones to the pages that take one. Their shapes
-    // came from the analyzer's own messages, not from reading the files. Nothing else in the
-    // tests, the kit or the tool may import from either folder.
-    const allowed = {
-      "import 'package:vyse_tv/models/audiobook/audiobook_model.dart';",
-      "import 'package:vyse_tv/models/manga/manga.dart';",
-      "import 'package:vyse_tv/models/manga/manga_chapter.dart';",
-      "import 'package:vyse_tv/models/music/music_track.dart';",
-    };
+    // lib/services and lib/models are gone: nothing may bring an import of them back.
     final bad = <String>[];
     for (final root in const ['test/dpad', 'lib/dpad', 'tool']) {
       for (final f in Directory(root).listSync(recursive: true).whereType<File>().where((f) => f.path.endsWith('.dart'))) {
-        final bed = f.path.replaceAll('\\', '/').endsWith('test/dpad/harness.dart');
         for (final line in f.readAsLinesSync()) {
           if (line.startsWith('import') && (line.contains('vyse_tv/services/') || line.contains('vyse_tv/models/') || line.contains("'../../services/") || line.contains("'../../models/"))) {
-            if (bed && allowed.contains(line.trim())) continue;
             bad.add('${f.path}: $line');
           }
         }

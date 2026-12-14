@@ -61,22 +61,18 @@ void main() {
     expect(AppSettings.contentWarning.value, was);
   }, variant: tv);
 
-  // Settings cut from fifteen tabs to seven (the user, 2026-12-11: "the settings, feel
-  // overwhelming, its cluttered, and has too much, simplify it somehow"). Nothing was dropped:
-  // the old tabs are parts of the new ones.
-  testWidgets('seven tabs, each a list of parts; every old tab is a part of one', (t) async {
+  testWidgets('settings tabs group related parts', (t) async {
     await openProfile(t);
     for (final tab in settingsTabs) {
       expect(find.descendant(of: find.byType(ProfilePage), matching: find.widgetWithText(Pressable, tab)), findsWidgets, reason: tab);
     }
-    for (final old in ['Danger Zone', 'LAN Sync', 'Subtitles', 'Debrid', 'Usenet', 'Telegram', 'AI Translation']) {
+    for (final old in ['Danger Zone', 'LAN Sync', 'Subtitles', 'Debrid']) {
       expect(find.descendant(of: find.byType(ProfilePage), matching: find.widgetWithText(Pressable, old)), findsNothing, reason: '$old is no tab now');
     }
     const parts = {
-      'Account': ['Profile and sign-in', 'Party profile'],
+      'Account': ['Profile and sign-in'],
       'Playback': ['Subtitles'],
-      'Sources': ['Built-in sources', 'Addons', 'Debrid', 'Usenet', 'Telegram'],
-      'Reading': ['WebNovel reader', 'AI translation'],
+      'Sources': ['Addons', 'Debrid'],
       'Devices & backup': ['LAN Sync', 'Backup & Restore'],
       'About': ['About VyseTV', 'Danger zone'],
     };
@@ -101,9 +97,7 @@ void main() {
   testWidgets('a link from elsewhere opens Settings on its part', (t) async {
     for (final (page, title) in [
       (const ProfilePage(addons: true), 'Back to Sources'),
-      (const ProfilePage(partyProfile: true), 'Back to Account'),
       (const ProfilePage(backup: true), 'Back to Devices & backup'),
-      (const ProfilePage(translation: true), 'Back to Reading'),
     ]) {
       await Bed.pumpShell(t);
       await Bed.push(t, page);

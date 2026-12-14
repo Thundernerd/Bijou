@@ -19,7 +19,11 @@ Future<void> openProfile(WidgetTester t) async {
     final item = find.descendant(of: find.byType(BottomBar), matching: find.text('Profile'));
     // (the sliding bar: slid along to it; the bar with More has it in view)
     final bar = find.descendant(of: find.byType(BottomBar), matching: find.byType(Scrollable));
-    if (bar.evaluate().isNotEmpty) await t.scrollUntilVisible(item, 200, scrollable: bar);
+    if (bar.evaluate().isNotEmpty) {
+      await t.scrollUntilVisible(item, 200, scrollable: bar);
+      await t.ensureVisible(item);
+      await t.pump(); // its last slide into view, drawn before the tap
+    }
     await t.tap(item);
   } else {
     await t.tap(find.descendant(of: find.byType(SideRail), matching: find.byType(Avatar)));
@@ -28,21 +32,16 @@ Future<void> openProfile(WidgetTester t) async {
   expect(find.byType(ProfilePage), findsOneWidget);
 }
 
-/// Settings' seven tabs (2026-12-11: fifteen became seven, each a list of parts).
-const settingsTabs = ['Account', 'Appearance', 'Playback', 'Sources', 'Reading', 'Devices & backup', 'About'];
+const settingsTabs = ['Account', 'Appearance', 'Playback', 'Sources', 'Devices & backup', 'About'];
 
 /// Where each of the old tabs went: its new tab and part. A test that opens an old tab by its
 /// name (with no part of its own) lands on the same settings as before.
 const movedTabs = {
   'Account': ('Account', 'Profile and sign-in'),
-  'Party profile': ('Account', 'Party profile'),
   'Addons': ('Sources', 'Addons'),
-  'Sources': ('Sources', 'Built-in sources'),
+  'Sources': ('Sources', 'Addons'),
   'Debrid': ('Sources', 'Debrid'),
-  'Usenet': ('Sources', 'Usenet'),
-  'Telegram': ('Sources', 'Telegram'),
   'Subtitles': ('Playback', 'Subtitles'),
-  'AI Translation': ('Reading', 'AI translation'),
   'LAN Sync': ('Devices & backup', 'LAN Sync'),
   'Backup & Restore': ('Devices & backup', 'Backup & Restore'),
   'About': ('About', 'About VyseTV'),

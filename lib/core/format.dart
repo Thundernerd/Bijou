@@ -17,6 +17,14 @@ String fmtCompact(int n) => n >= 1000000
         ? '${(n / 1000).toStringAsFixed(n >= 10000 ? 0 : 1)}K'
         : '$n';
 
+/// 1:05, 1:02:07
+String fmtClock(Duration d) {
+  final s = d.inSeconds;
+  final h = s ~/ 3600, m = (s % 3600) ~/ 60, sec = s % 60;
+  final ss = sec.toString().padLeft(2, '0');
+  return h > 0 ? '$h:${m.toString().padLeft(2, '0')}:$ss' : '$m:$ss';
+}
+
 String fmtMoney(int n) => '\$${fmtCompact(n)}';
 
 /// 40,002
@@ -29,9 +37,3 @@ String fmtThousands(int n) {
   }
   return b.toString();
 }
-
-/// Whether [text] is an id rather than words: hexadecimal digits (and dashes) with a number in
-/// them, like `e9ec1f9a6` or a UUID. Some IPTV portals put one where a programme's title or a
-/// channel's category goes (a Samsung tester saw `e9ec1f9a6` under every channel), and it is
-/// left out wherever such a line is shown.
-bool looksLikeId(String text) => RegExp(r'^(?=.*\d)[0-9a-f-]{6,64}$', caseSensitive: false).hasMatch(text.trim());

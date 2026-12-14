@@ -37,16 +37,13 @@ import com.vyse.player.TvDetection
 import com.vyse.player.exoplayer.DoviBridge
 import com.vyse.player.exoplayer.ExoPlayerPlugin
 import com.vyse.player.exoplayer.VideoDecodeCheck
-import com.vyse.player.mpv.MpvAudioPlayerPlugin
 import com.vyse.player.mpv.MpvPlayerPlugin
 import com.vyse.player.shared.DeviceQuirks
-import com.vyse.vyse_tv.nowplaying.NowPlayingBridge
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.android.FlutterTextureView
 import io.flutter.embedding.android.RenderMode
 import io.flutter.embedding.android.TransparencyMode
 import io.flutter.embedding.engine.FlutterEngine
-import io.flutter.embedding.engine.FlutterEngineCache
 import io.flutter.embedding.engine.FlutterShellArgs
 import io.flutter.plugin.common.MethodChannel
 import androidx.core.content.FileProvider
@@ -75,7 +72,6 @@ class MainActivity : FlutterActivity() {
   // Voice search (lib/widgets/voice_search.dart): the answer waiting for Android's "Speak now"
   private var pendingVoice: MethodChannel.Result? = null
   private var pendingFile: MethodChannel.Result? = null
-  private var pendingFileIsBook = false
 
   private fun speechIntent(prompt: String?): Intent =
     Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
@@ -100,7 +96,6 @@ class MainActivity : FlutterActivity() {
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
-    alive++
     super.onCreate(savedInstanceState)
     extractDeepLink(intent)?.let { pendingDeepLink = it }
     if (TvDetection.isTv(this)) installTextEditorProxy()
@@ -116,32 +111,6 @@ class MainActivity : FlutterActivity() {
     } else {
       pendingDeepLink = link
     }
-  }
-
-  // ── Music and audiobooks after the app's screen is closed (phones and tablets) ──
-  //
-  // The app's Dart, and the players it drives, live in Flutter's engine, which an activity
-  // otherwise takes with it when it goes: swiped away from the recent apps, the song stopped and
-  // its notification stayed. On a phone the engine is the app's own (kept in Flutter's cache),
-  // handed to each new screen, and let go with the screen only when nothing plays
-  // (nowplaying/NowPlayingBridge); otherwise the media service lets it go when playback ends.
-  // A TV keeps Flutter's own way: nothing plays there outside the app.
-  override fun provideFlutterEngine(context: Context): FlutterEngine? {
-    if (TvDetection.isTv(this)) return null
-    FlutterEngineCache.getInstance().get(KEPT_ENGINE)?.let { return it }
-    @Suppress("DEPRECATION")
-    val engine = FlutterEngine(applicationContext, flutterShellArgs.toArray(), true, shouldRestoreAndSaveState())
-    FlutterEngineCache.getInstance().put(KEPT_ENGINE, engine)
-    return engine
-  }
-
-  override fun shouldDestroyEngineWithHost(): Boolean {
-    if (TvDetection.isTv(this)) return super.shouldDestroyEngineWithHost()
-    if (FlutterEngineCache.getInstance().get(KEPT_ENGINE) == null) return super.shouldDestroyEngineWithHost()
-    // (a rotation, or something playing or paused with its notification up: the engine stays)
-    if (isChangingConfigurations || NowPlayingBridge.active) return false
-    FlutterEngineCache.getInstance().remove(KEPT_ENGINE)
-    return true
   }
 
   // ── How Flutter draws, chosen before it starts (upstream's activity) ──
@@ -495,16 +464,9 @@ class MainActivity : FlutterActivity() {
     super.configureFlutterEngine(flutterEngine)
     flutterEngine.plugins.add(MpvPlayerPlugin())
     flutterEngine.plugins.add(ExoPlayerPlugin())
-    flutterEngine.plugins.add(MpvAudioPlayerPlugin())
-    // VyseTV: second audio-only core so audiobooks keep their own track next to music
-    flutterEngine.plugins.add(MpvAudio2PlayerPlugin())
-    // VyseTV: third audio-only core dedicated to live radio playback
-    flutterEngine.plugins.add(MpvAudio3PlayerPlugin())
-    // VyseTV: a third that plays nothing out loud: it decodes a video's sound for subtitle sync
+    // VyseTV: the listener plays nothing out loud: it decodes a video's sound for subtitle sync
     flutterEngine.plugins.add(MpvAudioListenerPlugin())
     externalPlayerChannel.attach(flutterEngine.dartExecutor.binaryMessenger)
-    // VyseTV: music and audiobooks in the media notification and on the lock screen (phones)
-    NowPlayingBridge.attach(flutterEngine.dartExecutor.binaryMessenger, this)
 
     // VyseTV: game controllers (see dispatchGenericMotionEvent). The app says whether its
     // setting has them on, at its start and whenever that changes.
@@ -640,13 +602,11 @@ class MainActivity : FlutterActivity() {
     // tablets; many TVs have none, and then the app asks for a path instead); what is picked is
     // copied into the app's cache under its own name and that path is answered, so no storage
     // permission is needed and the name's language ("Film.en.srt") still counts.
-    // "pickBook": the same for a book of your own (an EPUB, for Novels): a bigger file is let in.
     MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "vyse/files").setMethodCallHandler { call, result ->
-      if (call.method != "pickSubtitle" && call.method != "pickBook") {
+      if (call.method != "pickSubtitle") {
         result.notImplemented()
         return@setMethodCallHandler
       }
-      pendingFileIsBook = call.method == "pickBook"
       val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
         .addCategory(Intent.CATEGORY_OPENABLE)
         .setType("*/*")
@@ -785,9 +745,8 @@ class MainActivity : FlutterActivity() {
         return
       }
       // (copied off the main thread: a file on a cloud drive downloads as it is read)
-      val book = pendingFileIsBook
       Thread {
-        val copied = runCatching { copyPicked(uri, book) }
+        val copied = runCatching { copyPicked(uri) }
         runOnUiThread {
           copied.fold(
             onSuccess = { answer.success(it) },
@@ -803,8 +762,8 @@ class MainActivity : FlutterActivity() {
   }
 
   /** A picked document, copied into cache/picked under its own name: its path. */
-  private fun copyPicked(uri: android.net.Uri, book: Boolean = false): String {
-    val unnamed = if (book) "book.epub" else "subtitle.srt"
+  private fun copyPicked(uri: android.net.Uri): String {
+    val unnamed = "subtitle.srt"
     var name = unnamed
     contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
       if (c.moveToFirst()) c.getString(0)?.takeIf { it.isNotBlank() }?.let { name = it }
@@ -823,8 +782,8 @@ class MainActivity : FlutterActivity() {
           val n = src.read(buf)
           if (n < 0) break
           total += n
-          if (total > (if (book) MAX_BOOK_BYTES else MAX_PICKED_BYTES)) {
-            throw IllegalStateException(if (book) "That file is too big to be a book." else "That file is too big for a subtitle.")
+          if (total > MAX_PICKED_BYTES) {
+            throw IllegalStateException("That file is too big for a subtitle.")
           }
           dst.write(buf, 0, n)
         }
@@ -837,7 +796,6 @@ class MainActivity : FlutterActivity() {
     externalPlayerChannel.dispose()
     watchGamepads(false)
     super.onDestroy()
-    alive--
   }
 
   // ── Picture-in-picture ──
@@ -900,41 +858,21 @@ class MainActivity : FlutterActivity() {
     return builder.build()
   }
 
-  /** Audiobooks' own mpv audio core (upstream ships one; VyseTV needs two). */
-  class MpvAudio2PlayerPlugin : MpvPlayerPlugin(channelBase = "vyse/mpv_audio_player_2", audioOnly = true)
-
-  /** Radios' own mpv audio core (`vyse/mpv_audio_player_3`), independent of music and audiobooks. */
-  class MpvAudio3PlayerPlugin : MpvPlayerPlugin(channelBase = "vyse/mpv_audio_player_3", audioOnly = true)
-
   /** Decodes stretches of a video's sound to a file (ao=pcm) for subtitle sync by ear. */
   class MpvAudioListenerPlugin : MpvPlayerPlugin(channelBase = "vyse/mpv_audio_listener", audioOnly = true)
 
   companion object {
-    /** Screens of the app open now (the media service lets the kept engine go only with none). */
-    @Volatile private var alive = 0
-
     /**
      * Whether the app's controller setting is on (lib/dpad/gamepad.dart says so once, at its
-     * start). Kept with the engine rather than the screen: on a phone the engine outlives it.
+     * start). Kept outside the screen, so that a new one starts with it.
      */
     private var gamepadOn = false
-
-    private const val KEPT_ENGINE = "vyse_main"
-
-    /** Nothing plays and no screen of the app is open: the engine kept for playing goes. */
-    fun releaseKeptEngineIfClosed() {
-      if (alive > 0) return
-      val engine = FlutterEngineCache.getInstance().get(KEPT_ENGINE) ?: return
-      FlutterEngineCache.getInstance().remove(KEPT_ENGINE)
-      engine.destroy()
-    }
 
     private const val TAG = "VyseMainActivity"
 
     private const val VOICE_REQUEST = 7301
     private const val FILE_REQUEST = 7302
     private const val MAX_PICKED_BYTES = 20L shl 20
-    private const val MAX_BOOK_BYTES = 400L shl 20
 
     // about 2.2 GB: above what 2 GB boxes report, below 3 GB ones (upstream's line)
     private const val LOW_MEM_THRESHOLD_BYTES = 2252L shl 20

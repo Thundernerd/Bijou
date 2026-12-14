@@ -157,7 +157,6 @@ add_subdirectory("runner")
 # them to the application.
 include(flutter/generated_plugins.cmake)
 
-# Embedded local GGUF offline translation runtime (llama.cpp) on Windows x64.
 add_subdirectory("llama")
 
 

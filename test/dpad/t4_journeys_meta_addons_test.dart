@@ -1,7 +1,7 @@
 // Stremio metadata addons, with a remote (arrows, OK, Back), on a TV and on a phone: Settings >
 // Addons (TMDB built in and on; a metadata addon installed from its link), Home with TMDB on and
 // off, Discover on an addon's catalog, search across TMDB and the addons, an addon title's
-// details and episodes, playing it with Streaming mode off and on, and your lists.
+// details and episodes, opening its sources, and your lists.
 //
 // The addons are made up and answered by the bed's fake network (bed/fake_addons.dart).
 import 'dart:convert';
@@ -19,7 +19,6 @@ import 'package:vyse_tv/data/trackers/tracker_hub.dart';
 import 'package:vyse_tv/screens/details/details_page.dart';
 import 'package:vyse_tv/screens/discover/discover_page.dart';
 import 'package:vyse_tv/screens/home/addon_home.dart';
-import 'package:vyse_tv/screens/player/player_page.dart';
 import 'package:vyse_tv/screens/player/sources_page.dart';
 import 'package:vyse_tv/screens/profile/profile_page.dart';
 import 'package:vyse_tv/screens/search/search_page.dart';
@@ -59,13 +58,11 @@ void main() {
     MetaAddons.debugReset();
     Addons.list.value = Addons.withBuiltIns(addons);
     if (!tmdb) Addons.setEnabled(Addon.tmdb, false);
-    final streaming = AppSettings.streamingMode.value;
     final progress = WatchProgress.entries.value;
     final list = MyList.items.value;
     addTearDown(() {
       Addons.list.value = const [];
       AppSettings.addons.value = '[]';
-      AppSettings.streamingMode.value = streaming;
       WatchProgress.entries.value = progress;
       MyList.removeAll({for (final s in MyList.items.value) s.media.key});
       MyList.addAll(list);
@@ -115,7 +112,7 @@ void main() {
     await Bed.focus(t, control('Install'));
     await Bed.ok(t);
     expect(find.textContaining('Lantern is installed (catalogs and details)'), findsOneWidget);
-    expect(Addons.list.value.map((a) => a.name).toList(), ['Lantern', 'TMDB', 'Knaben', 'Usenet'], reason: 'a metadata addon goes just above TMDB');
+    expect(Addons.list.value.map((a) => a.name).toList(), ['Lantern', 'TMDB', 'Knaben'], reason: 'a metadata addon goes just above TMDB');
     expect(Addons.catalogAddons.single.catalogs.where((c) => c.board).length, 6);
     await Bed.picture(t, 'meta_addons/settings_installed');
 
@@ -377,9 +374,8 @@ void main() {
     await done(t);
   }, variant: screen);
 
-  testWidgets('An addon show: episodes from its videos; with Streaming mode off, OK on an episode asks the stream addons for its own id', (t) async {
+  testWidgets('An addon show: episodes from its videos; OK on an episode asks the stream addons for its own id', (t) async {
     await start(t, addons: [lantern, kite, brook]);
-    AppSettings.streamingMode.value = false;
     final show = MetaAddons.media(kiteShow(7), type: 'anime', from: kite)!;
     expect(show.key, 'meta/kite:7');
     expect(show.tmdbKnown, isFalse);
@@ -415,9 +411,8 @@ void main() {
     await done(t);
   }, variant: screen);
 
-  testWidgets('Streaming mode on: a film matched by its IMDb id plays from VyseTV\'s sources as TMDB\'s, keeping its own key; one with no match says so and opens the addons\' sources', (t) async {
+  testWidgets('addon titles keep their keys on the sources page with or without a TMDB match', (t) async {
     await start(t, addons: [lantern, kite, brook]);
-    AppSettings.streamingMode.value = true;
     await Bed.pumpShell(t);
     await Bed.dpadMode(t);
 
@@ -425,15 +420,9 @@ void main() {
     await Bed.push(t, DetailsPage(media: film));
     if (!Bed.focused().contains("'Play'")) await Bed.down(t);
     expect(Bed.focused(), contains("'Play'"));
-    final at = mark();
     await Bed.ok(t);
-    expect(since(at), contains('GET https://api.themoviedb.org/3/find/tt1000003?api_key=b3556f3b206e16f82df4d1f6fd4545e6&language=en-US&external_source=imdb_id'));
-    final player = t.widget<PlayerPage>(find.byType(PlayerPage));
-    expect(player.media.id, 1003, reason: "TMDB's id, for the film sources");
-    expect(player.media.key, 'meta/tt1000003', reason: 'its progress stays the addon title\'s');
-    await Bed.closePlayer(t);
-    // (the film sources give up on a title after 30 s: their timers run out here)
-    await t.pump(const Duration(seconds: 31));
+    expect(t.widget<SourcesPage>(find.byType(SourcesPage)).media.key, film.key);
+    await Bed.back(t);
     await Bed.back(t);
 
     final show = MetaAddons.media(kiteShow(8), type: 'anime', from: kite)!;
@@ -444,9 +433,6 @@ void main() {
       await t.sendKeyEvent(LogicalKeyboardKey.enter);
       await t.pump(const Duration(milliseconds: 100));
       await t.pump(const Duration(milliseconds: 400));
-      if (find.textContaining("isn't on TMDB").evaluate().isEmpty) await Bed.picture(t, 'meta_addons/_no_toast');
-      expect(find.textContaining("isn't on TMDB, so it plays from your addons"), findsOneWidget, reason: 'said over the sources screen');
-      await Bed.settle(t);
       expect(find.byType(SourcesPage), findsOneWidget);
       await Bed.picture(t, 'meta_addons/no_tmdb_match');
       await Bed.back(t);
@@ -519,9 +505,8 @@ void main() {
     await done(t);
   }, variant: screen);
 
-  testWidgets("a collection's Play, with Streaming mode on, plays its first film not yet watched, as TMDB's (its key its own)", (t) async {
+  testWidgets("a collection's Play opens sources for its first unwatched film", (t) async {
     await start(t, addons: [shelfmark]);
-    AppSettings.streamingMode.value = true;
     await Bed.pumpShell(t);
     await Bed.dpadMode(t);
     final col = MetaAddons.media(shelfmarkCollection(), type: 'collections', from: shelfmark)!;
@@ -529,17 +514,15 @@ void main() {
     if (!Bed.focused().contains("'Play'")) await Bed.down(t);
     expect(Bed.focused(), contains("'Play'"));
     await Bed.ok(t);
-    final player = t.widget<PlayerPage>(find.byType(PlayerPage));
-    expect((player.media.key, player.media.id, player.media.title), ('meta/tt1000002', 1002, 'Paper Moons'));
-    await Bed.closePlayer(t);
-    await t.pump(const Duration(seconds: 31)); // (the film sources' timers)
+    final player = t.widget<SourcesPage>(find.byType(SourcesPage));
+    expect(player.media.key, 'meta/tt1000002');
+    await Bed.back(t);
     await Bed.back(t);
     await done(t);
   }, variant: screen);
 
-  testWidgets('a film TMDB knows only by name: VyseTV servers finds it; a source that is a link says where it opens, comes last, and OK on it opens it', (t) async {
+  testWidgets('a source that is a link says where it opens, comes last, and OK on it opens it', (t) async {
     await start(t, addons: [shelfmark, brook]);
-    AppSettings.streamingMode.value = false;
     await Bed.pumpShell(t);
     await Bed.dpadMode(t);
     final film = MetaAddons.media({'id': 'tt1000004', 'type': 'movie', 'name': 'Harbour Lights', 'releaseInfo': '2013'})!;
@@ -574,18 +557,7 @@ void main() {
       await Bed.ok(t);
       expect(find.byType(SourcesPage), findsOneWidget);
 
-      // VyseTV servers: matched to TMDB by its name and year (a phone has it under the list)
-      if (OnScreens.current == Screens.phone) {
-        await t.tap(find.text('Play with VyseTV’s servers instead'));
-        await Bed.settle(t);
-      } else {
-        await Bed.focus(t, control('VyseTV servers'));
-        await Bed.ok(t);
-      }
-      final player = t.widget<PlayerPage>(find.byType(PlayerPage));
-      expect((player.media.id, player.media.key), (1001, 'meta/tt1000004'));
-      await Bed.closePlayer(t);
-      await t.pump(const Duration(seconds: 31));
+      await Bed.back(t);
     });
     expect(wide.where((o) => !o.contains('sources_page.dart')), isEmpty);
     await Bed.back(t);
@@ -594,7 +566,6 @@ void main() {
 
   testWidgets("a film whose details carry a stream: the sources screen lists it as that addon's", (t) async {
     await start(t, addons: [lantern, brook]);
-    AppSettings.streamingMode.value = false;
     await Bed.pumpShell(t);
     await Bed.dpadMode(t);
     final film = MetaAddons.media(lanternFilm(7), type: 'movie', from: lantern)!;

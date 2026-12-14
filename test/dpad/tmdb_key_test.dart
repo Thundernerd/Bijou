@@ -11,7 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/data/catalog/tmdb.dart';
 import 'package:vyse_tv/data/catalog/tmdb_key.dart';
 import 'package:vyse_tv/data/phone_edit/phone_settings.dart';
-import 'package:vyse_tv/data/sources/film_sources/common.dart';
+import 'package:vyse_tv/data/sources/source_utils.dart';
 import 'package:vyse_tv/data/subtitles/subtitles.dart';
 
 import 'bed/phase8_pages.dart';
@@ -60,7 +60,7 @@ void main() {
     expect(bearerOf(asked), isNull);
   });
 
-  test('a v3 API key: checked with TMDB, then in the address of every request (catalog, film sources, subtitles)', () async {
+  test('a v3 API key: checked with TMDB, then in the address of every request (catalog, addon streams, subtitles)', () async {
     expect(await TmdbKey.save('  api_key=$_v3 '), isTrue, reason: 'pasted with what was around it');
     expect(tmdbSince(0).single, 'GET https://api.themoviedb.org/3/authentication?api_key=$_v3');
     expect((TmdbKey.own.value, TmdbKey.current, TmdbKey.stale.value), (true, _v3, false));

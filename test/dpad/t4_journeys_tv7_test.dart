@@ -1,18 +1,14 @@
-// The seventh round from testers' TVs (2026-11-19), on the APK of note 91: "When 111477 is
-// selected it says media3 can't play this one - using mpv. And then it skips to another source."
-// docs/dpad/PLAN.md note 93 has the round.
+// Media3 handover to mpv must not skip to another addon stream.
 //
 // As the engine tests are: on a PC, with the bed standing in for the Media3 plugin
 // (Bed.exoCalls for what the app asks of it, Bed.exoEvent and Bed.exoProperty for what it tells
-// the app), and two made-up film sources in place of the real ones.
+// the app), and two made-up addon streams in place of the real ones.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/core/platform/platform_detector.dart';
 import 'package:vyse_tv/data/app_settings.dart';
 import 'package:vyse_tv/data/playback/player_engine.dart';
-import 'package:vyse_tv/data/sources/film_sources/common.dart';
-import 'package:vyse_tv/data/sources/film_sources/film_sources.dart';
-import 'package:vyse_tv/data/sources/film_sources/source_settings.dart';
+import 'package:vyse_tv/data/sources/source_utils.dart';
 import 'package:vyse_tv/mpv/mpv.dart';
 
 import 'harness.dart';
@@ -28,9 +24,9 @@ void main() {
     Player.debugExoOnAnyPlatform = true;
     AppSettings.playerEngine.set('');
     // Two sources with a link each, in this order. Both links answer when they are checked.
-    debugFilmSources = [
-      FilmSource(id: 'first', name: 'First', note: '', scraper: (_) async => const [FoundStream(url: 'http://files.test/first.mkv', type: 'mkv')]),
-      FilmSource(id: 'second', name: 'Second', note: '', scraper: (_) async => const [FoundStream(url: 'http://files.test/second.mkv', type: 'mkv')]),
+    Bed.streams = [
+      FoundStream(url: 'http://files.test/first.mkv', type: 'mkv'),
+      FoundStream(url: 'http://files.test/second.mkv', type: 'mkv'),
     ];
     route = Bed.http.route;
     Bed.http.route = (method, uri) => uri.host == 'files.test' ? const FakeReply(206, [0, 0, 0, 0], type: 'video/x-matroska') : route(method, uri);
@@ -39,7 +35,7 @@ void main() {
     PlayerEngine.debugOffered = null;
     Player.debugExoOnAnyPlatform = false;
     AppSettings.playerEngine.set('');
-    debugFilmSources = null;
+    Bed.streams = null;
     Bed.http.route = route;
   });
   final tv = OnScreens([Screens.tv]);

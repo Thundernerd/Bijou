@@ -1,8 +1,8 @@
-// Playing something that isn't a title from VyseTV's catalogue: a film from your own server, a
-// link you pasted, a file you downloaded.
+// Playing something that isn't a title from VyseTV's catalogue: a link you
+// pasted, a file you downloaded.
 //
 // The player gets a stand-in Media (not a TMDB title) and an OutsidePlayback that hands it the
-// stream. None of it reaches VyseTV's history, your trackers or Party: the player keeps those for
+// stream. None of it reaches VyseTV's history, or your trackers: the player keeps those for
 // catalogue titles.
 
 import 'dart:async';
@@ -11,7 +11,6 @@ import 'package:http/http.dart' as http;
 
 import '../../screens/player/player_episodes.dart' show EpisodeStore;
 import '../../screens/player/player_page.dart' show PlayerEpisode;
-import 'intro_db.dart' show Segment;
 import '../net.dart';
 import '../sources/sources.dart' show StreamSource;
 import 'stream_proxy.dart';
@@ -20,16 +19,24 @@ import '../catalog/tmdb.dart' show Media;
 
 /// What the player opens for one title or episode.
 class ServerStream {
-  const ServerStream({required this.source, this.resumeAt, this.subtitles = const [], this.segments, this.moreSubtitles});
+  const ServerStream({required this.source, this.resumeAt, this.subtitles = const [], this.moreSubtitles});
   final StreamSource source;
   final Duration? resumeAt;
   final List<sub.SubtitleTrack> subtitles;
 
   /// More, looked up while it plays (a download's title on the subtitle sites).
   final Future<List<sub.SubtitleTrack>>? moreSubtitles;
+}
 
-  /// Intro / credits markers, when whoever serves it has them.
-  final Future<List<Segment>>? segments;
+/// What the player says when an [OutsidePlayback] couldn't be opened.
+String outsideError(Object e) {
+  if (e is TimeoutException) return 'The server took too long to answer';
+  if (e is StateError) return e.message;
+  final s = e.toString();
+  if (s.contains('SocketException') || s.contains('Connection refused') || s.contains('host lookup')) {
+    return "Couldn't reach the server";
+  }
+  return s.replaceFirst(RegExp(r'^[A-Za-z]*(Exception|Error): ?'), '');
 }
 
 /// Something the player plays from outside the catalogue.
@@ -43,7 +50,7 @@ abstract class OutsidePlayback {
   /// A show's seasons and episodes, for the player's episode list and Up next.
   EpisodeStore? get episodes;
 
-  /// Its name in the player's sources list ("Plex · Living room", "Link", "Downloaded").
+  /// Its name in the player's sources list ("Link", "Downloaded").
   String get label;
 
   /// One line under that name.

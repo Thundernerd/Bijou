@@ -5,10 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/core/platform/platform_detector.dart';
 import 'package:vyse_tv/core/theme.dart';
-import 'package:vyse_tv/data/sources/film_sources/common.dart';
-import 'package:vyse_tv/data/sources/film_sources/film_sources.dart';
-import 'package:vyse_tv/data/sources/film_sources/source_settings.dart';
-import 'package:vyse_tv/screens/party/party_live_player.dart';
+import 'package:vyse_tv/data/sources/source_utils.dart';
 import 'package:vyse_tv/screens/player/player_page.dart';
 import 'package:vyse_tv/screens/player/volume_slider.dart';
 
@@ -27,21 +24,20 @@ void main() {
   });
   late FakeRoute route;
   setUp(() {
-    debugFilmSources = [
-      FilmSource(id: 'first', name: 'First', note: '', scraper: (_) async => const [FoundStream(url: 'http://files.test/film.mkv', type: 'mkv')]),
+    Bed.streams = [
+      FoundStream(url: 'http://files.test/film.mkv', type: 'mkv'),
     ];
     route = Bed.http.route;
     Bed.http.route = (method, uri) => uri.host == 'files.test' ? const FakeReply(206, [0, 0, 0, 0], type: 'video/x-matroska') : route(method, uri);
   });
   tearDown(() {
-    debugFilmSources = null;
+    Bed.streams = null;
     Bed.http.route = route;
   });
 
   Future<void> leave(WidgetTester t) async {
     await Bed.closePlayer(t);
     t.takeException(); // (Continue watching hears the progress saved as the player closes)
-    await t.pump(const Duration(seconds: 31)); // (the film sources' timers)
   }
 
   /// The swipe's level, while it shows: its number (by what it says to a screen reader) and bar.
@@ -120,19 +116,5 @@ void main() {
     expect(find.byIcon(Icons.volume_up_rounded), findsNothing);
     expect(volumes(), everyElement(lessThanOrEqualTo(100)), reason: 'the player plays at full: 100');
     await leave(t);
-
-    // the room's live player: Up on its picture stays at 100% on a TV
-    Bed.videoCalls.clear();
-    await t.pumpWidget(Bed.app(Material(
-      color: Colors.black,
-      child: PartyLivePlayer(url: 'http://files.test/live.m3u8', title: 'Live', onExpand: () {}, full: true),
-    )));
-    await Bed.settle(t, rounds: 4);
-    expect(find.byType(VolumeSlider), findsNothing);
-    await Bed.up(t, times: 3);
-    expect(volumes(), isNotEmpty);
-    expect(volumes(), everyElement(lessThanOrEqualTo(100)), reason: '${volumes()}');
-    await t.pumpWidget(const SizedBox());
-    await Bed.settle(t, rounds: 4);
   }, variant: OnScreens([Screens.tv]));
 }

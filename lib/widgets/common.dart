@@ -21,10 +21,7 @@ import 'm3.dart';
 import 'tv.dart' show TvButton;
 
 /// Extra HTTP headers required by hotlink-protected media/image hosts.
-Map<String, String>? Function(String url)? netImageHeadersFor;
-
-Map<String, String>? netImageHeaders(String u) =>
-    netImageHeadersFor?.call(u) ?? learnedHotlinkHeaders(u);
+Map<String, String>? netImageHeaders(String u) => learnedHotlinkHeaders(u);
 
 /// Hover + press state for any tappable surface, with a pointer cursor.
 ///
@@ -202,11 +199,16 @@ void comingSoon(BuildContext context, String what) => showToast(
       ),
     );
 
-/// [onTap]: the toast can be pressed (a message opens its chat), and stays up longer for it.
+/// Puts the on-screen keyboard away. A text box takes it as its "tapped outside" handler, so
+/// touching anything that isn't the box closes the keyboard (an iPhone has no key or gesture of
+/// its own for that).
+void dismissKeyboard([PointerDownEvent? _]) => FocusManager.instance.primaryFocus?.unfocus();
+
+/// [onTap]: the toast can be pressed, and stays up longer for it.
 /// [stay]: how long it stays up, for one with more to read than a few words.
 void showToast(BuildContext context, Widget message, {IconData icon = Icons.auto_awesome_rounded, VoidCallback? onTap, Duration? stay}) {
   // A snack bar is drawn by the page's Scaffold, and only the main pages have one: from the
-  // player, a watch party or a dialog it would come up underneath, unseen. There the toast goes
+  // player or a dialog it would come up underneath, unseen. There the toast goes
   // on top of everything instead.
   final above = Scaffold.maybeOf(context) == null ? Overlay.maybeOf(context, rootOverlay: true) : null;
   if (above != null) {
@@ -215,7 +217,7 @@ void showToast(BuildContext context, Widget message, {IconData icon = Icons.auto
   }
   final messenger = ScaffoldMessenger.of(context);
   messenger.hideCurrentSnackBar();
-  // Solid, not see-through: toasts also pop up over bright video (watch party, live sports).
+  // Solid, not see-through: toasts also pop up over bright video.
   final Widget panel = Glass(
     radius: 14,
     solid: true,

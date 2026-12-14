@@ -2,7 +2,7 @@ import 'dart:collection';
 
 import 'package:logger/logger.dart';
 
-import '../../media_servers/utils/log_redaction_manager.dart';
+import 'log_redaction_manager.dart';
 
 /// Represents a single log entry stored in memory
 class LogEntry {

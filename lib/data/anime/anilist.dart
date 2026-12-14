@@ -476,7 +476,7 @@ class Anime {
 
   String get title => english.isNotEmpty ? english : (romaji.isNotEmpty ? romaji : native);
 
-  /// What a saved title knows (from My List, Continue watching, a watch party), for opening
+  /// What a saved title knows (from My List, Continue watching), for opening
   /// its page right away; the rest loads in.
   factory Anime.fromMedia(Media m) => Anime(
     id: m.id,
@@ -488,7 +488,7 @@ class Anime {
     year: int.tryParse(m.year ?? ''),
   );
 
-  /// This anime as a title for My List, Continue watching, History and watch parties
+  /// This anime as a title for My List, Continue watching and History
   /// (key `anime/<id>`; synced with the account like any other).
   Media get media => Media(
     id: id,
@@ -939,3 +939,11 @@ query (\$id: Int) {
   }
 }
 ''';
+
+/// An anime in the player: the title, how many episodes are out (for "next") and their names.
+class AnimeTarget {
+  const AnimeTarget(this.anime, {this.episodes, this.names = const {}});
+  final Anime anime;
+  final int? episodes;
+  final Map<int, String> names;
+}

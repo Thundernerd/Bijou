@@ -8,7 +8,6 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/data/anime/anilist.dart';
-import 'package:vyse_tv/data/anime/anime_sources.dart';
 import 'package:vyse_tv/data/anime/anime_tmdb.dart';
 import 'package:vyse_tv/data/subtitles/subtitles.dart';
 
@@ -144,22 +143,6 @@ void main() {
       final film = await spot(21519, 1, format: 'MOVIE'); // Your Name
       expect(film?.movie, isTrue);
     }, skip: !live, timeout: const Timeout(Duration(minutes: 3)));
-
-    test("the anime servers' own subtitle files load (MegaPlay's host refuses them without its Referer)", () async {
-      final a = Anime(id: 154587, format: 'TV'); // Frieren
-      for (final name in ['MegaPlay', 'ReCloud']) {
-        final server = animeServersFor(a).where((s) => s.name == name).firstOrNull;
-        if (server == null) continue;
-        final found = await server.fetch(a, 1);
-        final subs = found?.subtitles ?? const [];
-        // ignore: avoid_print
-        print('$name: ${subs.length} subtitle files');
-        if (subs.isEmpty) continue;
-        final text = await fetchSubtitleContent(subs.firstWhere((t) => t.lang == 'en', orElse: () => subs.first));
-        // (a WebVTT file, or ReCloud's SubStation one: the player tells them apart by what they hold)
-        expect(text, anyOf(startsWith('WEBVTT'), contains('[Script Info]')), reason: name);
-      }
-    }, skip: !live, timeout: const Timeout(Duration(minutes: 2)));
 
     test("CineSrc's subtitle search answers for a TMDB episode", () async {
       final l = await fetchSubtitlesFor(1429, tv: true, season: 3, episode: 13);

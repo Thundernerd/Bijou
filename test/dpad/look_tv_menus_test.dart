@@ -93,36 +93,9 @@ void main() {
         MenuToggle(title: 'Passthrough', detail: 'Sends Dolby and DTS untouched to a receiver', value: true, onChanged: (_) {}),
       ],
     ),
-    MenuTab.sources => FilmSourcesPane(
-      sources: [
-        MenuFilmSource(
-          id: 'movy',
-          name: 'Movy',
-          note: '17 servers, some in other languages',
-          servers: true,
-          state: SourceState.ready,
-          links: [
-            MenuLink(name: 'Miami', quality: '1080p', format: 'HLS', state: SourceState.ready, current: true, onTap: () {}),
-            MenuLink(name: 'Tokyo', quality: '4K', format: 'HLS', onTap: () {}),
-            MenuLink(name: 'Paris', format: 'HLS', audio: 'French', onTap: () {}),
-            MenuLink(name: 'Oslo', state: SourceState.dead, onTap: () {}),
-          ],
-          onOpen: () => opened.add('movy'),
-        ),
-        MenuFilmSource(id: 'cno', name: 'CNO', note: 'Films and series', state: SourceState.dead, onOpen: () => opened.add('cno')),
-        MenuFilmSource(
-          id: '111477',
-          name: '111477',
-          note: 'Large files, original sound',
-          state: SourceState.ready,
-          links: [
-            MenuLink(name: 'Link 1', quality: '4K', format: 'MKV', onTap: () {}),
-            MenuLink(name: 'Link 2', quality: '1080p', format: 'MKV', onTap: () {}),
-          ],
-          onOpen: () => opened.add('111477'),
-        ),
-        MenuFilmSource(id: 'vidlink', name: 'VidLink', note: 'Films and series', onOpen: () => opened.add('vidlink')),
-      ],
+    MenuTab.sources => SourcesPane(
+      sources: [const MenuSource(name: 'First', current: true)],
+      onMore: () => opened.add('more'),
     ),
     MenuTab.quality => QualityPane(
       auto: MenuQuality(label: 'Auto', detail: 'Highest this server has (2160p)', onTap: () {}),
@@ -180,7 +153,7 @@ void main() {
                 value: (m) => switch (m) {
                   MenuTab.subtitles => active?.language ?? 'Off',
                   MenuTab.audio => 'English · TrueHD 7.1',
-                  MenuTab.sources => 'Movy · Miami · 1080p',
+                  MenuTab.sources => 'First · 1080p',
                   _ => '',
                 },
               ),
@@ -280,28 +253,12 @@ void main() {
     await t.pumpWidget(const SizedBox());
   }, variant: tv);
 
-  testWidgets('Sources: the sources, and beside them the links of the one opened', (t) async {
+  testWidgets('Sources opens the list of other streams', (t) async {
     final errors = await Bed.overflows(() async {
       await show(t, MenuTab.sources);
-      expect((rail(), ring()), ('In your order', 'Movy'), reason: 'it opens on the source that is playing, with its links beside it');
-      expect(find.widgetWithText(TvRail, 'MOVY'), findsOneWidget);
-      await Bed.picture(t, 'tvmenus/sources_1_open');
-      await Bed.right(t);
-      expect((rail(), ring()), ('Movy', 'Tokyo'), reason: 'into its links: the first there is something to do with (Miami is playing)');
-      await Bed.left(t);
-      expect((rail(), ring()), ('In your order', 'Movy'));
-      await Bed.down(t, times: 2);
-      expect(ring(), '111477');
-      expect(find.widgetWithText(TvRail, 'MOVY'), findsOneWidget, reason: 'moving down the sources looks nothing up: the links stay the opened source\'s');
+      expect(find.text('First'), findsWidgets);
       await Bed.ok(t);
-      await Bed.settle(t, rounds: 2);
-      expect((rail(), ring()), ('111477', 'Link 1'), reason: 'OK opens a source and goes on into its links');
-      await Bed.picture(t, 'tvmenus/sources_2_another');
-      await Bed.left(t);
-      await Bed.down(t);
-      expect(ring(), 'VidLink');
-      await Bed.ok(t);
-      expect(opened, contains('vidlink'), reason: 'a source not looked up yet is looked up when it is opened');
+      expect(opened, contains('more'));
     });
     expect(errors, isEmpty);
     await t.pumpWidget(const SizedBox());

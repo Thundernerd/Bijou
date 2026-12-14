@@ -12,7 +12,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/data/app_settings.dart';
 import 'package:vyse_tv/data/catalog/meta_addons.dart';
-import 'package:vyse_tv/data/party/watch_party.dart';
 import 'package:vyse_tv/data/sources/addons.dart';
 import 'package:vyse_tv/data/sources/plugins/js_plugins.dart';
 import 'package:vyse_tv/data/sources/plugins/plugin_catalogs.dart';
@@ -226,15 +225,6 @@ void main() {
       final got = (await t.runAsync(() => Addons.streams(a, target)))!;
       expect([for (final s in got.streams) s.url], ['https://cdn.test/own/turk%3Ashow1%3A1%3A2.mp4']);
       expect([for (final q in asked) '${q['plugin']} ${q['ownId']} ${q['season']}x${q['episode']}'], ['turk turk:show1:1:2 1x2'], reason: 'Turk alone, not Plain');
-
-      // in a watch party, a guest's run asks the host's plugin for the same title, by its own id
-      final sent = WatchParty.sourceJson(AddonPick(got.streams.single, target));
-      final copy = WatchParty.sourcePick(WatchState(media: show, season: 1, episode: 2, by: 'u0', source: sent))!;
-      PluginRepos.debugReset(); // (another device: nothing found here yet)
-      asked.clear();
-      final again = (await t.runAsync(() => Addons.pluginAgain(copy)))!;
-      expect(again.first.stream.url, 'https://cdn.test/own/turk%3Ashow1%3A1%3A2.mp4');
-      expect([for (final q in asked) '${q['plugin']} ${q['ownId']}'], ['turk turk:show1:1:2'], reason: "the host's plugin alone, for the same episode");
     }, variant: desktop);
 
     testWidgets('one added before catalogs were read gets them on its next update: its plugins read again once, its catalogs on', (t) async {

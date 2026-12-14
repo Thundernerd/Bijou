@@ -175,7 +175,7 @@ class StremioDiscover extends StremioLink {
 
 /// Stremio metadata addons (lib/data/sources/addons.dart keeps the list): their catalogs (Home
 /// rows, Discover, search), the details of their titles, collections of films, the lists of
-/// addons some offer, and matching titles to TMDB so the built-in film sources can play them.
+/// addons some offer, and matching titles to TMDB.
 ///
 /// The protocol: https://github.com/Stremio/stremio-addon-sdk/tree/master/docs/api
 abstract final class MetaAddons {
@@ -332,7 +332,6 @@ abstract final class MetaAddons {
     'movie' => 'Movies',
     'series' => 'Series',
     'anime' => 'Anime',
-    'shorts' || 'short' => 'Shorts',
     'channel' => 'Channels',
     'tv' => 'TV channels',
     'other' => 'Videos',
@@ -637,7 +636,7 @@ abstract final class MetaAddons {
   /// [m]'s details from TMDB, when none of your addons has them: the addon title as TMDB knows it
   /// (its key stays), with a show's episodes from TMDB's seasons. Null when TMDB doesn't know it.
   static Future<AddonMeta?> _fromTmdb(Media m) async {
-    final twin = await _match(m, null);
+    final twin = await match(m);
     if (twin == null) return null;
     final plain = Media(id: twin.id, title: m.title, isTv: twin.isTv, year: m.year);
     final d = await Tmdb.details(plain);
@@ -782,21 +781,10 @@ abstract final class MetaAddons {
     return url.isNotEmpty && (Addons.isAdultRepo(url) || Addons.isAnimeIdentifier(url));
   }
 
-  /// [m] matched to TMDB, so the built-in film sources can play it: by the TMDB id its addon
-  /// gave, else by its IMDb id, else by its name and year on TMDB. Null when it can't be.
-  static Future<Media?> twin(Media m) {
-    if (m.tmdbKnown) return Future.value(m);
-    return _memo('twin|${m.key}', () async {
-      AddonMeta? x;
-      try {
-        x = await meta(m);
-      } catch (_) {}
-      return _match(m, x);
-    });
-  }
-
-  /// [twin]'s work, with what the title's details said ([x], when there are any).
-  static Future<Media?> _match(Media m, AddonMeta? x) async {
+  /// [m] matched to TMDB: by the TMDB id its addon gave, else by its IMDb id, else by its name
+  /// and year on TMDB. Null when it can't be. [x]: what its details said, when there are any.
+  @visibleForTesting
+  static Future<Media?> match(Media m, [AddonMeta? x]) async {
     if (m.tmdbKnown) return m;
     final tv = x?.media.isTv ?? m.isTv;
     final base = x == null
@@ -870,7 +858,7 @@ abstract final class MetaAddons {
   }
 
   /// Where TMDB counts the episode [season] x [episode] of [m] (an addon title): the numbers
-  /// the built-in film sources go by. Kitsu says where IMDb (and so TMDB) counts each episode;
+  /// used for subtitles. Kitsu says where IMDb (and so TMDB) counts each episode;
   /// other addons count them as IMDb does.
   static Future<(int?, int?)> tmdbEpisode(Media m, int? season, int? episode) async {
     if (!m.isAddon || episode == null) return (season, episode);

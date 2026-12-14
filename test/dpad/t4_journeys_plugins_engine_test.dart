@@ -11,7 +11,7 @@ import 'dart:ffi';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vyse_tv/data/sources/film_sources/common.dart';
+import 'package:vyse_tv/data/sources/source_utils.dart';
 import 'package:vyse_tv/data/sources/plugins/js_plugins.dart';
 
 bool _engineHere() {
@@ -294,49 +294,6 @@ module.exports = {
     expect(parseStreams(res['streams']).single.url, 'https://cdn.test/x%3Aabc%3A1%3A1/tv/1/1', reason: 'asked by its own id, not a TMDB one');
   }, skip: skip);
 
-  test("a comic provider: a series' chapters (its direct links and its chapters list, each once), a chapter's pages with their headers; its pictures are never a video's streams", () async {
-    const meta = r'''
-exports.getMeta = async function (a) {
-  return { title: 'Paper Moon', image: 'https://img.test/c.jpg', synopsis: 'A comic.', tags: ['Drama'], cast: ['Ink Artist'], type: 'comic',
-    linkList: [{ title: 'Chapters', directLinks: [{ title: 'Chapter 1', link: '/c/1', chapterNumber: 1 }] }, { title: 'More', episodesLink: '/c/list' }] };
-};
-''';
-    const episodes = r'''
-exports.getEpisodes = async function (a) { return [{ title: 'Chapter 2', link: '/c/2', chapterNumber: '2' }, { title: 'Chapter 1, again', link: '/c/1', chapterNumber: 1 }]; };
-''';
-    const stream = r'''
-exports.getStream = async function (a) {
-  return [{ index: 1, server: 'Page 2', link: 'https://img.test' + a.link + '/2.jpg', type: 'image', headers: { Referer: 'https://site.test/' } },
-          { index: 0, server: 'Page 1', link: 'https://img.test' + a.link + '/1.jpg', type: 'image', headers: { Referer: 'https://site.test/' } }];
-};
-exports.getPages = exports.getStream;
-''';
-    const posts = r'''
-exports.getSearchPosts = async function () { return []; };
-''';
-    final code = '${vegaMarker}ink\n__vega.source("https://repo.test", "ink");\n'
-        '${_module('posts', posts)}${_module('meta', meta)}${_module('episodes', episodes)}${_module('stream', stream)}';
-    final runtime = File('assets/plugins/vega_runtime.js').readAsStringSync();
-
-    final series = await executeScriptForTest('$runtime\n$code', {'link': '/series/1/'}, helpers, entry: '__vegaComic');
-    expect(series['error'], isNull, reason: '${series['log']}');
-    final v = series['value'] as Map;
-    expect(((v['meta'] as Map)['title'], (v['meta'] as Map)['author'], (v['meta'] as Map)['synopsis']), ('Paper Moon', 'Ink Artist', 'A comic.'));
-    expect([for (final c in (v['chapters'] as List).cast<Map>()) '${c['link']} ${c['number']}'], ['/c/1 1', '/c/2 2'], reason: 'each chapter once, its number read');
-
-    final pages = await executeScriptForTest('$runtime\n$code', {'link': '/c/1'}, helpers, entry: '__vegaPages');
-    expect(pages['error'], isNull, reason: '${pages['log']}');
-    expect((pages['value'] as Map)['pages'], [
-      {'url': 'https://img.test/c/1/1.jpg', 'headers': {'Referer': 'https://site.test/'}},
-      {'url': 'https://img.test/c/1/2.jpg', 'headers': {'Referer': 'https://site.test/'}},
-    ], reason: 'in page order, with their headers');
-
-    final asVideo = await executeScriptForTest('$runtime\n$code', {'ownId': '/series/1/', 'isTv': false}, helpers);
-    expect(asVideo['error'], isNull, reason: '${asVideo['log']}');
-    expect(parseStreams(asVideo['streams']), isEmpty, reason: "a comic's pages are pictures, not a video");
-  }, skip: skip);
-
-  // (2026-11-24: a scraper said "WebCrypto subtle missing — cannot decrypt" and found nothing)
   test("WebCrypto: a script's crypto.subtle answers as a browser's does (digest, HMAC, PBKDF2, AES-GCM both ways and a bad tag refused, AES-CBC, AES-CTR); getRandomValues", () async {
     const code = r'''
 function hexOf(buf) { return Array.prototype.map.call(new Uint8Array(buf), function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); }

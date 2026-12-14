@@ -48,7 +48,7 @@ const playing = <String, Object?>{
 
 PlaybackReport begin({String engine = 'media3'}) => PlaybackReport.begin(
   title: 'The Body · S1 E1',
-  source: '111477',
+  source: 'Test addon',
   link: 'Link 1 · 4K · MKV',
   url: 'https://cdn-7f3a.example.net/files/the.body.s01e01.mkv?token=SECRET123&sig=abc',
   engine: engine,
@@ -72,7 +72,7 @@ void main() {
     final r = begin().withDevice(tcl).withMedia3(playing).withAudio(language: 'English').withSubtitle(name: 'en', language: 'English', origin: 'Inside the file');
     final s = r.stream;
     expect([for (final x in s) x.title], ['Source', 'Player engine', 'Video', 'Audio', 'Subtitle']);
-    expect(fact(s, 'Source', 'Source'), '111477');
+    expect(fact(s, 'Source', 'Source'), 'Test addon');
     expect(fact(s, 'Source', 'Link'), 'Link 1 · 4K · MKV');
     expect(fact(s, 'Source', 'Server'), 'cdn-7f3a.example.net');
     expect(fact(s, 'Player engine', 'Engine'), 'Media3');
@@ -180,7 +180,7 @@ void main() {
   test('no address is ever kept: only the host, also in what the engines say', () {
     final r = begin()
         .withHandOver(kind: 'stream', detail: 'Unable to connect to https://cdn-7f3a.example.net/files/x.mkv?token=SECRET123 (timeout)')
-        .withFailure('Failed to open http://portal.example:8080/movie/user/pass123/55.mkv')
+        .withFailure('Failed to open http://media.example:8080/movie/user/pass123/55.mkv')
         .withMedia3(const {'audioLastSinkError': 'see https://host.example/a?key=K1'});
     final everything = '${r.text}\n${r.toJson()}';
     expect(everything, isNot(contains('SECRET123')));
@@ -213,7 +213,7 @@ void main() {
 
   PlaybackReport film(String title, int minute) => PlaybackReport.begin(
     title: title,
-    source: 'CNO',
+    source: 'Addon',
     url: 'https://cdn.example.org/$minute.mkv',
     engine: 'media3',
     when: DateTime(2026, 11, 28, 20, minute),

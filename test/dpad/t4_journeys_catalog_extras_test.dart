@@ -102,10 +102,7 @@ void main() {
     expect(find.text('More like this'), findsOneWidget);
   }, variant: tv);
 
-  testWidgets('a show: Right from Play reaches Random episode; OK plays an episode that is out (with Streaming mode off, its sources); Back comes back to it', (t) async {
-    final streaming = AppSettings.streamingMode.value;
-    AppSettings.streamingMode.value = false;
-    addTearDown(() => AppSettings.streamingMode.value = streaming);
+  testWidgets('a show: Right from Play reaches Random episode; OK plays an episode that is out via its sources; Back comes back to it', (t) async {
     final show = Bed.freshTitle(series: true);
     await Bed.pumpShell(t);
     await Bed.push(t, DetailsPage(media: show));

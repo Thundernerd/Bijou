@@ -15,7 +15,6 @@ import '../../core/platform/platform_detector.dart' show PlatformDetector;
 import '../../core/platform/tizen_tv.dart' show LinuxTv;
 import '../../core/lean.dart';
 import '../../data/anime/anilist.dart';
-import '../../data/anime/anime_sources.dart' show AnimeTarget;
 import '../../data/app_settings.dart';
 import '../../data/sources/addons.dart';
 import '../../data/sources/debrid/debrid.dart' show Debrid;
@@ -23,34 +22,24 @@ import '../../data/sources/badges.dart';
 import '../../data/sources/last_source.dart';
 import '../../data/catalog/meta_addons.dart';
 import '../../data/catalog/tmdb.dart';
-import '../../data/playback/watch_progress.dart';
 import '../../data/sources/torrents.dart';
-import '../../data/usenet/usenet_engine.dart' show UsenetEngine;
-import '../../data/usenet/usenet_play.dart';
-import '../../data/usenet/usenet_release.dart' show UsenetReleases;
-import '../../data/usenet/usenet_search.dart';
 import '../../dpad/dpad_traversal.dart';
 import '../../widgets/common.dart';
-import '../../widgets/dialogs/debrid_consent.dart';
 import '../../widgets/dialogs/link_qr.dart';
 import '../../widgets/dialogs/p2p_consent.dart';
 import '../../widgets/section_chrome.dart' show NetImage;
-import '../../data/party/rooms.dart' show Rooms;
-import '../../data/party/watch_party.dart';
-import '../party/rooms_view.dart' show openRoom;
 import 'player_episodes.dart' show EpisodeStore;
 import 'player_page.dart';
 import '../profile/profile_page.dart';
 import '../../core/interface_scale.dart' show InterfaceScale;
 
-/// Streaming mode off: before a film or an episode plays, its sources from your Stremio addons,
+/// Before a film or an episode plays, its sources from your Stremio addons,
 /// to pick one. Each source reads as its addon wrote it (the way Stremio shows them),
-/// with badges from your badge template under it. Anime come through here too (by Kitsu id).
-/// [notice]: a line said over it as it opens (why it opened instead of the player).
+/// with badges from your badge template under it. Anime come through here too (Addons.target says by which ids).
 /// [again]: the source it was last played from (picking it up from Continue watching), played
 /// again as soon as its addon answers with it; when it doesn't, the page says so.
-Future<void> openSources(BuildContext context, Media media, {PlayerEpisode? episode, int? runtime, AnimeTarget? anime, String? notice, LastSource? again}) =>
-    Navigator.of(context, rootNavigator: true).push(_fade(SourcesPage(media: media, episode: episode, runtime: runtime, anime: anime, notice: notice, again: again), name: SourcesPage.route));
+Future<void> openSources(BuildContext context, Media media, {PlayerEpisode? episode, int? runtime, AnimeTarget? anime, LastSource? again}) =>
+    Navigator.of(context, rootNavigator: true).push(_fade(SourcesPage(media: media, episode: episode, runtime: runtime, anime: anime, again: again), name: SourcesPage.route));
 
 PageRouteBuilder<void> _fade(Widget page, {String? name}) => PageRouteBuilder(
   settings: RouteSettings(name: name),
@@ -110,10 +99,6 @@ class _Result {
   String? error;
   List<AddonStream> streams = const [];
   int torrents = 0;
-
-  /// Why a search that found nothing failed, one line each (the built-in Usenet source's
-  /// indexers): said only when the whole list is empty.
-  List<String> notes = const [];
 }
 
 /// What the header says about the title.
@@ -128,15 +113,12 @@ class _Info {
 }
 
 class SourcesPage extends StatefulWidget {
-  const SourcesPage({super.key, required this.media, this.episode, this.runtime, this.anime, this.overlay = false, this.playing, this.onPick, this.onClose, this.notice, this.again});
+  const SourcesPage({super.key, required this.media, this.episode, this.runtime, this.anime, this.overlay = false, this.playing, this.onPick, this.onClose, this.again});
   final Media media;
 
   /// The source it was last played from: played again when its addon has it (see [openSources]).
   final LastSource? again;
 
-  /// Said over the page as it opens (a title from a metadata addon that TMDB doesn't have:
-  /// why it plays from your addons with Streaming mode on).
-  final String? notice;
   final PlayerEpisode? episode;
   final int? runtime;
   final AnimeTarget? anime;
@@ -166,7 +148,7 @@ class _SourcesPageState extends State<SourcesPage> {
   };
 
   _Result _initialResult(Addon a) {
-    final prelimType = widget.anime != null ? 'series' : (_m.addonType ?? (_m.isTv ? 'series' : 'movie'));
+    final prelimType = widget.anime != null ? (widget.anime!.anime.isMovie ? 'movie' : 'series') : (_m.addonType ?? (_m.isTv ? 'series' : 'movie'));
     final prelimAnime = widget.anime != null || MetaAddons.isAnimeOrigin(_m);
     final ok = AddonTarget.typeMatches(prelimType, anime: prelimAnime, streamTypes: a.streamTypes);
     return _Result()
@@ -193,23 +175,14 @@ class _SourcesPageState extends State<SourcesPage> {
   void initState() {
     super.initState();
     Badges.list.addListener(_badgesChanged);
-    UsenetReleases.changed.addListener(_releasesChanged);
     _ask();
     _lookForAgain();
-    final notice = widget.notice;
-    if (notice != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) showToast(context, Text(notice, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)), icon: Icons.info_outline_rounded);
-      });
-    }
   }
 
   @override
   void dispose() {
     Badges.list.removeListener(_badgesChanged);
-    UsenetReleases.changed.removeListener(_releasesChanged);
     unawaited(Torrents.forgetPrepared()); // torrents hovered here but never played
-    if (!_picked) UsenetPlay.cancelPrefetch(); // a Usenet release opened ahead and never played
     super.dispose();
   }
 
@@ -217,20 +190,7 @@ class _SourcesPageState extends State<SourcesPage> {
     if (mounted) setState(() {});
   }
 
-  /// A Usenet release played or failed (in the player, most often): the Usenet results take
-  /// their places again, one gone from your providers last with UNAVAILABLE, so it is there
-  /// on the way back.
-  void _releasesChanged() {
-    if (!mounted) return;
-    setState(() {
-      final r = _results[Addon.usenet.manifestUrl];
-      if (r != null && r.streams.isNotEmpty) r.streams = UsenetSearch.instance.arrange(r.streams);
-      _orderFor = null; // (the list is put in order afresh)
-    });
-  }
-
-  /// Something was picked here (a Usenet release opened ahead is the player's then, or let go
-  /// by the pick's own open).
+  /// Something was picked here.
   bool _picked = false;
 
   // ── the source it was played from last time ──
@@ -263,20 +223,6 @@ class _SourcesPageState extends State<SourcesPage> {
     }
     _say('Playing from ${a.label}, as last time', Icons.play_circle_outline_rounded);
     unawaited(_play(s));
-  }
-
-  /// The season and episode a Usenet release is opened for, as the player opens it.
-  int? get _usenetSeason => widget.anime != null ? null : _ep?.season;
-
-  /// With Usenet results on the list: the engine is started, and with Prefetch results on, the
-  /// first Usenet result is opened ahead, so picking it plays at once. Not inside the player
-  /// (a video plays there), nor once something was picked.
-  void _warmUsenet() {
-    if (widget.overlay || _picked || !mounted) return;
-    final top = _shown.where((s) => s.usenet && s.playable).firstOrNull;
-    if (top == null) return;
-    unawaited(UsenetEngine.instance.prewarm());
-    UsenetPlay.prefetch(top, season: _usenetSeason, episode: _ep?.number);
   }
 
   Future<void> _ask() async {
@@ -334,7 +280,6 @@ class _SourcesPageState extends State<SourcesPage> {
           onSome: (l) {
             if (!mounted) return;
             setState(() => r.streams = [...own, ...l]);
-            if (l.any((s) => s.usenet)) _warmUsenet();
           },
         ).then(
           (got) {
@@ -348,7 +293,6 @@ class _SourcesPageState extends State<SourcesPage> {
                 ..streams = [...own, ...?got?.streams]
                 ..torrents = got?.torrents ?? 0;
             });
-            if (got != null && got.streams.any((s) => s.usenet)) _warmUsenet();
             _answered(a);
           },
           onError: (Object e) {
@@ -356,10 +300,9 @@ class _SourcesPageState extends State<SourcesPage> {
             setState(() {
               r
                 ..loading = false
-                ..notes = e is SourceSearchFailed ? e.notes : const []
-                ..error = e is SourceSearchFailed ? 'found nothing' : (e is TimeoutException ? 'took too long' : "didn't answer");
+                ..error = e is TimeoutException ? 'took too long' : "didn't answer";
             });
-            _answered(a, failed: e is! SourceSearchFailed);
+            _answered(a, failed: true);
           },
         ),
       );
@@ -432,7 +375,7 @@ class _SourcesPageState extends State<SourcesPage> {
   List<String> _order = const [];
   Object? _orderFor;
 
-  static String _key(AddonStream s) => '${s.addon.manifestUrl}|${s.infoHash ?? ''}|${s.nzbUrl ?? ''}|${s.fileIdx ?? ''}|${s.url}|${s.name}|${s.description}';
+  static String _key(AddonStream s) => '${s.addon.manifestUrl}|${s.infoHash ?? ''}|${s.fileIdx ?? ''}|${s.url}|${s.name}|${s.description}';
 
   List<AddonStream> get _shown {
     final view = (_sort, _addon, _quality, _language, _source, _size, _kind);
@@ -505,35 +448,12 @@ class _SourcesPageState extends State<SourcesPage> {
     HapticFeedback.selectionClick();
     if (s.notice) return _showNotice(s);
     if (!s.playable) return _openLink(s.external!);
-    // P2P off: ask first, and start nothing unless allowed (in your room, everyone there too)
-    final party = Rooms.mine.value?.iOwn == true;
-    // A Usenet release plays from your own providers, through this device's engine: nobody else
-    // in a room could play it (and its link carries your indexer's key).
-    if (s.usenet && party) {
-      showToast(
-        context,
-        const Text("Usenet sources play from your own providers, so they can't be shared with your room. Pick another source.", style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-        icon: Icons.info_outline_rounded,
-      );
-      return;
-    }
+    // P2P off: ask first, and start nothing unless allowed
     // with debrid on, torrents come from the service: nothing peer to peer to agree to
     final p2p = s.torrent && !Debrid.active;
     if (p2p && !await allowP2p(context)) return;
-    if (p2p && party && mounted && !await allowP2pTogether(context)) return;
-    // your room, through your debrid account: everyone there plays your link, so say so first
-    // (a source changed from inside the room's player is asked there, in the player)
-    if (party && !widget.overlay && s.torrent && Debrid.active && mounted && !await allowDebridInRoom(context)) return;
     if (!mounted) return;
     _picked = true;
-    // a Usenet release: the ones listed after it are where the player carries on, should it not
-    // play (Settings > Usenet > Automatic Usenet fallback); anything else lets go of one opened
-    // ahead
-    if (s.usenet) {
-      UsenetFallback.hand(_shown, s);
-    } else {
-      UsenetPlay.cancelPrefetch();
-    }
     final shown = _shown;
     final idx = shown.indexOf(s);
     final rest = [
@@ -542,27 +462,6 @@ class _SourcesPageState extends State<SourcesPage> {
     ];
     final pick = AddonPick(s, t, rest: rest);
     if (widget.overlay) return widget.onPick?.call(pick);
-    if (party) {
-      // your room: this exact source plays there for everyone
-      final ep = _ep;
-      try {
-        await WatchParty.hostState(WatchState(
-          media: _m,
-          season: ep?.season,
-          episode: ep?.number,
-          episodeName: ep?.name,
-          position: WatchProgress.resumeSeconds(_m, season: ep?.season, episode: ep?.number),
-          playing: true,
-          by: WatchParty.me,
-          source: WatchParty.sourceJson(pick),
-        ));
-      } catch (_) {
-        if (mounted) showToast(context, const Text("Couldn't start it in your room", style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)), icon: Icons.error_outline_rounded);
-        return;
-      }
-      if (mounted) openRoom(Navigator.of(context), theater: true);
-      return;
-    }
     Navigator.of(context).push(_fade(PlayerPage(media: _m, episode: _ep, runtime: widget.runtime, anime: widget.anime, pick: pick)));
   }
 
@@ -621,26 +520,6 @@ class _SourcesPageState extends State<SourcesPage> {
     final p = widget.playing;
     if (p == null) return false;
     return p.sameAs(s);
-  }
-
-  /// VyseTV's own servers instead. A title from a metadata addon plays there as its TMDB match;
-  /// one TMDB doesn't have says so and stays here.
-  Future<void> _builtIn() async {
-    var m = _m;
-    if (m.isAddon && !m.tmdbKnown) {
-      final twin = await MetaAddons.twin(m).catchError((Object _) => null);
-      if (!mounted) return;
-      if (twin == null || !twin.tmdbKnown) {
-        showToast(
-          context,
-          Text("${m.title} isn't on TMDB, so VyseTV's servers can't find it", style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-          icon: Icons.info_outline_rounded,
-        );
-        return;
-      }
-      m = twin;
-    }
-    unawaited(Navigator.of(context).pushReplacement(_fade(PlayerPage(media: m, episode: _ep, runtime: widget.runtime, anime: widget.anime))));
   }
 
   void _openAddons() => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ProfilePage(addons: true)));
@@ -830,7 +709,6 @@ class _SourcesPageState extends State<SourcesPage> {
                         runSpacing: 10,
                         children: [
                           if (best != null) _Primary(label: 'Play best', onTap: () => _play(best)),
-                          if (!widget.overlay) _Secondary(label: 'VyseTV servers', onTap: _builtIn),
                         ],
                       ),
                     ],
@@ -966,7 +844,9 @@ class _SourcesPageState extends State<SourcesPage> {
       sliver: SliverToBoxAdapter(child: child),
     );
     final visibleAddons = [for (final a in _addons) if (_results[a.manifestUrl]!.covered) a];
-    if (_addons.isEmpty || (visibleAddons.isEmpty && !_loading && list.isEmpty)) {
+    // (an anime no database could place: the addons are fine, there is just nothing to ask them)
+    final unplaced = widget.anime != null && _addons.any((a) => _target?.typeOk(a.streamTypes) ?? false);
+    if (_addons.isEmpty || (visibleAddons.isEmpty && !_loading && list.isEmpty && !unplaced)) {
       final category = _target?.type ?? _m.addonType ?? (_m.isTv ? 'series' : 'movie');
       return [
         one(
@@ -977,7 +857,6 @@ class _SourcesPageState extends State<SourcesPage> {
                 : 'None of your enabled addons cover $category sources. Enable or install a $category extension in Settings › Sources › Addons.',
             actions: [
               _Primary(label: 'Add addons', onTap: _openAddons),
-              if (!widget.overlay) _Secondary(label: 'VyseTV servers', onTap: _builtIn),
             ],
           ),
         ),
@@ -993,8 +872,6 @@ class _SourcesPageState extends State<SourcesPage> {
     }
     if (list.isEmpty) {
       final t = _torrents;
-      // (why your Usenet indexers found nothing, when the whole list is empty)
-      final notes = _filtered ? const <String>[] : [for (final r in _results.values) ...r.notes];
       return [
         one(
           _Note(
@@ -1003,12 +880,9 @@ class _SourcesPageState extends State<SourcesPage> {
                 ? 'Loosen a filter to see more.'
                 : t > 0
                 ? 'Your addons found $t torrents, but this device can only play them through a debrid service set up in the addon.'
-                : notes.isNotEmpty
-                ? 'Your addons have nothing for this right now.\n\n${notes.join('\n')}'
                 : 'Your addons have nothing for this right now.',
             actions: [
               if (_filtered) _Secondary(label: 'Clear filters', onTap: _clear),
-              if (!widget.overlay) _Secondary(label: 'VyseTV servers', onTap: _builtIn),
             ],
           ),
         ),
@@ -1018,18 +892,9 @@ class _SourcesPageState extends State<SourcesPage> {
       SliverPadding(
         padding: pad,
         sliver: SliverList.builder(
-          itemCount: list.length + (widget.overlay ? 0 : 1),
-          itemBuilder: (context, i) => i == list.length
-              ? Padding(
-                  padding: const EdgeInsets.only(top: 10),
-                  child: Center(
-                    child: TextButton(
-                      onPressed: _builtIn,
-                      child: const Text('Play with VyseTV’s servers instead', style: TextStyle(color: VyseDark.textDim, fontSize: 13)),
-                    ),
-                  ),
-                )
-              : _SourceRow(stream: list[i], phone: phone, playing: _isPlaying(list[i]), onTap: () => _play(list[i]), onReportBad: () => _toggleBad(list[i])),
+          itemCount: list.length,
+          itemBuilder: (context, i) =>
+              _SourceRow(stream: list[i], phone: phone, playing: _isPlaying(list[i]), onTap: () => _play(list[i]), onReportBad: () => _toggleBad(list[i])),
         ),
       ),
     ];
@@ -1443,19 +1308,13 @@ class _SourceRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = stream;
-    // a release name is one long word: it may break at its dots ("…REMUX.DV.HDR.HEVC.TrueHD…")
-    final description = s.usenet ? [for (final l in s.description.split('\n')) l.contains(' ') ? l : l.replaceAll('.', '.​')].join('\n') : s.description;
+    final description = s.description;
     final bad = ReportedBadStreams.isBad(s);
-    // a Usenet release: how it went before (AVAILABLE, UNAVAILABLE, an episode of the same
-    // upload that failed or played), a season pack, a full disc, before the template's badges
     final badges = [
       if (bad) _tagBadge('Reported bad', 0xFFDC3545),
       if (s.isCam) _tagBadge('CAM / TS', 0xFFFD7E14),
-      if (s.usenet) for (final b in UsenetSearch.badgesOf(s)) _usenetBadge(b),
       ...s.badges,
     ];
-    // the built-in Usenet source's results lead with what the release is ("4K WEB-DL • DV • HEVC")
-    final headline = s.usenet && s.addon.manifestUrl == Addon.usenet.manifestUrl && s.name.trim().isNotEmpty ? s.name.trim() : null;
     // a torrent starts fetching its file list as soon as you point at it or press it
     void prepare() {
       if (s.torrent && !Debrid.active) Torrents.prepare(s.infoHash!, trackers: s.trackers, title: s.release);
@@ -1492,7 +1351,6 @@ class _SourceRow extends StatelessWidget {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  if (headline != null) ...[Text(headline, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: _headStyle), const SizedBox(height: 3)],
                                   if (description.isNotEmpty) Text(description, maxLines: 7, overflow: TextOverflow.ellipsis, style: _descStyle),
                                   if (!s.playable) ...[SizedBox(height: description.isEmpty ? 0 : 8), _Opens(link: s.external!, notice: s.notice)],
                                 ],
@@ -1515,7 +1373,6 @@ class _SourceRow extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               if (playing) ...[_now, const SizedBox(height: 6)],
-                              if (headline != null) ...[Text(headline, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: _headStyle), const SizedBox(height: 3)],
                               if (description.isNotEmpty) Text(description, maxLines: 7, overflow: TextOverflow.ellipsis, style: _descStyle),
                               if (!s.playable) ...[SizedBox(height: description.isEmpty ? 0 : 8), _Opens(link: s.external!, notice: s.notice)],
                               if (badges.isNotEmpty) ...[SizedBox(height: description.isEmpty ? 0 : 12), BadgeRow(badges: badges)],
@@ -1548,7 +1405,6 @@ class _SourceRow extends StatelessWidget {
   }
 
   static const _descStyle = TextStyle(fontSize: 13, height: 1.5, color: Color(0xFFB4B9D2));
-  static const _headStyle = TextStyle(fontSize: 14, height: 1.4, fontWeight: FontWeight.w700, color: VyseDark.text);
 
   static final _never = RegExp(r'(?!)');
 
@@ -1561,22 +1417,6 @@ class _SourceRow extends StatelessWidget {
     text: 0xFFFFFFFF,
   );
 
-  /// A Usenet badge as a text tag, white on its own colour.
-  static SourceBadge _usenetBadge(UsenetBadge b) => SourceBadge(
-    id: 'usenet:${b.text}',
-    group: 'usenet',
-    name: b.text,
-    pattern: _never,
-    tag: switch (b.kind) {
-      UsenetBadgeKind.available => 0xFF198754,
-      UsenetBadgeKind.unavailable => 0xFF6C757D,
-      UsenetBadgeKind.failed => 0xFFFD7E14,
-      UsenetBadgeKind.played => 0xFF0AA2C0,
-      UsenetBadgeKind.pack => 0xFF6F42C1,
-      UsenetBadgeKind.other => 0xFF0B5ED7,
-    },
-    text: 0xFFFFFFFF,
-  );
 }
 
 /// Marks a stream as wrong title or broken file so it moves down and is skipped in autoplay.

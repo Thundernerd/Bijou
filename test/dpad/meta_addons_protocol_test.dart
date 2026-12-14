@@ -61,8 +61,7 @@ void main() {
 
   test('TMDB is a built-in metadata addon, on unless turned off; the list keeps your order', () {
     final l = Addons.withBuiltIns([lantern]);
-    expect([for (final a in l) a.name], ['Lantern', 'TMDB', 'Knaben', 'Usenet']);
-    expect(l.last.enabled, isFalse, reason: 'Usenet is off until it is set up');
+    expect([for (final a in l) a.name], ['Lantern', 'TMDB', 'Knaben']);
     Addons.list.value = l;
     expect(Addons.tmdbOn, isTrue);
     expect(Addons.metaAddons.single.name, 'Lantern');
@@ -98,7 +97,7 @@ void main() {
     final show = MetaAddons.media(kiteShow(2), type: 'anime')!;
     expect((show.addonType, show.isTv, show.kind), ('series', true, 'Series'));
 
-    // the copies My List, progress and a party keep go through Media.fromJson
+    // the copies My List and progress keep go through Media.fromJson
     final json = {'id': film.id, 'title': film.title, 'tv': false, 'release_date': film.date, ...film.addonFields};
     final read = Media.fromJson(jsonDecode(jsonEncode(json)) as Map<String, dynamic>, tv: false);
     expect((read.key, read.addonType, read.isAddon), (film.key, 'movie', true));
@@ -159,13 +158,13 @@ void main() {
   test("TMDB matching: an addon's own TMDB id, else IMDb's, else the same name and year on TMDB", () async {
     Addons.list.value = Addons.withBuiltIns([shelfmark]);
     final x = await MetaAddons.meta((await MetaAddons.page(shelfmark, shelfmark.catalogs.single)).single);
-    final byName = await MetaAddons.twin(x.parts.last);
+    final byName = await MetaAddons.match(x.parts.last);
     expect((byName?.id, byName?.isTv, byName?.key), (1001, false, 'meta/tt1000004'), reason: 'Harbour Lights (2013) is TMDB 1001');
     expect(net.seen.where((r) => r.contains('/3/search/movie') && r.contains('Harbour')), isNotEmpty);
     final nameless = MetaAddons.media({'id': 'zz:1', 'type': 'movie', 'name': 'No Such Film Anywhere', 'releaseInfo': '2001'})!;
-    expect(await MetaAddons.twin(nameless), isNull, reason: 'a name TMDB has no film of');
+    expect(await MetaAddons.match(nameless), isNull, reason: 'a name TMDB has no film of');
     final known = MetaAddons.media(lanternFilm(3), type: 'movie')!;
-    expect((await MetaAddons.twin(known))?.id, 1003, reason: 'by its IMDb id (/find)');
+    expect((await MetaAddons.match(known))?.id, 1003, reason: 'by its IMDb id (/find)');
   });
 
   test("no addon has the details: TMDB's, while TMDB is on (the key stays the addon's); else what the catalog said", () async {
@@ -234,7 +233,7 @@ void main() {
     Addons.list.value = Addons.withBuiltIns([old, brook]);
     await Addons.refresh(force: true);
     final now = Addons.list.value;
-    expect([for (final a in now) a.name], ['Lantern', 'Brook', 'TMDB', 'Knaben', 'Usenet']);
+    expect([for (final a in now) a.name], ['Lantern', 'Brook', 'TMDB', 'Knaben']);
     expect((now.first.catalogs.length, now.first.enabled), (lantern.catalogs.length, false));
   });
 }

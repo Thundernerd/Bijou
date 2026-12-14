@@ -6,9 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/core/platform/platform_detector.dart';
 import 'package:vyse_tv/data/app_settings.dart';
 import 'package:vyse_tv/data/playback/player_engine.dart';
-import 'package:vyse_tv/data/sources/film_sources/common.dart';
-import 'package:vyse_tv/data/sources/film_sources/film_sources.dart';
-import 'package:vyse_tv/data/sources/film_sources/source_settings.dart';
+import 'package:vyse_tv/data/sources/source_utils.dart';
 import 'package:vyse_tv/mpv/mpv.dart';
 import 'package:vyse_tv/screens/player/player_menus.dart';
 import 'package:vyse_tv/screens/player/tv_menus.dart';
@@ -24,16 +22,16 @@ void main() {
   late FakeRoute route;
   setUp(() {
     AppSettings.pictureShape.set('fit');
-    // a made-up film source with one link that answers: the player opens it on Media3
-    debugFilmSources = [
-      FilmSource(id: 'first', name: 'First', note: '', scraper: (_) async => const [FoundStream(url: 'http://files.test/first.mkv', type: 'mkv')]),
+    // a fake addon with one link that answers: the player opens it on Media3
+    Bed.streams = [
+      FoundStream(url: 'http://files.test/first.mkv', type: 'mkv'),
     ];
     route = Bed.http.route;
     Bed.http.route = (method, uri) => uri.host == 'files.test' ? const FakeReply(206, [0, 0, 0, 0], type: 'video/x-matroska') : route(method, uri);
   });
   tearDown(() {
     AppSettings.pictureShape.set('fit');
-    debugFilmSources = null;
+    Bed.streams = null;
     Bed.http.route = route;
   });
   final tv = OnScreens([Screens.tv]);

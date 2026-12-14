@@ -294,7 +294,7 @@ android {
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
-        // flutter_local_notifications needs the newer Java APIs on older Android versions
+        // (the newer Java APIs on Android versions older than 8)
         isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -399,13 +399,10 @@ dependencies {
     implementation("androidx.media3:media3-decoder:$media3Version")
     implementation("androidx.media3:media3-exoplayer:$media3Version")
     implementation("androidx.media3:media3-exoplayer-hls:$media3Version")
-    // VyseTV: some film sources are DASH (upstream's servers never are)
+    // VyseTV: addon streams can use DASH
     implementation("androidx.media3:media3-exoplayer-dash:$media3Version")
     implementation("androidx.media3:media3-ui:$media3Version")
     implementation("androidx.media3:media3-common:$media3Version")
-    // VyseTV: music and audiobooks on phones and tablets: the media notification, lock screen,
-    // headset and Bluetooth buttons, and playing on in the background (nowplaying/)
-    implementation("androidx.media3:media3-session:$media3Version")
     implementation("androidx.media3:media3-datasource-cronet:$media3Version")
     implementation("org.chromium.net:cronet-embedded:143.7445.0")
     // VyseTV: Settings > Playback > Network > Encrypted DNS (EncryptedDns.kt): Media3 fetches over

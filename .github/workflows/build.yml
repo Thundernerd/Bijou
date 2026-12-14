@@ -302,16 +302,6 @@ jobs:
           else
             echo "::warning::No macOS engine archives in $B: the pod's own download is the fallback."
           fi
-      # The Usenet engine: a program in the vyse_usenet pod's resources (one file for Intel and
-      # Apple silicon), made runnable and signed ad hoc like the torrent engine
-      - name: Prepare the Usenet engine
-        run: |
-          D=packages/vyse_usenet/macos/bin
-          rm -rf "$D" && mkdir -p "$D"
-          unzip -o -q packages/vyse_usenet/binaries/vyse-usenet-darwin-universal.zip -d "$D"
-          chmod 755 "$D/vyse-usenet"
-          codesign --force --sign - "$D/vyse-usenet"
-          lipo -info "$D/vyse-usenet"
       # whisper.cpp (speech to words, for automatic subtitle sync): only its submodule (llama.cpp
       # is not built for Apple), built for Intel and Apple silicon into the vyse_whisper pod's
       # library before CocoaPods first looks at the pods (packages/vyse_whisper)
@@ -624,11 +614,6 @@ jobs:
           fi
           printf '%s' "$SERVER_CONFIG" | base64 -d > lib/data/server_config.dart
           grep -q updateListAddresses lib/data/server_config.dart
-      # (the party's voice on an LG TV is Go: packages/vyse_webos/voice)
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: packages/vyse_webos/voice/go.mod
-          cache: false
       - name: LG's Flutter SDK, webOS CLI and NDK
         run: bash tool/webos/setup.sh --accept-lg-ndk-license
       - name: Build
@@ -742,9 +727,6 @@ jobs:
         run: |
           git submodule update --init --depth 1 third_party/whisper.cpp
           bash packages/vyse_whisper/tool/build_apple.sh tvos tvos/Frameworks/VyseWhisper.xcframework
-      # A party's voice call: the WebRTC build flutter_webrtc pins, its Apple TV slices (tvOS 17)
-      - name: Fetch WebRTC for tvOS
-        run: bash tvos/scripts/fetch_webrtc.sh
       - name: Fetch the Flutter engine for tvOS
         run: |
           # (Flutter's own iPhone tools: the Dart compiler for the TV where the engine's cannot run)
@@ -875,8 +857,6 @@ jobs:
         run: |
           git submodule update --init --depth 1 third_party/whisper.cpp
           bash packages/vyse_whisper/tool/build_apple.sh tvos-sim tvos/Frameworks/VyseWhisper.xcframework
-      - name: Fetch WebRTC for tvOS
-        run: bash tvos/scripts/fetch_webrtc.sh
       - name: Fetch the Flutter engine for tvOS
         run: |
           bash tvos/scripts/fetch_engine.sh

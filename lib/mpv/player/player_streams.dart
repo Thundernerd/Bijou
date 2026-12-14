@@ -148,7 +148,7 @@ class PlayerStreams {
 
   /// Emits the URI the backend auto-advanced into after playing out the
   /// current item, when a next item was pre-armed via [Player.setNext]
-  /// (gapless music). Only audio players emit this; the value is the armed
+  /// (gapless audio). Only audio players emit this; the value is the armed
   /// [Media.uri].
   final Stream<String> trackTransition;
 

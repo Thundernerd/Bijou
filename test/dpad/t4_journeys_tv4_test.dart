@@ -1,6 +1,5 @@
 // T4 for the fourth round of TV feedback (testers on Android TVs, 2026-11-17). The bed is told it
 // is a TV, as in phase 11. Each test names the tester's item it answers (PLAN.md note 84).
-import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,14 +7,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/data/anime/anilist.dart';
 import 'package:vyse_tv/data/app_settings.dart';
 import 'package:vyse_tv/data/playback/watch_progress.dart';
+import 'package:vyse_tv/data/sources/addons.dart';
 import 'package:vyse_tv/screens/player/player_page.dart';
+import 'package:vyse_tv/screens/player/sources_page.dart';
 import 'package:vyse_tv/dpad/focus_chrome.dart';
 import 'package:vyse_tv/core/platform/platform_detector.dart';
 import 'package:vyse_tv/screens/profile/account_sheet.dart';
 import 'package:vyse_tv/screens/anime/anime_page.dart';
-import 'package:vyse_tv/core/nav.dart';
 import 'package:vyse_tv/screens/details/details_page.dart';
-import 'package:vyse_tv/screens/manga/manga_reader_page.dart';
 import 'package:vyse_tv/screens/search/search_page.dart';
 import 'package:vyse_tv/widgets/common.dart' show Pressable;
 import 'package:vyse_tv/widgets/hero_carousel.dart';
@@ -239,14 +238,9 @@ void main() {
     expect(Bed.http.seen.where((r) => r.contains('anilist')), isNotEmpty, reason: 'Anime searched for it');
 
     // and every other page with a search box has one
-    for (final section in const ['music', 'manga', 'audiobooks', 'live', 'history', 'list']) {
+    for (final section in const ['history', 'list']) {
       await Bed.openSection(t, section);
       await Bed.settle(t, rounds: 4);
-      if (section == 'live') {
-        // (its search box is on the Channels tab; it opens on Matches)
-        await t.tap(find.text('Channels'));
-        await Bed.settle(t, rounds: 4);
-      }
       expect(find.byType(VoiceSearchButton), findsWidgets, reason: '$section has a microphone on its search box');
     }
   }, variant: tv);
@@ -295,13 +289,27 @@ void main() {
     // a finished series of 13, like the tester's (the bed's AniList otherwise answers with a film)
     final was = Bed.http.route;
     Bed.http.route = (method, uri) {
+      if (uri.host == 'api.ani.zip') return FakeReply.json({'mappings': {'kitsu_id': 900}, 'episodes': <String, Object>{}});
+      if (uri.host == 'ferry.test') {
+        return FakeReply.json({
+          'streams': [
+            {'url': 'http://files.test/episode.mkv', 'name': 'Ferry 1080p', 'description': 'Night Ferry 1080p'},
+          ],
+        });
+      }
       if (uri.host != 'graphql.anilist.co') return was(method, uri);
       final data = fakeAniList();
       final inner = data['data']! as Map<String, Object?>;
       inner['Media'] = {...inner['Media']! as Map<String, Object?>, 'format': 'TV', 'episodes': 13, 'status': 'FINISHED'};
       return FakeReply.json(data);
     };
-    addTearDown(() => Bed.http.route = was);
+    Addons.list.value = [
+      const Addon(manifestUrl: 'https://ferry.test/manifest.json', id: 'ferry', name: 'Ferry', streams: true, streamPrefixes: ['kitsu']),
+    ];
+    addTearDown(() {
+      Bed.http.route = was;
+      Addons.list.value = const [];
+    });
     final anime = Anime.fromMedia(Bed.catalogue[81]);
     final details = await AniList.details(anime.id);
     final last = details.aired ?? details.episodes ?? 1;
@@ -326,9 +334,12 @@ void main() {
     expect(find.text('Play'), findsOneWidget, reason: 'the last one out finished: from the first again, not the finale once more');
     await Bed.picture(t, 'tv4/anime_play');
 
-    // Play, with the remote: the player opens on episode 1
+    // Play, with the remote: episode 1's sources, and the player opens on the one picked
     await Bed.focus(t, find.ancestor(of: find.text('Play'), matching: find.byType(Pressable)).first);
     await Bed.ok(t);
+    await Bed.settle(t, rounds: 4);
+    expect(t.widget<SourcesPage>(find.byType(SourcesPage)).episode?.number, 1);
+    await t.tap(find.textContaining('Night Ferry 1080p').first);
     await Bed.settle(t, rounds: 4);
     expect(find.byType(PlayerPage), findsOneWidget);
     expect(t.widget<PlayerPage>(find.byType(PlayerPage)).episode?.number, 1);
@@ -346,47 +357,6 @@ void main() {
   // Item 1: "I'm a scroller, the plus side to page scrolling is that it has a yellow bar at the
   // bottom that shows you the progress and how many pages are left which I think many would
   // want. So keep that."
-  testWidgets('the reader’s yellow progress line, in page mode and in scroll mode, with the pages left', (t) async {
-    MangaReaderPage.debugPages = (c) async => [for (var i = 0; i < 75; i++) 'https://manga.example/${c.id}/p$i.jpg'];
-    addTearDown(() => MangaReaderPage.debugPages = null);
-    await Bed.pumpShell(t);
-    unawaited(rootNavigatorKey.currentState!.push(MaterialPageRoute<void>(
-      builder: (_) => MangaReaderPage(manga: Bed.manga[0], chapters: Bed.chapters, index: 1),
-    )));
-    await Bed.settle(t, rounds: 6);
-    final line = find.byWidgetPredicate((w) => w is AnimatedContainer && w.constraints?.minHeight == 3 && w.constraints?.maxHeight == 3);
-    double width() => t.getSize(line).width;
-    // the line lies on a dark track the width of the screen, in both modes
-    final track = find.ancestor(of: line, matching: find.byWidgetPredicate((w) => w is Container && w.color == const Color(0x8C000000)));
-    expect(track, findsOneWidget, reason: 'a dark track under the line, so it reads over a page');
-    expect(t.getSize(track.first), const Size(960, 3));
-    final mode = find.byTooltip('Switch to page mode (M)').evaluate().isNotEmpty ? 'scroll' : 'paged';
-    debugPrint('reader opened in $mode mode; line ${width()}');
-    final start = width();
-    await Bed.right(t, times: 5);
-    await Bed.settle(t, rounds: 3);
-    debugPrint('after 5 pages: line ${width()}');
-    await Bed.picture(t, 'tv4/manga_scroll_line');
-    expect(width(), greaterThan(start));
-    await t.sendKeyEvent(LogicalKeyboardKey.keyM);
-    await Bed.settle(t, rounds: 3);
-    await Bed.right(t, times: 2);
-    await Bed.settle(t, rounds: 3);
-    debugPrint('page mode: line ${width()}');
-    await Bed.picture(t, 'tv4/manga_paged_line');
-    await t.sendKeyEvent(LogicalKeyboardKey.keyM);
-    await Bed.settle(t, rounds: 3);
-    for (var i = 0; i < 3 && find.byType(MangaReaderPage).evaluate().isNotEmpty; i++) {
-      await Bed.back(t);
-    }
-    await t.pump(const Duration(seconds: 3));
-  }, variant: tv);
-
-  // Items 26 to 28: "its lagging a lot on my tv", "all of the other apps i have run super
-  // smoothly", "significantly slower and has like delay". Home never stood still: the hero's
-  // picture zoomed in slowly for twenty seconds a slide, so the whole screen was drawn again every
-  // frame for as long as Home was open (the rest of the work, after upstream, is in MainActivity.kt
-  // and main.dart, and only a TV can show it).
   testWidgets('on a TV Home at rest draws nothing: the hero picture holds still, and a new slide is a short fade', (t) async {
     await Bed.pumpShell(t);
     await t.pump(const Duration(seconds: 2));

@@ -1,5 +1,4 @@
-// T4 for phase 6: journeys through Anime, Live TV, Downloads and Servers with arrows, OK and
-// Back only. (The Live TV player and the portal browser's player are in t4_journeys_live_test.)
+// T4 for phase 6: journeys through Anime and Downloads with arrows, OK and Back only.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,7 +8,6 @@ import 'package:vyse_tv/screens/anime/anime_page.dart';
 import 'package:vyse_tv/screens/details/details_page.dart';
 import 'package:vyse_tv/screens/home/home_page.dart';
 import 'package:vyse_tv/screens/shell/intro_screen.dart';
-import 'package:vyse_tv/screens/live_tv/live_tv_pages.dart';
 import 'package:vyse_tv/screens/shell/shell.dart';
 import 'package:vyse_tv/widgets/common.dart';
 
@@ -65,74 +63,6 @@ void main() {
     expect(Bed.focused(), contains('Filters'), reason: 'Back closes it and focus is on the Filters button again');
   }, variant: screen);
 
-  testWidgets('Live TV: starts on the tab that is showing; tabs switch on OK; a channel’s page and back', (t) async {
-    await phase6Pages['Live TV, Matches']!(t);
-    expect(Bed.focused(), allOf(contains('FilterChipPill'), contains('Matches')));
-    await Bed.right(t);
-    expect(Bed.focused(), contains('Channels'));
-    await Bed.ok(t);
-    await Bed.settle(t, rounds: 3);
-    await Bed.down(t);
-    expect(Bed.focused(), contains('VyseSearchField'), reason: 'the Channels tab: its search box is under the tabs');
-    await Bed.down(t);
-    expect(Bed.focused(), contains('ChannelTile'));
-    await Bed.right(t, times: 2);
-    await Bed.down(t);
-    final tile = Bed.focused();
-    await Bed.up(t, times: 6);
-    expect(Bed.focused(), allOf(contains('FilterChipPill'), contains('Channels')), reason: 'coming up into the tabs lands on the tab that is showing');
-    await Bed.down(t, times: 3);
-    expect(Bed.focused(), contains('ChannelTile'));
-    await Bed.right(t);
-    await Bed.ok(t);
-    await Bed.settle(t, rounds: 5);
-    takeKnownChannelPageError(t);
-    expect(find.byType(LiveChannelPage), findsOneWidget);
-    expect(Bed.focused(), isNot('nothing'));
-    await Bed.back(t);
-    expect(find.byType(LiveChannelPage), findsNothing);
-    expect(Bed.focused(), contains('ChannelTile'), reason: 'R6: back on the tile');
-    expect(tile, contains('ChannelTile'));
-
-    // leaving the page restarts it: the next visit starts on the first tab again
-    await Bed.back(t);
-    expect(Bed.focused(), contains('SideRail'));
-  }, variant: screen);
-
-  testWidgets('Live TV: adding a portal is a box of text fields; Back steps off the field, then closes', (t) async {
-    await phase6Pages['Live TV, adding a portal']!(t);
-    expect(_inBox(), isTrue);
-    t.testTextInput.enterText('http://portal.example');
-    await t.pump(const Duration(milliseconds: 200));
-    await Bed.down(t);
-    await Bed.down(t);
-    expect(_inBox(), isTrue, reason: 'Down moves from field to field and stays in the box');
-    await Bed.back(t);
-    if (_inBox()) await Bed.back(t);
-    expect(_inBox(), isFalse);
-    expect(Bed.focused(), contains('Add portal'), reason: 'and focus is on the button that opened it');
-  }, variant: screen);
-
-  testWidgets('Live TV: the source picker (a list behind a button) opens with OK and closes with Back', (t) async {
-    await phase6Pages['Live TV, Portals']!(t);
-    final picker = find.byWidgetPredicate((w) => w is PopupMenuButton);
-    expect(picker, findsOneWidget);
-    final node = Focus.of(t.element(find.descendant(of: picker, matching: find.byType(IgnorePointer)).first));
-    await Bed.down(t);
-    expect(Bed.focused(), contains('ToolButton'), reason: 'Down from the tabs is the row of tools');
-    for (var i = 0; i < 4 && !node.hasPrimaryFocus; i++) {
-      await Bed.left(t);
-    }
-    expect(node.hasPrimaryFocus, isTrue, reason: 'arrows reach the button itself, not the tool button drawn on it');
-    await Bed.ok(t);
-    await Bed.settle(t, rounds: 2);
-    expect(find.byWidgetPredicate((w) => w is PopupMenuItem), findsWidgets, reason: 'OK opens the list of sources');
-    await Bed.back(t);
-    await Bed.settle(t, rounds: 2);
-    expect(find.byWidgetPredicate((w) => w is PopupMenuItem), findsNothing);
-    expect(node.hasPrimaryFocus, isTrue, reason: 'Back closes the list and focus is on the button again');
-  }, variant: screen);
-
   testWidgets('Downloads: starts on the first download’s button; resume, and remove with its question', (t) async {
     await phase6Pages['Downloads']!(t);
     await Bed.down(t);
@@ -171,25 +101,6 @@ void main() {
     expect(Downloads.instance.items.length, 2, reason: 'Remove removed it');
     expect(Bed.focused(), contains('_DownloadCard'), reason: 'R1: with its row gone, focus is on the row next to it');
     expect(Bed.focusInView(), isTrue);
-  }, variant: screen);
-
-  testWidgets('Servers: a provider opens its sign-in box on the address field; Back closes it onto the card', (t) async {
-    await phase6Pages['Servers']!(t);
-    await Bed.down(t);
-    expect(Bed.focused(), allOf(contains('_ProviderCard'), contains('Plex')));
-    await Bed.right(t);
-    expect(Bed.focused(), contains('Jellyfin'));
-    await Bed.ok(t);
-    await Bed.settle(t, rounds: 4);
-    await Bed.realIo(t, until: () => Bed.lookedForServers); // (the box looks for servers on the local network too)
-    expect(_inBox(), isTrue);
-    expect(FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<EditableText>(), isNotNull, reason: 'the caret is in the address field');
-    t.testTextInput.enterText('http://jellyfin.example:8096');
-    await t.pump(const Duration(milliseconds: 200));
-    await Bed.back(t);
-    if (_inBox()) await Bed.back(t);
-    expect(_inBox(), isFalse);
-    expect(Bed.focused(), contains('Jellyfin'), reason: 'focus is back on the card that opened it');
   }, variant: screen);
 
   testWidgets('the intro: OK skips it, as a tap does', (t) async {

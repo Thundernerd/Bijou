@@ -16,8 +16,6 @@
 	<string>6.0</string>
 	<key>CFBundleName</key>
 	<string>vyse_tv</string>
-	<key>NSMicrophoneUsageDescription</key>
-	<string>VyseTV uses the microphone for voice chat in Party rooms.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
@@ -78,7 +76,7 @@
 		<true/>
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>VyseTV connects to your Plex, Jellyfin and Emby servers on your local network.</string>
+	<string>VyseTV syncs with your other devices on your local network.</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

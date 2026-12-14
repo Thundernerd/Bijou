@@ -529,7 +529,7 @@ abstract final class Dpad {
 
   // ── Lists that build only what is near the screen ──
   //
-  // A long list (Home's rows, a portal's channels) builds only what is near the screen, so the
+  // A long list (Home's rows, a source list) builds only what is near the screen, so the
   // controls further on do not exist yet. An arrow that finds nothing that way, in a list with
   // more to build that way (past a stretch with nothing to focus longer than what the list keeps
   // built), would leave focus where it is for good: the list only scrolls when focus moves. So

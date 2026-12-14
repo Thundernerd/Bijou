@@ -1,6 +1,4 @@
-// Streaming mode off: the source each title was last played from (a tester, 2026-12-04: "when
-// streaming mode is off, it doesn't reuse the same source ... people gotta manually select it
-// again, so remember the addon/plugin and which one it was"). Picking up a title again from
+// The addon or plugin each title was last played from. Picking up a title again from
 // Continue watching plays it from there, when its addon still has it; when it doesn't, the
 // Sources page says so and you pick another.
 //

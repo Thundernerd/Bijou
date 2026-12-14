@@ -167,23 +167,20 @@ void main() {
     return player;
   }
 
-  test('on an LG TV the app asks for this player, for video and for music', () async {
+  test('on an LG TV the app asks for this player, for video and for subtitle sync', () async {
     final video = Player();
-    final music = Player.audio();
-    final party = Player.audio(secondary: true);
+    final listener = Player.audio();
     addTearDown(() async {
       await video.dispose();
-      await music.dispose();
-      await party.dispose();
+      await listener.dispose();
     });
     expect(video, isA<PlayerWebos>());
     expect(video.playerType, 'webos');
     expect(video.mpvCore, isFalse);
-    expect((music as PlayerWebos).slot, 1);
-    expect((party as PlayerWebos).slot, 2);
-    expect(music.audioOnly, isTrue);
-    // three players, three of the TV's slots: the film's is never taken by a song
-    expect({(video as PlayerWebos).slot, music.slot, party.slot}, hasLength(3));
+    expect((listener as PlayerWebos).slot, 1);
+    expect(listener.audioOnly, isTrue);
+    // two players, two of the TV's slots: the film's is never taken
+    expect((video as PlayerWebos).slot, 0);
   });
 
   group('what the TV is told when a video opens', () {
@@ -484,7 +481,7 @@ void main() {
       'srcRect': [0, 0, 1920, 800],
       'dstRect': [0, 140, 1920, 800],
     });
-    // a tile in a watch party's room
+    // a tile (the minimized player)
     await player.setVideoRect(left: 100, top: 50, right: 740, bottom: 410, devicePixelRatio: 1);
     expect(tv.resizes.last['dstRect'], [100, 96, 640, 267]);
   });
@@ -696,20 +693,20 @@ void main() {
     expect(((tv.lastPayload['option']! as Map)['transmission']! as Map)['playTime'], {'start': 600000});
   });
 
-  tvTest('a TV with one player: the film took it from a song, and Play opens the song again where it was', (t) async {
-    final music = keep(PlayerWebos.audio());
-    await t.runAsync(() => music.open(const Media('http://127.0.0.1:8090/song.m4a')));
+  tvTest('a TV with one player: the film took it from a sound-only one, and Play opens that again where it was', (t) async {
+    final sound = keep(PlayerWebos.audio());
+    await t.runAsync(() => sound.open(const Media('http://127.0.0.1:8090/sound.m4a')));
     await t.pump();
     await tv.says(t, {'loadCompleted': {}}, slot: 1);
     await tv.says(t, {'playing': {}}, slot: 1);
     await tv.says(t, {'currentTime': 42000}, slot: 1);
-    expect(music.state.playing, isTrue);
+    expect(sound.state.playing, isTrue);
     final errors = <PlayerError>[];
-    music.streams.error.listen(errors.add);
+    sound.streams.error.listen(errors.add);
 
     await tv.took(t, from: 1, by: 0);
-    expect(music.state.playing, isFalse, reason: 'it shows as paused');
-    expect(errors, isEmpty, reason: 'nothing is wrong with the song');
+    expect(sound.state.playing, isFalse, reason: 'it shows as paused');
+    expect(errors, isEmpty, reason: 'nothing is wrong with it');
     expect(tv.calls.where((c) => c == '1 unload'), isEmpty, reason: 'the native side has unloaded it already');
 
     // the app coming back to the front does not take the player from the film
@@ -717,10 +714,10 @@ void main() {
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
     expect(tv.loads, hasLength(1));
 
-    await t.runAsync(music.play);
+    await t.runAsync(sound.play);
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
     expect(tv.loads, hasLength(2));
-    expect(tv.loads.last['uri'], 'http://127.0.0.1:8090/song.m4a');
+    expect(tv.loads.last['uri'], 'http://127.0.0.1:8090/sound.m4a');
     expect(((tv.lastPayload['option']! as Map)['transmission']! as Map)['playTime'], {'start': 42000});
   });
 
@@ -746,9 +743,9 @@ void main() {
     expect(tv.loads.last['uri'], 'http://127.0.0.1:8090/stream/x.mkv');
   });
 
-  tvTest('music: no window, and its own slot', (t) async {
-    final music = keep(PlayerWebos.audio());
-    await t.runAsync(() => music.open(const Media('http://127.0.0.1:9/song.m4a')));
+  tvTest('a sound-only player: no window, and its own slot', (t) async {
+    final sound = keep(PlayerWebos.audio());
+    await t.runAsync(() => sound.open(const Media('http://127.0.0.1:9/sound.m4a')));
     expect(tv.calls, ['1 initialize', '1 load']);
     expect((tv.lastPayload['option']! as Map).containsKey('windowId'), isFalse);
     await tv.says(t, {'loadCompleted': {}}, slot: 1);

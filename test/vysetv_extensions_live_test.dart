@@ -1,5 +1,5 @@
-// WizardOfXerox's VyseTV-Extensions, live (2026-12-11, added to the plugin index): each video and
-// comic bundle installs the way Settings > Addons does, and each of its plugins answers its first
+// WizardOfXerox's VyseTV-Extensions, live (2026-12-11, added to the plugin index): each video
+// bundle installs the way Settings > Addons does, and each of its plugins answers its first
 // catalog through the real JavaScript engine. Needs the network and the engine library from a
 // build of the app, so it runs only when asked:
 //
@@ -22,7 +22,7 @@ void main() {
     PluginRepos.debugDir = Directory.systemTemp.createTempSync('vyse_ext_');
   });
 
-  for (final bundle in const ['sfw.json', 'shorts.json', 'manifest.json']) {
+  for (final bundle in const ['sfw.json', 'manifest.json']) {
     test('$bundle installs, and its plugins answer their first catalog', () async {
       final url = '$_base$bundle';
       final info = await PluginRepos.install(url);

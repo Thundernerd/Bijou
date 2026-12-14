@@ -1139,31 +1139,12 @@ MpvPlugin* mpv_plugin_new(FlPluginRegistrar* registrar, const gchar* channel_nam
 
 // Static references to keep the plugin instances alive.
 [[maybe_unused]] static MpvPlugin* g_mpv_plugin = nullptr;
-[[maybe_unused]] static MpvPlugin* g_mpv_audio_plugin = nullptr;
 
 void mpv_plugin_register_with_registrar(FlPluginRegistrar* registrar) {
   g_mpv_plugin = mpv_plugin_new(registrar, "vyse/mpv_player", FALSE);
 }
 
-void mpv_audio_plugin_register_with_registrar(FlPluginRegistrar* registrar) {
-  g_mpv_audio_plugin = mpv_plugin_new(registrar, "vyse/mpv_audio_player", TRUE);
-}
-
-// VyseTV: second audio-only core, so music and audiobooks each keep their track.
-[[maybe_unused]] static MpvPlugin* g_mpv_audio2_plugin = nullptr;
-
-void mpv_audio2_plugin_register_with_registrar(FlPluginRegistrar* registrar) {
-  g_mpv_audio2_plugin = mpv_plugin_new(registrar, "vyse/mpv_audio_player_2", TRUE);
-}
-
-// VyseTV: third audio-only core dedicated to live radio playback.
-[[maybe_unused]] static MpvPlugin* g_mpv_audio3_plugin = nullptr;
-
-void mpv_audio3_plugin_register_with_registrar(FlPluginRegistrar* registrar) {
-  g_mpv_audio3_plugin = mpv_plugin_new(registrar, "vyse/mpv_audio_player_3", TRUE);
-}
-
-// VyseTV: a third audio-only core that plays nothing out loud: it decodes stretches of a
+// VyseTV: a separate audio-only core that plays nothing out loud: it decodes stretches of a
 // video's sound to a file (ao=pcm) for subtitle sync by ear.
 [[maybe_unused]] static MpvPlugin* g_mpv_audio_listener_plugin = nullptr;
 
@@ -1189,7 +1170,7 @@ static void mpv_plugin_handle_method_call(FlMethodChannel* channel, FlMethodCall
 
   if (strcmp(method, "initialize") == 0) {
     if (self->audio_only) {
-      // Audio-only music core: no plane, no render context - mpv runs with
+      // Audio-only core: no plane, no render context - mpv runs with
       // video disabled entirely (see MpvPlayer).
       if (!self->initialized) {
         if (!self->player || self->player->IsDisposed()) {

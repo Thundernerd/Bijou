@@ -1,6 +1,6 @@
 // Discord status (lib/data/discord): the frames, the handshake and SET_ACTIVITY against a stand-in
 // Discord, what each state says, and the sender's manners (only real changes, at most one update
-// every few seconds, reconnecting quietly, the switches, private Parties never shown).
+// every few seconds, reconnecting quietly, the switches).
 // Nothing here talks to the real Discord.
 
 import 'dart:async';
@@ -14,7 +14,6 @@ import 'package:vyse_tv/data/discord/discord_activity.dart';
 import 'package:vyse_tv/data/discord/discord_ipc.dart';
 import 'package:vyse_tv/data/discord/discord_presence.dart';
 import 'package:vyse_tv/data/discord/discord_status.dart';
-import 'package:vyse_tv/data/party/rooms.dart';
 
 // ───────── a stand-in Discord ─────────
 
@@ -144,10 +143,7 @@ class FakePipe implements DiscordPipe {
 
 final t0 = DateTime.utc(2026, 11, 30, 20);
 
-/// [n] people in a room.
-List<RoomMember> people(int n) => [for (var i = 0; i < n; i++) RoomMember(id: 'u$i', username: 'u$i', name: 'U$i')];
-
-NowWatching film({bool paused = false, bool party = false, String? image = 'https://image.tmdb.org/t/p/w500/x.jpg'}) => NowWatching(
+NowWatching film({bool paused = false, String? image = 'https://image.tmdb.org/t/p/w500/x.jpg'}) => NowWatching(
       title: 'Interstellar',
       year: '2014',
       image: image,
@@ -155,7 +151,6 @@ NowWatching film({bool paused = false, bool party = false, String? image = 'http
       position: const Duration(minutes: 72, seconds: 4),
       duration: const Duration(hours: 2, minutes: 49),
       paused: paused,
-      watchParty: party,
       at: t0,
     );
 
@@ -178,15 +173,10 @@ Map<String, dynamic> act(PresenceSnapshot s, {bool titles = true, DateTime? now}
 
 PresenceSnapshot snap({
   NowWatching? video,
-  NowChannel? channel,
-  NowSong? song,
-  NowBook? book,
-  NowReading? reading,
-  NowParty? party,
   String section = 'home',
   bool settings = false,
 }) =>
-    PresenceSnapshot(started: t0.subtract(const Duration(minutes: 30)), section: section, inSettings: settings, video: video, channel: channel, song: song, book: book, reading: reading, party: party);
+    PresenceSnapshot(started: t0.subtract(const Duration(minutes: 30)), section: section, inSettings: settings, video: video);
 
 /// Every text Discord is sent, for the 2-to-128 rule.
 Iterable<String> texts(Map<String, dynamic> a) sync* {
@@ -323,9 +313,9 @@ void main() {
       });
       final rpc = await DiscordRpc.connect(VyseDiscord.clientId, open: () async => SocketDiscordPipe(await Socket.connect(InternetAddress.loopbackIPv4, server.port)));
       expect(rpc, isNotNull);
-      await rpc!.setActivity({'details': 'Reading One Piece'});
+      await rpc!.setActivity({'details': 'Watching One Piece'});
       expect(got.first['client_id'], VyseDiscord.clientId);
-      expect((got.last['args'] as Map)['activity'], {'details': 'Reading One Piece'});
+      expect((got.last['args'] as Map)['activity'], {'details': 'Watching One Piece'});
       await rpc.close();
       await server.close();
     });
@@ -418,97 +408,13 @@ void main() {
       expect(act(snap(video: film()), titles: false)['details'], 'Watching a movie');
       expect(act(snap(video: episode()), titles: false)['details'], 'Watching a show');
       expect(act(snap(video: film(paused: true)), titles: false)['state'], 'Paused');
-      final song = NowSong(title: 'Bohemian Rhapsody', artist: 'Queen', at: t0);
-      expect(act(snap(song: song), titles: false)['details'], 'Listening to music');
-      expect(jsonEncode(act(snap(song: song), titles: false)), isNot(contains('Queen')));
-    });
-
-    test('Live TV: the channel, "Live TV", time since tuning in; a home-server logo is not sent', () {
-      final c = NowChannel(name: 'BBC One', logo: discordImage('http://192.168.1.4:8080/logo.png'), since: t0.subtract(const Duration(minutes: 5)), at: t0);
-      final a = act(snap(channel: c));
-      expect(a['type'], 3);
-      expect(a['details'], 'BBC One');
-      expect(a['state'], 'Live TV');
-      expect(a['timestamps'], {'start': t0.subtract(const Duration(minutes: 5)).millisecondsSinceEpoch});
-      expect((a['assets'] as Map)['large_image'], VyseDiscord.icon);
-      expect(act(snap(channel: NowChannel(name: 'BBC One', since: t0, at: t0, paused: true)))['state'], 'Live TV · Paused');
-    });
-
-    test('a song: Listening, song / artist, album on the picture, a bar; paused long ago is no longer it', () {
-      final s = NowSong(title: 'Bohemian Rhapsody', artist: 'Queen', album: 'A Night at the Opera', image: 'https://lh3.googleusercontent.com/abc=w544-h544', position: const Duration(minutes: 1), duration: const Duration(minutes: 5, seconds: 55), at: t0);
-      final a = act(snap(song: s));
-      expect(a['type'], 2);
-      expect(a['status_display_type'], 2); // "Listening to Bohemian Rhapsody"
-      expect(a['details'], 'Bohemian Rhapsody');
-      expect(a['state'], 'Queen');
-      expect((a['assets'] as Map)['large_text'], 'A Night at the Opera');
-      expect((a['timestamps'] as Map)['end'] - (a['timestamps'] as Map)['start'], const Duration(minutes: 5, seconds: 55).inMilliseconds);
-      final paused = NowSong(title: 'Bohemian Rhapsody', artist: 'Queen', paused: true, pausedAt: t0.subtract(const Duration(minutes: 2)), at: t0);
-      expect(act(snap(song: paused))['state'], 'Paused · Queen');
-      final stale = NowSong(title: 'Bohemian Rhapsody', artist: 'Queen', paused: true, pausedAt: t0.subtract(const Duration(minutes: 11)), at: t0);
-      expect(act(snap(song: stale, section: 'music'))['details'], 'Browsing Music');
-    });
-
-    test('an audiobook: the book, "Chapter 3 of 19 · author", the chapter as a bar', () {
-      final b = NowBook(title: 'The Hobbit', author: 'J.R.R. Tolkien', chapter: 2, chapters: 19, chapterTitle: 'Chapter 3', image: 'https://covers.example.org/hobbit.jpg', position: const Duration(minutes: 3), duration: const Duration(minutes: 40), at: t0);
-      final a = act(snap(book: b));
-      expect(a['type'], 2);
-      expect(a['details'], 'The Hobbit');
-      expect(a['state'], 'Chapter 3 of 19 · J.R.R. Tolkien');
-      expect((a['assets'] as Map)['large_text'], 'The Hobbit by J.R.R. Tolkien');
-      final named = NowBook(title: 'The Hobbit', chapter: 4, chapters: 19, chapterTitle: 'Riddles in the Dark', at: t0);
-      expect((act(snap(book: named))['assets'] as Map)['large_text'], 'Riddles in the Dark');
-      expect(act(snap(book: NowBook(title: 'The Hobbit', chapter: 2, chapters: 19, paused: true, pausedAt: t0, at: t0)))['state'], 'Paused · Chapter 3 of 19');
-      // a book on beats a song left paused
-      expect(act(snap(book: b, song: NowSong(title: 'x y', paused: true, pausedAt: t0, at: t0)))['details'], 'The Hobbit');
-    });
-
-    test('manga: Playing VyseTV, "Reading <title>", chapter and page; adult ones never by name', () {
-      final r = NowReading(title: 'One Piece', chapter: 'Chapter 1084', page: 12, pages: 18, image: 'https://uploads.mangadex.org/covers/x.jpg', since: t0);
-      final a = act(snap(reading: r));
-      expect(a['type'], 0);
-      expect(a['status_display_type'], 0);
-      expect(a['details'], 'Reading One Piece');
-      expect(a['state'], 'Chapter 1084 · Page 12 of 18');
-      final adult = act(snap(reading: NowReading(title: 'Secret', chapter: 'Chapter 1', page: 1, adult: true, since: t0)));
-      expect(adult['details'], 'Reading manga');
-      expect(jsonEncode(adult), isNot(contains('Secret')));
-    });
-
-    test('a public Party: its name, "In the voice call" with Discord\'s (3 of 6)', () {
-      final p = discordParty(PartyRoom(id: 'r1', name: 'Movie Night', limit: 6, members: people(4)), inCall: true, callSize: 3, since: t0);
-      final a = act(snap(party: p));
-      expect(a['details'], 'In a Party · Movie Night');
-      expect(a['state'], 'In the voice call');
-      expect((a['party'] as Map)['size'], [3, 6]);
-      expect((a['party'] as Map)['id'], isNot(contains('r1'))); // (the room's id is never sent)
-      final notInCall = act(snap(party: discordParty(PartyRoom(id: 'r1', name: 'Movie Night', limit: 6, members: people(2)), inCall: false)));
-      expect(notInCall['state'], 'Hanging out');
-      expect((notInCall['party'] as Map)['size'], [2, 6]);
-      // a watch party in it
-      final w = act(snap(video: film(party: true), party: p));
-      expect(w['state'], 'Movie · Watch party');
-      expect((w['party'] as Map)['size'], [3, 6]);
-    });
-
-    test('a private Party never shows: no party, no name, no call, no "Watch party"', () {
-      final room = PartyRoom(id: 'secret', name: 'Our private room', private: true, limit: 6, members: people(2));
-      expect(discordParty(room, inCall: true, callSize: 2, since: t0), isNull);
-      final a = act(snap(video: film(party: true), party: discordParty(room, inCall: true, callSize: 2)));
-      expect(a['state'], 'Movie');
-      expect(a.containsKey('party'), isFalse);
-      final idle = act(snap(party: discordParty(room, inCall: true, callSize: 2), section: 'party'));
-      expect(idle['details'], 'Hanging out in Party');
-      expect(jsonEncode(idle), isNot(contains('private')));
-      expect(jsonEncode(idle), isNot(contains('voice')));
     });
 
     test('browsing: which part of the app, Playing VyseTV, time since it opened', () {
       expect(act(snap(section: 'home'))['details'], 'Browsing Home');
       expect(act(snap(section: 'tv'))['details'], 'Browsing TV Shows');
-      expect(act(snap(section: 'live'))['details'], 'Browsing Live TV');
       expect(act(snap(section: 'search'))['details'], 'Searching');
-      expect(act(snap(section: 'music', settings: true))['details'], 'In Settings');
+      expect(act(snap(section: 'anime', settings: true))['details'], 'In Settings');
       final a = act(snap());
       expect(a['type'], 0);
       expect(a['status_display_type'], 0);
@@ -517,14 +423,8 @@ void main() {
       expect(a['assets'], {'large_image': VyseDiscord.icon, 'large_text': 'VyseTV', 'large_url': VyseDiscord.site});
     });
 
-    test('what comes first: a video, then Live TV, then audio, then manga, then the Party, then browsing', () {
-      final c = NowChannel(name: 'BBC One', since: t0, at: t0);
-      final s = NowSong(title: 'Song', artist: 'Artist', at: t0);
-      final r = NowReading(title: 'One Piece', since: t0);
-      expect(act(snap(video: film(), channel: c, song: s, reading: r))['details'], 'Interstellar (2014)');
-      expect(act(snap(channel: c, song: s, reading: r))['details'], 'BBC One');
-      expect(act(snap(song: s, reading: r))['details'], 'Song');
-      expect(act(snap(reading: r))['details'], 'Reading One Piece');
+    test('what comes first: a video, then browsing', () {
+      expect(act(snap(video: film()))['details'], 'Interstellar (2014)');
     });
 
     test('Discord\'s text limits: 2 to 128 characters everywhere, cut cleanly', () {
@@ -545,9 +445,8 @@ void main() {
       expect(discordImage('http://image.tmdb.org/x.jpg'), isNull);
       expect(discordImage('https://192.168.1.10/poster.jpg'), isNull);
       expect(discordImage('https://myserver.local/poster.jpg'), isNull);
-      expect(discordImage('https://10-0-0-2.abc.plex.direct:32400/photo'), isNull);
-      expect(discordImage('https://jelly.example.com/Items/1/Images/Primary?api_key=abc'), isNull);
-      expect(discordImage('https://cdn.example.com/a.jpg?X-Plex-Token=abc'), isNull);
+      expect(discordImage('https://pictures.example.com/1/poster.jpg?api_key=abc'), isNull);
+      expect(discordImage('https://cdn.example.com/a.jpg?access=abc'), isNull);
       expect(discordImage('https://user:pw@cdn.example.com/a.jpg'), isNull);
       expect(discordImage('https://cdn.example.com:8443/a.jpg'), isNull);
       expect(discordImage('https://cdn.example.com/${'x' * 300}.jpg'), isNull);
@@ -692,13 +591,13 @@ void main() {
       await wait(t, const Duration(seconds: 1));
       expect(d.activities, hasLength(1));
       d.quit();
-      state.value = snap(section: 'music');
+      state.value = snap(section: 'anime');
       await wait(t, const Duration(seconds: 6));
       expect(p.linked.value, isFalse);
       d.running = true;
       await wait(t, const Duration(seconds: 20));
       expect(d.opened, 2);
-      expect(d.activities.last!['details'], 'Browsing Music');
+      expect(d.activities.last!['details'], 'Browsing Anime');
       await p.stop();
     });
 
@@ -754,12 +653,13 @@ void main() {
 
   group('the pages\' reports', () {
     test('the latest owner shows; each takes its own off', () {
-      final slot = PresenceSlot<NowReading>();
+      NowWatching film(String title) => NowWatching(title: title, position: Duration.zero, duration: const Duration(hours: 2), at: t0);
+      final slot = PresenceSlot<NowWatching>();
       final a = Object(), b = Object();
-      slot.show(a, NowReading(title: 'A', since: t0));
-      slot.show(b, NowReading(title: 'B', since: t0));
+      slot.show(a, film('A'));
+      slot.show(b, film('B'));
       expect(slot.value!.title, 'B');
-      slot.show(a, NowReading(title: 'A2', since: t0));
+      slot.show(a, film('A2'));
       expect(slot.value!.title, 'A2');
       slot.hide(a);
       expect(slot.value!.title, 'B');

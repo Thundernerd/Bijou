@@ -1,7 +1,7 @@
 // Encrypted DNS (Settings > Playback > Network; EncryptedDns in lib/data/net.dart): DNS over
 // HTTPS in wire format against a DoH server on this machine, the presets and a custom address,
 // the system's DNS for this network's own names and for a server that can't be reached, TLS
-// checked against the real host name, a proxy, the media servers' connections, and the setting
+// checked against the real host name, a proxy, and the setting
 // off working as before. Names end in .test and are answered here; nothing goes online.
 import 'dart:convert';
 import 'dart:io';
@@ -14,7 +14,6 @@ import 'package:vyse_tv/data/app_settings.dart';
 import 'package:vyse_tv/data/net.dart';
 import 'package:vyse_tv/data/phone_edit/phone_settings.dart';
 import 'package:vyse_tv/data/subtitles/subtitle_style.dart' show SubtitleStyle;
-import 'package:vyse_tv/media_servers/utils/happy_eyeballs.dart';
 
 // A certificate authority and a server certificate (good.test, doh.test and 127.0.0.1) made for
 // this test alone with openssl. The key guards nothing.
@@ -462,18 +461,6 @@ void main() {
     expect(asked.single, contains('far.example.org/x'));
     expect(dohAsked, isEmpty);
     expect(systemAsked, isEmpty);
-  });
-
-  test("media servers: the race runs on the chosen server's addresses, a LAN name on the system's", () async {
-    useDoh();
-    final c = HttpClient()..connectionFactory = happyEyeballsConnectionFactory;
-    expect(await get(c, 'http://app.test:${app.port}/'), 'app');
-    expect(dohAsked, containsAll(['app.test A', 'app.test AAAA']));
-    expect(systemAsked, isEmpty);
-    expect(await get(c, 'http://nas.local:${app.port}/'), 'app');
-    expect(systemAsked, isNotEmpty);
-    expect(systemAsked, everyElement('nas.local'));
-    c.close(force: true);
   });
 
   test('the phone page: Encrypted DNS and its server; and frame timing and the renderer', () async {

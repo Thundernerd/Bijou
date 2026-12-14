@@ -1,7 +1,7 @@
 import Foundation
 import Libmpv
 
-/// Audio-only mpv core for music playback.
+/// Audio-only mpv core.
 ///
 /// Reuses [MpvPlayerCoreBase]'s context/event/property machinery (all of it
 /// instance-scoped) but never touches a render surface: video decoding is

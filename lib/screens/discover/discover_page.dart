@@ -20,7 +20,6 @@ import '../../widgets/media_rows.dart';
 import '../../widgets/page_scrollbar.dart';
 import '../../widgets/section_chrome.dart' show NetImage, GenreChip, GenreLegend, VyseSearchField;
 import '../home/addon_home.dart' show NoMetadata, afterBuild;
-import '../profile/plugin_index_page.dart' show PluginIndexPage;
 
 /// One logical source/extension in Discover's top bar, grouping its feeds (e.g., Popular, Latest,
 /// Recently Uploaded) under a single pill instead of repeating the extension name per catalog.
@@ -180,19 +179,13 @@ class _DiscoverPageState extends State<DiscoverPage> {
   late List<CatalogRef> _catalogs = _fitting();
   late List<DiscoverCatalogGroup> _groups = DiscoverCatalogGroup.group(_catalogs);
 
-  static bool _isShortsCatalog(AddonCatalog c) =>
-      c.type == 'shorts' || c.type == 'short' || c.name.toLowerCase().contains('short');
-
-  bool get _hasTmdbFeed => Addons.tmdbOn && widget.initial.type != MediaType.shorts;
-
   List<CatalogRef> _fitting() {
     final q = widget.initial;
     final tmdbOnly = widget.catalog == null && (widget.logo != null || q.providers.isNotEmpty || q.companies.isNotEmpty || q.networks.isNotEmpty || q.hasGenres);
     if (tmdbOnly && Addons.tmdbOn) return const <CatalogRef>[];
     bool fits(AddonCatalog c) => switch (q.type) {
       MediaType.movie => c.type == 'movie',
-      MediaType.shorts => _isShortsCatalog(c),
-      MediaType.tv => c.type != 'movie' && !_isShortsCatalog(c),
+      MediaType.tv => c.type != 'movie',
       MediaType.all => true,
     };
     final all = [for (final r in MetaAddons.catalogs) if (r.catalog.browsable && (widget.catalog != null || fits(r.catalog))) r];
@@ -200,10 +193,10 @@ class _DiscoverPageState extends State<DiscoverPage> {
   }
 
   /// Where it starts: the catalog asked for, or with TMDB off the first group's default feed.
-  late final CatalogRef? _first = widget.catalog ?? (_hasTmdbFeed ? null : _groups.firstOrNull?.defaultCatalog);
+  late final CatalogRef? _first = widget.catalog ?? (Addons.tmdbOn ? null : _groups.firstOrNull?.defaultCatalog);
 
   /// TMDB is off and none of your catalogs fits this page: nothing to ask anyone.
-  bool get _empty => !_hasTmdbFeed && (_made?.catalog ?? _first) == null && _catalogs.isEmpty;
+  bool get _empty => !Addons.tmdbOn && (_made?.catalog ?? _first) == null && _catalogs.isEmpty;
 
   DiscoverCatalogGroup? _groupFor(CatalogRef? cat) {
     if (cat == null) return null;
@@ -225,8 +218,8 @@ class _DiscoverPageState extends State<DiscoverPage> {
       if (made == null) return;
       final cat = made.catalog;
       if (cat != null && !_catalogs.contains(cat)) {
-        _browse(_hasTmdbFeed ? null : _groups.firstOrNull?.defaultCatalog);
-      } else if (cat == null && !_hasTmdbFeed && _groups.isNotEmpty) {
+        _browse(Addons.tmdbOn ? null : _groups.firstOrNull?.defaultCatalog);
+      } else if (cat == null && !Addons.tmdbOn && _groups.isNotEmpty) {
         _browse(_groups.first.defaultCatalog);
       }
     });
@@ -344,22 +337,6 @@ class _DiscoverPageState extends State<DiscoverPage> {
   }
 
   void _apply(DiscoverQuery q, {bool debounce = false}) {
-    if (q.type == MediaType.shorts) {
-      final shorts = [
-        for (final r in MetaAddons.catalogs)
-          if (r.catalog.browsable && _isShortsCatalog(r.catalog)) r,
-      ];
-      if (shorts.isNotEmpty) {
-        _browse(shorts.first);
-      } else {
-        showToast(
-          context,
-          const Text('No Shorts sources installed. Open Browse plugins > Shorts to install DramaBox or ReelShort.', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-          icon: Icons.smart_display_rounded,
-        );
-      }
-      return;
-    }
     _c.update(q, debounce: debounce);
     if (_scroll.hasClients && _scroll.offset > 0) {
       _scroll.animateTo(0, duration: const Duration(milliseconds: 450), curve: Curves.easeOutCubic);
@@ -544,7 +521,6 @@ class _DiscoverPageState extends State<DiscoverPage> {
 
     if (_empty) {
       final phone = Layout.isPhone(context);
-      final isShorts = widget.initial.type == MediaType.shorts;
       return ColoredBox(
         color: VyseColors.bg,
         child: ListView(
@@ -553,21 +529,8 @@ class _DiscoverPageState extends State<DiscoverPage> {
             _Header(title: widget.title, subtitle: 'From your addons', total: 0, logo: null),
             NoMetadata(
               compact: true,
-              message: isShorts
-                  ? 'No Shorts sources installed yet. Install DramaBox, ReelShort, or ShortTV in Browse plugins.'
-                  : 'TMDB is off and none of your metadata addons has a catalog for this page. Turn one on in Settings > Sources > Addons.',
+              message: 'TMDB is off and none of your metadata addons has a catalog for this page. Turn one on in Settings > Sources > Addons.',
             ),
-            if (isShorts) ...[
-              const SizedBox(height: 16),
-              Center(
-                child: PillButton(
-                  label: 'Browse Shorts plugins',
-                  icon: Icons.extension_rounded,
-                  primary: true,
-                  onTap: () => Navigator.of(context).push(ShellRoute<void>(child: const PluginIndexPage(shortsOnly: true))),
-                ),
-              ),
-            ],
           ],
         ),
       );
@@ -585,8 +548,8 @@ class _DiscoverPageState extends State<DiscoverPage> {
             final cat = _c.catalog;
             final group = _groupFor(cat);
             final feeds = group?.feeds ?? (cat == null ? const <({CatalogRef ref, String label})>[] : [(ref: cat, label: cat.catalog.name)]);
-            // TMDB (while it's on and applicable) and grouped extension sources, when there's a choice
-            final choices = (_hasTmdbFeed && widget.catalog == null ? 1 : 0) + _groups.length;
+            // TMDB (while it's on) and grouped extension sources, when there's a choice
+            final choices = (Addons.tmdbOn && widget.catalog == null ? 1 : 0) + _groups.length;
             final hasFilters = cat == null || cat.catalog.genres.isNotEmpty || feeds.length > 1;
             return _Results(
               controller: _c,
@@ -611,7 +574,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
                   ? null
                   : _CatalogBar(
                       groups: _groups,
-                      tmdb: _hasTmdbFeed && widget.catalog == null,
+                      tmdb: Addons.tmdbOn && widget.catalog == null,
                       selectedGroup: group,
                       onPickGroup: _pickGroup,
                     ),
@@ -1590,8 +1553,8 @@ class _FilterPanel extends StatelessWidget {
       ]),
       const _Label('Type'),
       _Segmented(
-        options: const ['All', 'Movies', 'TV Shows', 'Shorts'],
-        index: q.type.index.clamp(0, 3),
+        options: const ['All', 'Movies', 'TV Shows'],
+        index: q.type.index,
         // Drop genres the new catalogue can't filter by.
         onChanged: (i) => onChanged(q.copyWith(type: MediaType.values[i]).availableGenresOnly()),
       ),

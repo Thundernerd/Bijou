@@ -116,34 +116,20 @@ class AppSettings {
   static final myListGrid = Setting<bool>('list.grid', true);
   static final myListSort = Setting<int>('list.sort', 0);
 
-  // Party: the member list beside the page (wide screens)
-  static final partyMembers = Setting<bool>('party.members', true);
-
-  // Party: sounds for people coming and going and for messages
-  static final partySounds = Setting<bool>('party.sounds', true);
-
-  // Party: people whose messages make no sound or notification (user ids, comma-separated)
-  static final partyMuted = Setting<String>('party.muted', '');
-
   // Anime: adult titles may show (turned on in the filters, after saying you're 18 or older)
   static final animeAdult = Setting<bool>('anime.adult', false);
-
-  // Anime: the audio language to start on ('' = the original; 'English', 'Hindi': that dub,
-  // when there is one), as last picked by hand
-  static final animeAudio = Setting<String>('anime.audio', '');
 
   // Stremio addons you installed (JSON list; their links can hold your debrid keys, so they
   // travel only to your own account)
   static final addons = Setting<String>('addons.list', '[]');
   static final showAdultHomeCatalogs = Setting<bool>('addons.adultHome', true);
 
-  /// User Sources Only (Issue #5): hides built-in film, anime, manga, and novel scrapers so only
-  /// user-installed JS plugins, Stremio addons, media servers, IPTV, and local libraries run.
+  /// User Sources Only (Issue #5): hides the built-in torrent search so only
+  /// user-installed JS plugins, Stremio addons and local libraries run.
   static const bool defaultUserSourcesOnly = bool.fromEnvironment('USER_SOURCES_ONLY');
   static final userSourcesOnly = Setting<bool>('sources.userOnly', defaultUserSourcesOnly);
 
   // Playback
-  static final streamingMode = Setting<bool>('play.streaming', true);
   static final autoNext = Setting<bool>('play.autoNext', true);
   static final autoplayBest = Setting<bool>('play.autoplayBest', false);
   // Your own order for it (AutoplayOrder): its steps as JSON, '' for the built-in order; and
@@ -164,11 +150,9 @@ class AppSettings {
   static final seekSeconds = Setting<int>('play.seek', 10);
 
   /// The quality a link starts on when it comes in several (Settings > Playback > Quality):
-  /// 'auto' (as each source plays best: most start on 1080p, CNO on its 4K), 'best' (the
+  /// 'auto' (as each source plays best: most start on 1080p), 'best' (the
   /// highest there is), or a height: '2160', '1080', '720', '480' (that, or the nearest below).
-  /// With every source asked at once it also picks the link: anything but 'auto' waits a few
-  /// seconds for links and plays the best of them (FilmSession.bestHitAll), 'auto' the first
-  /// that plays. 'best' unless chosen otherwise (the user, 2026-12-12: "default it to best
+  /// 'best' unless chosen otherwise (the user, 2026-12-12: "default it to best
   /// there is"; it was 'auto').
   static final preferredQuality = Setting<String>('play.quality', 'best');
 
@@ -199,7 +183,7 @@ class AppSettings {
   /// film or an episode starts (Settings > Appearance > Player).
   static final contentWarning = Setting<bool>('look.contentWarning', true);
 
-  /// Streaming mode off: the source each title was last played from (data/sources/last_source.dart),
+  /// The source each title was last played from (data/sources/last_source.dart),
   /// on this device only.
   static final lastSources = Setting<String>('device.lastSources', '{}');
   // Skip buttons the player doesn't offer (SegmentKind names, comma-separated: intro, recap,
@@ -208,20 +192,8 @@ class AppSettings {
   // P2P (torrent) sources: off until you allow them, since peers can see your IP address
   static final p2pStreaming = Setting<bool>('play.p2p', false);
 
-  // Film and TV sources (Settings > Sources): the order they're asked in (source ids,
-  // comma-separated; '' = the default, Movy first) and the ones turned off
-  static final sourceOrder = Setting<String>('sources.order', '');
-  static final sourcesOff = Setting<String>('sources.off', '');
-  // Ask every source at once (Settings > Sources > Built-in sources, TVs too): a play asks
-  // all of them together, the best link of the first seconds plays (or the first, with the
-  // quality on Automatic), and the rest keep looking. This device's own, never synced. On unless
-  // switched off (the user, 2026-12-12: "default ask every source at once ON"; it was off)
-  static final sourcesAllAtOnce = Setting<bool>('device.sourcesAllAtOnce', true);
-
   // Anime lists: episodes you finish here update AniList (once connected)
   static final trackAniList = Setting<bool>('trackers.anilist', true);
-  // Manga too: a chapter read to its last page counts on your AniList manga list
-  static final trackAniListManga = Setting<bool>('trackers.anilistManga', true);
   // finishing episode 1 of something already Completed starts a rewatch there
   static final trackRewatches = Setting<bool>('trackers.rewatches', false);
   // Simkl: what you watch (start / pause / stop), My List as "plan to watch", and, only if
@@ -314,11 +286,6 @@ class AppSettings {
   static final upscaler = Setting<String>('play.upscaler', 'none');
   static final ambientLight = Setting<bool>('play.ambient', false);
 
-  /// Your Party profile shows your library (My List, liked songs, public playlists, artists).
-  static final partyLibrary = Setting<bool>('party.library', true);
-
-  /// When the queue runs out, keep going with songs like the last one.
-  static final musicAutoplay = Setting<bool>('music.autoplay', true);
 
   /// Debrid (Settings → Debrid): which service, and whether torrents go through it. On this
   /// device only, like the key itself (in the keychain).
@@ -336,7 +303,6 @@ class AppSettings {
   static final hideSpoilers = Setting<bool>('look.hideSpoilers', false);
   static final hideCopyAndDownload = Setting<bool>('play.hideCopyDownload', false);
   static final disableTorrentDebrid = Setting<bool>('play.disableTorrents', false);
-  static final disableLiveTvSources = Setting<bool>('live.disabled', false);
 
   // Torrents (Settings > Playback > Torrents). Memory (MB), what loads before playing (MB) and
   // connections describe this device, 0 being its default (Torrents has them); your trackers,
@@ -348,25 +314,6 @@ class AppSettings {
   static final torrentTrackers = Setting<String>('play.trackers', '');
   static final publicTrackers = Setting<bool>('play.publicTrackers', true);
 
-  // Usenet (Settings > Usenet > Playback and engine): this device's engine, never synced. Your
-  // providers, indexers and search filters are in the keychain (lib/data/usenet/usenet_sources.dart).
-  static final usenetAllowPrivate = Setting<bool>('device.usenet.allowPrivateNetwork', false);
-  static final usenetSearchUserAgent = Setting<String>('device.usenet.searchUserAgent', '');
-  static final usenetDownloadUserAgent = Setting<String>('device.usenet.downloadUserAgent', '');
-  static final usenetFallback = Setting<bool>('device.usenet.fallback', false);
-  static final usenetFallbackMax = Setting<int>('device.usenet.fallbackMax', 5);
-  static final usenetHoleFilling = Setting<bool>('device.usenet.holeFilling', false);
-  static final usenetMaxMissing = Setting<int>('device.usenet.maxMissing', 5);
-  static final usenetMaxConsecutiveMissing = Setting<int>('device.usenet.maxConsecutiveMissing', 2);
-  static final usenetPrefetch = Setting<bool>('device.usenet.prefetch', false);
-  static final usenetCacheNzb = Setting<bool>('device.usenet.cacheNzb', true);
-  static final usenetFastMkv = Setting<bool>('device.usenet.fastMkv', true);
-  static final usenetFastNzb = Setting<bool>('device.usenet.fastNzb', true);
-  static final usenetPrewarm = Setting<bool>('device.usenet.prewarm', false);
-  static final usenetProfile = Setting<String>('device.usenet.profile', 'balanced');
-  static final usenetReadAhead = Setting<int>('device.usenet.readAhead', 0);
-  static final usenetMaxConnections = Setting<int>('device.usenet.maxConnections', 0);
-
   // Encrypted DNS (Settings > Playback > Network): the DNS-over-HTTPS server names are looked
   // up with, '' (off: the network's own DNS), 'cloudflare', 'google', 'quad9' or 'custom', and
   // the custom server's address. The network belongs to the device, so neither syncs. Read
@@ -374,8 +321,8 @@ class AppSettings {
   static final dns = Setting<String>('device.dns', '');
   static final dnsUrl = Setting<String>('device.dns.url', '');
 
-  // Discord (Settings > Account > Discord, on a computer): your Discord status says what you watch,
-  // listen to and read here; Show titles off says only what kind of thing (no names, no
+  // Discord (Settings > Account > Discord, on a computer): your Discord status says what you watch
+  // and listen to here; Show titles off says only what kind of thing (no names, no
   // pictures). Read by DiscordPresence (data/discord). This computer's own, never synced.
   static final discord = Setting<bool>('device.discord', true);
   static final discordTitles = Setting<bool>('device.discord.titles', true);
@@ -394,17 +341,15 @@ class AppSettings {
   static List<Setting<Object?>> get _all => [
         displayName, avatarUrl, avatarLabel, themeId, themeMode, themeStyle, phoneNav, uiScale, navOrder, navOff,
         homeCards, homeCardSize, homeHero, homeCategories, homeLogos, homeNames, homeAddonRows, homePluginRows, franchise, unreleased,
-        addons, userSourcesOnly, showAdultHomeCatalogs, streamingMode, autoNext, autoplayBest, autoplayOrder, autoplayRest, hideCamStreams, autoSourceSwap, reportedBadStreams, autoSubtitles, avoidSoftwareAv1, seekSeconds, skipButtonsOff, p2pStreaming, sourceOrder, sourcesOff, sourcesAllAtOnce, trackAniList, trackAniListManga, trackRewatches, simklScrobble, simklList, simklHistory,
+        addons, userSourcesOnly, showAdultHomeCatalogs, autoNext, autoplayBest, autoplayOrder, autoplayRest, hideCamStreams, autoSourceSwap, reportedBadStreams, autoSubtitles, avoidSoftwareAv1, seekSeconds, skipButtonsOff, p2pStreaming, trackAniList, trackRewatches, simklScrobble, simklList, simklHistory,
         traktScrobble, traktList, traktHistory,
         subtitleLanguage, autoSyncSubtitles, subtitleSyncAi, subtitleSyncMemory, subtitleSize, subtitleColor,
         subtitleBackground, subtitleFont, subtitleBold, subtitleItalic, subtitleBackColor, subtitleOutline, subtitleOutlineColor,
         subtitleShadow, subtitleShadowColor, subtitleBlur, subtitleSpacing, subtitleTop, subtitleLift, subtitleOnPicture, subtitleAss,
         audioDelayMs, audioPassthrough, audioChannels, hdrOutput, matchRefreshRate, playerEngine, mpvHandOver, tvConverter, videoDecoding, leanMotion, frameTiming, renderer, pictureShape, playSideways, autoPip, preferExternalPlayer, externalPlayerName, volumeLevelling,
-        upscaler, ambientLight, partyLibrary, musicAutoplay, debridProvider, debridOn, syncDebridKeys, addonsAutoUpdate, updateAuto, updateSkipped, addonsRefreshed,
-        hideSpoilers, hideCopyAndDownload, disableTorrentDebrid, disableLiveTvSources,
-        torrentMemory, torrentPreload, torrentConnections, torrentUpload, torrentTrackers, publicTrackers, myListGrid, myListSort, partyMembers, partySounds, partyMuted, animeAdult, animeAudio,
-        usenetAllowPrivate, usenetSearchUserAgent, usenetDownloadUserAgent, usenetFallback, usenetFallbackMax, usenetHoleFilling, usenetMaxMissing,
-        usenetMaxConsecutiveMissing, usenetPrefetch, usenetCacheNzb, usenetFastMkv, usenetFastNzb, usenetPrewarm, usenetProfile, usenetReadAhead, usenetMaxConnections,
+        upscaler, ambientLight, debridProvider, debridOn, syncDebridKeys, addonsAutoUpdate, updateAuto, updateSkipped, addonsRefreshed,
+        hideSpoilers, hideCopyAndDownload, disableTorrentDebrid,
+        torrentMemory, torrentPreload, torrentConnections, torrentUpload, torrentTrackers, publicTrackers, myListGrid, myListSort, animeAdult,
         dns, dnsUrl, discord, discordTitles, gamepad, usageCount,
         preferredQuality, autoNextSeconds, audioLanguage, audioServers, downloadFolder, smoothMotion, videoBrightness, contentWarning, lastSources,
       ];
@@ -467,11 +412,11 @@ class AppSettings {
     }
   }
 
-  /// Back to defaults. Kept: the profile (name and avatar), installed addons (they can hold debrid
-  /// keys) and the people you muted, which are yours rather than preferences.
+  /// Back to defaults. Kept: the profile (name and avatar) and installed addons (they can hold
+  /// debrid keys), which are yours rather than preferences.
   static void resetPreferences() {
     for (final s in _all) {
-      if (s == displayName || s == avatarUrl || s == avatarLabel || s == addons || s == partyMuted) continue;
+      if (s == displayName || s == avatarUrl || s == avatarLabel || s == addons) continue;
       s.set(s.fallback);
     }
   }

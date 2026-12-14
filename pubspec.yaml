@@ -1,5 +1,5 @@
 name: vyse_tv
-description: "VyseTV - multi-device movies, anime, manga, novels and reels"
+description: "VyseTV - multi-device movies, anime and reels"
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -35,29 +35,19 @@ dependencies:
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
   # The player (lib/mpv) needs these
-  audioplayers: ^6.5.1 # party alert tones (keeps them off the mpv cores)
   collection: ^1.18.0
   freezed_annotation: ^3.1.0
   path: ^1.9.0
   screen_retriever: ^0.2.2 # desktop mini player (picture-in-picture) placement
-  # Plex / Jellyfin / Emby (lib/media_servers, from upstream)
+  # Used across the app
   clock: ^1.1.2
-  connectivity_plus: ^7.3.1
   device_info_plus: ^12.4.0
-  duration: ^4.0.3
   flutter_cache_manager: ^3.4.6
   intl: ^0.20.2
-  json_annotation: ^4.12.0
   logger: ^2.8.0
   package_info_plus: ^9.0.1
-  string_similarity: ^2.2.0
   unorm_dart: ^0.3.2
-  uuid: ^4.6.0
-  web_socket_channel: ^3.0.1
   xml: ^7.0.1
-  # EPUB books of your own in Novels are zip files (lib/data/novel/local_epub.dart); it was
-  # already here, brought in by other packages
-  archive: ^4.0.0
   wakelock_plus: ^1.3.3 # keeps the screen on during playback (media_kit used to)
   http: ^1.6.0
   cached_network_image: ^4.0.6
@@ -73,22 +63,15 @@ dependencies:
   video_player_avplay: 0.8.23
   crypto: ^3.0.5
   pointycastle: 4.0.0
-  # Telegram: a pure-Dart MTProto client (no native library, every platform). Pinned: its
-  # repository is gone, pub keeps this version. docs/telegram/RESEARCH.md, lib/data/telegram/.
-  mtflute: 0.5.0
   # Edit on your phone: the QR code a TV shows
   qr_flutter: ^4.1.0
   screen_brightness: ^2.1.11
   pocketbase: ^0.25.3
-  livekit_client: 2.13.2
-  flutter_webrtc: 1.6.3
   flutter_displaymode: ^0.7.0
-  flutter_foreground_task: ^11.0.3
-  flutter_local_notifications: ^22.3.3
   # our own torrent engine (TorrServer), kept in the repo rather than fetched from pub
   torrserver_flutter:
     path: packages/torrserver_flutter
-  # our own Usenet engine, shipped with the app on every platform (packages/vyse_usenet)
+  # the iPhone and Apple TV engine library: the torrent engine is built into it (packages/vyse_usenet)
   vyse_usenet:
     path: packages/vyse_usenet
   # whisper.cpp for automatic subtitle sync on macOS and iPhone (packages/vyse_whisper; the
@@ -156,7 +139,6 @@ flutter:
     - assets/brand/
     - assets/logos/
     - assets/avatars/
-    - assets/sounds/
     - assets/plugins/
     # upscaling shaders for the player (MIT: Anime4K by bloc97, ArtCNN, NVIDIA Image Scaling)
     - assets/shaders/anime4k/

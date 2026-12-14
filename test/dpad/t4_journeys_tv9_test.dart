@@ -1,9 +1,7 @@
-// Stream info and the report card on a TV (2026-11-19): a tester ran the 111477 films VyseTV
-// would not play in another app on the same TV and sent its diagnostics card; the user asked
-// for "that info panel thing inside the player too". docs/dpad/PLAN.md note 95 has the round.
+// Stream info and the report card on a TV.
 //
 // The real player page, on a PC, with the bed standing in for the Media3 plugin and for the
-// device (Bed.exoAnswers, Bed.deviceAnswers, Bed.exoEvent) and a made-up film source whose link
+// device (Bed.exoAnswers, Bed.deviceAnswers, Bed.exoEvent) and a fake addon whose link
 // carries a token. What the menu looks like, with every fact filled in, is drawn in
 // look_tv_info_test.dart; what the report says, in playback_report_test.dart.
 import 'dart:convert';
@@ -14,9 +12,7 @@ import 'package:vyse_tv/core/platform/platform_detector.dart';
 import 'package:vyse_tv/data/app_settings.dart';
 import 'package:vyse_tv/data/playback/playback_report.dart';
 import 'package:vyse_tv/data/playback/player_engine.dart';
-import 'package:vyse_tv/data/sources/film_sources/common.dart';
-import 'package:vyse_tv/data/sources/film_sources/film_sources.dart';
-import 'package:vyse_tv/data/sources/film_sources/source_settings.dart';
+import 'package:vyse_tv/data/sources/source_utils.dart';
 import 'package:vyse_tv/mpv/mpv.dart';
 import 'package:vyse_tv/screens/player/player_info.dart';
 import 'package:vyse_tv/screens/player/player_menus.dart';
@@ -39,8 +35,8 @@ void main() {
     Player.debugExoOnAnyPlatform = true;
     AppSettings.playerEngine.set('');
     PlaybackReport.debugReset();
-    debugFilmSources = [
-      FilmSource(id: 'first', name: 'First', note: '', scraper: (_) async => const [FoundStream(url: 'http://files.test/first.mkv?token=SECRET123', type: 'mkv')]),
+    Bed.streams = [
+      FoundStream(url: 'http://files.test/first.mkv?token=SECRET123', type: 'mkv'),
     ];
     route = Bed.http.route;
     Bed.http.route = (method, uri) => uri.host == 'files.test' ? const FakeReply(206, [0, 0, 0, 0], type: 'video/x-matroska') : route(method, uri);
@@ -51,7 +47,7 @@ void main() {
     PlayerEngine.debugOffered = null;
     Player.debugExoOnAnyPlatform = false;
     AppSettings.playerEngine.set('');
-    debugFilmSources = null;
+    Bed.streams = null;
     Bed.http.route = route;
     Bed.exoAnswers.clear();
     Bed.deviceAnswers.clear();

@@ -565,7 +565,7 @@ void main() {
       await _press(t, _down);
       expect(_focused(), 'home2', reason: 'the navigator’s first page takes the first focus');
       // over to the side column (a route is a wall to arrows unless a region says where to
-      // cross, as Music's do: here focus is simply put there)
+      // cross: here focus is simply put there)
       t.widget<Focus>(find.descendant(of: find.widgetWithText(FocusableWrapper, 'side2'), matching: find.byType(Focus)).first).focusNode!.requestFocus();
       await t.pump(const Duration(milliseconds: 200));
       expect(_focused(), 'side2');

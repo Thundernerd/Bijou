@@ -23,18 +23,13 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:vyse_tv/data/sources/addons.dart';
+import 'package:vyse_tv/data/sources/source_utils.dart';
 import 'package:vyse_tv/core/nav.dart';
 import 'package:vyse_tv/core/nav_sections.dart';
 import 'package:vyse_tv/data/anime/anilist.dart';
 import 'package:vyse_tv/data/app_settings.dart';
-import 'package:vyse_tv/data/audiobooks/audiobook_player.dart';
 import 'package:vyse_tv/data/downloads/downloads.dart';
-import 'package:vyse_tv/data/manga/manga_library.dart';
-import 'package:vyse_tv/data/music/music_library.dart';
-import 'package:vyse_tv/models/audiobook/audiobook_model.dart';
-import 'package:vyse_tv/models/manga/manga.dart';
-import 'package:vyse_tv/models/manga/manga_chapter.dart';
-import 'package:vyse_tv/models/music/music_track.dart';
 import 'package:vyse_tv/data/catalog/tmdb.dart';
 import 'package:vyse_tv/data/updates/updater.dart';
 import 'package:vyse_tv/data/playback/watch_progress.dart';
@@ -132,6 +127,28 @@ class _Paths extends PathProviderPlatform {
 }
 
 abstract final class Bed {
+  /// What the player opened by [openPlayer] plays, in order (null: one plain file). Each is its
+  /// own addon's stream, the first picked.
+  static List<FoundStream>? streams;
+
+  static AddonPick _pick(Media media, PlayerEpisode? episode) {
+    final files = streams ?? const [FoundStream(url: 'http://files.test/film.mkv')];
+    final choices = [
+      for (final f in files)
+        AddonStream(
+          addon: Addon(
+            manifestUrl: 'https://addon.test/manifest.json',
+            id: 'test',
+            name: files.indexOf(f) == 0 ? 'First' : 'Second',
+            streams: true,
+            streamPrefixes: const ['tmdb:'],
+          ),
+          url: f.url, text: f.quality, qualities: f.qualities, subtitles: f.subtitles, hls: f.type == 'hls',
+        ),
+    ];
+    return AddonPick(choices.first, AddonTarget(type: media.isTv ? 'series' : 'movie', tmdb: media.id, season: episode?.season, episode: episode?.number), rest: choices.skip(1).toList());
+  }
+
   /// The platform this test file runs as. Set by [boot].
   static TargetPlatform platform = TargetPlatform.windows;
 
@@ -304,9 +321,8 @@ abstract final class Bed {
   /// ('track-list/count': '2'). Anything not listed reads as nothing.
   static final videoProperties = <String, String>{};
 
-  /// The same for the audio engines (music, audiobooks on the second, and the listener that
-  /// decodes a video's sound for subtitle sync): each call starts with its channel's last part
-  /// ("mpv_audio_player_2 stop").
+  /// The same for the audio engine (the listener that decodes a video's sound for subtitle
+  /// sync): each call starts with its channel's last part ("mpv_audio_listener stop").
   static final audioCalls = <String>[];
 
   /// A property an audio engine reports ([core]: 'mpv_audio_listener'), under the number its
@@ -429,59 +445,8 @@ abstract final class Bed {
     await Downloads.instance.initialize();
     PathProviderPlatform.instance = paths;
 
-    // Music: liked songs, a playlist of your own and some history. Manga: three favourites.
-    // Audiobooks: two books in progress. All kept on the device, so no made-up server.
-    await MusicLibrary.initialize();
-    for (final t in tracks.take(8)) {
-      MusicLibrary.setLiked(t, true);
-    }
-    MusicLibrary.createPlaylist('Road trip', description: 'Made up for the tests', tracks: tracks.skip(4).take(10).toList());
-    MusicLibrary.history.value = [for (final t in tracks.skip(10).take(6)) LikedSong(t, DateTime(2026, 11, 10))];
-    await MangaFavorites.load();
-    MangaFavorites.items.value = manga;
-    AudiobookPlayer.instance.recents.value = [
-      for (var i = 0; i < 2; i++) BookProgress(books[i], i, Duration(minutes: 12 + i * 9), 'Chapter ${i + 1}'),
-    ];
   }
 
-  /// Made-up songs, manga and audiobooks for the pages that take one.
-  static final tracks = <MusicTrack>[
-    for (var i = 0; i < 120; i++)
-      MusicTrack(
-        id: 'song$i',
-        title: const ['Kite Season', 'Blue Hour', 'Far Country', 'Marrow', 'Ninety East', 'Greywater', 'Last Light', 'Stillwater', 'The Fold', 'Glasshouse'][i % 10] + (i < 10 ? '' : ' (take ${i ~/ 10})'),
-        artist: const ['The Lamplighters', 'Mara Ellison', 'Old Harbour'][i % 3],
-        album: const ['Understory', 'Borrowed Time'][i % 2],
-        coverUrl: 'https://img.music.example/cover$i.jpg',
-        durationSeconds: 180 + i * 7,
-      ),
-  ];
-  static final manga = <Manga>[
-    for (var i = 0; i < 3; i++) Manga(id: 'manga$i', title: const ['Paper Lanterns', 'Iron Sparrow', 'Glass Orchard'][i], url: 'https://manga.example/series/$i'),
-  ];
-  static final chapters = <MangaChapter>[
-    for (var i = 1; i <= 4; i++) MangaChapter(id: 'ch$i', rawName: 'Chapter $i', url: 'https://manga.example/series/0/chapter/$i'),
-  ];
-
-  /// A made-up chapter called [name], numbered by its source ([number]) or not, as a source
-  /// hands one over (the built-in source numbers only those called "Chapter").
-  static MangaChapter chapter(String name, {double? number, String? title}) =>
-      MangaChapter(id: 'ch:$name', rawName: name, url: 'https://manga.example/series/0/${Uri.encodeComponent(name)}', number: number, name: title);
-  static final bookChapters = <AudiobookChapter>[
-    for (var i = 1; i <= 6; i++) AudiobookChapter(title: 'Chapter $i', url: 'https://books.example/0/chapter$i.mp3'),
-  ];
-  static final books = <Audiobook>[
-    for (var i = 0; i < 3; i++)
-      Audiobook(
-        audioBookId: 'book$i',
-        coverImage: 'https://img.books.example/cover$i.jpg',
-        dynamicSlugId: 'slug$i',
-        pageUrl: 'https://books.example/$i',
-        source: 'made-up',
-        title: const ['The Weather Station', 'Borrowed Time', 'Harbor of Stars'][i],
-        uuid: 'uuid$i',
-      ),
-  ];
 
   static FakeReply? _other(String method, Uri uri) {
     if (uri.host == 'graphql.anilist.co' && _anilist) return FakeReply.json(fakeAniList());
@@ -587,11 +552,9 @@ abstract final class Bed {
     }
   }
 
-  /// Switches to a navbar section the way a user does: by pressing it.
   /// Lets real input and output finish, then the frames after it. The bed's clock is fake but
-  /// the network is not: Servers and its Jellyfin box look for servers on the local network
-  /// with real sockets as they open, and on a busy machine a test could otherwise catch the
-  /// page before or after the answer.
+  /// the network is not: a page that asks with real sockets as it opens could otherwise be
+  /// caught, on a busy machine, before or after the answer.
   /// Only real time passes: the bed's clock stands still, so anything animating is drawn where
   /// it would have been (a page's picture is compared with the one taken before any of this).
   /// With [until], real time passes in steps until it holds (a busy machine takes longer).
@@ -607,9 +570,7 @@ abstract final class Bed {
     }
   }
 
-  /// Servers and its Jellyfin box show "Looking for servers on your network" while they look.
-  static bool get lookedForServers => find.textContaining('Looking for servers').evaluate().isEmpty;
-
+  /// Switches to a navbar section the way a user does: by pressing it.
   static Future<void> openSection(WidgetTester t, String id) async {
     final Finder item;
     if (OnScreens.current.size.width < 640) {
@@ -640,7 +601,6 @@ abstract final class Bed {
     expect(item.hitTestable(), findsOneWidget, reason: 'the navbar entry for "$id" cannot be pressed');
     await t.tap(item);
     await settle(t);
-    if (id == 'servers') await realIo(t, until: () => lookedForServers);
   }
 
   /// The navigator of the section on screen (pages inside the shell are pushed on it).
@@ -661,8 +621,10 @@ abstract final class Bed {
   /// is while sources are looked for: every control and menu is there.
   static Future<void> openPlayer(WidgetTester t, {bool series = false, Media? media, PlayerEpisode? episode}) async {
     await pumpShell(t);
+    final title = media ?? freshTitle(series: series);
+    final ep = series ? (episode ?? const PlayerEpisode(season: 1, number: 1)) : null;
     unawaited(rootNavigatorKey.currentState!.push(MaterialPageRoute<void>(
-      builder: (_) => PlayerPage(media: media ?? freshTitle(series: series), episode: series ? (episode ?? const PlayerEpisode(season: 1, number: 1)) : null),
+      builder: (_) => PlayerPage(media: title, episode: ep, pick: _pick(title, ep)),
     )));
     await settle(t, rounds: 6);
     expect(find.byType(PlayerPage), findsOneWidget);

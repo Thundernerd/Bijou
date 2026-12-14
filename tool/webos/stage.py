@@ -45,7 +45,6 @@ WEBOS_DART = "^3.10.0"
 # Packages whose current release needs a newer Dart than LG's Flutter has: the newest one that
 # does not. (Checked 2026-11-26: with these the whole of lib/ analyzes clean on Flutter 3.38.10.)
 OLDER = {
-    "flutter_foreground_task": "10.0.0",  # 11 needs Dart 3.12 (Android and iOS only; unused on a TV)
     "url_launcher": "6.3.2",  # 6.3.3 needs Dart 3.11
     "google_fonts": "8.2.1",  # 9 needs Dart 3.13
     "cached_network_image": "3.4.1",  # 4 needs Dart 3.12
@@ -67,13 +66,10 @@ LG_PLUGINS = {
     "path_provider_webos": "path_provider",  # where the app's files live (appdata/ in its folder)
     "shared_preferences_webos": "shared_preferences",  # settings
     "sqflite_webos": "sqflite",  # the picture cache's index
-    "connectivity_plus_webos": "connectivity_plus",
     "url_launcher_webos": "url_launcher",  # opens the TV's browser
     "flutter_secure_storage_webos": "flutter_secure_storage",  # sign-ins and keys
 }
 # Left out on purpose:
-#  audioplayers_webos   it and the video player would both count the TV's player slots from 0;
-#                       party alert tones are not played on a TV (lib/data/party/alerts.dart)
 #  video_player_webos   VyseTV has its own player over the same library (packages/vyse_webos)
 #  package_info_plus_webos, device_info_plus_webos
 #                       the plugins' own Linux sides are plain Dart and work on a TV; the TV's
@@ -242,14 +238,8 @@ def main() -> None:
                 or p.as_posix() in {"pubspec.yaml", "LICENSE", "LICENSE-GPL3", "NOTICE.md", f"binaries/{ENGINE_ARCHIVE}"}
             )
         if name == "vyse_usenet":
-            # its Dart, its webOS folder and the TV's engine (not the engine's Go source, nor the
-            # other platforms' builds)
-            keep = lambda p: (
-                p.parts[0] in {"lib", "webos"}
-                or p.as_posix() in {"pubspec.yaml", "NOTICE.md", "README.md", "tool/unpack.cmake", "binaries/manifest.json",
-                                    "binaries/vyse-usenet-webos-arm.zip", "engine/LICENSE"}
-                or (len(p.parts) > 1 and p.parts[0] == "engine" and p.parts[1] == "licenses")
-            )
+            # its pubspec only: the engine library goes into the Apple apps, an LG TV has none (no Dart in it)
+            keep = lambda p: p.as_posix() in {"pubspec.yaml", "README.md"}
         if name == "vyse_whisper":
             # its pubspec only: whisper.cpp goes into the Apple apps, an LG TV has none (no Dart in it)
             keep = lambda p: p.as_posix() in {"pubspec.yaml", "README.md"}

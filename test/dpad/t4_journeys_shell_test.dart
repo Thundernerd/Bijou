@@ -3,10 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vyse_tv/data/party/party.dart' show PartyProfile;
 import 'package:vyse_tv/dpad/input_mode_tracker.dart';
-import 'package:vyse_tv/screens/shell/floating.dart';
-import 'package:vyse_tv/screens/party/dm_page.dart' show MiniChat, MiniChatBubble;
 import 'package:vyse_tv/screens/details/details_page.dart';
 import 'package:vyse_tv/screens/discover/discover_page.dart';
 import 'package:vyse_tv/screens/home/home_page.dart';
@@ -216,52 +213,6 @@ void main() {
     expect(Bed.focused(), contains('_WinButton'), reason: 'Right at the last one stays');
     await Bed.down(t);
     expect(Bed.focused(), contains("_RailItem in SideRail 'Home'"));
-  }, variant: screen);
-
-  testWidgets('the floating chat never takes focus by itself; the rail\'s entry is the way in, Back the way out', (t) async {
-    await Bed.pumpShell(t);
-    MiniChat.now.value = (partner: const PartyProfile(id: 'u1', username: 'mara', name: 'Mara Ellison'), open: false);
-    addTearDown(MiniChat.close);
-    await Bed.settle(t, rounds: 2);
-    expect(find.byType(MiniChatBubble), findsOneWidget);
-    expect(find.text('Chat'), findsNothing, reason: 'a mouse just clicks the bubble: the rail has no entry for it');
-
-    // arrows on the page never wander into it, however far they are pushed
-    await Bed.down(t, times: 3);
-    await Bed.right(t, times: 25);
-    expect(FloatingLayer.region.hasFocus, isFalse);
-    await Bed.down(t, times: 3);
-    await Bed.up(t, times: 2);
-    expect(FloatingLayer.region.hasFocus, isFalse);
-
-    await Bed.left(t, times: 25);
-    expect(Bed.focused(), contains('SideRail'));
-    expect(find.text('Chat'), findsOneWidget, reason: 'with a D-pad the rail offers the way in');
-    for (var i = 0; i < 20 && !Bed.focused().contains('_RailFloating'); i++) {
-      await Bed.down(t);
-    }
-    expect(Bed.focused(), contains('_RailFloating'));
-    await Bed.ok(t);
-    expect(FloatingLayer.region.hasFocus, isTrue, reason: 'OK on the entry puts focus on the bubble');
-    expect(Bed.focused(), isNot('nothing'));
-    await Bed.right(t);
-    await Bed.down(t);
-    expect(FloatingLayer.region.hasFocus, isTrue, reason: 'arrows do not fall out of it onto the page');
-
-    await Bed.back(t);
-    expect(FloatingLayer.region.hasFocus, isFalse, reason: 'Back leaves it');
-    expect(Bed.focused(), contains('SideRail'));
-    expect(find.byType(HomePage), findsOneWidget, reason: 'and does nothing else');
-
-    // Left leaves it too. Coming back in lands where you were inside it (the close button,
-    // stepped onto with Right above): one Left is back on the bubble, the next is out.
-    await Bed.ok(t);
-    expect(FloatingLayer.region.hasFocus, isTrue);
-    expect(Bed.focused(), contains('MiniChatBubble'));
-    await Bed.left(t);
-    expect(FloatingLayer.region.hasFocus, isTrue);
-    await Bed.left(t);
-    expect(Bed.focused(), contains("_RailFloating in SideRail 'Chat'"));
   }, variant: screen);
 
   testWidgets('a text box lets the arrows out, and keeps them while they have work in it', (t) async {

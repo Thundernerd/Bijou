@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io' show File;
 import 'dart:math' as math;
 
 import 'package:cached_network_image/cached_network_image.dart';
@@ -24,7 +23,7 @@ import '../dpad/input_mode_tracker.dart';
 import 'common.dart';
 import 'voice_search.dart';
 
-/// Shared furniture for the Manga / Music / Audiobooks / Live TV tabs: the warm glow behind the
+/// Shared furniture for the  tabs: the warm glow behind the
 /// header, the title block, a search field, filter chips and empty states.
 
 /// Right edge padding that matches the TMDB pages.
@@ -89,8 +88,6 @@ class SectionHeader extends StatelessWidget {
       ]),
     ]);
     // Back and the header's own buttons are a row for a remote: Right from Back reaches them
-    // (they sit a line lower, by the title, so they were never "in line" with it: a site's Pin
-    // and the Manga page's Sources, opened as pages, couldn't be reached), Left comes back.
     return canPop && trailing != null ? DpadRail(child: header) : header;
   }
 }
@@ -497,7 +494,7 @@ class NetImage extends StatelessWidget {
 
   /// For a picture that may be wider than its box (width over height), filling (covering) it:
   /// it is then drawn as wide as that over the box's height, and decoded so. Left out, 16/9
-  /// for YouTube's video stills (a song's art can be one, in a square) and the box's own
+  /// for YouTube's video stills and the box's own
   /// shape for anything else.
   final double? aspect;
 
@@ -564,13 +561,6 @@ class NetImage extends StatelessWidget {
 
   static bool _wide(String url) => url.contains('ytimg.com/');
 
-  /// The file behind an address of a picture kept on this device (`vyse-book://`), set by
-  /// whoever keeps such pictures (main.dart: the EPUB books).
-  static File? Function(String url)? localFile;
-
-  /// What a picture is asked for with, when its site wants something (a manga site's Referer).
-  static Map<String, String>? Function(String url)? get headersFor => netImageHeadersFor;
-  static set headersFor(Map<String, String>? Function(String url)? f) => netImageHeadersFor = f;
 
   static Map<String, String>? effectiveHeaders(String u) => netImageHeaders(u);
 
@@ -584,21 +574,6 @@ class NetImage extends StatelessWidget {
     );
     if (url == null || url!.isEmpty) return empty;
     final u = url!;
-    // a picture kept on this device (the cover and the illustrations of an EPUB of your own,
-    // data/novel/local_epub.dart): its file, decoded no bigger than it is shown
-    if (localFile != null && u.startsWith('vyse-book://')) {
-      final file = localFile!(u);
-      if (file == null) return empty;
-      return LayoutBuilder(
-        builder: (context, c) => Image.file(
-          file,
-          fit: fit,
-          cacheWidth: decodeWidth ?? decodeWidthFor(context, c.maxWidth.isFinite ? c.maxWidth : 800),
-          gaplessPlayback: true,
-          errorBuilder: (_, _, _) => empty,
-        ),
-      );
-    }
     Widget image(int? width) {
       note(u, width);
       return CachedNetworkImage(
@@ -644,7 +619,7 @@ Widget captionedGrid({
 ///
 /// It used to be worked out in a SliverLayoutBuilder, which builds again whenever the sliver's
 /// constraints change, and those hold the scroll offset: every cell on screen was built again
-/// for every frame of a scroll. A playlist of eleven thousand channels "lagged" on a TV for it.
+/// for every frame of a scroll.
 class _CaptionedGridDelegate extends SliverGridDelegate {
   const _CaptionedGridDelegate({required this.maxWidth, required this.aspect, required this.caption, required this.spacing, required this.runSpacing});
   final double maxWidth, aspect, caption, spacing, runSpacing;

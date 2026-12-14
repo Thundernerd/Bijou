@@ -129,7 +129,7 @@ void main() {
   /// Toasts run out before the test ends.
   Future<void> done(WidgetTester t) => t.pump(const Duration(seconds: 4));
 
-  testWidgets('a show watched to the end stays, with the next episode at the start (S1:E4, Up next); OK plays that one; a film and a show at its last episode leave', (t) async {
+  testWidgets('a show watched to the end stays, with the next episode at the start (S1:E4, Up next); OK opens sources for it; a film and a show at its last episode leave', (t) async {
     await start(t);
     final show = Bed.freshTitle(series: true);
     final ended = Bed.freshTitle(series: true);
@@ -149,7 +149,7 @@ void main() {
     expect(card(film.title), findsNothing);
     final line = says(t, show.title);
     expect(line, contains(startsWith('S1:E4')), reason: 'the episode after the one finished: $line');
-    expect(line, contains('Up next'));
+    expect(line, contains(contains('Up next')));
     expect(line.where((s) => s.contains('left')), isEmpty, reason: 'nothing of it played: no time left to tell');
     final rings = t.widgetList<CircularProgressIndicator>(find.descendant(of: card(show.title), matching: find.byType(CircularProgressIndicator)));
     expect(rings.map((r) => r.value), everyElement(0), reason: 'at the start');
@@ -168,16 +168,16 @@ void main() {
 
     await Bed.ok(t);
     await Bed.settle(t, rounds: 4);
-    final player = t.widget<PlayerPage>(find.byType(PlayerPage));
+    final player = t.widget<SourcesPage>(find.byType(SourcesPage));
     expect(player.media.key, show.key);
-    expect((player.episode?.season, player.episode?.number), (1, 4), reason: 'OK plays the episode the card shows');
+    expect((player.episode?.season, player.episode?.number), (1, 4), reason: 'OK opens sources for the episode the card shows');
     expect(WatchProgress.resumeSeconds(show, season: 1, episode: 4), 0, reason: 'from its start: there is no place to carry on from');
-    await Bed.closePlayer(t);
+    await Bed.back(t);
 
-    // Home again: the answers are kept, nothing is asked twice (the player asks for its own list)
+    // Home again: the answers are kept, nothing is asked twice
     final asked = (seasonAsks(show), seasonAsks(ended));
     await Bed.pumpShell(t);
-    expect(says(t, show.title), contains('Up next'));
+    expect(says(t, show.title), contains(contains('Up next')));
     expect((seasonAsks(show), seasonAsks(ended)), asked);
     await done(t);
   }, variant: screen);
@@ -187,7 +187,7 @@ void main() {
     final show = Bed.freshTitle(series: true);
     finished(show, 1, 7);
     await Bed.pumpShell(t);
-    expect(says(t, show.title), allOf(contains(startsWith('S1:E8')), contains('Up next')));
+    expect(says(t, show.title), allOf(contains(startsWith('S1:E8')), contains(contains('Up next'))));
     await toCard(t, show.title);
 
     await holdOk(t);
@@ -199,7 +199,7 @@ void main() {
     expect(WatchProgress.isSeen(show, season: 1, episode: 8), isTrue, reason: 'the episode the card showed');
     expect(find.byType(PlayerPage), findsNothing, reason: 'and nothing played');
     await Bed.settle(t, rounds: 2);
-    expect(says(t, show.title), allOf(contains(startsWith('S2:E1')), contains('Up next')), reason: 'the first of the next season');
+    expect(says(t, show.title), allOf(contains(startsWith('S2:E1')), contains(contains('Up next'))), reason: 'the first of the next season');
     expect(Bed.focused(), contains(show.title), reason: 'the ring stays on the card');
     expect(Bed.focusInView(), isTrue);
     await Bed.picture(t, 'up_next/moved_on');
@@ -216,42 +216,39 @@ void main() {
     // played again, it's back, as any show is
     finished(show, 2, 1);
     await Bed.settle(t, rounds: 2);
-    expect(says(t, show.title), allOf(contains(startsWith('S2:E2')), contains('Up next')));
+    expect(says(t, show.title), allOf(contains(startsWith('S2:E2')), contains(contains('Up next'))));
     await done(t);
   }, variant: screen);
 
-  testWidgets('an anime watched to the end of an episode: the next of its run (E6, Up next); OK plays it', (t) async {
+  testWidgets('an anime watched to the end of an episode: the next of its run (E6, Up next); OK opens its sources', (t) async {
     await start(t);
     finished(_anime, 0, 5);
     await Bed.pumpShell(t);
-    expect(says(t, _anime.title), allOf(contains(startsWith('E6')), contains('Up next')), reason: 'anime are numbered straight through');
+    expect(says(t, _anime.title), allOf(contains(startsWith('E6')), contains(contains('Up next'))), reason: 'anime are numbered straight through');
     await toCard(t, _anime.title);
     await Bed.picture(t, 'up_next/anime');
 
     await Bed.ok(t);
     await Bed.settle(t, rounds: 4);
-    final player = t.widget<PlayerPage>(find.byType(PlayerPage));
-    expect(player.media.key, _anime.key);
-    expect((player.episode?.season, player.episode?.number), (0, 6));
-    await Bed.closePlayer(t);
+    final page = t.widget<SourcesPage>(find.byType(SourcesPage));
+    expect(page.media.key, _anime.key);
+    expect((page.episode?.season, page.episode?.number), (0, 6));
+    expect(page.anime?.anime.id, _anime.id, reason: 'its sources are asked as an anime');
+    await Bed.back(t);
     await done(t);
   }, variant: screen);
 
   testWidgets('a title from a metadata addon: the next episode from its addon, into its next season (S2:E1, Up next); OK opens it', (t) async {
     await start(t);
-    final streaming = AppSettings.streamingMode.value;
     addTearDown(() {
       Addons.list.value = const [];
       AppSettings.addons.value = '[]';
-      AppSettings.streamingMode.value = streaming;
     });
     Addons.list.value = Addons.withBuiltIns([lantern]);
-    // (Streaming mode off: its sources are picked first, as for any title, with no TMDB match in the way)
-    AppSettings.streamingMode.value = false;
     final show = MetaAddons.media(lanternShow(3), type: 'series', from: lantern)!;
     finished(show, 1, 3); // the last of its first season
     await Bed.pumpShell(t);
-    expect(says(t, show.title), allOf(contains(startsWith('S2:E1')), contains('Up next')));
+    expect(says(t, show.title), allOf(contains(startsWith('S2:E1')), contains(contains('Up next'))));
     expect(Bed.http.seen, contains('GET https://lantern.test/meta/series/${show.addonId}.json'), reason: 'its episodes come from its addon');
     await toCard(t, show.title);
     await Bed.picture(t, 'up_next/addon');

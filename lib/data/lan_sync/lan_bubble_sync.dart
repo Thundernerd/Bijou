@@ -8,10 +8,10 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/logs/app_logger.dart';
-import '../../media_servers/utils/udp_broadcast_sockets.dart';
 import '../account/account_sync.dart' show SyncSource;
 import '../profiles/profiles.dart' show Profiles;
 import 'lan_sync_models.dart';
+import 'udp_broadcast_sockets.dart';
 
 typedef LanRouteHandler = Future<void> Function(
   HttpRequest request,

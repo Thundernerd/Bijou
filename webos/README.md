@@ -86,7 +86,7 @@ Each does something only on a TV that lacks the real thing:
 |---|---|---|
 | 24, 25 | 2022 to 2025 | Nothing of LG's embedder. The player names its video window in the load request alone, since the call that also names it up front is not there |
 | 22, 23 | 2022, 2023 | That, and the call every request to the compositor is sent with (`wl_proxy_marshal_flags`), written with the older calls it replaced |
-| 5, 6 | 2020, 2021 | Those, and the version the app's window interface is asked for (below). On webOS 5 the TV gives an app one player where newer sets give several, so the film and the music take turns at it: the one that starts takes it, the other shows as paused and picks up where it was when Play is pressed |
+| 5, 6 | 2020, 2021 | Those, and the version the app's window interface is asked for (below). On webOS 5 the TV gives an app one player where newer sets give several, so the film and a sound-only player take turns at it: the one that starts takes it, the other shows as paused and picks up where it was when Play is pressed |
 | 4 | 2018, 2019 | Those; the event loop LG's embedder runs on (webOS 4 has no `libsystemd`, so the app brings a loop of its own with the same ten functions); the drawing-window library under the name webOS 4 has it; and the picture is placed by the TV's media library itself, since webOS 4 has no exported windows |
 
 On webOS 4 the last of those shows: the media library can put the whole picture in a
@@ -302,15 +302,6 @@ events back); everything that decides anything is Dart, and tested.
   second decoder), picture-in-picture, external players (no other player app on an LG TV takes
   a link), Downloads (on no TV).
 
-**A party's voice call**, listening: there is no WebRTC library for an LG TV's 32-bit ARM, and
-LG gives apps no microphone. So the TV joins the call through VyseTV's own small LiveKit client,
-`packages/vyse_webos/voice` (Go: LiveKit's Go SDK receives everyone's audio, libopus decodes it,
-the voices are mixed with each person's volume and played through ALSA, or PulseAudio when ALSA
-does not open). `tool/webos/build.sh` builds it with LG's NDK before LG's tool runs; the plugin's
-CMake puts it in `lib/`. The party's sounds (join, leave, a message) play through the same
-output. Never run on a TV: whether a webOS app may open ALSA or PulseAudio is the first thing a
-TV will say.
-
 **Torrents** play through the same engine as on a PC: TorrServer's own 32-bit ARM build, a
 static program carried in the package (`packages/torrserver_flutter/webos`) and started by the
 app. On a TV it listens on the TV only, with less memory and fewer connections by default.
@@ -333,8 +324,8 @@ listens for.
 | The player's native side (C++) | Built with LG's NDK, against the TV's real media library, with LG's own warning settings. It asks the TV for `libNDL_media.so.1` and `libglib-2.0.so.0`. Never run |
 | The JavaScript engine for plugins | Built with LG's NDK, every function the app needs present. Never run on a TV |
 | The package for webOS 26 (.ipk) | Built by `tool/webos/build.sh` on GitHub (26 November 2026): 55 MB, 32-bit ARM, the app's code stamped for LG's engine, the torrent engine marked as a program. One tester reports it opening, playing video and streaming a torrent on a webOS 26 set |
-| The package for older webOS | Built the same way, the same day. Checked by name against one firmware of each release from webOS 4.4 on, and started in an emulator as far as the first library only a TV has ("Older webOS" above). A webOS 5.6 tester (27 November): it starts, the menus, search, the manga reader and signing in work; every video and song closed the app (the media library's window, fixed since, not yet tried there); the Magic Remote's pointer did nothing (fixed since, not yet tried there) |
-| Anything else on a TV | Not reported yet: Back, HDR and Dolby Vision, sound formats, music, plugins |
+| The package for older webOS | Built the same way, the same day. Checked by name against one firmware of each release from webOS 4.4 on, and started in an emulator as far as the first library only a TV has ("Older webOS" above). A webOS 5.6 tester (27 November): it starts, the menus, search and signing in work; every video and song closed the app (the media library's window, fixed since, not yet tried there); the Magic Remote's pointer did nothing (fixed since, not yet tried there) |
+| Anything else on a TV | Not reported yet: Back, HDR and Dolby Vision, sound formats, plugins |
 
 What only a TV can answer, in the order it would show up:
 
@@ -358,4 +349,3 @@ What only a TV can answer, in the order it would show up:
    Such a track gives the fault "The TV can't play this sound", and another track or source is
    the way out. A second engine that feeds the TV's decoders itself (as mpv and Kodi do on
    webOS) is what would lift that, along with picture subtitles (PGS) and styled ones (ASS).
-8. **Music.** Whether the TV's player takes the audio streams music comes as.

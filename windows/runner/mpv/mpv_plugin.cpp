@@ -13,28 +13,7 @@ void MpvPlayerPluginRegisterWithRegistrar(FlutterDesktopPluginRegistrarRef regis
       flutter::PluginRegistrarManager::GetInstance()->GetRegistrar<flutter::PluginRegistrarWindows>(registrar));
 }
 
-void MpvAudioPlayerPluginRegisterWithRegistrar(FlutterDesktopPluginRegistrarRef registrar) {
-  mpv::MpvPlayerPlugin::RegisterWithRegistrar(
-      flutter::PluginRegistrarManager::GetInstance()->GetRegistrar<flutter::PluginRegistrarWindows>(registrar),
-      "vyse/mpv_audio_player", /*audio_only=*/true);
-}
-
-// VyseTV: a second audio-only core for audiobooks, so music and audiobooks can
-// each keep their own loaded track (they pause each other, they don't unload).
-void MpvAudio2PlayerPluginRegisterWithRegistrar(FlutterDesktopPluginRegistrarRef registrar) {
-  mpv::MpvPlayerPlugin::RegisterWithRegistrar(
-      flutter::PluginRegistrarManager::GetInstance()->GetRegistrar<flutter::PluginRegistrarWindows>(registrar),
-      "vyse/mpv_audio_player_2", /*audio_only=*/true);
-}
-
-// VyseTV: third audio-only core for internet radio streams.
-void MpvAudio3PlayerPluginRegisterWithRegistrar(FlutterDesktopPluginRegistrarRef registrar) {
-  mpv::MpvPlayerPlugin::RegisterWithRegistrar(
-      flutter::PluginRegistrarManager::GetInstance()->GetRegistrar<flutter::PluginRegistrarWindows>(registrar),
-      "vyse/mpv_audio_player_3", /*audio_only=*/true);
-}
-
-// VyseTV: a third audio-only core that plays nothing out loud: it decodes stretches of a
+// VyseTV: a separate audio-only core that plays nothing out loud: it decodes stretches of a
 // video's sound to a file (ao=pcm) for subtitle sync by ear.
 void MpvAudioListenerPluginRegisterWithRegistrar(FlutterDesktopPluginRegistrarRef registrar) {
   mpv::MpvPlayerPlugin::RegisterWithRegistrar(
@@ -46,18 +25,12 @@ namespace mpv {
 
 namespace {
 constexpr UINT kPlatformTaskMessage = WM_APP + 0x04D0;
-constexpr UINT kAudioPlatformTaskMessage = WM_APP + 0x04D1;
 // VyseTV: each plugin needs its own wake-up message; the window-proc delegate
 // that matches one consumes it, so two cores can't share an ID.
-constexpr UINT kAudio2PlatformTaskMessage = WM_APP + 0x04D2;
 constexpr UINT kAudioListenerPlatformTaskMessage = WM_APP + 0x04D3;
-constexpr UINT kAudio3PlatformTaskMessage = WM_APP + 0x04D4;
 
-UINT PlatformTaskMessageFor(const std::string& channel_name, bool audio_only) {
-  if (!audio_only) return kPlatformTaskMessage;
-  if (channel_name == "vyse/mpv_audio_listener") return kAudioListenerPlatformTaskMessage;
-  if (channel_name == "vyse/mpv_audio_player_3") return kAudio3PlatformTaskMessage;
-  return channel_name == "vyse/mpv_audio_player_2" ? kAudio2PlatformTaskMessage : kAudioPlatformTaskMessage;
+UINT PlatformTaskMessageFor(bool audio_only) {
+  return audio_only ? kAudioListenerPlatformTaskMessage : kPlatformTaskMessage;
 }
 }  // namespace
 
@@ -72,7 +45,7 @@ MpvPlayerPlugin::MpvPlayerPlugin(
     : registrar_(registrar),
       platform_thread_id_(::GetCurrentThreadId()),
       audio_only_(audio_only),
-      platform_task_message_(PlatformTaskMessageFor(channel_name, audio_only)) {
+      platform_task_message_(PlatformTaskMessageFor(audio_only)) {
   method_channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
       registrar->messenger(), channel_name, &flutter::StandardMethodCodec::GetInstance());
 

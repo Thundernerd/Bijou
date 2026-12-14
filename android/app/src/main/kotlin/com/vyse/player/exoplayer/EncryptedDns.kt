@@ -194,7 +194,7 @@ internal class EncryptedDnsHttpFactory(private val inner: HttpDataSource.Factory
   companion object {
     private val LOCAL_HOSTS = setOf("127.0.0.1", "localhost", "::1", "[::1]")
 
-    /** http(s) from a host elsewhere: not this device (the relay, a torrent's or Usenet's server). */
+    /** http(s) from a host elsewhere: not this device (the relay, a torrent's server). */
     fun fromItsHost(uri: String): Boolean {
       val parsed = runCatching { Uri.parse(uri) }.getOrNull() ?: return false
       val scheme = parsed.scheme?.lowercase() ?: return false

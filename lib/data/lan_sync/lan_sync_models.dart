@@ -54,65 +54,23 @@ class LanSyncCategory {
 
 abstract final class LanSyncCategories {
   static const video = 'video';
-  static const manga = 'manga';
-  static const novels = 'novels';
-  static const liveTv = 'live_tv';
-  static const music = 'music';
-  static const radio = 'radio';
-  static const audiobooks = 'audiobooks';
   static const settings = 'settings';
 
   static const List<LanSyncCategory> all = [
     LanSyncCategory(
       id: video,
-      title: 'Movies, TV Shows, Anime & Shorts',
-      subtitle: 'Syncs Continue Watching progress, episode marks, resume timestamps & My List for films, shows, anime & Shorts. Offline downloads stay local.',
-    ),
-    LanSyncCategory(
-      id: manga,
-      title: 'Manga',
-      subtitle: 'Syncs favorites, read chapters & page history, pinned sites, 18+ toggle & cross-source links. Downloaded chapters stay local.',
-    ),
-    LanSyncCategory(
-      id: novels,
-      title: 'Novels',
-      subtitle: 'Syncs favorites, chapter & scroll progress, pinned sources, language filter & merged links. Cached chapters stay local.',
-    ),
-    LanSyncCategory(
-      id: liveTv,
-      title: 'Live TV & IPTV',
-      subtitle: 'Syncs favorite channels, Xtream/MAC portals, M3U playlists, spotlight & channel grid settings.',
-    ),
-    LanSyncCategory(
-      id: music,
-      title: 'Music',
-      subtitle: 'Syncs liked songs, custom & saved playlists, saved albums/artists & play history. Offline audio downloads stay local.',
-    ),
-    LanSyncCategory(
-      id: radio,
-      title: 'Radio',
-      subtitle: 'Syncs favorite stations, custom streams (My Streams) & recently played stations.',
-    ),
-    LanSyncCategory(
-      id: audiobooks,
-      title: 'Audiobooks',
-      subtitle: 'Syncs chapter positions, exact millisecond resume points, playback speed & recent books. Downloaded audio stays local.',
+      title: 'Movies, TV Shows & Anime',
+      subtitle: 'Syncs Continue Watching progress, episode marks, resume timestamps & My List for films, shows & anime. Offline downloads stay local.',
     ),
     LanSyncCategory(
       id: settings,
       title: 'App Settings & Addons',
-      subtitle: 'Syncs theme, UI layout, player & subtitle defaults, source order, debrid/torrent/usenet prefs, addons & user-only mode. Profile/device names stay local.',
+      subtitle: 'Syncs theme, UI layout, player & subtitle defaults, source order, debrid/torrent prefs, addons & user-only mode. Profile/device names stay local.',
     ),
   ];
 
   static String categoryForKind(String kind) => switch (kind) {
     'progress' || 'mylist' => video,
-    'manga_fav' || 'manga_read' || 'manga_sites' || 'manga_merged' => manga,
-    'novel_fav' || 'novel_read' || 'novel_prefs' || 'novel_merged' => novels,
-    'live_fav' || 'iptv_settings' || 'iptv_portals' || 'iptv_m3u' => liveTv,
-    'music_like' || 'music_pl' || 'music_album' || 'music_artist' || 'music_savedpl' || 'music_history' => music,
-    'radio_fav' || 'radio_custom' || 'radio_recents' => radio,
-    'audiobooks' => audiobooks,
     'settings' => settings,
     _ => kind,
   };

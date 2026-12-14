@@ -24,7 +24,7 @@ typedef ReportSection = ({String title, List<ReportFact> facts});
 /// did not play). The newest one is kept after the player closes ([last]), so a film that never
 /// started can still be reported from Settings.
 ///
-/// It never holds an address. A link carries tokens, and an IPTV link its portal's sign-in:
+/// It never holds an address. A link can carry tokens or a sign-in:
 /// only the host is kept ([hostOf]), and anything the engines say is cleaned of addresses
 /// before it is stored ([scrub]).
 class PlaybackReport {
@@ -65,10 +65,6 @@ class PlaybackReport {
   /// What the device can do (the device channel's `getPlaybackCapabilities`: its model, what its
   /// display takes, its Dolby Vision decoders, the profile 7 conversion). Android only.
   PlaybackReport withDevice(Map<String, Object?> caps) => caps.isEmpty ? this : _with({'caps': _clean(caps)});
-
-  /// A Usenet release, as the Usenet engine has it now (UsenetPlay.liveFacts): which providers
-  /// served it, how complete it is, how quickly they answer, what went wrong.
-  PlaybackReport withUsenet(Map<String, String> facts) => facts.isEmpty ? this : _with({'usenet': facts});
 
   /// What Media3 says about the video (its `getStats`), live or as it gave the video up.
   PlaybackReport withMedia3(Map<String, Object?> stats) => stats.isEmpty ? this : _with({'exo': _clean(stats)});
@@ -282,7 +278,6 @@ class PlaybackReport {
               ('Language', _str(subtitle['language']) ?? ''),
               ('From', _str(subtitle['origin']) ?? ''),
             ])),
-      if (_m('usenet').isNotEmpty) (title: 'Usenet', facts: _facts([for (final e in _m('usenet').entries) (e.key, '${e.value ?? ''}')])),
     ];
   }
 

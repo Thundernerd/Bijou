@@ -54,18 +54,12 @@ TIZEN_PLUGINS = {
     "shared_preferences_tizen": "settings",
     "sqflite_tizen": "the picture cache's index",
     "package_info_plus_tizen": "the app's own version",
-    "connectivity_plus_tizen": "whether the TV is online",
     "url_launcher_tizen": "opening a link in the TV's browser",
-    # (flutter_webrtc's Tizen side, for a party's voice call: it shares no version constraint
-    # with flutter_webrtc itself, and handles the same calls as flutter_webrtc 1.6.3. A TV with
-    # no microphone listens only: lib/data/party/voice.dart)
-    "flutter_webrtc_tizen": "a party's voice call",
 }
 # Left out on purpose:
 #  flutter_secure_storage_tizen  sign-ins and keys are kept by lib/core/platform/tv_secrets.dart
 #                                in the app's own folder when no keychain answers
 #  wakelock_plus_tizen           the TV stays awake by itself while its player shows a video
-#  audioplayers_tizen            party tones are not played on a TV (lib/data/party/alerts.dart)
 #  video_player_tizen            the app plays through Samsung's TV player plugin,
 #                                video_player_avplay, which is in the repository's own pubspec
 
@@ -253,13 +247,8 @@ def main() -> None:
             # its Dart only: a Samsung TV runs no engine beside the app (lib/data/sources/torrents.dart)
             keep = lambda p: p.parts[0] == "lib" or p.as_posix() in {"pubspec.yaml", "LICENSE", "LICENSE-GPL3", "NOTICE.md"}
         if name == "vyse_usenet":
-            # its Dart only: on a Samsung TV the engine is a library loaded into the app, which
-            # tool/tizen/native.sh puts in the package (not the Go source, nor the other platforms')
-            keep = lambda p: (
-                p.parts[0] == "lib"
-                or p.as_posix() in {"pubspec.yaml", "NOTICE.md", "README.md", "engine/LICENSE"}
-                or (len(p.parts) > 1 and p.parts[0] == "engine" and p.parts[1] == "licenses")
-            )
+            # its pubspec only: the engine library goes into the Apple apps, a Samsung TV has none (no Dart in it)
+            keep = lambda p: p.as_posix() in {"pubspec.yaml", "README.md"}
         if name == "vyse_whisper":
             # its pubspec only: whisper.cpp goes into the Apple apps, a Samsung TV has none (no Dart in it)
             keep = lambda p: p.as_posix() in {"pubspec.yaml", "README.md"}

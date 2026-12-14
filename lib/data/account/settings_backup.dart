@@ -13,9 +13,6 @@ import '../lan_sync/lan_bubble_sync.dart';
 import '../lan_sync/lan_sync_models.dart';
 import '../profiles/profiles.dart';
 import '../sources/debrid/debrid.dart';
-import '../sources/film_sources/febbox_account.dart';
-import '../translation/translation_settings.dart';
-import '../usenet/usenet_sources.dart';
 import 'account_sync.dart' show SyncSource;
 
 @immutable
@@ -34,17 +31,11 @@ class VyseBackupScopeDescriptor {
 }
 
 abstract final class VyseBackupScopes {
-  static const aiTranslation = 'ai_translation';
   static const lanPrefs = 'lan_prefs';
   static const profileIdentity = 'profile_identity';
   static const credentials = 'credentials';
 
   static const extra = <VyseBackupScopeDescriptor>[
-    VyseBackupScopeDescriptor(
-      id: aiTranslation,
-      title: 'AI Translation Config',
-      subtitle: 'Provider, languages, style, custom prompt, model names, custom URLs & glossary (keys separate).',
-    ),
     VyseBackupScopeDescriptor(
       id: lanPrefs,
       title: 'LAN Sync Preferences',
@@ -57,8 +48,8 @@ abstract final class VyseBackupScopes {
     ),
     VyseBackupScopeDescriptor(
       id: credentials,
-      title: 'API Keys & Usenet Credentials',
-      subtitle: 'Debrid keys, FebBox token, custom TMDB key, AI Translation keys, and Usenet providers/indexers. Keep private.',
+      title: 'API Keys',
+      subtitle: 'Debrid keys and custom TMDB key. Keep private.',
       isCredential: true,
     ),
   ];
@@ -82,13 +73,11 @@ abstract final class VyseBackupScopes {
 
   static final Set<String> settingsOnlyPreset = {
     LanSyncCategories.settings,
-    aiTranslation,
     lanPrefs,
   };
 
   static final Set<String> fullNoCredentialsPreset = {
     for (final c in LanSyncCategories.all) c.id,
-    aiTranslation,
     lanPrefs,
     profileIdentity,
   };
@@ -133,7 +122,6 @@ class VyseBackupDocument {
     required this.profileId,
     required this.includedScopes,
     required this.categories,
-    this.aiTranslation,
     this.lanPrefs,
     this.profileIdentity,
     this.credentials,
@@ -149,7 +137,6 @@ class VyseBackupDocument {
   final String profileId;
   final Set<String> includedScopes;
   final Map<String, Map<String, Map<String, Map<String, dynamic>>>> categories;
-  final Map<String, dynamic>? aiTranslation;
   final Map<String, dynamic>? lanPrefs;
   final Map<String, String>? profileIdentity;
   final Map<String, dynamic>? credentials;
@@ -171,7 +158,6 @@ class VyseBackupDocument {
           for (final kind in cat.value.entries) kind.key: kind.value,
         },
     },
-    if (aiTranslation != null) 'aiTranslation': aiTranslation,
     if (lanPrefs != null) 'lanPrefs': lanPrefs,
     if (profileIdentity != null) 'profileIdentity': profileIdentity,
     if (credentials != null) 'credentials': credentials,
@@ -238,14 +224,12 @@ class VyseBackupDocument {
       return {for (final e in v.entries) '${e.key}': '${e.value ?? ''}'};
     }
 
-    final ai = optMap(decoded['aiTranslation']);
     final lan = optMap(decoded['lanPrefs']);
     final identity = optStringMap(decoded['profileIdentity']);
     final creds = optMap(decoded['credentials']);
 
     if (included.isEmpty) {
       included.addAll(categories.keys);
-      if (ai != null) included.add(VyseBackupScopes.aiTranslation);
       if (lan != null) included.add(VyseBackupScopes.lanPrefs);
       if (identity != null) included.add(VyseBackupScopes.profileIdentity);
       if (creds != null && creds.isNotEmpty) included.add(VyseBackupScopes.credentials);
@@ -259,7 +243,6 @@ class VyseBackupDocument {
       profileId: '${decoded['profileId'] ?? 'default'}',
       includedScopes: included,
       categories: categories,
-      aiTranslation: ai,
       lanPrefs: lan,
       profileIdentity: identity,
       credentials: creds,
@@ -289,10 +272,6 @@ class VyseBackupDocument {
       }
     }
 
-    if (aiTranslation != null && aiTranslation!.isNotEmpty) {
-      available.add(VyseBackupScopes.aiTranslation);
-      counts[VyseBackupScopes.aiTranslation] = 1;
-    }
     if (lanPrefs != null && lanPrefs!.isNotEmpty) {
       available.add(VyseBackupScopes.lanPrefs);
       counts[VyseBackupScopes.lanPrefs] = 1;
@@ -304,16 +283,7 @@ class VyseBackupDocument {
     if (credentials != null && credentials!.isNotEmpty) {
       var credCount = 0;
       if (credentials!['debrid'] is Map) credCount += (credentials!['debrid'] as Map).length;
-      if (credentials!['febbox'] is String && (credentials!['febbox'] as String).isNotEmpty) credCount++;
       if (credentials!['tmdb'] is String && (credentials!['tmdb'] as String).isNotEmpty) credCount++;
-      if (credentials!['aiTranslationKeys'] is Map) {
-        credCount += (credentials!['aiTranslationKeys'] as Map).length;
-      }
-      final usenet = credentials!['usenet'];
-      if (usenet is Map) {
-        if (usenet['providers'] is List) credCount += (usenet['providers'] as List).length;
-        if (usenet['indexers'] is List) credCount += (usenet['indexers'] as List).length;
-      }
       if (credCount > 0) {
         available.add(VyseBackupScopes.credentials);
         counts[VyseBackupScopes.credentials] = credCount;
@@ -559,8 +529,6 @@ class VyseBackupService {
   /// Single-object settings kinds that should never issue null-delete tombstones during Replace restore.
   static const _singletonKinds = <String>{
     'settings',
-    'iptv_settings',
-    'novel_prefs',
   };
 
   Directory? _testFolder;
@@ -632,11 +600,6 @@ class VyseBackupService {
       };
     }
 
-    Map<String, dynamic>? aiTranslation;
-    if (scopes.contains(VyseBackupScopes.aiTranslation)) {
-      aiTranslation = await AiTranslationSettings.exportPreferences();
-    }
-
     Map<String, dynamic>? lanPrefs;
     if (scopes.contains(VyseBackupScopes.lanPrefs)) {
       final cfg = node.config.value;
@@ -676,7 +639,6 @@ class VyseBackupService {
       profileId: node.currentProfileId,
       includedScopes: Set<String>.from(scopes),
       categories: categories,
-      aiTranslation: aiTranslation,
       lanPrefs: lanPrefs,
       profileIdentity: profileIdentity,
       credentials: credentials,
@@ -697,22 +659,8 @@ class VyseBackupService {
     }
     if (debrid.isNotEmpty) out['debrid'] = debrid;
 
-    final fb = await FebBox.exportTokenForBackup();
-    if (fb != null && fb.isNotEmpty) out['febbox'] = fb;
-
     final tmdb = await TmdbKey.exportKeyForBackup();
     if (tmdb != null && tmdb.isNotEmpty) out['tmdb'] = tmdb;
-
-    final aiKeys = await AiTranslationSettings.exportApiKeys();
-    if (aiKeys.isNotEmpty) out['aiTranslationKeys'] = aiKeys;
-
-    try {
-      await UsenetSourcesStore.load();
-      final usenet = UsenetSourcesStore.current.value;
-      if (usenet.providers.isNotEmpty || usenet.indexers.isNotEmpty) {
-        out['usenet'] = usenet.toJson();
-      }
-    } catch (_) {}
 
     return out;
   }
@@ -779,12 +727,6 @@ class VyseBackupService {
           appliedItems++;
         }
       }
-    }
-
-    if (scopes.contains(VyseBackupScopes.aiTranslation) && doc.aiTranslation != null) {
-      await AiTranslationSettings.importPreferences(doc.aiTranslation!, replaceGlossary: replaceExisting);
-      appliedScopes.add(VyseBackupScopes.aiTranslation);
-      appliedItems++;
     }
 
     if (scopes.contains(VyseBackupScopes.lanPrefs) && doc.lanPrefs != null) {
@@ -861,19 +803,6 @@ class VyseBackupService {
       }
     }
 
-    if (creds['febbox'] is String) {
-      try {
-        await FebBox.restoreTokenFromBackup(creds['febbox'] as String);
-        count++;
-      } catch (e) {
-        warnings.add('Could not restore FebBox token: $e');
-      }
-    } else if (replaceMissing) {
-      try {
-        await FebBox.signOut();
-      } catch (_) {}
-    }
-
     if (creds['tmdb'] is String) {
       try {
         await TmdbKey.restoreKeyFromBackup(creds['tmdb'] as String);
@@ -885,33 +814,6 @@ class VyseBackupService {
       try {
         await TmdbKey.remove();
       } catch (_) {}
-    }
-
-    if (creds['aiTranslationKeys'] is Map) {
-      try {
-        await AiTranslationSettings.importApiKeys(
-          Map<String, dynamic>.from(creds['aiTranslationKeys'] as Map),
-          replaceMissing: replaceMissing,
-        );
-        count += (creds['aiTranslationKeys'] as Map).length;
-      } catch (e) {
-        warnings.add('Could not restore AI Translation keys: $e');
-      }
-    }
-
-    if (creds['usenet'] is Map) {
-      try {
-        await UsenetSourcesStore.load();
-        final parsed = UsenetSources.fromJson(creds['usenet'] as Map);
-        final err = await UsenetSourcesStore.save(parsed);
-        if (err != null) {
-          warnings.add('Usenet restore warning: $err');
-        } else {
-          count += parsed.providers.length + parsed.indexers.length;
-        }
-      } catch (e) {
-        warnings.add('Could not restore Usenet sources: $e');
-      }
     }
 
     return count;

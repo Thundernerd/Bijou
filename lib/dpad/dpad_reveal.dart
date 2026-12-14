@@ -182,7 +182,7 @@ abstract final class DpadReveal {
   }
 
   /// For an arrow from the control at [context] that found nothing to go to: a list it sits in
-  /// builds only what is near the screen (Home's rows, a long list of channels), and has more
+  /// builds only what is near the screen (Home's rows, a long list of films), and has more
   /// that way that is not built yet, so there may be controls there that do not exist yet. That
   /// list starts scrolling on, about a screen, to bring more into reach; never so far that the
   /// control itself passes out of what the list keeps built (it would be thrown away, and focus
