@@ -59,8 +59,8 @@ abstract final class LanSyncCategories {
   static const List<LanSyncCategory> all = [
     LanSyncCategory(
       id: video,
-      title: 'Movies, TV Shows, Anime & Shorts',
-      subtitle: 'Syncs Continue Watching progress, episode marks, resume timestamps & My List for films, shows, anime & Shorts. Offline downloads stay local.',
+      title: 'Movies, TV Shows & Anime',
+      subtitle: 'Syncs Continue Watching progress, episode marks, resume timestamps & My List for films, shows & anime. Offline downloads stay local.',
     ),
     LanSyncCategory(
       id: settings,

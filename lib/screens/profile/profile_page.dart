@@ -4583,7 +4583,6 @@ class _Initial extends StatelessWidget {
 
 IconData _categoryIcon(String label) => switch (label) {
   '18+' => Icons.local_fire_department_rounded,
-  'Shorts' => Icons.smart_display_rounded,
   'Anime' => Icons.auto_awesome_rounded,
   'Asian Drama' => Icons.theaters_rounded,
   'Movies' => Icons.movie_outlined,

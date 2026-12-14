@@ -687,9 +687,9 @@ void main() {
       }, _TestHttpOverrides());
     });
 
-    test('Video + Shorts category covers progress and mylist without Reels sources', () {
+    test('Video category covers progress and mylist', () {
       final videoCat = LanSyncCategories.all.firstWhere((c) => c.id == LanSyncCategories.video);
-      expect(videoCat.title, contains('Shorts'));
+      expect(videoCat.title, 'Movies, TV Shows & Anime');
       expect(LanSyncCategories.categoryForKind('progress'), LanSyncCategories.video);
       expect(LanSyncCategories.categoryForKind('mylist'), LanSyncCategories.video);
       expect(LanSyncCategories.isKindEnabled('progress', const {LanSyncCategories.video}), isFalse);

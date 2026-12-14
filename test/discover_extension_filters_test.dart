@@ -5,6 +5,7 @@ import 'package:vyse_tv/data/catalog/meta_addons.dart';
 import 'package:vyse_tv/data/sources/addons.dart';
 import 'package:vyse_tv/screens/discover/discover_page.dart';
 import 'package:vyse_tv/widgets/section_chrome.dart' show VyseSearchField;
+import 'package:vyse_tv/screens/home/addon_home.dart' show NoMetadata;
 
 void main() {
   test('DiscoverCatalogGroup collapses multi-feed extensions and ranks sort feeds', () {
@@ -141,32 +142,17 @@ void main() {
     expect(find.text('Comedy'), findsWidgets);
   });
 
-  testWidgets('Discover, Movies, TV Shows, Shorts, and Top Rated each render an independent tab search field', (tester) async {
+  testWidgets('Discover, Movies, TV Shows, and Top Rated each render an independent tab search field', (tester) async {
     tester.view.physicalSize = const Size(1280, 800);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
 
-    const shortsAddon = Addon(
-      manifestUrl: 'https://example.com/shorts/repo.json',
-      id: 'plugins.shorts',
-      name: 'Shorts Extension',
-      streams: true,
-      plugins: true,
-      meta: true,
-      catalogs: [
-        AddonCatalog(type: 'shorts', id: 'shorts/trending', name: 'Trending Shorts', search: true),
-      ],
-    );
-    Addons.list.value = [
-      Addon.tmdb.copyWith(enabled: true),
-      shortsAddon,
-    ];
+    Addons.list.value = [Addon.tmdb.copyWith(enabled: true)];
 
     for (final tab in [
       (title: 'Discover', query: const DiscoverQuery(), catalog: null as CatalogRef?),
       (title: 'Movies', query: const DiscoverQuery(type: MediaType.movie), catalog: null as CatalogRef?),
       (title: 'TV Shows', query: const DiscoverQuery(type: MediaType.tv), catalog: null as CatalogRef?),
-      (title: 'Shorts', query: const DiscoverQuery(type: MediaType.shorts), catalog: CatalogRef(shortsAddon, shortsAddon.catalogs.first)),
       (title: 'Top Rated', query: const DiscoverQuery(sort: SortBy.topRated), catalog: null as CatalogRef?),
     ]) {
       await tester.pumpWidget(
@@ -189,6 +175,38 @@ void main() {
       await tester.pump();
       expect(find.text('heavens'), findsOneWidget);
       await tester.pump(const Duration(milliseconds: 400));
+    }
+  });
+
+  testWidgets("an addon's 'shorts' or 'short' catalog shows under TV Shows, not under Movies", (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    for (final type in ['shorts', 'short']) {
+      Addons.list.value = [
+        Addon.tmdb.copyWith(enabled: false),
+        Addon(
+          manifestUrl: 'https://example.com/$type/manifest.json',
+          id: 'example.$type',
+          name: 'Example Addon',
+          meta: true,
+          catalogs: [AddonCatalog(type: type, id: 'trending', name: 'Trending Shorts')],
+        ),
+      ];
+      for (final (page, shown) in const [(MediaType.tv, true), (MediaType.movie, false)]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: DiscoverPage(key: ValueKey('$type $page'), title: 'Page', initial: DiscoverQuery(type: page)),
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(find.byType(NoMetadata), shown ? findsNothing : findsOneWidget, reason: '$type on $page');
+        expect(find.text('From Example Addon'), shown ? findsOneWidget : findsNothing, reason: '$type on $page');
+        await tester.pump(const Duration(milliseconds: 400));
+      }
     }
   });
 }

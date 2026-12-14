@@ -29,7 +29,6 @@ const navItems = [
   NavItem('movies', 'Movies', Icons.movie_creation_outlined, Icons.movie_creation_rounded),
   NavItem('tv', 'TV Shows', Icons.tv_outlined, Icons.tv_rounded),
   NavItem('anime', 'Anime', Icons.circle, Icons.circle, glyph: 'ヴ'),
-  NavItem('shorts', 'Shorts', Icons.smart_display_outlined, Icons.smart_display_rounded),
   NavItem('top', 'Top Rated', Icons.star_border_rounded, Icons.star_rounded),
   NavItem('list', 'My List', Icons.bookmark_border_rounded, Icons.bookmark_rounded),
   NavItem('downloads', 'Downloads', Icons.download_outlined, Icons.download_rounded),

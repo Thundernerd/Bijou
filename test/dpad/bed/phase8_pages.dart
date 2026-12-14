@@ -21,8 +21,8 @@ Future<void> openProfile(WidgetTester t) async {
     final bar = find.descendant(of: find.byType(BottomBar), matching: find.byType(Scrollable));
     if (bar.evaluate().isNotEmpty) {
       await t.scrollUntilVisible(item, 200, scrollable: bar);
-      // Paint the final scroll offset before tapping the last item.
-      await t.pump();
+      await t.ensureVisible(item);
+      await t.pump(); // its last slide into view, drawn before the tap
     }
     await t.tap(item);
   } else {

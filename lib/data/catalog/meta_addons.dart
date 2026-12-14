@@ -332,7 +332,6 @@ abstract final class MetaAddons {
     'movie' => 'Movies',
     'series' => 'Series',
     'anime' => 'Anime',
-    'shorts' || 'short' => 'Shorts',
     'channel' => 'Channels',
     'tv' => 'TV channels',
     'other' => 'Videos',
