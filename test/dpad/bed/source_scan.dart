@@ -78,7 +78,6 @@ const _phases = <(String, int)>[
   ('lib/screens/profile/avatar_picker.dart', 8),
   ('lib/screens/profile/phone_edit_dialog.dart', 8),
   ('lib/screens/profile/recent_playbacks.dart', 8),
-  ('lib/screens/profile/usenet_', 8), // Settings > Usenet, its tuner and its statistics
   ('lib/screens/profiles/', 8), // Who's watching? (profiles, 2026-12-04)
   // from WizardOfXerox's fork (2026-12-09): novels and radio as Manga and Music are, LAN sync,
   // backup and AI translation as Settings is

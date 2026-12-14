@@ -57,7 +57,6 @@ SHARED_SOURCES = [
     'ios/Runner/MpvPlayer/MpvPlayerPlugin.swift',
     'ios/Runner/MpvPlayer/MpvPlayerPluginShared.swift',
     'packages/torrserver_flutter/ios/Classes/TorrserverFlutterPlugin.swift',
-    'packages/vyse_usenet/ios/Classes/VyseUsenetPlugin.swift',
     # (whisper.cpp's bridge functions, kept in the app's program: see the file)
     'packages/vyse_whisper/darwin/Classes/vyse_whisper_keep.c',
 ]

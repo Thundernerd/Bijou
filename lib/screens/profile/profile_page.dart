@@ -1,7 +1,5 @@
 import 'dart:async';
-import 'dart:convert';
 
-import 'package:flutter/services.dart' show Clipboard, ClipboardData, FilteringTextInputFormatter, LengthLimitingTextInputFormatter, TextInputFormatter;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/account/account_sync.dart';
@@ -36,7 +34,6 @@ import '../player/player_info.dart' show showReportCard;
 import 'account_sheet.dart';
 import 'phone_edit_dialog.dart';
 import 'recent_playbacks.dart';
-import '../../data/usenet/usenet.dart' show Usenet;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
@@ -78,23 +75,14 @@ import '../../widgets/tv.dart';
 import 'avatar_picker.dart';
 import '../../data/profiles/profiles.dart';
 import '../profiles/profiles_page.dart' show openProfiles;
-import '../../data/usenet/newznab.dart' show Newznab;
-import '../../data/usenet/nntp.dart' show NntpResult, NntpTarget, nntpResultText, testProvider;
-import '../../data/usenet/usenet_engine.dart' show UsenetEngine;
-import '../../data/usenet/usenet_play.dart' show UsenetPlay;
-import '../../data/usenet/usenet_profile_json.dart';
-import '../../data/usenet/usenet_sources.dart';
 import 'backup_settings.dart';
 import 'lan_sync_settings.dart';
-import 'usenet_stats_view.dart' show UsenetDiagnosticsCard, UsenetStatisticsSection;
-import 'usenet_tuner_dialog.dart' show showConnectionTuner;
 import '../../models/translation/translation_models.dart';
 import '../../data/translation/local_llama_ffi.dart';
 import '../../data/translation/local_model_manager.dart';
 import '../../data/translation/translation_settings.dart';
 import '../../data/translation/translation_service.dart';
 
-part 'usenet_settings.dart';
 part 'ai_translation_settings.dart';
 
 Color get _card => VyseColors.surface;
@@ -157,12 +145,6 @@ class _ProfilePageState extends State<ProfilePage> {
     if (_asked != null) _last = _tab;
   }
 
-  /// Opens [part] of [tab].
-  void _openPart(_Tab tab, String part) => setState(() {
-        _tab = _last = tab;
-        _asked = (tab: tab, part: part, n: (_asked?.n ?? 0) + 1);
-      });
-
   ({String? part, int n})? _askedOf(_Tab tab) => _asked?.tab == tab ? (part: _asked!.part, n: _asked!.n) : null;
 
   @override
@@ -203,7 +185,6 @@ class _ProfilePageState extends State<ProfilePage> {
                 _Part('Built-in sources', 'Where films and shows play from, and in what order. Synced with your account', Icons.dns_outlined, (_) => const _SourcesTab()),
                 _Part('Addons', 'Stremio addons and plugins for catalogs, sources and subtitles. Synced with your account', Icons.extension_outlined, (_) => const _AddonsTab()),
                 _Part('Debrid', 'Stream torrents from a debrid service instead of peer to peer. Saved on this device', Icons.cloud_download_outlined, (_) => const _DebridTab()),
-                _Part('Usenet', 'Your own Usenet providers and Newznab indexers. Saved on this device', Icons.newspaper_outlined, (_) => const _UsenetTab()),
               ]),
             _Tab.reading => _Parts(tab: 'Reading', open: _askedOf(_Tab.reading), parts: [
                 _Part('WebNovel reader', 'Theme, font, tap navigation and auto-scroll defaults', Icons.history_edu_outlined, (_) => const _WebNovelSection()),
@@ -3658,28 +3639,6 @@ class _DangerTab extends StatelessWidget {
             ),
           ),
           _Row(
-            title: 'Forget Usenet setup',
-            subtitle: 'Removes your Usenet providers and indexers, with their passwords and API keys, from this device, and forgets what releases did and the statistics.',
-            trailing: _SmallButton(
-              label: 'Forget',
-              danger: true,
-              onTap: () async {
-                final u = UsenetSourcesStore.current.value;
-                if (u.providers.isEmpty && u.indexers.isEmpty) return _done(context, 'No Usenet setup on this device', Icons.dns_outlined);
-                if (!await _confirm(
-                  context,
-                  'Forget Usenet setup?',
-                  'Your ${u.providers.length} ${u.providers.length == 1 ? 'provider' : 'providers'} and ${u.indexers.length} ${u.indexers.length == 1 ? 'indexer' : 'indexers'} are removed from this device, with what releases did and the statistics.',
-                  'Forget',
-                )) {
-                  return;
-                }
-                await Usenet.reset();
-                if (context.mounted) _done(context, 'Usenet setup forgotten', Icons.dns_outlined);
-              },
-            ),
-          ),
-          _Row(
             title: 'Clear manga reading history',
             subtitle: 'Empties Continue reading and forgets every saved page.',
             trailing: _SmallButton(
@@ -4758,7 +4717,6 @@ class _AddonRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final a = addon;
-    final usenet = a.manifestUrl == Addon.usenet.manifestUrl;
     final phone = Layout.isPhone(context);
     final logo = ClipRRect(
       borderRadius: BorderRadius.circular(11),
@@ -4787,13 +4745,10 @@ class _AddonRow extends StatelessWidget {
         if (!a.plugins && !a.builtIn && _AddonCatalogList.listed(a).isNotEmpty)
           _IconAction(icon: Icons.view_carousel_outlined, tooltip: 'Rows on Home', onTap: () => _showAddonCatalogs(context, a)),
         if (a.plugins) _IconAction(icon: Icons.receipt_long_rounded, tooltip: 'Plugin log', onTap: () => _showPluginLog(context)),
-        // built-in Usenet is set up on a tab of its own
-        if (usenet) _IconAction(icon: Icons.tune_rounded, tooltip: 'Usenet settings', onTap: () => _openUsenetTab(context)),
         // a built-in addon is part of the app: it is turned off, not removed
         if (!a.builtIn) _IconAction(icon: Icons.delete_outline_rounded, tooltip: 'Remove', danger: true, onTap: () => Addons.remove(a)),
         const SizedBox(width: 8),
-        // (built-in Usenet's first time on shows its notice first)
-        _Switch(value: a.enabled, onChanged: (on) => _setAddonOn(context, a, on)),
+        _Switch(value: a.enabled, onChanged: (on) => Addons.setEnabled(a, on)),
       ],
     );
     final info = Column(
@@ -4840,8 +4795,6 @@ class _AddonRow extends StatelessWidget {
           const SizedBox(height: 5),
           Text(a.description, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: VyseColors.textDim, height: 1.35)),
         ],
-        // built-in Usenet: what it still needs before it can search
-        if (usenet) _UsenetAddonNote(on: a.enabled),
         // TMDB off with nothing in its place: say what that leaves
         if (a.manifestUrl == Addon.tmdb.manifestUrl && !a.enabled && Addons.catalogAddons.isEmpty) ...[
           const SizedBox(height: 6),

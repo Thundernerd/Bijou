@@ -10,7 +10,6 @@ import 'package:vyse_tv/data/app_settings.dart';
 import 'package:vyse_tv/data/lan_sync/lan_bubble_sync.dart';
 import 'package:vyse_tv/data/lan_sync/lan_sync_models.dart';
 import 'package:vyse_tv/data/translation/translation_settings.dart';
-import 'package:vyse_tv/data/usenet/usenet_sources.dart';
 import 'package:vyse_tv/models/translation/translation_models.dart';
 import 'package:vyse_tv/screens/profile/backup_settings.dart';
 
@@ -76,7 +75,6 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       await AppSettings.initialize();
       await AiTranslationSettings.reload();
-      UsenetSourcesStore.debugSet(const UsenetSources());
       tempDir = await Directory.systemTemp.createTemp('vysetv_backup_test_');
       VyseBackupService.instance.useFolder(tempDir);
     });
@@ -126,14 +124,7 @@ void main() {
         expect(p.scopeCounts['video'], 1);
         expect(p.scopeCounts['manga'], 1);
 
-        // 2. Complete preset includes API keys & Usenet credentials.
-        UsenetSourcesStore.debugSet(
-          UsenetSources(
-            providers: [
-              UsenetProvider(id: 'p1', name: 'Eweka', host: 'news.eweka.nl', port: 563, tls: true, username: 'u', password: 'pw', connections: 20),
-            ],
-          ),
-        );
+        // 2. Complete preset includes API keys.
         final withCredsDoc = await VyseBackupService.instance.exportDocument(
           scopes: VyseBackupScopes.completeWithCredentialsPreset,
           sources: storeA.sources(),
@@ -141,13 +132,11 @@ void main() {
         );
         expect(withCredsDoc.containsCredentials, isTrue);
         expect(withCredsDoc.credentials?['aiTranslationKeys']?['openrouter'], 'secret-openrouter-key');
-        expect((withCredsDoc.credentials?['usenet']?['providers'] as List).length, 1);
 
         // 3. Apply on a fresh device (Merge then Replace).
         SharedPreferences.setMockInitialValues({});
         await AppSettings.initialize();
         await AiTranslationSettings.reload();
-        UsenetSourcesStore.debugSet(const UsenetSources());
         AppSettings.displayName.set('Guest TV');
 
         final storeB = _MemStore();

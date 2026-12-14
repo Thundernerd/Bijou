@@ -628,7 +628,7 @@ class _ImportPreviewDialogState extends State<_ImportPreviewDialog> {
                     border: Border.all(color: VyseColors.accent.withValues(alpha: .4)),
                   ),
                   child: const Text(
-                    'This backup includes API keys / Usenet credentials. Uncheck "API Keys & Usenet Credentials" below if you want to skip restoring keys.',
+                    'This backup includes API keys. Uncheck "API Keys" below if you want to skip restoring keys.',
                     style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
                   ),
                 ),

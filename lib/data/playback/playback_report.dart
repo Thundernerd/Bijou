@@ -66,10 +66,6 @@ class PlaybackReport {
   /// display takes, its Dolby Vision decoders, the profile 7 conversion). Android only.
   PlaybackReport withDevice(Map<String, Object?> caps) => caps.isEmpty ? this : _with({'caps': _clean(caps)});
 
-  /// A Usenet release, as the Usenet engine has it now (UsenetPlay.liveFacts): which providers
-  /// served it, how complete it is, how quickly they answer, what went wrong.
-  PlaybackReport withUsenet(Map<String, String> facts) => facts.isEmpty ? this : _with({'usenet': facts});
-
   /// What Media3 says about the video (its `getStats`), live or as it gave the video up.
   PlaybackReport withMedia3(Map<String, Object?> stats) => stats.isEmpty ? this : _with({'exo': _clean(stats)});
 
@@ -282,7 +278,6 @@ class PlaybackReport {
               ('Language', _str(subtitle['language']) ?? ''),
               ('From', _str(subtitle['origin']) ?? ''),
             ])),
-      if (_m('usenet').isNotEmpty) (title: 'Usenet', facts: _facts([for (final e in _m('usenet').entries) (e.key, '${e.value ?? ''}')])),
     ];
   }
 

@@ -53,8 +53,8 @@ internal class DirectFileHttpFactory(
     private val MANIFEST_ENDINGS = listOf(".m3u8", ".m3u", ".mpd", ".ism", ".isml")
 
     /**
-     * A file asked of its host straight: http(s), not this device (the relay, a torrent's or
-     * Usenet's local server), not a live stream, and not a playlist or manifest by its name.
+     * A file asked of its host straight: http(s), not this device (the relay, a torrent's
+     * local server), not a live stream, and not a playlist or manifest by its name.
      */
     fun isDirectFile(uri: String, isLive: Boolean): Boolean {
       if (isLive) return false

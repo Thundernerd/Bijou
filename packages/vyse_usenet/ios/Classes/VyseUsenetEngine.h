@@ -1,5 +1,5 @@
 // The C entry points of the iPhone and Apple TV engine library (packages/vyse_usenet/apple):
-// the Usenet engine and the torrent engine in one Go program, linked into the app from
+// the torrent engine (with the unused Usenet engine) in one Go program, linked into the app from
 // VyseUsenet-ios.xcframework (iPhone/iPad) or VyseUsenet-tvos.xcframework (Apple TV). One
 // program, so the app holds one Go runtime (two crashed the 1.0.4 Apple TV app at launch).
 // Declared here so Swift can call them: on iPhone through this pod's own module (the torrent
@@ -10,15 +10,6 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-
-// ── The Usenet engine (packages/vyse_usenet/engine/capi) ──
-
-// Starts the engine with its bootstrap record (JSON) and answers its port on 127.0.0.1, or -1.
-int VyseUsenetStart(char *bootstrap);
-// Closes every session and stops serving.
-void VyseUsenetStop(void);
-// Why the last start failed, or NULL. Owned by the engine.
-char *VyseUsenetError(void);
 
 // ── The torrent engine (TorrServer, packages/torrserver_flutter/tool/go-shim) ──
 

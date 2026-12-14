@@ -101,7 +101,7 @@ abstract final class LanSyncCategories {
     LanSyncCategory(
       id: settings,
       title: 'App Settings & Addons',
-      subtitle: 'Syncs theme, UI layout, player & subtitle defaults, source order, debrid/torrent/usenet prefs, addons & user-only mode. Profile/device names stay local.',
+      subtitle: 'Syncs theme, UI layout, player & subtitle defaults, source order, debrid/torrent prefs, addons & user-only mode. Profile/device names stay local.',
     ),
   ];
 

@@ -248,13 +248,8 @@ def main() -> None:
             # its Dart only: a Samsung TV runs no engine beside the app (lib/data/sources/torrents.dart)
             keep = lambda p: p.parts[0] == "lib" or p.as_posix() in {"pubspec.yaml", "LICENSE", "LICENSE-GPL3", "NOTICE.md"}
         if name == "vyse_usenet":
-            # its Dart only: on a Samsung TV the engine is a library loaded into the app, which
-            # tool/tizen/native.sh puts in the package (not the Go source, nor the other platforms')
-            keep = lambda p: (
-                p.parts[0] == "lib"
-                or p.as_posix() in {"pubspec.yaml", "NOTICE.md", "README.md", "engine/LICENSE"}
-                or (len(p.parts) > 1 and p.parts[0] == "engine" and p.parts[1] == "licenses")
-            )
+            # its pubspec only: the engine library goes into the Apple apps, a Samsung TV has none (no Dart in it)
+            keep = lambda p: p.as_posix() in {"pubspec.yaml", "README.md"}
         if name == "vyse_whisper":
             # its pubspec only: whisper.cpp goes into the Apple apps, a Samsung TV has none (no Dart in it)
             keep = lambda p: p.as_posix() in {"pubspec.yaml", "README.md"}

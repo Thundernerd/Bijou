@@ -38,7 +38,6 @@ const movedTabs = {
   'Addons': ('Sources', 'Addons'),
   'Sources': ('Sources', 'Built-in sources'),
   'Debrid': ('Sources', 'Debrid'),
-  'Usenet': ('Sources', 'Usenet'),
   'Subtitles': ('Playback', 'Subtitles'),
   'AI Translation': ('Reading', 'AI translation'),
   'LAN Sync': ('Devices & backup', 'LAN Sync'),

@@ -336,25 +336,6 @@ class AppSettings {
   static final torrentTrackers = Setting<String>('play.trackers', '');
   static final publicTrackers = Setting<bool>('play.publicTrackers', true);
 
-  // Usenet (Settings > Usenet > Playback and engine): this device's engine, never synced. Your
-  // providers, indexers and search filters are in the keychain (lib/data/usenet/usenet_sources.dart).
-  static final usenetAllowPrivate = Setting<bool>('device.usenet.allowPrivateNetwork', false);
-  static final usenetSearchUserAgent = Setting<String>('device.usenet.searchUserAgent', '');
-  static final usenetDownloadUserAgent = Setting<String>('device.usenet.downloadUserAgent', '');
-  static final usenetFallback = Setting<bool>('device.usenet.fallback', false);
-  static final usenetFallbackMax = Setting<int>('device.usenet.fallbackMax', 5);
-  static final usenetHoleFilling = Setting<bool>('device.usenet.holeFilling', false);
-  static final usenetMaxMissing = Setting<int>('device.usenet.maxMissing', 5);
-  static final usenetMaxConsecutiveMissing = Setting<int>('device.usenet.maxConsecutiveMissing', 2);
-  static final usenetPrefetch = Setting<bool>('device.usenet.prefetch', false);
-  static final usenetCacheNzb = Setting<bool>('device.usenet.cacheNzb', true);
-  static final usenetFastMkv = Setting<bool>('device.usenet.fastMkv', true);
-  static final usenetFastNzb = Setting<bool>('device.usenet.fastNzb', true);
-  static final usenetPrewarm = Setting<bool>('device.usenet.prewarm', false);
-  static final usenetProfile = Setting<String>('device.usenet.profile', 'balanced');
-  static final usenetReadAhead = Setting<int>('device.usenet.readAhead', 0);
-  static final usenetMaxConnections = Setting<int>('device.usenet.maxConnections', 0);
-
   // Encrypted DNS (Settings > Playback > Network): the DNS-over-HTTPS server names are looked
   // up with, '' (off: the network's own DNS), 'cloudflare', 'google', 'quad9' or 'custom', and
   // the custom server's address. The network belongs to the device, so neither syncs. Read
@@ -391,8 +372,6 @@ class AppSettings {
         upscaler, ambientLight, musicAutoplay, debridProvider, debridOn, syncDebridKeys, addonsAutoUpdate, updateAuto, updateSkipped, addonsRefreshed,
         hideSpoilers, hideCopyAndDownload, disableTorrentDebrid, disableLiveTvSources,
         torrentMemory, torrentPreload, torrentConnections, torrentUpload, torrentTrackers, publicTrackers, myListGrid, myListSort, animeAdult, animeAudio,
-        usenetAllowPrivate, usenetSearchUserAgent, usenetDownloadUserAgent, usenetFallback, usenetFallbackMax, usenetHoleFilling, usenetMaxMissing,
-        usenetMaxConsecutiveMissing, usenetPrefetch, usenetCacheNzb, usenetFastMkv, usenetFastNzb, usenetPrewarm, usenetProfile, usenetReadAhead, usenetMaxConnections,
         dns, dnsUrl, discord, discordTitles, gamepad, usageCount,
         preferredQuality, autoNextSeconds, audioLanguage, audioServers, downloadFolder, smoothMotion, videoBrightness, contentWarning, lastSources,
       ];

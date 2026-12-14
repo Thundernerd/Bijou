@@ -24,10 +24,6 @@ import '../../data/sources/last_source.dart';
 import '../../data/catalog/meta_addons.dart';
 import '../../data/catalog/tmdb.dart';
 import '../../data/sources/torrents.dart';
-import '../../data/usenet/usenet_engine.dart' show UsenetEngine;
-import '../../data/usenet/usenet_play.dart';
-import '../../data/usenet/usenet_release.dart' show UsenetReleases;
-import '../../data/usenet/usenet_search.dart';
 import '../../dpad/dpad_traversal.dart';
 import '../../widgets/common.dart';
 import '../../widgets/dialogs/link_qr.dart';
@@ -105,10 +101,6 @@ class _Result {
   String? error;
   List<AddonStream> streams = const [];
   int torrents = 0;
-
-  /// Why a search that found nothing failed, one line each (the built-in Usenet source's
-  /// indexers): said only when the whole list is empty.
-  List<String> notes = const [];
 }
 
 /// What the header says about the title.
@@ -188,7 +180,6 @@ class _SourcesPageState extends State<SourcesPage> {
   void initState() {
     super.initState();
     Badges.list.addListener(_badgesChanged);
-    UsenetReleases.changed.addListener(_releasesChanged);
     _ask();
     _lookForAgain();
     final notice = widget.notice;
@@ -202,9 +193,7 @@ class _SourcesPageState extends State<SourcesPage> {
   @override
   void dispose() {
     Badges.list.removeListener(_badgesChanged);
-    UsenetReleases.changed.removeListener(_releasesChanged);
     unawaited(Torrents.forgetPrepared()); // torrents hovered here but never played
-    if (!_picked) UsenetPlay.cancelPrefetch(); // a Usenet release opened ahead and never played
     super.dispose();
   }
 
@@ -212,20 +201,7 @@ class _SourcesPageState extends State<SourcesPage> {
     if (mounted) setState(() {});
   }
 
-  /// A Usenet release played or failed (in the player, most often): the Usenet results take
-  /// their places again, one gone from your providers last with UNAVAILABLE, so it is there
-  /// on the way back.
-  void _releasesChanged() {
-    if (!mounted) return;
-    setState(() {
-      final r = _results[Addon.usenet.manifestUrl];
-      if (r != null && r.streams.isNotEmpty) r.streams = UsenetSearch.instance.arrange(r.streams);
-      _orderFor = null; // (the list is put in order afresh)
-    });
-  }
-
-  /// Something was picked here (a Usenet release opened ahead is the player's then, or let go
-  /// by the pick's own open).
+  /// Something was picked here.
   bool _picked = false;
 
   // ── the source it was played from last time ──
@@ -258,20 +234,6 @@ class _SourcesPageState extends State<SourcesPage> {
     }
     _say('Playing from ${a.label}, as last time', Icons.play_circle_outline_rounded);
     unawaited(_play(s));
-  }
-
-  /// The season and episode a Usenet release is opened for, as the player opens it.
-  int? get _usenetSeason => widget.anime != null ? null : _ep?.season;
-
-  /// With Usenet results on the list: the engine is started, and with Prefetch results on, the
-  /// first Usenet result is opened ahead, so picking it plays at once. Not inside the player
-  /// (a video plays there), nor once something was picked.
-  void _warmUsenet() {
-    if (widget.overlay || _picked || !mounted) return;
-    final top = _shown.where((s) => s.usenet && s.playable).firstOrNull;
-    if (top == null) return;
-    unawaited(UsenetEngine.instance.prewarm());
-    UsenetPlay.prefetch(top, season: _usenetSeason, episode: _ep?.number);
   }
 
   Future<void> _ask() async {
@@ -329,7 +291,6 @@ class _SourcesPageState extends State<SourcesPage> {
           onSome: (l) {
             if (!mounted) return;
             setState(() => r.streams = [...own, ...l]);
-            if (l.any((s) => s.usenet)) _warmUsenet();
           },
         ).then(
           (got) {
@@ -343,7 +304,6 @@ class _SourcesPageState extends State<SourcesPage> {
                 ..streams = [...own, ...?got?.streams]
                 ..torrents = got?.torrents ?? 0;
             });
-            if (got != null && got.streams.any((s) => s.usenet)) _warmUsenet();
             _answered(a);
           },
           onError: (Object e) {
@@ -351,10 +311,9 @@ class _SourcesPageState extends State<SourcesPage> {
             setState(() {
               r
                 ..loading = false
-                ..notes = e is SourceSearchFailed ? e.notes : const []
-                ..error = e is SourceSearchFailed ? 'found nothing' : (e is TimeoutException ? 'took too long' : "didn't answer");
+                ..error = e is TimeoutException ? 'took too long' : "didn't answer";
             });
-            _answered(a, failed: e is! SourceSearchFailed);
+            _answered(a, failed: true);
           },
         ),
       );
@@ -427,7 +386,7 @@ class _SourcesPageState extends State<SourcesPage> {
   List<String> _order = const [];
   Object? _orderFor;
 
-  static String _key(AddonStream s) => '${s.addon.manifestUrl}|${s.infoHash ?? ''}|${s.nzbUrl ?? ''}|${s.fileIdx ?? ''}|${s.url}|${s.name}|${s.description}';
+  static String _key(AddonStream s) => '${s.addon.manifestUrl}|${s.infoHash ?? ''}|${s.fileIdx ?? ''}|${s.url}|${s.name}|${s.description}';
 
   List<AddonStream> get _shown {
     final view = (_sort, _addon, _quality, _language, _source, _size, _kind);
@@ -506,14 +465,6 @@ class _SourcesPageState extends State<SourcesPage> {
     if (p2p && !await allowP2p(context)) return;
     if (!mounted) return;
     _picked = true;
-    // a Usenet release: the ones listed after it are where the player carries on, should it not
-    // play (Settings > Usenet > Automatic Usenet fallback); anything else lets go of one opened
-    // ahead
-    if (s.usenet) {
-      UsenetFallback.hand(_shown, s);
-    } else {
-      UsenetPlay.cancelPrefetch();
-    }
     final shown = _shown;
     final idx = shown.indexOf(s);
     final rest = [
@@ -952,8 +903,6 @@ class _SourcesPageState extends State<SourcesPage> {
     }
     if (list.isEmpty) {
       final t = _torrents;
-      // (why your Usenet indexers found nothing, when the whole list is empty)
-      final notes = _filtered ? const <String>[] : [for (final r in _results.values) ...r.notes];
       return [
         one(
           _Note(
@@ -962,8 +911,6 @@ class _SourcesPageState extends State<SourcesPage> {
                 ? 'Loosen a filter to see more.'
                 : t > 0
                 ? 'Your addons found $t torrents, but this device can only play them through a debrid service set up in the addon.'
-                : notes.isNotEmpty
-                ? 'Your addons have nothing for this right now.\n\n${notes.join('\n')}'
                 : 'Your addons have nothing for this right now.',
             actions: [
               if (_filtered) _Secondary(label: 'Clear filters', onTap: _clear),
@@ -1402,19 +1349,13 @@ class _SourceRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = stream;
-    // a release name is one long word: it may break at its dots ("…REMUX.DV.HDR.HEVC.TrueHD…")
-    final description = s.usenet ? [for (final l in s.description.split('\n')) l.contains(' ') ? l : l.replaceAll('.', '.​')].join('\n') : s.description;
+    final description = s.description;
     final bad = ReportedBadStreams.isBad(s);
-    // a Usenet release: how it went before (AVAILABLE, UNAVAILABLE, an episode of the same
-    // upload that failed or played), a season pack, a full disc, before the template's badges
     final badges = [
       if (bad) _tagBadge('Reported bad', 0xFFDC3545),
       if (s.isCam) _tagBadge('CAM / TS', 0xFFFD7E14),
-      if (s.usenet) for (final b in UsenetSearch.badgesOf(s)) _usenetBadge(b),
       ...s.badges,
     ];
-    // the built-in Usenet source's results lead with what the release is ("4K WEB-DL • DV • HEVC")
-    final headline = s.usenet && s.addon.manifestUrl == Addon.usenet.manifestUrl && s.name.trim().isNotEmpty ? s.name.trim() : null;
     // a torrent starts fetching its file list as soon as you point at it or press it
     void prepare() {
       if (s.torrent && !Debrid.active) Torrents.prepare(s.infoHash!, trackers: s.trackers, title: s.release);
@@ -1451,7 +1392,6 @@ class _SourceRow extends StatelessWidget {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  if (headline != null) ...[Text(headline, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: _headStyle), const SizedBox(height: 3)],
                                   if (description.isNotEmpty) Text(description, maxLines: 7, overflow: TextOverflow.ellipsis, style: _descStyle),
                                   if (!s.playable) ...[SizedBox(height: description.isEmpty ? 0 : 8), _Opens(link: s.external!, notice: s.notice)],
                                 ],
@@ -1474,7 +1414,6 @@ class _SourceRow extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               if (playing) ...[_now, const SizedBox(height: 6)],
-                              if (headline != null) ...[Text(headline, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: _headStyle), const SizedBox(height: 3)],
                               if (description.isNotEmpty) Text(description, maxLines: 7, overflow: TextOverflow.ellipsis, style: _descStyle),
                               if (!s.playable) ...[SizedBox(height: description.isEmpty ? 0 : 8), _Opens(link: s.external!, notice: s.notice)],
                               if (badges.isNotEmpty) ...[SizedBox(height: description.isEmpty ? 0 : 12), BadgeRow(badges: badges)],
@@ -1507,7 +1446,6 @@ class _SourceRow extends StatelessWidget {
   }
 
   static const _descStyle = TextStyle(fontSize: 13, height: 1.5, color: Color(0xFFB4B9D2));
-  static const _headStyle = TextStyle(fontSize: 14, height: 1.4, fontWeight: FontWeight.w700, color: VyseDark.text);
 
   static final _never = RegExp(r'(?!)');
 
@@ -1520,22 +1458,6 @@ class _SourceRow extends StatelessWidget {
     text: 0xFFFFFFFF,
   );
 
-  /// A Usenet badge as a text tag, white on its own colour.
-  static SourceBadge _usenetBadge(UsenetBadge b) => SourceBadge(
-    id: 'usenet:${b.text}',
-    group: 'usenet',
-    name: b.text,
-    pattern: _never,
-    tag: switch (b.kind) {
-      UsenetBadgeKind.available => 0xFF198754,
-      UsenetBadgeKind.unavailable => 0xFF6C757D,
-      UsenetBadgeKind.failed => 0xFFFD7E14,
-      UsenetBadgeKind.played => 0xFF0AA2C0,
-      UsenetBadgeKind.pack => 0xFF6F42C1,
-      UsenetBadgeKind.other => 0xFF0B5ED7,
-    },
-    text: 0xFFFFFFFF,
-  );
 }
 
 /// Marks a stream as wrong title or broken file so it moves down and is skipped in autoplay.

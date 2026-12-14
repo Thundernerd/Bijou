@@ -302,16 +302,6 @@ jobs:
           else
             echo "::warning::No macOS engine archives in $B: the pod's own download is the fallback."
           fi
-      # The Usenet engine: a program in the vyse_usenet pod's resources (one file for Intel and
-      # Apple silicon), made runnable and signed ad hoc like the torrent engine
-      - name: Prepare the Usenet engine
-        run: |
-          D=packages/vyse_usenet/macos/bin
-          rm -rf "$D" && mkdir -p "$D"
-          unzip -o -q packages/vyse_usenet/binaries/vyse-usenet-darwin-universal.zip -d "$D"
-          chmod 755 "$D/vyse-usenet"
-          codesign --force --sign - "$D/vyse-usenet"
-          lipo -info "$D/vyse-usenet"
       # whisper.cpp (speech to words, for automatic subtitle sync): only its submodule (llama.cpp
       # is not built for Apple), built for Intel and Apple silicon into the vyse_whisper pod's
       # library before CocoaPods first looks at the pods (packages/vyse_whisper)

@@ -15,7 +15,6 @@ import '../profiles/profiles.dart';
 import '../sources/debrid/debrid.dart';
 import '../sources/film_sources/febbox_account.dart';
 import '../translation/translation_settings.dart';
-import '../usenet/usenet_sources.dart';
 import 'account_sync.dart' show SyncSource;
 
 @immutable
@@ -57,8 +56,8 @@ abstract final class VyseBackupScopes {
     ),
     VyseBackupScopeDescriptor(
       id: credentials,
-      title: 'API Keys & Usenet Credentials',
-      subtitle: 'Debrid keys, FebBox token, custom TMDB key, AI Translation keys, and Usenet providers/indexers. Keep private.',
+      title: 'API Keys',
+      subtitle: 'Debrid keys, FebBox token, custom TMDB key and AI Translation keys. Keep private.',
       isCredential: true,
     ),
   ];
@@ -308,11 +307,6 @@ class VyseBackupDocument {
       if (credentials!['tmdb'] is String && (credentials!['tmdb'] as String).isNotEmpty) credCount++;
       if (credentials!['aiTranslationKeys'] is Map) {
         credCount += (credentials!['aiTranslationKeys'] as Map).length;
-      }
-      final usenet = credentials!['usenet'];
-      if (usenet is Map) {
-        if (usenet['providers'] is List) credCount += (usenet['providers'] as List).length;
-        if (usenet['indexers'] is List) credCount += (usenet['indexers'] as List).length;
       }
       if (credCount > 0) {
         available.add(VyseBackupScopes.credentials);
@@ -706,14 +700,6 @@ class VyseBackupService {
     final aiKeys = await AiTranslationSettings.exportApiKeys();
     if (aiKeys.isNotEmpty) out['aiTranslationKeys'] = aiKeys;
 
-    try {
-      await UsenetSourcesStore.load();
-      final usenet = UsenetSourcesStore.current.value;
-      if (usenet.providers.isNotEmpty || usenet.indexers.isNotEmpty) {
-        out['usenet'] = usenet.toJson();
-      }
-    } catch (_) {}
-
     return out;
   }
 
@@ -896,21 +882,6 @@ class VyseBackupService {
         count += (creds['aiTranslationKeys'] as Map).length;
       } catch (e) {
         warnings.add('Could not restore AI Translation keys: $e');
-      }
-    }
-
-    if (creds['usenet'] is Map) {
-      try {
-        await UsenetSourcesStore.load();
-        final parsed = UsenetSources.fromJson(creds['usenet'] as Map);
-        final err = await UsenetSourcesStore.save(parsed);
-        if (err != null) {
-          warnings.add('Usenet restore warning: $err');
-        } else {
-          count += parsed.providers.length + parsed.indexers.length;
-        }
-      } catch (e) {
-        warnings.add('Could not restore Usenet sources: $e');
       }
     }
 

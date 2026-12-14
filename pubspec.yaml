@@ -80,7 +80,7 @@ dependencies:
   # our own torrent engine (TorrServer), kept in the repo rather than fetched from pub
   torrserver_flutter:
     path: packages/torrserver_flutter
-  # our own Usenet engine, shipped with the app on every platform (packages/vyse_usenet)
+  # the iPhone and Apple TV engine library: the torrent engine is built into it (packages/vyse_usenet)
   vyse_usenet:
     path: packages/vyse_usenet
   # whisper.cpp for automatic subtitle sync on macOS and iPhone (packages/vyse_whisper; the

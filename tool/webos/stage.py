@@ -239,14 +239,8 @@ def main() -> None:
                 or p.as_posix() in {"pubspec.yaml", "LICENSE", "LICENSE-GPL3", "NOTICE.md", f"binaries/{ENGINE_ARCHIVE}"}
             )
         if name == "vyse_usenet":
-            # its Dart, its webOS folder and the TV's engine (not the engine's Go source, nor the
-            # other platforms' builds)
-            keep = lambda p: (
-                p.parts[0] in {"lib", "webos"}
-                or p.as_posix() in {"pubspec.yaml", "NOTICE.md", "README.md", "tool/unpack.cmake", "binaries/manifest.json",
-                                    "binaries/vyse-usenet-webos-arm.zip", "engine/LICENSE"}
-                or (len(p.parts) > 1 and p.parts[0] == "engine" and p.parts[1] == "licenses")
-            )
+            # its pubspec only: the engine library goes into the Apple apps, an LG TV has none (no Dart in it)
+            keep = lambda p: p.as_posix() in {"pubspec.yaml", "README.md"}
         if name == "vyse_whisper":
             # its pubspec only: whisper.cpp goes into the Apple apps, an LG TV has none (no Dart in it)
             keep = lambda p: p.as_posix() in {"pubspec.yaml", "README.md"}

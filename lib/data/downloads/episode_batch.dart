@@ -28,7 +28,7 @@ Future<DownloadRequest?> resolveEpisodeDownload(
     final allowP2p = AppSettings.p2pStreaming.value && Torrents.supported;
     final candidates = await Addons.best(
       target,
-      where: (s) => s.playable && !s.usenet && (!s.torrent || Debrid.active || allowP2p),
+      where: (s) => s.playable && (!s.torrent || Debrid.active || allowP2p),
     );
     for (final s in candidates) {
       if (s.torrent && Debrid.active) {
