@@ -1,7 +1,6 @@
 // The request round of 2026-12-12, the parts that are plain logic:
 // - the usage count (lib/data/usage/usage_count.dart): what is sent, how often, and the switch;
-// - AniList for manga (lib/data/trackers/anime_rules.dart): which series a manga's name is,
-//   and what a chapter read changes;
+// - AniList progress after watching an episode;
 // - songs ticked in a list (lib/widgets/track_selection.dart);
 // - the Updated sort of Movies and TV shows (lib/data/catalog/discover.dart);
 // - lyrics left where the person put them (lib/widgets/follow_hold.dart).
@@ -101,45 +100,21 @@ void main() {
     });
   });
 
-  group('AniList for manga', () {
-    test('a name as sites write it is the series AniList has', () {
-      expect(mangaSearchName('Kaguya-sama: Love Is War (Official) [Colored]'), 'Kaguya-sama: Love Is War');
-      expect(mangaNameKey('Kaguya-sama: Love Is War'), mangaNameKey('Kaguya sama - Love is War (Official)'));
-      expect(mangaNameKey('ONE PIECE'), 'onepiece');
-      expect(mangaNameKey('呪術廻戦'), '呪術廻戦');
-    });
-
-    test('only the same name is a match: a longer one, or a part of it, is not', () {
-      const results = [
-        (id: 30013, names: ['ONE PIECE', 'One Piece', 'ワンピース']),
-        (id: 86635, names: ['ONE PIECE Party', 'One Piece Party']),
-        (id: 105778, names: ['Chainsaw Man', 'チェンソーマン', 'Chainsawman']),
-      ];
-      expect(pickManga('One Piece', results), 30013);
-      expect(pickManga('one-piece (Official Colored)', results), 30013);
-      expect(pickManga('One Piece Party', results), 86635);
-      expect(pickManga('Chainsawman', results), 105778, reason: 'an "also known as" counts');
-      expect(pickManga('チェンソーマン', results), 105778);
-      expect(pickManga('One Piece: Ace’s Story', results), isNull, reason: 'a near miss is no match: nothing is counted on the wrong series');
-      expect(pickManga('Piece', results), isNull);
-      expect(pickManga('', results), isNull);
-      expect(pickManga('(Official)', results), isNull);
-    });
-
-    test('a chapter read moves the list as an episode watched does', () {
-      // not on the list: the first chapter read starts it
+  group('AniList for anime', () {
+    test('anime progress follows episodes watched', () {
+      // not on the list: the first episode watched starts it
       var w = planUpdate(null, 12, null);
       expect((w.single.status, w.single.progress, w.single.setStarted), (ListStatus.current, 12, true));
-      // reading on: progress only goes up
+      // watching on: progress only goes up
       w = planUpdate(const RemoteEntry(status: ListStatus.current, progress: 40, started: true), 41, null);
       expect((w.single.status, w.single.progress), (null, 41));
       expect(planUpdate(const RemoteEntry(status: ListStatus.current, progress: 40, started: true), 12, null), isEmpty);
-      // the last chapter of a finished series completes it; one still running is never completed
+      // the last episode of a finished series completes it; one still running is never completed
       w = planUpdate(const RemoteEntry(status: ListStatus.current, progress: 96, started: true), 97, 97);
       expect((w.single.status, w.single.setCompleted), (ListStatus.completed, true));
       w = planUpdate(const RemoteEntry(status: ListStatus.current, progress: 96, started: true), 97, null);
       expect(w.single.status, isNull);
-      // Planning becomes Reading; Dropped is left alone; a completed one read again is not counted
+      // Planning becomes Watching; Dropped is left alone; a completed one watched again is not counted
       expect(planUpdate(const RemoteEntry(status: ListStatus.planning, progress: 0), 1, null).single.status, ListStatus.current);
       expect(planUpdate(const RemoteEntry(status: ListStatus.dropped, progress: 3), 9, null), isEmpty);
       expect(planUpdate(const RemoteEntry(status: ListStatus.completed, progress: 97), 1, 97), isEmpty);

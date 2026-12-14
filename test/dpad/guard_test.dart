@@ -56,29 +56,21 @@ const rawTaps = [
       'Picture-in-picture on a desktop: a double click on the small window brings the full one back. Its "Back to the full window" button is a focus stop, and Escape does the same.'),
   Reviewed('lib/screens/shell/intro_screen.dart', 'child: GestureDetector(', 1,
       'The intro: a tap anywhere skips it. So does OK, Space or Back.'),
-  Reviewed('lib/screens/manga/manga_reader_page.dart', 'Widget _scrollView(List<String> pages, double top) => GestureDetector(', 1,
-      'The reader in scroll mode: a tap on the page shows or hides its bar. With keys, holding OK (or Menu) brings the bar up and Back hides it.'),
-  Reviewed('lib/screens/novel/novel_reader_page.dart', 'builder: (context, constraints) => GestureDetector(', 1,
-      'The novel reader: a tap on the page turns it or shows the bar. With keys, Up and Down scroll, Left and Right change chapter, OK brings the bar up and Back leaves (its own key handler).'),
   Reviewed('lib/screens/home/home_page.dart', 'child: Listener(', 1,
       'Home\'s pointer scrolling (wheel, drag, trackpad) and the idle timer. No taps: a D-pad scrolls Home by moving focus.'),
   Reviewed('lib/screens/shell/shell.dart', 'child: GestureDetector(', 1,
       'The shade behind the open rail: a touch outside closes the rail. With a D-pad the rail closes when focus leaves it.'),
-  Reviewed('lib/screens/manga/manga_reader_page.dart', 'builder: (context, c) => GestureDetector(', 1,
-      'The reader in page mode: a tap on the left or right third turns the page, in the middle shows or hides the bar. With keys, Left and Right turn pages and holding OK (or Menu) brings the bar up.'),
 ];
 
 /// Pressables a D-pad passes over (`focusable: false`), each with what it uses instead.
 const passedOver = [
   Reviewed('lib/widgets/media_rows.dart', 'focusable: false,', 1, 'A row\'s paging arrows. A D-pad pages a row by moving along it.'),
-  Reviewed('lib/screens/novel/novels_page.dart', 'focusable: false,', 1, 'A saved novel\'s small remove button. With a D-pad, holding OK on the novel removes it.'),
   Reviewed('lib/widgets/hero_carousel.dart', 'focusable: false,', 1, 'The hero\'s slide dots (4 px each). Slides are browsed in the spotlight: Up from the hero, then Left and Right.'),
   Reviewed('lib/screens/home/continue_watching.dart', 'focusable: false,', 1,
       'The ✓ and × on a Continue watching card, shown under the mouse. Holding OK on the card opens a menu with the same two (t2_controls_test).'),
   Reviewed('lib/screens/player/player_episodes.dart', 'focusable: false,', 1,
       'The tick at the end of an episode row (watched or not), for a pointer. Holding OK on the row marks it (t4_journeys_watched_test).'),
   Reviewed('lib/widgets/tv.dart', 'focusable: false,', 1, 'TV M3\'s carousel dots (8 dp each), for a mouse. Slides are browsed in the spotlight: Up from the hero, then Left and Right.'),
-  Reviewed('lib/screens/manga/manga_widgets.dart', 'focusable: false,', 1, 'The × on a manga card. Holding OK on the card removes it.'),
   Reviewed('lib/widgets/audiobook_widgets.dart', 'focusable: false,', 1, 'The × on a Continue listening book. Holding OK on the card removes it.'),
 ];
 
@@ -114,12 +106,6 @@ const autofocus = <Reviewed>[
       'The audiobook player itself: with a mouse in charge focus rests on the page (Left and Right skip 30 seconds). Not a focus stop: a D-pad is put straight on its controls.'),
   Reviewed('lib/screens/music/music_player_page.dart', 'autofocus: true,', 1,
       'The same for the music player (Left and Right seek five seconds).'),
-  Reviewed('lib/screens/novel/novel_reader_page.dart', 'autofocus: true,', 1,
-      'The novel reader: focus rests on the page while reading (its keys scroll and change chapter). Not a focus stop.'),
-  Reviewed('lib/screens/manga/manga_reader_page.dart', 'autofocus: true,', 1,
-      'The reader: focus rests on the page while reading (the arrows turn pages). Not a focus stop.'),
-  Reviewed('lib/screens/manga/manga_details_page.dart', 'autofocus: true,', 1,
-      'The page-wide key handler of a manga series (Escape leaves), holding focus while a mouse is in charge. Not a focus stop.'),
   Reviewed('lib/screens/audiobooks/audiobooks_page.dart', 'autofocus: true,', 1,
       'Audiobooks opens with the caret in its search box, as Search does. Arrows leave the box.'),
   Reviewed('lib/screens/music/music_ui.dart', "TextField(controller: _name, autofocus: true, maxLength: 80, decoration: _field('Name'), onSubmitted: (_) => _save()),", 1,
@@ -178,14 +164,12 @@ void main() {
   });
 
   test('the tests and the kit keep out of lib/services and lib/models', () {
-    // The one way in that is allowed: the bed names a few plain data types (a song, a manga and
-    // its chapters, an audiobook and its chapters) so it can hand made-up ones to the pages that take one. Their shapes
+    // The one way in that is allowed: the bed names a few plain data types (a song and
+    // an audiobook and its chapters) so it can hand made-up ones to the pages that take one. Their shapes
     // came from the analyzer's own messages, not from reading the files. Nothing else in the
     // tests, the kit or the tool may import from either folder.
     const allowed = {
       "import 'package:vyse_tv/models/audiobook/audiobook_model.dart';",
-      "import 'package:vyse_tv/models/manga/manga.dart';",
-      "import 'package:vyse_tv/models/manga/manga_chapter.dart';",
       "import 'package:vyse_tv/models/music/music_track.dart';",
     };
     final bad = <String>[];

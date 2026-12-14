@@ -128,7 +128,7 @@ class AppSettings {
   static final addons = Setting<String>('addons.list', '[]');
   static final showAdultHomeCatalogs = Setting<bool>('addons.adultHome', true);
 
-  /// User Sources Only (Issue #5): hides built-in anime, manga, and novel scrapers so only
+  /// User Sources Only (Issue #5): hides built-in anime scrapers so only
   /// user-installed JS plugins, Stremio addons and local libraries run.
   static const bool defaultUserSourcesOnly = bool.fromEnvironment('USER_SOURCES_ONLY');
   static final userSourcesOnly = Setting<bool>('sources.userOnly', defaultUserSourcesOnly);
@@ -199,8 +199,6 @@ class AppSettings {
 
   // Anime lists: episodes you finish here update AniList (once connected)
   static final trackAniList = Setting<bool>('trackers.anilist', true);
-  // Manga too: a chapter read to its last page counts on your AniList manga list
-  static final trackAniListManga = Setting<bool>('trackers.anilistManga', true);
   // finishing episode 1 of something already Completed starts a rewatch there
   static final trackRewatches = Setting<bool>('trackers.rewatches', false);
   // Simkl: what you watch (start / pause / stop), My List as "plan to watch", and, only if
@@ -330,8 +328,8 @@ class AppSettings {
   static final dns = Setting<String>('device.dns', '');
   static final dnsUrl = Setting<String>('device.dns.url', '');
 
-  // Discord (Settings > Account > Discord, on a computer): your Discord status says what you watch,
-  // listen to and read here; Show titles off says only what kind of thing (no names, no
+  // Discord (Settings > Account > Discord, on a computer): your Discord status says what you watch
+  // and listen to here; Show titles off says only what kind of thing (no names, no
   // pictures). Read by DiscordPresence (data/discord). This computer's own, never synced.
   static final discord = Setting<bool>('device.discord', true);
   static final discordTitles = Setting<bool>('device.discord.titles', true);
@@ -350,7 +348,7 @@ class AppSettings {
   static List<Setting<Object?>> get _all => [
         displayName, avatarUrl, avatarLabel, themeId, themeMode, themeStyle, phoneNav, uiScale, navOrder, navOff,
         homeCards, homeCardSize, homeHero, homeCategories, homeLogos, homeNames, homeAddonRows, homePluginRows, franchise, unreleased,
-        addons, userSourcesOnly, showAdultHomeCatalogs, streamingMode, autoNext, autoplayBest, autoplayOrder, autoplayRest, hideCamStreams, autoSourceSwap, reportedBadStreams, autoSubtitles, avoidSoftwareAv1, seekSeconds, skipButtonsOff, p2pStreaming, trackAniList, trackAniListManga, trackRewatches, simklScrobble, simklList, simklHistory,
+        addons, userSourcesOnly, showAdultHomeCatalogs, streamingMode, autoNext, autoplayBest, autoplayOrder, autoplayRest, hideCamStreams, autoSourceSwap, reportedBadStreams, autoSubtitles, avoidSoftwareAv1, seekSeconds, skipButtonsOff, p2pStreaming, trackAniList, trackRewatches, simklScrobble, simklList, simklHistory,
         traktScrobble, traktList, traktHistory,
         subtitleLanguage, autoSyncSubtitles, subtitleSyncAi, subtitleSyncMemory, subtitleSize, subtitleColor,
         subtitleBackground, subtitleFont, subtitleBold, subtitleItalic, subtitleBackColor, subtitleOutline, subtitleOutlineColor,

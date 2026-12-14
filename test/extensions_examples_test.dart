@@ -8,9 +8,9 @@
 //
 // * Always (no network): the lists parse; the static addon's catalog, details and streams read.
 // * With the engine library from a build of the app: each repository installs, the Vega provider's
-//   catalogs and the novel plugin's filters are read.
+//   catalogs are read.
 // * With VYSE_EXAMPLES_LIVE set as well: every script asks its real site (Internet Archive,
-//   Wikimedia Commons, xkcd, Project Gutenberg, NASA) and every link they give is checked.
+//   Wikimedia Commons, NASA) and every link they give is checked.
 //
 //   VYSE_EXAMPLES_LIVE=1 PATH="<a Windows build's folder>:$PATH" flutter test test/extensions_examples_test.dart
 import 'dart:convert';
@@ -19,8 +19,6 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/data/catalog/meta_addons.dart';
-import 'package:vyse_tv/data/manga/plugin_comics.dart';
-import 'package:vyse_tv/data/novel/novel_plugins.dart';
 import 'package:vyse_tv/data/sources/addons.dart';
 import 'package:vyse_tv/data/sources/source_utils.dart' show sdkUA;
 import 'package:vyse_tv/data/sources/plugins/js_plugins.dart';
@@ -145,7 +143,6 @@ void main() {
   setUp(() {
     MetaAddons.debugReset();
     PluginCatalogs.debugReset();
-    PluginComics.debugReset();
   });
 
   String read(String path) => File('${dir!.path}/$path').readAsStringSync();
@@ -167,7 +164,7 @@ void main() {
       final r = parseRepoFile(text, _url('repo-json/repo.json'));
       expect(r.name, 'Wikimedia Commons Films (example)');
       final p = r.plugins.single;
-      expect((p.id, p.scraper, p.vega, p.comic, p.novel, p.isAdult), ('commons-films', false, false, false, false, false));
+      expect((p.id, p.scraper, p.vega, p.isAdult), ('commons-films', false, false, false));
       expect(p.types, ['movie']);
       expect(p.url, _url('repo-json/plugins/commons-films.js'));
     });
@@ -177,7 +174,7 @@ void main() {
       expect(isPluginRepo(jsonDecode(text)), isTrue);
       final r = parseRepoFile(text, _url('scraper-list/manifest.json'));
       final p = r.plugins.single;
-      expect((p.id, p.scraper, p.comic, p.novel, p.details, p.note), ('archive-films', true, false, false, true, 'EN'));
+      expect((p.id, p.scraper, p.details, p.note), ('archive-films', true, true, 'EN'));
       expect(p.types, ['movie']);
       expect(p.url, _url('scraper-list/providers/archive-films.js'));
       expect([for (final c in p.catalogs) (c.id, c.kind, c.search, c.searchOnly)], [
@@ -192,34 +189,12 @@ void main() {
       expect([for (final c in a.catalogs) c.id], ['archive-films/noir', 'archive-films/silent', 'archive-films/search']);
     });
 
-    test('comic plugin: a scraper that says "comic", for the Manga section only', () {
-      final text = read('comic-plugin/manifest.json');
-      final r = parseRepoFile(text, _url('comic-plugin/manifest.json'));
-      final p = r.plugins.single;
-      expect((p.id, p.scraper, p.comic, p.details), ('xkcd', true, true, true));
-      expect([for (final c in p.catalogs) (c.id, c.search, c.searchOnly)], [('latest', false, false), ('number', true, true)]);
-      final a = Addon.ofPlugins(PluginRepoInfo(url: _url('comic-plugin/manifest.json'), name: r.name, plugins: r.plugins));
-      expect(a.streams, isFalse, reason: 'never asked for a video');
-      expect(a.catalogs, isEmpty, reason: 'its catalogs go to Manga, not Home');
-    });
-
-    test('novel plugin: a plugin list in the LNReader index shape', () {
-      final text = read('novel-plugin/plugins.json');
-      expect(isPluginRepo(jsonDecode(text)), isTrue);
-      final r = parseRepoFile(text, _url('novel-plugin/plugins.json'));
-      final p = r.plugins.single;
-      expect((p.id, p.novel, p.comic, p.scraper, p.lang, p.site), ('gutenberg', true, false, false, 'English', 'https://www.gutenberg.org'));
-      expect(p.url, _url('novel-plugin/plugins/gutenberg.js'));
-      final a = Addon.ofPlugins(PluginRepoInfo(url: _url('novel-plugin/plugins.json'), name: r.name, plugins: r.plugins));
-      expect((a.streams, a.catalogs.isEmpty), (false, true));
-    });
-
     test('Vega provider list: one provider, its modules in dist/<value>', () {
       final text = read('vega-provider/manifest.json');
       expect(isPluginRepo(jsonDecode(text)), isTrue);
       final r = parseRepoFile(text, _url('vega-provider/manifest.json'));
       final p = r.plugins.single;
-      expect((p.id, p.name, p.vega, p.comic), ('vega-nasa', 'NASA Videos', true, false));
+      expect((p.id, p.name, p.vega), ('vega-nasa', 'NASA Videos', true));
       expect(p.url, _url('vega-provider/dist/nasa'));
     });
 
@@ -305,16 +280,11 @@ void main() {
       for (final (list, ids) in const [
         ('repo-json/repo.json', ['commons-films']),
         ('scraper-list/manifest.json', ['archive-films']),
-        ('comic-plugin/manifest.json', ['xkcd']),
-        ('novel-plugin/plugins.json', ['gutenberg']),
         ('vega-provider/manifest.json', ['vega-nasa']),
       ]) {
         final info = await PluginRepos.install(_url(list));
         expect([for (final p in info.plugins) p.id], ids, reason: list);
       }
-      // a novel plugin's script comes down the first time it is opened, not at install
-      // (what the local server was asked for: not when the published copy is tested)
-      if (_published == null) expect(_served, isNot(contains('/novel-plugin/plugins/gutenberg.js')));
       // a Vega provider's modules (episodes.js is optional: this one has none)
       // (what the local server was asked for: not when the published copy is tested)
       if (_published == null) expect(_served, containsAll(['/vega-provider/dist/nasa/posts.js', '/vega-provider/dist/nasa/meta.js', '/vega-provider/dist/nasa/stream.js', '/vega-provider/dist/nasa/catalog.js']));
@@ -331,20 +301,6 @@ void main() {
       expect(Addon.ofPlugins(info, browse: ['vega-nasa']).catalogs, hasLength(6));
     });
 
-    test('the novel plugin answers __novelInfo with its filter (no network needed)', () async {
-      final url = _url('novel-plugin/plugins.json');
-      final info = await PluginRepos.install(url);
-      Addons.list.value = [Addon.ofPlugins(info)];
-      final sources = await NovelPlugins.sources();
-      expect([for (final s in sources) (s.pluginId, s.name, s.lang)], [('gutenberg', 'Project Gutenberg', 'English')]);
-      final r = await PluginRepos.ask(url, 'gutenberg', '__novelInfo', const {});
-      expect(r, isA<Map>(), reason: _log());
-      expect(((r as Map)['id'], r['name'], r['site'], r['hasFilters']), ('gutenberg', 'Project Gutenberg', 'https://www.gutenberg.org', true));
-      final fields = await NovelPlugins.filters(sources.single);
-      expect([for (final f in fields) (f.key, f.type, f.defaultValue, f.options.length)], [('language', 'Picker', 'en', 6)]);
-      // (what the local server was asked for: not when the published copy is tested)
-      if (_published == null) expect(_served, contains('/novel-plugin/plugins/gutenberg.js'));
-    });
   }, skip: noEngine);
 
   // ── live: each script asks its real site ──
@@ -393,47 +349,6 @@ void main() {
       // ignore: avoid_print
       print('Archive: ${m.title}: ${[for (final s in got.streams) s.url.split('/').last].join(', ')}');
       await _expectPlayable(got.streams.first.url);
-    }, timeout: const Timeout(Duration(minutes: 4)));
-
-    test('comic plugin: shelves, a series\' chapters, a chapter\'s page, search by number', () async {
-      final url = _url('comic-plugin/manifest.json');
-      Addons.list.value = [Addon.ofPlugins(await PluginRepos.install(url))];
-      final s = (await PluginComics.sources()).single;
-      expect((s.shelves.length, s.search?.id), (1, 'number'));
-      final shelf = await PluginComics.page(s, s.shelves.first);
-      expect(shelf, hasLength(12), reason: _log());
-      final more = await PluginComics.page(s, s.shelves.first, page: 2);
-      expect(more, hasLength(12), reason: _log());
-      expect(more.first.title, isNot(shelf.first.title));
-      final series = await PluginComics.series(shelf[1]);
-      expect(series.chapters, hasLength(10), reason: _log());
-      final pages = await PluginComics.pages(series.chapters.first);
-      expect(pages, hasLength(1), reason: _log());
-      expect(pages.single, startsWith('https://imgs.xkcd.com/'));
-      await _expectPlayable(pages.single, kind: 'image/');
-      final byNumber = await PluginComics.page(s, s.search!, search: '327');
-      expect(byNumber.single.title, 'xkcd 321-330', reason: _log());
-    }, timeout: const Timeout(Duration(minutes: 3)));
-
-    test('novel plugin: popular, latest, another language, search, a book\'s chapters, a chapter', () async {
-      final url = _url('novel-plugin/plugins.json');
-      Addons.list.value = [Addon.ofPlugins(await PluginRepos.install(url))];
-      final s = (await NovelPlugins.sources()).single;
-      final popular = await NovelPlugins.popular(s);
-      expect(popular, hasLength(25), reason: _log());
-      final second = await NovelPlugins.popular(s, page: 2);
-      expect(second.first.title, isNot(popular.first.title));
-      expect(await NovelPlugins.popular(s, latest: true), isNotEmpty, reason: _log());
-      final french = await NovelPlugins.popular(s, filters: {'language': {'type': 'Picker', 'value': 'fr'}});
-      expect(french.where((n) => n.title.contains('(French)')), isNotEmpty, reason: _log());
-      final found = await NovelPlugins.search(s, 'frankenstein');
-      expect(found, isNotEmpty, reason: _log());
-      final book = found.firstWhere((n) => n.path == 'ebooks/84');
-      final d = await NovelPlugins.details(s, book);
-      expect(d.chapters, hasLength(28), reason: _log()); // 4 letters and 24 chapters
-      final html = await NovelPlugins.chapterHtml(s, d.chapters[4]);
-      expect(html, startsWith('<h2>Chapter 1</h2>'), reason: _log());
-      expect(html, contains('<p>'));
     }, timeout: const Timeout(Duration(minutes: 4)));
 
     test('Vega provider: a catalog, a genre, search, details and streams of its own titles', () async {

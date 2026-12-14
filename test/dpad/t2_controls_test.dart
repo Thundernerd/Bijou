@@ -13,7 +13,6 @@ import 'package:vyse_tv/dpad/input_mode_tracker.dart';
 import 'package:vyse_tv/widgets/common.dart';
 import 'package:vyse_tv/screens/home/continue_watching.dart';
 import 'package:vyse_tv/widgets/hero_carousel.dart';
-import 'package:vyse_tv/screens/manga/manga_widgets.dart';
 import 'package:vyse_tv/widgets/media_rows.dart';
 import 'package:vyse_tv/widgets/music_widgets.dart';
 import 'package:vyse_tv/widgets/section_chrome.dart';
@@ -213,13 +212,6 @@ void main() {
       await _checkStop(t, FilterChipPill(label: 'Popular', selected: false, onTap: () => n++), presses: () => n, shape: _r(20));
       n = 0;
       await _checkStop(t, FilterChipPill(label: 'Popular', selected: true, icon: Icons.local_fire_department_rounded, onTap: () => n++), presses: () => n, shape: _r(20));
-    }, variant: screen);
-
-    testWidgets('TagPill; with nothing to do it is not a stop', (t) async {
-      var n = 0;
-      await _checkStop(t, TagPill('Drama', onTap: () => n++), presses: () => n, shape: _r(14));
-      await _show(t, const TagPill('Drama'));
-      expect(_node(t, find.byType(FocusableWrapper).first).canRequestFocus, isFalse);
     }, variant: screen);
 
     testWidgets('PlayBubble', (t) async {

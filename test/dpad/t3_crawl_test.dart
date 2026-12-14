@@ -20,7 +20,7 @@ import 'bed/phase7_pages.dart' show quiet;
 import 'bed/walker.dart';
 import 'harness.dart';
 
-const _sections = ['home', 'discover', 'search', 'movies', 'tv', 'top', 'list', 'history', 'anime', 'live', 'downloads', 'manga', 'music', 'audiobooks'];
+const _sections = ['home', 'discover', 'search', 'movies', 'tv', 'top', 'list', 'history', 'anime', 'live', 'downloads', 'music', 'audiobooks'];
 
 /// What a kind of control is: its label without its words and the row it is in.
 String _kind(String label) => label.replaceAll(RegExp(r" '[^']*'"), '').replaceAll(RegExp(r' under "[^"]*"'), '');

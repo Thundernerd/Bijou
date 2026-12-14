@@ -431,8 +431,7 @@ class _DpadRootState extends State<DpadRoot> with TickerProviderStateMixin {
     final node = FocusManager.instance.primaryFocus;
     TvTextInput.focused(node?.context?.findAncestorStateOfType<EditableTextState>() != null);
     // An LG or a Samsung TV says nothing of its on-screen keyboard (no inset), which covers the
-    // lower half: a text box focused low on the page sat under it (a Samsung tester, Manga's
-    // search, 2026-11-27). It goes up to the top part of the page.
+    // lower half: a text box focused low on the page needs to move above it.
     final box = node?.context;
     if (LinuxTv.isTv && box != null && box.findAncestorStateOfType<EditableTextState>() != null) {
       // (two frames on: the reveal has started its own scroll by then, and this one replaces it)

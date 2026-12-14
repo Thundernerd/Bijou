@@ -156,8 +156,6 @@ class Addon {
     this.needsSetup = false,
     this.plugins = false,
     this.browse,
-    this.comicsOff = const [],
-    this.novelsOff = const [],
     this.catalogsOff = const [],
     this.adult = false,
   });
@@ -207,13 +205,6 @@ class Addon {
   /// plugins/plugin_catalogs.dart). Null: not picked yet.
   final List<String>? browse;
 
-  /// A plugin repository's comic plugins you turned off: the others' catalogs are in the Manga
-  /// section (data/manga/plugin_comics.dart), never on Home.
-  final List<String> comicsOff;
-
-  /// A plugin repository's Light Novel plugins you turned off in the Novels section.
-  final List<String> novelsOff;
-
   /// Its catalogs you turned off (Settings > Addons, "Rows on Home"), by [catalogKey]: they leave
   /// Home and Discover, and the next ones take their place. A plugin repository's are picked by
   /// plugin instead ([browse]).
@@ -245,7 +236,7 @@ class Addon {
   String? get configureUrl => configurable && !plugins ? '$base/configure' : null;
 
   /// Human-readable category tags inferred from declared stream/catalog types and generic metadata
-  /// (e.g., `18+`, `Shorts`, `Anime`, `Asian Drama`, `Manga`, `Novels`, `Movies`, `Series`).
+  /// (e.g., `18+`, `Shorts`, `Anime`, `Asian Drama`, `Movies`, `Series`).
   List<({String label, bool adult})> get categoryTags {
     final hay = '$name $description'.toLowerCase();
     bool hasWord(List<String> keys) => keys.any(hay.contains);
@@ -266,12 +257,6 @@ class Addon {
 
     final isAsianDrama = hasWord(const ['asian drama', 'kdrama', 'k-drama', 'cdrama', 'c-drama']);
     if (isAsianDrama) out.add((label: 'Asian Drama', adult: false));
-
-    final isManga = catTypes.contains('manga') || catTypes.contains('comic') || hasWord(const ['comic', 'manga', 'manhwa', 'manhua']);
-    if (isManga) out.add((label: 'Manga', adult: false));
-
-    final isNovels = hasWord(const ['novel', 'light novel', 'webnovel']);
-    if (isNovels) out.add((label: 'Novels', adult: false));
 
     // Emit Movies / Series whenever the addon actually supports movie/series streams or broad metadata.
     final broadNeeded = streamTypes.contains('movie') || streamTypes.contains('series') || (!isShorts && !isAnime && !isAsianDrama);
@@ -340,8 +325,6 @@ class Addon {
     plugins: plugins,
     browse: browse,
     catalogsOff: catalogsOff ?? this.catalogsOff,
-    comicsOff: comicsOff,
-    novelsOff: novelsOff,
     adult: adult,
   );
 
@@ -351,11 +334,9 @@ class Addon {
   factory Addon.ofPlugins(
     PluginRepoInfo r, {
     List<String>? browse,
-    List<String> comicsOff = const [],
-    List<String> novelsOff = const [],
   }) {
-    final on = browse ?? [for (final p in r.plugins) if (!p.vega && !p.comic && !p.novel && p.catalogs.isNotEmpty) p.id];
-    final videoPlugins = [for (final p in r.plugins) if (!p.comic && !p.novel) p];
+    final on = browse ?? [for (final p in r.plugins) if (!p.vega && p.catalogs.isNotEmpty) p.id];
+    final videoPlugins = r.plugins;
     final hasVideo = videoPlugins.isNotEmpty;
     final derivedTypes = <String>{};
     final allAnimePlugins =
@@ -396,18 +377,15 @@ class Addon {
           ? const []
           : (derivedTypes.isEmpty ? const ['movie', 'series'] : derivedTypes.toList()),
       plugins: true,
-      // (comic and novel plugins belong in Manga / Novels instead)
       catalogs: [
         for (final p in r.plugins)
-          if (on.contains(p.id) && !p.comic && !p.novel)
+          if (on.contains(p.id))
             for (final c in p.catalogs) PluginCatalogs.addonCatalog(p, c),
       ],
       // (its titles' details stay, with their catalogs off: they are in your history)
-      meta: r.plugins.any((p) => p.catalogs.isNotEmpty && !p.comic && !p.novel),
+      meta: r.plugins.any((p) => p.catalogs.isNotEmpty),
       metaPrefixes: hasVideo ? [PluginCatalogs.prefix(r.url)] : const [],
       browse: on,
-      comicsOff: comicsOff,
-      novelsOff: novelsOff,
       adult: Addons.isAdultRepo('${r.name} ${r.url}') ||
           (videoPlugins.isNotEmpty && videoPlugins.every((p) => p.isAdult)),
     );
@@ -478,8 +456,6 @@ class Addon {
     if (addonCatalogs.isNotEmpty) 'ac': [for (final c in addonCatalogs) c.toJson()],
     if (plugins) 'pl': true,
     'pb': ?browse,
-    if (comicsOff.isNotEmpty) 'co': comicsOff,
-    if (novelsOff.isNotEmpty) 'no': novelsOff,
     if (catalogsOff.isNotEmpty) 'cf': catalogsOff,
     if (adult) 'ad': true,
   };
@@ -510,8 +486,6 @@ class Addon {
         addonCatalogs: [for (final c in (j['ac'] is List ? j['ac'] as List : const [])) ?AddonCatalog.fromJson(c)],
         plugins: j['pl'] == true,
         browse: j['pb'] is List ? [for (final x in j['pb'] as List) '$x'] : null,
-        comicsOff: l('co'),
-        novelsOff: l('no'),
         catalogsOff: l('cf'),
         adult: j['ad'] == true,
       );
@@ -1219,7 +1193,7 @@ class Addons {
       if (!a.plugins) continue;
       final info = await PluginRepos.local(a.manifestUrl);
       if (info == null) continue;
-      final rebuilt = Addon.ofPlugins(info, browse: a.browse, comicsOff: a.comicsOff, novelsOff: a.novelsOff)
+      final rebuilt = Addon.ofPlugins(info, browse: a.browse)
           .copyWith(enabled: a.enabled, catalogsOff: a.catalogsOff);
       final sameTypes =
           rebuilt.streamTypes.length == a.streamTypes.length &&
@@ -1249,7 +1223,7 @@ class Addons {
             try {
               // a plugin repository: its plugins whose version changed are downloaded again
               fresh[a.manifestUrl] = a.plugins
-                  ? Addon.ofPlugins(await PluginRepos.install(a.manifestUrl), browse: a.browse, comicsOff: a.comicsOff, novelsOff: a.novelsOff)
+                  ? Addon.ofPlugins(await PluginRepos.install(a.manifestUrl), browse: a.browse)
                   : Addon.fromManifest(a.manifestUrl, await _manifest(a.manifestUrl));
               _setHealth(a.manifestUrl, AddonHealth.ok);
             } catch (_) {
@@ -1421,8 +1395,6 @@ class Addons {
     final a = Addon.ofPlugins(
       info,
       browse: i >= 0 ? l[i].browse : null,
-      comicsOff: i >= 0 ? l[i].comicsOff : const [],
-      novelsOff: i >= 0 ? l[i].novelsOff : const [],
     );
     if (i >= 0) {
       l[i] = a.copyWith(enabled: l[i].enabled);
@@ -1446,9 +1418,8 @@ class Addons {
     _save(l);
   }
 
-  /// Plugin repository [a]'s catalogs: those of the plugins in [on] (Settings > Addons), of its
-  /// comic plugins all but [comicsOff], and of its novel plugins all but [novelsOff].
-  static Future<void> setBrowse(Addon a, List<String> on, {List<String>? comicsOff, List<String>? novelsOff}) async {
+  /// Plugin repository [a]'s catalogs: those of the plugins in [on] (Settings > Addons).
+  static Future<void> setBrowse(Addon a, List<String> on) async {
     final info = await PluginRepos.local(a.manifestUrl) ?? await PluginRepos.install(a.manifestUrl);
     final l = [...list.value];
     final i = l.indexWhere((x) => x.manifestUrl == a.manifestUrl);
@@ -1456,8 +1427,6 @@ class Addons {
     l[i] = Addon.ofPlugins(
       info,
       browse: on,
-      comicsOff: comicsOff ?? l[i].comicsOff,
-      novelsOff: novelsOff ?? l[i].novelsOff,
     ).copyWith(enabled: l[i].enabled);
     _save(l);
   }

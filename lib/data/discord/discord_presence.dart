@@ -1,4 +1,4 @@
-// Your Discord status from VyseTV (desktop only): what you watch, listen to and read, the part
+// Your Discord status from VyseTV (desktop only): what you watch and listen to, the part
 // of the app you're in. It keeps itself up to date quietly:
 // connects when the Discord app is there (also when Discord starts or restarts later), sends
 // only real changes (a new title, episode, song or chapter, pause and play, a seek), at most one
@@ -295,7 +295,6 @@ class _AppInputs {
       section: DiscordStatus.section.value,
       inSettings: DiscordStatus.inSettings.value,
       video: DiscordStatus.video.value,
-      reading: DiscordStatus.reading.value,
       song: song,
       book: book,
     );

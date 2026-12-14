@@ -164,11 +164,10 @@ bool FlutterWindow::OnCreate() {
       [this](const flutter::MethodCall<flutter::EncodableValue>& call,
              std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
         // "pick": a folder (where downloads go). "pickFile": a subtitle file to load in the player,
-        // in the same dialog owned by this window, so it opens in front of the app (full screen too);
-        // with "pattern" and "patternName", files of another kind (an EPUB book: "*.epub")
+        // in the same dialog owned by this window, so it opens in front of the app (full screen too)
         const bool pickFile = call.method_name() == "pickFile";
         if (!pickFile && call.method_name() != "pick") return result->NotImplemented();
-        std::wstring title, start, pattern, pattern_name;
+        std::wstring title, start;
         if (const auto* args = std::get_if<flutter::EncodableMap>(call.arguments())) {
           auto text = [args](const char* key) -> std::wstring {
             auto it = args->find(flutter::EncodableValue(key));
@@ -182,8 +181,6 @@ bool FlutterWindow::OnCreate() {
           };
           title = text("title");
           start = text("start");
-          pattern = text("pattern");
-          pattern_name = text("patternName");
         }
         IFileOpenDialog* dialog = nullptr;
         if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog)))) {
@@ -193,10 +190,8 @@ bool FlutterWindow::OnCreate() {
         dialog->GetOptions(&options);
         if (pickFile) {
           dialog->SetOptions(options | FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST | FOS_PATHMUSTEXIST);
-          const bool own = !pattern.empty() && !pattern_name.empty();
           const COMDLG_FILTERSPEC types[] = {
-              {own ? pattern_name.c_str() : L"Subtitles (*.srt, *.vtt, *.ass, *.ssa, *.sub)",
-               own ? pattern.c_str() : L"*.srt;*.vtt;*.ass;*.ssa;*.sub"},
+              {L"Subtitles (*.srt, *.vtt, *.ass, *.ssa, *.sub)", L"*.srt;*.vtt;*.ass;*.ssa;*.sub"},
               {L"All files", L"*.*"},
           };
           dialog->SetFileTypes(2, types);

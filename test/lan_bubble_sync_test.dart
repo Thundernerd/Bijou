@@ -8,9 +8,7 @@ import 'package:vyse_tv/data/account/account_sync.dart' show SyncSource;
 import 'package:vyse_tv/data/audiobooks/audiobook_player.dart';
 import 'package:vyse_tv/data/lan_sync/lan_bubble_sync.dart';
 import 'package:vyse_tv/data/lan_sync/lan_sync_models.dart';
-import 'package:vyse_tv/data/manga/sites/site_list.dart';
 import 'package:vyse_tv/data/music/music_library.dart';
-import 'package:vyse_tv/data/novel/novel_library.dart';
 import 'package:vyse_tv/data/playback/watch_progress.dart';
 import 'package:vyse_tv/data/profiles/profiles.dart';
 import 'package:vyse_tv/data/radio/radio_library.dart';
@@ -642,8 +640,6 @@ void main() {
         final captured = <String, Map<String, Map<String, dynamic>>>{};
         final captureRevs = <String, ValueNotifier<int>>{};
         final allKinds = [
-          'manga_sites',
-          'novel_prefs',
           'radio_fav',
           'radio_custom',
           'radio_recents',
@@ -685,18 +681,9 @@ void main() {
         // Seed Device A real stores
         SharedPreferences.setMockInitialValues({});
         final prefsA = await SharedPreferences.getInstance();
-        MangaSites.debugReset();
-        await MangaSites.reload();
-        await NovelSourcesPrefs.reload();
         await RadioLibrary.reload();
         await MusicLibrary.reload();
 
-        final firstSite = MangaSites.all.first;
-        await MangaSites.togglePin(firstSite);
-        await MangaSites.setAdult(true);
-
-        await NovelSourcesPrefs.togglePin('novelupdates');
-        await NovelSourcesPrefs.setLang('ja');
 
         final rFav = RadioStation.custom(name: 'LoFi', streamUrl: 'http://127.0.0.1:1/lofi');
         final rCustom = RadioStation.custom(name: 'My Stream', streamUrl: 'http://127.0.0.1:1/mine', genre: 'Chill');
@@ -728,8 +715,6 @@ void main() {
         MusicLibrary.recordPlay(track);
 
         List<SyncSource> sourcesA() => [
-          SyncSource(kind: 'manga_sites', snapshot: MangaSites.syncSnapshot, apply: MangaSites.syncApply, changes: MangaSites.changes, remoteWinsFirst: true),
-          SyncSource(kind: 'novel_prefs', snapshot: NovelSourcesPrefs.syncSnapshot, apply: NovelSourcesPrefs.syncApply, changes: NovelSourcesPrefs.changes, remoteWinsFirst: true),
           SyncSource(kind: 'radio_fav', snapshot: RadioLibrary.syncSnapshot, apply: RadioLibrary.syncApply, changes: RadioLibrary.favorites),
           SyncSource(kind: 'radio_custom', snapshot: RadioLibrary.syncCustomSnapshot, apply: RadioLibrary.syncCustomApply, changes: RadioLibrary.custom),
           SyncSource(kind: 'radio_recents', snapshot: RadioLibrary.syncRecentsSnapshot, apply: RadioLibrary.syncRecentsApply, changes: RadioLibrary.recents),
@@ -752,17 +737,9 @@ void main() {
 
           // Now reset all in-memory + prefs stores to simulate clean Device B, then replay captured payloads via real syncApply!
           SharedPreferences.setMockInitialValues({});
-          MangaSites.debugReset();
-          await NovelSourcesPrefs.reload();
           await RadioLibrary.reload();
           await MusicLibrary.reload();
 
-          for (final e in (captured['manga_sites'] ?? {}).entries) {
-            await MangaSites.syncApply(e.key, e.value);
-          }
-          for (final e in (captured['novel_prefs'] ?? {}).entries) {
-            await NovelSourcesPrefs.syncApply(e.key, e.value);
-          }
           for (final e in (captured['radio_fav'] ?? {}).entries) {
             await RadioLibrary.syncApply(e.key, e.value);
           }
@@ -782,10 +759,6 @@ void main() {
           }
 
           // Assert every domain arrived cleanly on Device B
-          expect(MangaSites.adult.value, isTrue);
-          expect(MangaSites.pinned.value.contains(firstSite.id), isFalse);
-          expect(NovelSourcesPrefs.pinned.value, contains('novelupdates'));
-          expect(NovelSourcesPrefs.selectedLang.value, 'ja');
           expect(RadioLibrary.favorites.value.map((s) => s.id), contains(rFav.id));
           expect(RadioLibrary.custom.value.map((s) => s.id), contains(rCustom.id));
           expect(RadioLibrary.recents.value.map((s) => s.id), contains(rCustom.id));

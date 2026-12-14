@@ -21,10 +21,7 @@ import 'm3.dart';
 import 'tv.dart' show TvButton;
 
 /// Extra HTTP headers required by hotlink-protected media/image hosts.
-Map<String, String>? Function(String url)? netImageHeadersFor;
-
-Map<String, String>? netImageHeaders(String u) =>
-    netImageHeadersFor?.call(u) ?? learnedHotlinkHeaders(u);
+Map<String, String>? netImageHeaders(String u) => learnedHotlinkHeaders(u);
 
 /// Hover + press state for any tappable surface, with a pointer cursor.
 ///

@@ -48,7 +48,6 @@ final Map<String, PageOpener> baselinePages = {
   'profile': _openProfile,
   'downloads': (t) => Bed.openSection(t, 'downloads'),
   'anime': (t) => Bed.openSection(t, 'anime'),
-  'manga': (t) => Bed.openSection(t, 'manga'),
   'music': (t) => Bed.openSection(t, 'music'),
   'audiobooks': (t) => Bed.openSection(t, 'audiobooks'),
   'live': (t) => Bed.openSection(t, 'live'),

@@ -12,6 +12,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../account/account.dart' show accountServer;
 import '../../net.dart';
+import 'plugin_types.dart';
 
 /// A repository in the index.
 @immutable
@@ -64,6 +65,9 @@ class PluginListing {
   static PluginListing? fromJson(Object? j) {
     if (j is! Map || j['url'] is! String || '${j['url']}'.isEmpty) return null;
     List<String> strings(Object? v) => [for (final x in v is List ? v : const []) '$x'];
+    final declared = strings(j['types']);
+    final types = declared.where((t) => !isReadingType(t)).toList();
+    if (declared.isNotEmpty && types.isEmpty) return null;
     final icon = '${j['icon'] ?? ''}';
     return PluginListing(
       url: j['url'] as String,
@@ -74,7 +78,7 @@ class PluginListing {
       plugins: (j['plugins'] as num?)?.toInt() ?? 0,
       names: strings(j['names']),
       languages: strings(j['languages']),
-      types: strings(j['types']).isEmpty ? const ['movie', 'tv'] : strings(j['types']),
+      types: declared.isEmpty ? const ['movie', 'tv'] : types,
       updated: DateTime.tryParse('${j['updated'] ?? ''}'),
       stars: (j['stars'] as num?)?.toInt() ?? 0,
       icon: icon.startsWith('https://') ? icon : null,

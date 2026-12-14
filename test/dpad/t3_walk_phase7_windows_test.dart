@@ -1,5 +1,5 @@
-// T3 for phase 7 on a desktop: Music (its own frame), Manga and Audiobooks, with their players
-// and the reader, each walked with arrows only (see bed/walker.dart, bed/phase7_pages.dart).
+// T3 for phase 7 on a desktop: Music (its own frame), Audiobooks, with their players,
+// each walked with arrows only (see bed/walker.dart, bed/phase7_pages.dart).
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -18,10 +18,8 @@ void main() {
       await page.value(t);
       await Bed.dpadMode(t);
       await Bed.settle(t, rounds: 2);
-      // the reader opens for reading (arrows turn pages): holding OK brings its bar up to walk
-      if (page.key.contains('reader')) await readerBar(t);
-      // a page over the whole app (a player, the reader) has no navbar to reach
-      final over = page.key.contains('player') || page.key.contains('reader');
+      // a player over the whole app has no navbar to reach
+      final over = page.key.contains('player');
       final report = await Walker(t, settle: () => Bed.settle(t, rounds: 1), isNavbar: over ? (_) => true : null).run(maxPresses: 3000);
       debugPrint('${page.key}: walked ${report.places.length} places in ${report.presses} presses, ${report.problems.length} problem(s)');
       final kinds = <String, int>{};

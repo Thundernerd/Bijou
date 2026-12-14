@@ -1,6 +1,5 @@
 // The pages that came with WizardOfXerox's fork as a computer draws them (pictures in
-// docs/dpad/pictures/fork): Novels (the tab, a source, its filters, Sources, a novel, the
-// reader and its sheets), Radio, and Settings > LAN Sync, Backup & Restore and AI Translation.
+// docs/dpad/pictures/fork): Radio, and Settings > LAN Sync, Backup & Restore.
 // Nothing may overflow, and a pushed page has one Back, never two.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,7 +11,6 @@ import 'harness.dart';
 void main() {
   setUpAll(() async {
     await Bed.boot(as: TargetPlatform.windows, route: fakeRadio);
-    await installFakeNovels();
   });
 
   for (final MapEntry(key: name, value: open) in forkLooks.entries) {

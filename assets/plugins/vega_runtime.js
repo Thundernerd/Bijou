@@ -416,7 +416,6 @@ async function __vegaResolve(links, tv) {
   got.forEach(function (g) {
     g.s.forEach(function (s) {
       if (!s || !s.link || s.drm || !/^https?:/i.test(s.link) || have[s.link]) return;
-      // a comic's pages are pictures, not a video
       if (String(s.type || '').toLowerCase() === 'image' || /\.(?:jpe?g|png|webp|gif|avif)(?:[?#]|$)/i.test(s.link)) return;
       have[s.link] = true;
       var ql = s.quality ? (/^\d+$/.test(String(s.quality)) ? s.quality + 'p' : String(s.quality)) : (g.l.quality ? g.l.quality + 'p' : '');
@@ -470,62 +469,12 @@ async function __vegaCatalog(q) {
       if (!p || !p.link || !p.title || seen[p.link]) return false;
       return (seen[p.link] = true);
     }).map(function (p) {
-      // (a comic's title is its own: no film formats to cut)
-      var name = q.comic ? String(p.title).trim() : (__vegaName(p.title) || String(p.title).trim());
-      return { id: String(p.link), type: q.comic ? 'comic' : __vegaKind(p.title, p.link, q.type), name: name, poster: p.image || undefined, releaseInfo: q.comic ? undefined : __vegaYear(p.title) };
+      var name = __vegaName(p.title) || String(p.title).trim();
+      return { id: String(p.link), type: __vegaKind(p.title, p.link, q.type), name: name, poster: p.image || undefined, releaseInfo: __vegaYear(p.title) };
     })
   };
 }
 
-// ── a comic provider (its manifest entry's type "comic"): a series' chapters and a chapter's pages ──
-
-// A series: its details, and its chapters from its page (each entry's direct links, or its
-// chapters list through getEpisodes), each once.
-async function __vegaComic(q) {
-  var V = __vega.V, ctx = __vega.ctx, metaMod = __vega.load('meta'), epMod = __vega.load('episodes') || {}, signal = new AbortController().signal;
-  if (!metaMod || !metaMod.getMeta) return { meta: null, chapters: [] };
-  var info = await metaMod.getMeta({ link: q.link, provider: V.value, providerContext: ctx, signal: signal });
-  if (!info) return { meta: null, chapters: [] };
-  var chapters = [], seen = {};
-  function add(c) {
-    if (!c || !c.link || seen[c.link]) return;
-    seen[c.link] = true;
-    var n = typeof c.chapterNumber === 'number' ? c.chapterNumber : (c.chapterNumber != null && !isNaN(parseFloat(c.chapterNumber)) ? parseFloat(c.chapterNumber) : null);
-    chapters.push({ link: String(c.link), title: String(c.title || '').trim(), number: n, volume: c.volume != null ? c.volume : undefined, language: c.language || undefined });
-  }
-  var list = info.linkList || [];
-  for (var i = 0; i < list.length && __vega.left() > 1500; i++) {
-    var e = list[i];
-    (e.directLinks || []).forEach(add);
-    if (e.episodesLink && epMod.getEpisodes) {
-      try { ((await epMod.getEpisodes({ url: e.episodesLink, providerContext: ctx, signal: signal })) || []).forEach(add); }
-      catch (err) { console.log('chapters: ' + __vegaErr(err)); }
-    }
-  }
-  return {
-    meta: {
-      title: String(info.title || '').trim(), image: info.image || info.cover || info.poster || undefined,
-      synopsis: info.synopsis || undefined, tags: Array.isArray(info.tags) ? info.tags : undefined,
-      author: Array.isArray(info.cast) && info.cast.length ? String(info.cast[0]) : (info.author || undefined),
-      status: info.status || undefined
-    },
-    chapters: chapters
-  };
-}
-
-// A chapter's pages, in order: each picture's link, with the headers its site wants.
-async function __vegaPages(q) {
-  var V = __vega.V, ctx = __vega.ctx, streamMod = __vega.load('stream') || {}, signal = new AbortController().signal;
-  var get = streamMod.getPages || streamMod.getStream;
-  if (!get) return { pages: [] };
-  var list = (await get({ link: q.link, type: 'comic', signal: signal, providerContext: ctx, isDownload: false })) || [];
-  var pages = list.map(function (p, i) {
-    var url = typeof p === 'string' ? p : (p && (p.imageUrl || p.link || p.url));
-    return url && /^https?:/i.test(url) ? { index: p && typeof p.index === 'number' ? p.index : i, url: url, headers: (p && p.headers) || undefined } : null;
-  }).filter(Boolean);
-  pages.sort(function (a, b) { return a.index - b.index; });
-  return { pages: pages.map(function (p) { return { url: p.url, headers: p.headers }; }) };
-}
 
 function __vegaSeasonOf(e) { return __vegaNum(/\b(?:season|s)\s*0*(\d{1,2})\b/i, e && e.title); }
 function __vegaEpisodeOf(t) {

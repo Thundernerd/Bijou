@@ -10,14 +10,7 @@ import 'data/audiobooks/audiobook_player.dart' show AudiobookPlayer;
 import 'data/discord/discord_presence.dart' show DiscordPresence;
 import 'data/playback/now_playing.dart';
 import 'data/usage/usage_count.dart';
-import 'data/manga/manga_library.dart' show MangaFavorites, MangaHistory;
-import 'data/manga/sites/site_list.dart' show MangaSites;
-import 'data/merge/cross_source_merge.dart' show MergedMangaLinks, MergedNovelLinks;
-import 'data/novel/local_epub.dart';
-import 'data/novel/novel_library.dart' show NovelFavorites, NovelHistory, NovelReaderSettings, NovelSourcesPrefs;
 import 'data/radio/radio_library.dart' show RadioLibrary;
-import 'data/translation/local_model_manager.dart' show LocalModelManager;
-import 'data/translation/translation_settings.dart' show AiTranslationSettings;
 import 'data/app_settings.dart';
 import 'data/net.dart' show EncryptedDns;
 import 'data/catalog/tmdb.dart' show MyList;
@@ -97,8 +90,6 @@ Future<void> main() async {
   } catch (e, s) {
     StartLog.failed('the start', e, s);
   }
-  NetImage.headersFor = MangaSites.headersFor;
-  NetImage.localFile = LocalEpubs.fileFor; // (pictures of an EPUB of your own)
   runApp(const VyseApp());
   // game controllers, as the remote's keys (Settings can turn them off)
   Gamepad.instance.start();
@@ -173,15 +164,7 @@ Future<void> _prepare() async {
     UpNext.initialize(), // Continue watching's next episodes, as last found
     MyList.initialize(),
     MusicLibrary.initialize(),
-    NovelFavorites.reload(),
-    LocalEpubs.initialize(), // (EPUB books of your own, for Novels)
-    NovelSourcesPrefs.reload(),
-    NovelReaderSettings.reload(),
-    MergedNovelLinks.reload(),
-    MergedMangaLinks.reload(),
     RadioLibrary.reload(),
-    AiTranslationSettings.reload(),
-    LocalModelManager.instance.refresh(),
     Debrid.initialize(),
     TmdbKey.initialize(), // (your own TMDB key, from the keychain: TMDB is asked with it)
     Account.initialize(),
@@ -217,41 +200,9 @@ Future<void> _prepare() async {
       changes: AppSettings.anySynced,
       remoteWinsFirst: true,
     ),
-    SyncSource(kind: 'manga_fav', snapshot: MangaFavorites.syncSnapshot, apply: MangaFavorites.syncApply, changes: MangaFavorites.items),
-    SyncSource(
-      kind: 'manga_read',
-      snapshot: MangaHistory.syncSnapshot,
-      apply: MangaHistory.syncApply,
-      changes: MangaHistory.revision,
-      timeOf: (d) => (d['t'] as num?)?.toInt(),
-    ),
-    SyncSource(
-      kind: 'manga_sites',
-      snapshot: MangaSites.syncSnapshot,
-      apply: MangaSites.syncApply,
-      changes: MangaSites.changes,
-      remoteWinsFirst: true,
-    ),
-    SyncSource(kind: 'novel_fav', snapshot: NovelFavorites.syncSnapshot, apply: NovelFavorites.syncApply, changes: NovelFavorites.items),
-    SyncSource(
-      kind: 'novel_read',
-      snapshot: NovelHistory.syncSnapshot,
-      apply: NovelHistory.syncApply,
-      changes: NovelHistory.revision,
-      timeOf: (d) => (d['t'] as num?)?.toInt(),
-    ),
-    SyncSource(
-      kind: 'novel_prefs',
-      snapshot: NovelSourcesPrefs.syncSnapshot,
-      apply: NovelSourcesPrefs.syncApply,
-      changes: NovelSourcesPrefs.changes,
-      remoteWinsFirst: true,
-    ),
     SyncSource(kind: 'radio_fav', snapshot: RadioLibrary.syncSnapshot, apply: RadioLibrary.syncApply, changes: RadioLibrary.favorites),
     SyncSource(kind: 'radio_custom', snapshot: RadioLibrary.syncCustomSnapshot, apply: RadioLibrary.syncCustomApply, changes: RadioLibrary.custom),
     SyncSource(kind: 'radio_recents', snapshot: RadioLibrary.syncRecentsSnapshot, apply: RadioLibrary.syncRecentsApply, changes: RadioLibrary.recents),
-    SyncSource(kind: 'novel_merged', snapshot: MergedNovelLinks.syncSnapshot, apply: MergedNovelLinks.syncApply, changes: MergedNovelLinks.revision),
-    SyncSource(kind: 'manga_merged', snapshot: MergedMangaLinks.syncSnapshot, apply: MergedMangaLinks.syncApply, changes: MergedMangaLinks.revision),
     SyncSource(
       kind: 'audiobooks',
       snapshot: AudiobookPlayer.syncSnapshot,

@@ -56,8 +56,6 @@ import '../../data/trackers/tracker_hub.dart';
 import '../../widgets/trackers/import_dialog.dart';
 import '../../widgets/trackers/tracker_signin.dart';
 import '../../widgets/service_logos.dart';
-import '../../data/manga/manga_library.dart';
-import '../../data/novel/novel_library.dart' show NovelFontFamily, NovelHistory, NovelReaderSettings, NovelReaderTheme;
 import '../../dpad/dpad_traversal.dart';
 import '../../dpad/gamepad.dart' show Gamepad;
 import '../../dpad/dpad_root.dart' show DpadBackScope, backBindings;
@@ -73,13 +71,7 @@ import '../../data/profiles/profiles.dart';
 import '../profiles/profiles_page.dart' show openProfiles;
 import 'backup_settings.dart';
 import 'lan_sync_settings.dart';
-import '../../models/translation/translation_models.dart';
-import '../../data/translation/local_llama_ffi.dart';
-import '../../data/translation/local_model_manager.dart';
-import '../../data/translation/translation_settings.dart';
-import '../../data/translation/translation_service.dart';
 
-part 'ai_translation_settings.dart';
 
 Color get _card => VyseColors.surface;
 const _danger = Color(0xFFF26B6B);
@@ -91,7 +83,6 @@ enum _Tab {
   appearance('Appearance', 'How VyseTV looks: the style, Home, title pages, the player and the navbar.', Icons.palette_outlined),
   playback('Playback', 'How videos play, and their subtitles. Saved on this device.', Icons.play_circle_outline_rounded),
   sources('Sources', 'Where films and shows come from: your addons, plugins and debrid services.', Icons.dns_outlined),
-  reading('Reading', 'Novels and manga: the reader, and translating them with AI.', Icons.menu_book_outlined),
   devices('Devices & backup', 'Your other devices on this network, and backups of your settings and libraries.', Icons.devices_rounded),
   about('About', 'VyseTV, its version and where to find us, and resets.', Icons.info_outline_rounded);
 
@@ -103,14 +94,12 @@ enum _Tab {
 
 /// Profile & settings, opened from the avatar at the bottom of the rail.
 class ProfilePage extends StatefulWidget {
-  const ProfilePage({super.key, this.addons = false, this.translation = false, this.backup = false});
+  const ProfilePage({super.key, this.addons = false, this.backup = false});
   static const route = 'profile';
 
   /// Open on Sources > Addons.
   final bool addons;
 
-  /// Open on Reading > AI translation.
-  final bool translation;
 
   /// Open on Devices & backup > Backup & Restore.
   final bool backup;
@@ -128,11 +117,9 @@ class _ProfilePageState extends State<ProfilePage> {
   /// No part: the tab's list of parts (its tab picked).
   late ({_Tab tab, String? part, int n})? _asked = widget.backup
       ? (tab: _Tab.devices, part: 'Backup & Restore', n: 0)
-      : widget.translation
-          ? (tab: _Tab.reading, part: 'AI translation', n: 0)
-          : widget.addons
-              ? (tab: _Tab.sources, part: 'Addons', n: 0)
-              : null;
+      : widget.addons
+          ? (tab: _Tab.sources, part: 'Addons', n: 0)
+          : null;
   final _scroll = ScrollController();
 
   @override
@@ -180,10 +167,6 @@ class _ProfilePageState extends State<ProfilePage> {
             _Tab.sources => _Parts(tab: 'Sources', open: _askedOf(_Tab.sources), parts: [
                 _Part('Addons', 'Stremio addons and plugins for catalogs, sources and subtitles. Synced with your account', Icons.extension_outlined, (_) => const _AddonsTab()),
                 _Part('Debrid', 'Stream torrents from a debrid service instead of peer to peer. Saved on this device', Icons.cloud_download_outlined, (_) => const _DebridTab()),
-              ]),
-            _Tab.reading => _Parts(tab: 'Reading', open: _askedOf(_Tab.reading), parts: [
-                _Part('WebNovel reader', 'Theme, font, tap navigation and auto-scroll defaults', Icons.history_edu_outlined, (_) => const _WebNovelSection()),
-                _Part('AI translation', 'Google Translate, Gemini, OpenAI, OpenRouter, DeepSeek, Mistral, NVIDIA or Ollama, for novels and manga', Icons.translate_rounded, (_) => const _AiTranslationTab()),
               ]),
             _Tab.devices => _Parts(tab: 'Devices & backup', open: _askedOf(_Tab.devices), parts: [
                 _Part('LAN Sync', 'Watch history, lists and settings in step across your home network, no cloud', Icons.devices_rounded, (_) => const LanSyncSettingsView()),
@@ -1122,7 +1105,7 @@ class _AccountTab extends StatelessWidget {
         builder: (context, u, _) => _Section(
           title: 'Account',
           subtitle: u == null
-              ? 'Sign in to keep My List, history and reading progress on all your devices.'
+              ? 'Sign in to keep My List and history on all your devices.'
               : 'Your profile follows this account to every device.',
           children: [
             if (u == null)
@@ -1183,7 +1166,7 @@ class _DiscordSection extends StatelessWidget {
     valueListenable: AppSettings.discord,
     builder: (context, on, _) => _Section(
       title: 'Discord',
-      subtitle: 'Your Discord status shows what you watch, listen to and read here while the Discord app is open on this computer. '
+      subtitle: 'Your Discord status shows what you watch and listen to here while the Discord app is open on this computer. '
           'Saved on this device.',
       children: [
         _Row(
@@ -1200,7 +1183,7 @@ class _DiscordSection extends StatelessWidget {
         if (on)
           _Row(
             title: 'Show titles',
-            subtitle: 'Names and posters of films, shows, songs, books and manga. Off: only "Watching a movie", "Listening to music" and the like',
+            subtitle: 'Names and posters of films, shows, songs and books. Off: only "Watching a movie", "Listening to music" and the like',
             trailing: _Toggle(AppSettings.discordTitles),
           ),
       ],
@@ -1282,12 +1265,6 @@ class _ConnectedServices extends StatelessWidget {
                   title: 'Update ${id.label} progress',
                   subtitle: 'Anime episodes you finish here count there',
                   trailing: _Toggle(AppSettings.trackAniList),
-                ),
-              if (s.connected && id == TrackerId.anilist)
-                _Row(
-                  title: 'Update ${id.label} manga progress',
-                  subtitle: 'Manga chapters you read to the end here count on your manga list there',
-                  trailing: _Toggle(AppSettings.trackAniListManga),
                 ),
               if (s.connected && id == TrackerId.simkl) ...[
                 _Row(title: 'Scrobble what I watch', subtitle: 'Films, shows and anime, as you play them', trailing: _Toggle(AppSettings.simklScrobble)),
@@ -1470,124 +1447,6 @@ class _TitlePagesSection extends StatelessWidget {
         trailing: _Toggle(AppSettings.franchise),
       ),
     ],
-  );
-}
-
-/// Settings > Appearance > WebNovel reader.
-class _WebNovelSection extends StatelessWidget {
-  const _WebNovelSection();
-
-  /// A −/+ stepper: a remote's way of changing a number (a slider took Left and Right, which
-  /// move between controls; 2026-12-10).
-  Widget _step({required double value, required double min, required double max, required double by, required String Function(double) label, required ValueChanged<double> onChanged}) {
-    double to(double v) => double.parse(v.clamp(min, max).toStringAsFixed(2));
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _RoundIcon(icon: Icons.remove_rounded, onTap: value > min + 1e-6 ? () => onChanged(to(value - by)) : null),
-        SizedBox(
-          width: 78,
-          child: Text(label(value), textAlign: TextAlign.center, maxLines: 1, style: const TextStyle(fontWeight: FontWeight.w700)),
-        ),
-        _RoundIcon(icon: Icons.add_rounded, onTap: value < max - 1e-6 ? () => onChanged(to(value + by)) : null),
-      ],
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) => ValueListenableBuilder<NovelReaderSettings>(
-    valueListenable: NovelReaderSettings.current,
-    builder: (context, s, _) {
-      void save(NovelReaderSettings n) => NovelReaderSettings.save(n);
-      return _Section(
-        title: 'WebNovel reader',
-        subtitle: 'How chapters open: the page, the text and the reading controls. The reader changes them for itself too.',
-        children: [
-          _Row(
-            title: 'Theme',
-            subtitle: 'The page and the text colours',
-            below: SingleChildScrollView(
-              scrollDirection: Axis.horizontal, // six themes don't fit a phone's width
-              child: _Choice<NovelReaderTheme>(value: s.theme, options: NovelReaderTheme.values, label: (t) => t.label, onChanged: (t) => save(s.copyWith(theme: t))),
-            ),
-          ),
-          _Row(
-            title: 'Font',
-            subtitle: "The chapters' typeface",
-            below: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: _Choice<NovelFontFamily>(value: s.fontFamily, options: NovelFontFamily.values, label: (f) => f.label, onChanged: (f) => save(s.copyWith(fontFamily: f))),
-            ),
-          ),
-          _Row(
-            title: 'Text size',
-            subtitle: 'How big the text is',
-            trailing: _step(value: s.fontSize, min: 13, max: 30, by: 1, label: (v) => '${v.round()} px', onChanged: (v) => save(s.copyWith(fontSize: v))),
-          ),
-          _Row(
-            title: 'Line height',
-            subtitle: 'Space between lines',
-            trailing: _step(value: s.lineHeight, min: 1.25, max: 2.25, by: .05, label: (v) => v.toStringAsFixed(2), onChanged: (v) => save(s.copyWith(lineHeight: v))),
-          ),
-          _Row(
-            title: 'Paragraph spacing',
-            subtitle: 'Space between paragraphs',
-            trailing: _step(value: s.paragraphSpacing, min: 6, max: 32, by: 2, label: (v) => '${v.round()} px', onChanged: (v) => save(s.copyWith(paragraphSpacing: v))),
-          ),
-          _Row(
-            title: 'Column width',
-            subtitle: 'How wide the text runs at most',
-            trailing: _step(value: s.maxWidth, min: 540, max: 1080, by: 30, label: (v) => '${v.round()} px', onChanged: (v) => save(s.copyWith(maxWidth: v))),
-          ),
-          _Row(
-            title: 'Brightness',
-            subtitle: 'The page dimmed for reading in the dark',
-            trailing: _step(value: s.brightness, min: .35, max: 1, by: .05, label: (v) => '${(v * 100).round()}%', onChanged: (v) => save(s.copyWith(brightness: v))),
-          ),
-          _Row(
-            title: 'Justify text',
-            subtitle: 'Paragraphs straight on both sides',
-            trailing: _Switch(value: s.justifyText, onChanged: (v) => save(s.copyWith(justifyText: v))),
-          ),
-          _Row(
-            title: 'Tap the edges to scroll',
-            subtitle: 'A tap on the left or right margin moves a page; in the middle it shows the controls',
-            trailing: _Switch(value: s.tapToScroll, onChanged: (v) => save(s.copyWith(tapToScroll: v))),
-          ),
-          _Row(
-            title: 'Smooth page turns',
-            subtitle: 'A page glides into place instead of jumping',
-            trailing: _Switch(value: s.pageTurnAnimation, onChanged: (v) => save(s.copyWith(pageTurnAnimation: v))),
-          ),
-          if (PlatformDetector.isMobile(context))
-            _Row(
-              title: 'Volume buttons turn pages',
-              subtitle: 'Volume up and down move a page',
-              trailing: _Switch(value: s.volumeKeyTurn, onChanged: (v) => save(s.copyWith(volumeKeyTurn: v))),
-            ),
-          _Row(
-            title: 'Auto-scroll speed',
-            subtitle: 'How fast the page moves by itself',
-            trailing: _step(value: s.autoScrollSpeed, min: 10, max: 120, by: 5, label: (v) => '${v.round()} px/s', onChanged: (v) => save(s.copyWith(autoScrollSpeed: v))),
-          ),
-          _Row(
-            title: 'Keep the screen on',
-            subtitle: "The screen doesn't go to sleep while you read",
-            trailing: _Switch(value: s.keepScreenAwake, onChanged: (v) => save(s.copyWith(keepScreenAwake: v))),
-          ),
-          _Row(
-            title: 'Progress bar',
-            subtitle: "A thin line along the bottom: how far into the chapter you are",
-            trailing: _Switch(value: s.showProgressBar, onChanged: (v) => save(s.copyWith(showProgressBar: v))),
-          ),
-          _Row(
-            title: 'Back to the defaults',
-            subtitle: 'Every choice above as it first was',
-            trailing: _SmallButton(label: 'Reset', icon: Icons.restart_alt_rounded, onTap: NovelReaderSettings.reset),
-          ),
-        ],
-      );
-    },
   );
 }
 
@@ -3497,7 +3356,7 @@ class _AboutTab extends StatelessWidget {
                   subtitle: 'Lets VyseTV know how many devices use it: a random number, the kind of device and the version. No account, nothing you watch',
                   trailing: _Toggle(AppSettings.usageCount),
                 ),
-              const _Row(title: 'Movies, Music, Manga and Audiobooks', subtitle: 'Everything you watch, read and listen to in one place.'),
+              const _Row(title: 'Movies, Music and Audiobooks', subtitle: 'Everything you watch and listen to in one place.'),
             ],
           );
         },
@@ -3562,41 +3421,6 @@ class _DangerTab extends StatelessWidget {
             ),
           ),
           _Row(
-            title: 'Clear manga reading history',
-            subtitle: 'Empties Continue reading and forgets every saved page.',
-            trailing: _SmallButton(
-              label: 'Clear',
-              danger: true,
-              onTap: () async {
-                final all = await MangaHistory.load();
-                if (!context.mounted) return;
-                if (all.isEmpty) return _done(context, 'No reading history to clear', Icons.menu_book_rounded);
-                if (!await _confirm(context, 'Clear reading history?', 'Continue reading will be empty (${all.length} ${all.length == 1 ? 'title' : 'titles'}).', 'Clear')) return;
-                for (final p in all) {
-                  await MangaHistory.remove(p.manga);
-                }
-                if (context.mounted) _done(context, 'Reading history cleared', Icons.menu_book_rounded);
-              },
-            ),
-          ),
-          _Row(
-            title: 'Clear novel reading history',
-            subtitle: 'Empties Continue reading and forgets every saved chapter position.',
-            trailing: _SmallButton(
-              label: 'Clear',
-              danger: true,
-              onTap: () async {
-                final all = await NovelHistory.load();
-                if (!context.mounted) return;
-                if (all.isEmpty) return _done(context, 'No novel history to clear', Icons.auto_stories_rounded);
-                if (!await _confirm(context, 'Clear novel reading history?', 'Continue reading will be empty (${all.length} ${all.length == 1 ? 'novel' : 'novels'}).', 'Clear')) return;
-                for (final p in all) {
-                  await NovelHistory.remove(p.novel);
-                }
-                if (context.mounted) _done(context, 'Novel reading history cleared', Icons.auto_stories_rounded);
-              },
-            ),
-          ),
         ],
       ),
       ValueListenableBuilder(
@@ -3849,7 +3673,7 @@ class _AddonsTabState extends State<_AddonsTab> {
         children: [
           _Row(
             title: 'Use your own sources only',
-            subtitle: 'Hides built-in anime, manga, and novel scrapers so only repositories and addons you add are used (supports repo.json, manifest.json, and vyse://plugin?repo=… links)',
+            subtitle: 'Hides built-in anime scrapers so only repositories and addons you add are used (supports repo.json, manifest.json, and vyse://plugin?repo=… links)',
             trailing: _Toggle(AppSettings.userSourcesOnly),
           ),
         ],
@@ -4373,10 +4197,6 @@ class _PluginCatalogListState extends State<_PluginCatalogList> {
   late final Future<PluginRepoInfo> _info = _read();
   late final Set<String> _on = {...?widget.addon.browse};
 
-  /// Its comic and novel plugins turned off (the others show in Manga / Novels).
-  late final Set<String> _comicsOff = {...widget.addon.comicsOff};
-  late final Set<String> _novelsOff = {...widget.addon.novelsOff};
-
   /// The repository as this device has it; read again when the copy here predates its plugins'
   /// catalogs (a Vega provider's come down again with them).
   Future<PluginRepoInfo> _read() async {
@@ -4386,19 +4206,18 @@ class _PluginCatalogListState extends State<_PluginCatalogList> {
     if (stale) info = await PluginRepos.install(url);
     // none picked yet (added before catalogs were read): a scraper list's that list titles are on
     final unpicked = widget.addon.browse == null;
-    if (unpicked) _on.addAll([for (final p in info.plugins) if (!p.vega && !p.comic && !p.novel && p.catalogs.isNotEmpty) p.id]);
+    if (unpicked) _on.addAll([for (final p in info.plugins) if (!p.vega && p.catalogs.isNotEmpty) p.id]);
     if (stale || unpicked) await Addons.setBrowse(widget.addon, [..._on]);
     return info;
   }
 
-  bool _isOn(PluginEntry p) => p.comic ? !_comicsOff.contains(p.id) : p.novel ? !_novelsOff.contains(p.id) : _on.contains(p.id);
+  bool _isOn(PluginEntry p) => _on.contains(p.id);
 
   void _flip(PluginEntry p) {
     setState(() {
-      final set = p.comic ? _comicsOff : p.novel ? _novelsOff : _on;
-      set.contains(p.id) ? set.remove(p.id) : set.add(p.id);
+      _on.contains(p.id) ? _on.remove(p.id) : _on.add(p.id);
     });
-    unawaited(Addons.setBrowse(widget.addon, [..._on], comicsOff: [..._comicsOff], novelsOff: [..._novelsOff]));
+    unawaited(Addons.setBrowse(widget.addon, [..._on]));
   }
 
   @override
@@ -4429,7 +4248,7 @@ class _PluginCatalogListState extends State<_PluginCatalogList> {
           ),
         );
       }
-      final listing = [for (final p in info.plugins) if (p.catalogs.isNotEmpty || p.novel) p];
+      final listing = [for (final p in info.plugins) if (p.catalogs.isNotEmpty) p];
       if (listing.isEmpty) {
         return Center(
           child: Text(
@@ -4443,7 +4262,7 @@ class _PluginCatalogListState extends State<_PluginCatalogList> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            "Turned on, a plugin's catalogs show on Home, Discover and search, and its titles open on their own pages. Comic and novel plugins show in Manga and Novels.",
+            "Turned on, a plugin's catalogs show on Home, Discover and search, and its titles open on their own pages.",
             style: TextStyle(fontSize: 13, color: VyseColors.textDim, height: 1.35),
           ),
           const SizedBox(height: 12),
@@ -4474,7 +4293,6 @@ class _PluginBrowseRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final names = [for (final c in plugin.catalogs) if (!c.searchOnly) c.name];
     final what = [
-      if (plugin.comic) 'In Manga',
       if (names.isNotEmpty) '${names.length} catalog${names.length == 1 ? '' : 's'}: ${names.take(4).join(', ')}${names.length > 4 ? '…' : ''}',
       if (plugin.catalogs.any((c) => c.search)) 'search',
     ].join(' · ');
@@ -4769,8 +4587,6 @@ IconData _categoryIcon(String label) => switch (label) {
   'Shorts' => Icons.smart_display_rounded,
   'Anime' => Icons.auto_awesome_rounded,
   'Asian Drama' => Icons.theaters_rounded,
-  'Manga' => Icons.menu_book_outlined,
-  'Novels' => Icons.history_edu_outlined,
   'Movies' => Icons.movie_outlined,
   'Series' => Icons.tv_rounded,
   _ => Icons.category_outlined,
