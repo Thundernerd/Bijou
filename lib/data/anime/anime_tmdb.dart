@@ -1,10 +1,11 @@
 // VyseTV addition (not in upstream).
 //
 // Where an AniList anime's episode is on TMDB: the show (or the film), its season and its
-// episode. The subtitle sites (data/subtitles/subtitles.dart) are asked by TMDB's numbers, and
-// the two count differently: AniList has a title per cour or part, each counted from 1 (Attack
-// on Titan Season 3 Part 2, episodes 1 to 10), or one long run (One Piece, 1 to 1100 and on);
-// TMDB has one show with seasons (Attack on Titan, season 3, episodes 13 to 22).
+// episode. The subtitle sites (data/subtitles/subtitles.dart), the skip times, plugins and the
+// addons that go by TMDB's ids (Addons.target) are asked by TMDB's numbers, and the two count
+// differently: AniList has a title per cour or part, each counted from 1 (Attack on Titan
+// Season 3 Part 2, episodes 1 to 10), or one long run (One Piece, 1 to 1100 and on); TMDB has
+// one show with seasons (Attack on Titan, season 3, episodes 13 to 22).
 //
 // How an episode is found, the surest first:
 //  1. The show: ani.zip's TMDB id for the AniList title (data/anime/anilist.dart AnimeExtras),

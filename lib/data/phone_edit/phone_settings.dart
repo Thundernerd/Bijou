@@ -540,7 +540,6 @@ List<PhoneSection> phoneSections({required List<SubtitleFontChoice> fonts}) {
   final lg = LinuxTv.isTv;
   return [
     PhoneSection('playback', 'Playback', 'How videos play by default.', [
-      _Toggle(AppSettings.streamingMode, 'Anime servers', 'Play anime directly from anime servers instead of picking an addon'),
       _Toggle(
         AppSettings.autoplayBest,
         'Autoplay the best source',

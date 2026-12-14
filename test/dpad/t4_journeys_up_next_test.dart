@@ -220,7 +220,7 @@ void main() {
     await done(t);
   }, variant: screen);
 
-  testWidgets('an anime watched to the end of an episode: the next of its run (E6, Up next); OK plays it', (t) async {
+  testWidgets('an anime watched to the end of an episode: the next of its run (E6, Up next); OK opens its sources', (t) async {
     await start(t);
     finished(_anime, 0, 5);
     await Bed.pumpShell(t);
@@ -230,11 +230,11 @@ void main() {
 
     await Bed.ok(t);
     await Bed.settle(t, rounds: 4);
-    final player = t.widget<PlayerPage>(find.byType(PlayerPage));
-    expect(player.media.key, _anime.key);
-    expect((player.episode?.season, player.episode?.number), (0, 6));
-    await Bed.closePlayer(t);
-    await t.pump(const Duration(seconds: 26)); // the anime server asked last gives up after 25 s
+    final page = t.widget<SourcesPage>(find.byType(SourcesPage));
+    expect(page.media.key, _anime.key);
+    expect((page.episode?.season, page.episode?.number), (0, 6));
+    expect(page.anime?.anime.id, _anime.id, reason: 'its sources are asked as an anime');
+    await Bed.back(t);
     await done(t);
   }, variant: screen);
 
