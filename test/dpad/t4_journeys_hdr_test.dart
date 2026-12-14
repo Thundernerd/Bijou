@@ -339,7 +339,7 @@ void main() {
     expect(w('Playback stalled while buffering for 30000ms').why, 'the link stopped sending');
     expect(w('Playback error').why, '', reason: 'nothing known is not dressed up');
     expect(w('Odd thing at https://cdn.example.net/a/b.mkv?token=SECRET').why, 'Odd thing at cdn.example.net', reason: 'an unknown sentence is shown, never an address');
-    expect(w('loading failed', others: false).hint, '', reason: 'a media server has no other source to offer');
+    expect(w('loading failed', others: false).hint, '', reason: 'a link has no other source to offer');
     expect(w('loading failed', started: true).title, 'Playback stopped');
     expect(PlaybackFailure.line(w('loading failed')), "This link didn't play: the link did not answer. Pick another source");
     expect(PlaybackFailure.line(w('Playback error')), "This link didn't play. Pick another source");

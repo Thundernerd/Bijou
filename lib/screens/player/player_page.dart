@@ -78,7 +78,6 @@ import 'picture_shape.dart';
 import 'seek_burst.dart';
 import 'sources_page.dart';
 import 'volume_slider.dart';
-import '../../media_servers/media_servers.dart' show serverError;
 import 'subtitle_sync_panel.dart';
 import '../../core/platform/platform_detector.dart' show PlatformDetector;
 import '../../core/nav_sections.dart';
@@ -231,8 +230,8 @@ class PlayerPage extends StatefulWidget {
   final Media media;
   final MiniSession? _session;
 
-  /// Played from your own Plex, Jellyfin or Emby server: its stream, subtitles and episodes,
-  /// with your progress going back to the server instead of VyseTV's history.
+  /// Played from outside the catalogue (a link, a download, an IPTV film): its stream,
+  /// subtitles and episodes, with your progress going back to it instead of VyseTV's history.
   final OutsidePlayback? server;
 
   /// A stream picked from your addons on the sources screen: it plays as it is (no server
@@ -896,7 +895,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     unawaited(_display.restore());
     _scanTimer?.cancel();
     _saveProgress();
-    if (widget.server case final s?) unawaited(s.close()); // tells the server, then its pages reload
+    if (widget.server case final s?) unawaited(s.close()); // lets it save its place
     TrackerHub.playerClosed(this);
     _torrentTimer?.cancel();
     if (_torrent != null) unawaited(Torrents.release(_torrent!)); // stop downloading it
@@ -1872,7 +1871,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     return host == '127.0.0.1' || host == 'localhost' || host == '::1';
   }
 
-  /// More → Download. Not for a title from your server (it keeps its own copies), not for something already downloaded.
+  /// More → Download. Not for something already downloaded.
   bool get _canDownload {
     // (nothing is downloaded on a TV: see NavLayout.downloadsHere)
     if (!NavLayout.downloadsHere || AppSettings.hideCopyAndDownload.value || _sources.isEmpty || _playUrl.isEmpty || _loadingSources) return false;
@@ -2151,7 +2150,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     _loadSubtitles(id, await subs);
   }
 
-  // ── your own server (Plex, Jellyfin, Emby) ──
+  // ── from outside the catalogue (a link, a download, an IPTV film) ──
 
   Future<void> _loadServer(int id) async {
     final ServerStream stream;
@@ -2162,15 +2161,12 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
       setState(() {
         _loadingSources = false;
         _subsLoading = false;
-        _error = serverError(e);
+        _error = outsideError(e);
       });
       return;
     }
     if (!mounted || id != _loadId) return;
     final src = stream.source;
-    stream.segments?.then((s) {
-      if (mounted && id == _loadId) setState(() => _segments = s);
-    });
     setState(() {
       _sources = [src];
       _source = 0;
@@ -5204,7 +5200,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     if (!inCredits) return;
     final server = widget.server;
     if (server != null) {
-      server.progress(d, d, paused: true); // (your server marks it played at the end)
+      server.progress(d, d, paused: true); // (it keeps its own place)
       return;
     }
     WatchProgress.markEpisodes(widget.media, [(season: ep.season, number: ep.number, name: ep.name, runtime: ep.runtime)], watched: true);
@@ -5378,7 +5374,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
   /// For the home page's Continue watching row.
   /// Simkl follows what's playing here: start, pause and stop, as they happen.
   void _track({bool? playing}) {
-    if (widget.server != null) return; // your server keeps track itself
+    if (widget.server != null) return; // it keeps its own place
     final d = _duration.value;
     if (!_started || d <= Duration.zero) return;
     final ep = _ep;
@@ -5396,7 +5392,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
   void _discord() {
     if (!DiscordStatus.here || !mounted || !_started) return;
     final m = widget.media, ep = _ep, server = widget.server != null;
-    // (your own server's pictures and pages are its own: only TMDB's are shown for them)
+    // (from outside the catalogue, only TMDB's pictures and no page are shown)
     final tmdbPoster = !(m.posterPath ?? 'http').startsWith('http');
     DiscordStatus.video.show(
       this,

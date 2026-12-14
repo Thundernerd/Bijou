@@ -587,11 +587,9 @@ abstract final class Bed {
     }
   }
 
-  /// Switches to a navbar section the way a user does: by pressing it.
   /// Lets real input and output finish, then the frames after it. The bed's clock is fake but
-  /// the network is not: Servers and its Jellyfin box look for servers on the local network
-  /// with real sockets as they open, and on a busy machine a test could otherwise catch the
-  /// page before or after the answer.
+  /// the network is not: a page that asks with real sockets as it opens could otherwise be
+  /// caught, on a busy machine, before or after the answer.
   /// Only real time passes: the bed's clock stands still, so anything animating is drawn where
   /// it would have been (a page's picture is compared with the one taken before any of this).
   /// With [until], real time passes in steps until it holds (a busy machine takes longer).
@@ -607,9 +605,7 @@ abstract final class Bed {
     }
   }
 
-  /// Servers and its Jellyfin box show "Looking for servers on your network" while they look.
-  static bool get lookedForServers => find.textContaining('Looking for servers').evaluate().isEmpty;
-
+  /// Switches to a navbar section the way a user does: by pressing it.
   static Future<void> openSection(WidgetTester t, String id) async {
     final Finder item;
     if (OnScreens.current.size.width < 640) {
@@ -640,7 +636,6 @@ abstract final class Bed {
     expect(item.hitTestable(), findsOneWidget, reason: 'the navbar entry for "$id" cannot be pressed');
     await t.tap(item);
     await settle(t);
-    if (id == 'servers') await realIo(t, until: () => lookedForServers);
   }
 
   /// The navigator of the section on screen (pages inside the shell are pushed on it).

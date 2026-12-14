@@ -5,7 +5,7 @@
 // (lib/data/trackers/token_store.dart); never in the settings file, never in a log. What was
 // watched and where you stopped is ordinary data and goes with the settings.
 //
-// All of it is the device's, shared by every profile, as debrid and media servers are.
+// All of it is the device's, shared by every profile, as debrid is.
 
 import 'dart:convert';
 

@@ -48,7 +48,6 @@ import '../music/music_shell.dart';
 import '../radio/radio_page.dart';
 import '../profile/profile_page.dart';
 import '../search/search_page.dart';
-import '../servers/servers_page.dart';
 
 /// What each sidebar entry shows, by its id (the sections themselves are in core/nav_sections.dart;
 /// their place in the navbar is the user's to change). Movies / TV / Anime / Top Rated are
@@ -84,7 +83,6 @@ Widget _tabRoot(NavItem item) => switch (item.id) {
       'list' => const MyListPage(),
       'downloads' => const DownloadsPage(),
       'history' => const HistoryPage(),
-      'servers' => const ServersPage(),
       'manga' => const MangaPage(),
       'novels' => const NovelsPage(),
       'music' => const MusicShell(),

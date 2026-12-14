@@ -165,7 +165,7 @@ Future<void> lookAtPhase5(WidgetTester t) async {
   await Bed.settle(t, rounds: 3);
 }
 
-/// Anime, Live TV, Downloads and Servers with focus on them (the bed has content: see
+/// Anime, Live TV and Downloads with focus on them (the bed has content: see
 /// Bed.withContent). Each page as a D-pad first meets it, then a few presses in.
 Future<void> lookAtPhase6(WidgetTester t) async {
   for (final page in phase6Pages.entries) {

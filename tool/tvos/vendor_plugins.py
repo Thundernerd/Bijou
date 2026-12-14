@@ -5,15 +5,13 @@ pubspec.lock names, with what Apple TV needs added.
     python tool/tvos/vendor_plugins.py --check   only say whether the copies match pubspec.lock
 
 Flutter's tool has no Apple TV target, so no plugin is built for it on its own: the Apple TV
-project compiles the few it needs as part of the app (tvos/Runner/Plugins). Two of them speak to
-their Dart side in generated messages that change between versions, so their copy must be the
+project compiles the few it needs as part of the app (tvos/Runner/Plugins). One of them speaks to
+its Dart side in generated messages that change between versions, so its copy must be the
 locked version's, exactly. The others there (device info, package info, paths) are fixed ports
 that answer plain method channels, and are not handled here.
 
 What is changed in the copies:
-  * every `#if os(iOS)` also takes tvOS (the iPhone code is what runs on an Apple TV);
-  * connectivity_plus: the iOS 26 satellite check is left to the iPhone (tvOS has no such API
-    at the version the app is built for).
+  * every `#if os(iOS)` also takes tvOS (the iPhone code is what runs on an Apple TV).
 """
 import os
 import re
@@ -27,10 +25,6 @@ PLUGINS = {
     'shared_preferences_foundation': (
         'darwin/shared_preferences_foundation/Sources/shared_preferences_foundation',
         ['SharedPreferencesPlugin.swift', 'messages.g.swift'],
-    ),
-    'connectivity_plus': (
-        'ios/connectivity_plus/Sources/connectivity_plus',
-        ['ConnectivityPlusPlugin.swift', 'ConnectivityProvider.swift', 'PathMonitorConnectivityProvider.swift'],
     ),
 }
 
@@ -59,11 +53,6 @@ def pub_cache():
 
 def patch(name, file, text):
     text = text.replace('#if os(iOS)\n', '#if os(iOS) || os(tvOS)\n')
-    if name == 'connectivity_plus' and file == 'PathMonitorConnectivityProvider.swift':
-        old = re.search(r'\n( *)if #available\(iOS 26\.0, \*\), path\.isUltraConstrained \{\n.*?\n\1\}\n', text, re.S)
-        if old:
-            indent = old.group(1)
-            text = text.replace(old.group(0), f'\n{indent}#if os(iOS)\n{old.group(0)[1:]}{indent}#endif\n')
     return text
 
 

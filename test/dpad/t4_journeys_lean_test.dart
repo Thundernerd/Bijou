@@ -16,9 +16,8 @@ import 'package:vyse_tv/data/subtitles/subtitle_style.dart';
 import 'package:vyse_tv/screens/details/details_page.dart';
 import 'package:vyse_tv/screens/player/sources_page.dart';
 import 'package:vyse_tv/widgets/common.dart';
-import 'package:vyse_tv/widgets/service_logos.dart';
 
-import 'bed/phase6_pages.dart' show phase6Pages, pressOn;
+import 'bed/phase6_pages.dart' show pressOn;
 import 'bed/phase7_pages.dart' show phase7Pages, quiet;
 import 'bed/phase8_pages.dart' show openSettings;
 import 'harness.dart';
@@ -236,20 +235,9 @@ void main() {
 
   // Every page the bed can open that draws a blurred picture, a masked list or a backdrop,
   // opened as a TV draws it: it builds (these are paths no other test takes), and it holds no
-  // live blur and no mask. A service's two-colour logo is the one mask left: it is the size
-  // of the logo.
-  bool inLogo(Element e) {
-    var found = false;
-    e.visitAncestorElements((a) {
-      if (a.widget is ServiceLogo) found = true;
-      return !found;
-    });
-    return found;
-  }
-
+  // live blur and no mask.
   final pages = <String, Future<void> Function(WidgetTester)>{
     ...phase7Pages,
-    'Servers': phase6Pages['Servers']!,
     'My List': (t) async {
       await Bed.pumpShell(t);
       await Bed.openSection(t, 'list');
@@ -285,7 +273,7 @@ void main() {
         if (error != null && !(page.key == 'the sources of a film' && '$error'.contains('overflowed by 19 pixels'))) fail('$error');
         expect(find.byType(ImageFiltered), findsNothing);
         expect(find.byType(BackdropFilter), findsNothing);
-        expect(find.byType(ShaderMask).evaluate().where((e) => !inLogo(e)), isEmpty);
+        expect(find.byType(ShaderMask), findsNothing);
         if (phase7Pages.containsKey(page.key)) await quiet(t);
       } finally {
         debugSemanticsDisableAnimations = null;

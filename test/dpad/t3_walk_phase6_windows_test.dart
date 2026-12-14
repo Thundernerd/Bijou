@@ -1,4 +1,4 @@
-// T3 for phase 6 on a desktop: Anime, Live TV (every tab), Downloads and Servers, with their
+// T3 for phase 6 on a desktop: Anime, Live TV (every tab) and Downloads, with their
 // boxes and sub-pages, each walked with arrows only (see bed/walker.dart, bed/phase6_pages.dart).
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';

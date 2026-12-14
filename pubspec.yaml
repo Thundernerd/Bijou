@@ -39,20 +39,14 @@ dependencies:
   freezed_annotation: ^3.1.0
   path: ^1.9.0
   screen_retriever: ^0.2.2 # desktop mini player (picture-in-picture) placement
-  # Plex / Jellyfin / Emby (lib/media_servers, from upstream)
+  # Used across the app
   clock: ^1.1.2
-  connectivity_plus: ^7.3.1
   device_info_plus: ^12.4.0
-  duration: ^4.0.3
   flutter_cache_manager: ^3.4.6
   intl: ^0.20.2
-  json_annotation: ^4.12.0
   logger: ^2.8.0
   package_info_plus: ^9.0.1
-  string_similarity: ^2.2.0
   unorm_dart: ^0.3.2
-  uuid: ^4.6.0
-  web_socket_channel: ^3.0.1
   xml: ^7.0.1
   # EPUB books of your own in Novels are zip files (lib/data/novel/local_epub.dart); it was
   # already here, brought in by other packages

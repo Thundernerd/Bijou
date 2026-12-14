@@ -916,7 +916,7 @@ class ExoPlayerCore(private val activity: Activity) :
         }
       }
       val extractorsFactory = DefaultExtractorsFactory()
-        // High-bitrate Plex DVR MPEG-TS recordings can have sparse PCR packets; the default
+        // High-bitrate DVR MPEG-TS recordings can have sparse PCR packets; the default
         // 600-packet window may leave duration unknown and seeking disabled.
         .setTsExtractorTimestampSearchBytes(TS_TIMESTAMP_SEARCH_PACKETS * TsExtractor.TS_PACKET_SIZE)
 
@@ -4264,7 +4264,7 @@ class ExoPlayerCore(private val activity: Activity) :
     if (isNew) {
       // SELECTION_FLAG_DEFAULT marks this as the preferred text track so ExoPlayer's
       // natural selection picks it on prepare. Avoids pinning the selector to a
-      // specific TrackGroup override — if the URL 404s (e.g. stale Plex stream key),
+      // specific TrackGroup override — if the URL 404s (e.g. a stale stream key),
       // ExoPlayer falls back to another available track (e.g. embedded SRT) instead
       // of leaving text disabled.
       val selectionFlags = if (select) C.SELECTION_FLAG_DEFAULT else 0
@@ -4340,7 +4340,7 @@ class ExoPlayerCore(private val activity: Activity) :
   }
 
   private fun detectSubtitleMimeType(uri: String): String {
-    // Strip query params before checking extension (Plex URLs have ?X-Plex-Token=...)
+    // Strip query params before checking extension (some URLs have ?token=...)
     val path = Uri.parse(uri).path?.lowercase() ?: uri.lowercase()
     return when {
       path.endsWith(".srt") -> MimeTypes.APPLICATION_SUBRIP

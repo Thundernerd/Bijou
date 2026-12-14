@@ -446,8 +446,8 @@ class ComputerPrefs extends SharedPreferencesStorePlatform {
   }
 }
 
-/// SharedPreferencesAsync and SharedPreferencesWithCache on a computer (the media servers'
-/// settings use them): the same values and the same file as [ComputerPrefs], keys as they are
+/// SharedPreferencesAsync and SharedPreferencesWithCache on a computer:
+/// the same values and the same file as [ComputerPrefs], keys as they are
 /// given.
 final class ComputerPrefsAsync extends SharedPreferencesAsyncPlatform {
   ComputerPrefsAsync(this._store);

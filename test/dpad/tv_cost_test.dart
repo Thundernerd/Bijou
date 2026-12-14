@@ -148,7 +148,7 @@ void main() {
   });
   final tv = OnScreens([Screens.tv]);
 
-  for (final id in const ['home', 'discover', 'search', 'movies', 'tv', 'top', 'list', 'history', 'anime', 'live', 'downloads', 'servers', 'manga', 'music', 'audiobooks']) {
+  for (final id in const ['home', 'discover', 'search', 'movies', 'tv', 'top', 'list', 'history', 'anime', 'live', 'downloads', 'manga', 'music', 'audiobooks']) {
     testWidgets('cost: $id', (t) => asTv(() async {
       await Bed.pumpShell(t);
       if (id != 'home') await Bed.openSection(t, id);
@@ -209,13 +209,10 @@ void main() {
     // On the bed the next page of a grid never arrives, so its "loading more" spinner never
     // stops. A spinner is allowed to turn; nothing else is.
     const spinning = {'discover', 'movies', 'tv', 'top', 'anime'};
-    // Off-screen buffers still there, as a multiple of the screen: the gradient on service
-    // logos (Servers) and the soft end of the season list (a series' page, counted here at a
-    // whole screen because the layer has no size of its own until it is drawn).
-    const buffers = {'servers': 2.0, 'details, a series': 1.0};
-    // Live gradients over more of the screen than .3x: the welcome Servers shows until a server
-    // is added (the service tiles and the shade behind its pitch).
-    const liveGradients = {'servers': .75};
+    // Off-screen buffers still there, as a multiple of the screen: the soft end of the season
+    // list (a series' page, counted here at a whole screen because the layer has no size of
+    // its own until it is drawn).
+    const buffers = {'details, a series': 1.0};
     final over = <String>[];
     for (final r in reports) {
       final s = r.scene;
@@ -228,7 +225,7 @@ void main() {
       if (s.blended / s.screenArea > 3) over.add('${r.name}: ${(s.blended / s.screenArea).toStringAsFixed(2)}x of the screen blended');
       // A gradient over a large part of the screen is drawn from a picture of itself on a TV
       // (lib/core/baked_gradient.dart): what is left live is small (a card's shade, a logo's).
-      if (bake && s.gradientArea / s.screenArea > (liveGradients[r.name] ?? .3)) over.add('${r.name}: live gradients over ${(s.gradientArea / s.screenArea).toStringAsFixed(2)}x of the screen');
+      if (bake && s.gradientArea / s.screenArea > .3) over.add('${r.name}: live gradients over ${(s.gradientArea / s.screenArea).toStringAsFixed(2)}x of the screen');
       // Every picture decoded at about the size it is shown (an addon's can be 2000 pixels
       // wide): on every page measured here (Home first, then the rest on 2026-11-29).
       if (r.fullSize.isNotEmpty) over.add('${r.name}: pictures decoded at their full size: ${top(r.fullSize, 8)}');

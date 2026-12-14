@@ -367,8 +367,8 @@ class AppleTvPrefs extends SharedPreferencesStorePlatform {
   }
 }
 
-/// SharedPreferencesAsync and SharedPreferencesWithCache on an Apple TV (the media servers'
-/// settings use them): the same store as [AppleTvPrefs], keys as they are given. On an iPhone the
+/// SharedPreferencesAsync and SharedPreferencesWithCache on an Apple TV:
+/// the same store as [AppleTvPrefs], keys as they are given. On an iPhone the
 /// two APIs share UserDefaults the same way.
 final class AppleTvPrefsAsync extends SharedPreferencesAsyncPlatform {
   AppleTvPrefsAsync(this._store);

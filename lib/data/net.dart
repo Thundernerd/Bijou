@@ -198,7 +198,7 @@ abstract final class EncryptedDns {
     return null;
   }
 
-  /// [InternetAddress.lookup] with this setting (the media servers' connections): the chosen
+  /// [InternetAddress.lookup] with this setting: the chosen
   /// server's addresses of [type], and the system's for this network's own names, names the
   /// server has no answer for, or when it can't be reached. Off: the system's alone.
   static Future<List<InternetAddress>> lookup(String host, {InternetAddressType type = InternetAddressType.any}) async {
@@ -209,20 +209,11 @@ abstract final class EncryptedDns {
     return [for (final x in a) if (type == InternetAddressType.any || x.type == type) x];
   }
 
-  /// Whether the chosen server's own answer for [host] is what [lookup] gives now (so a
-  /// connection that failed with it can still try the system's).
-  static bool answered(String host) {
-    final s = server;
-    if (s == null) return false;
-    final had = _answers['$s $host'];
-    return had != null && had.addresses.isNotEmpty && had.until.isAfter(DateTime.now());
-  }
-
   /// What the setting reaches on this device, said under it in Settings and on the phone page.
   /// [media3]: Media3 plays the videos here; [tvPlayer]: an LG or a Samsung TV, whose own player
   /// fetches them.
   static String coverage({required bool media3, required bool tvPlayer}) {
-    const own = "VyseTV's own requests (catalogues, addons, JS plugins, sources, subtitles, your account, media servers)";
+    const own = "VyseTV's own requests (catalogues, addons, JS plugins, sources, subtitles, your account)";
     const later = ' Changes apply from the next video, and fully after VyseTV restarts.';
     if (tvPlayer) {
       return 'Covers $own and the streams VyseTV relays to the TV. '

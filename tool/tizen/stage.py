@@ -54,7 +54,6 @@ TIZEN_PLUGINS = {
     "shared_preferences_tizen": "settings",
     "sqflite_tizen": "the picture cache's index",
     "package_info_plus_tizen": "the app's own version",
-    "connectivity_plus_tizen": "whether the TV is online",
     "url_launcher_tizen": "opening a link in the TV's browser",
 }
 # Left out on purpose:
