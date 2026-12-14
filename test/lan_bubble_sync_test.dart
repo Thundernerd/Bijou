@@ -11,7 +11,6 @@ import 'package:vyse_tv/data/lan_sync/lan_sync_models.dart';
 import 'package:vyse_tv/data/live_tv/live_favorites.dart';
 import 'package:vyse_tv/data/manga/sites/site_list.dart';
 import 'package:vyse_tv/data/music/music_library.dart';
-import 'package:vyse_tv/data/novel/novel_library.dart';
 import 'package:vyse_tv/data/playback/watch_progress.dart';
 import 'package:vyse_tv/data/profiles/profiles.dart';
 import 'package:vyse_tv/data/radio/radio_library.dart';
@@ -650,7 +649,6 @@ void main() {
         final captureRevs = <String, ValueNotifier<int>>{};
         final allKinds = [
           'manga_sites',
-          'novel_prefs',
           'live_fav',
           'iptv_settings',
           'iptv_portals',
@@ -699,7 +697,6 @@ void main() {
         MangaSites.debugReset();
         LiveFavorites.debugReset();
         await MangaSites.reload();
-        await NovelSourcesPrefs.reload();
         await LiveFavorites.reload();
         await IptvSettings.initialize();
         await RadioLibrary.reload();
@@ -708,9 +705,6 @@ void main() {
         final firstSite = MangaSites.all.first;
         await MangaSites.togglePin(firstSite);
         await MangaSites.setAdult(true);
-
-        await NovelSourcesPrefs.togglePin('novelupdates');
-        await NovelSourcesPrefs.setLang('ja');
 
         const favCh1 = FavoriteChannel(
           key: 'p1|101',
@@ -801,7 +795,6 @@ void main() {
 
         List<SyncSource> sourcesA() => [
           SyncSource(kind: 'manga_sites', snapshot: MangaSites.syncSnapshot, apply: MangaSites.syncApply, changes: MangaSites.changes, remoteWinsFirst: true),
-          SyncSource(kind: 'novel_prefs', snapshot: NovelSourcesPrefs.syncSnapshot, apply: NovelSourcesPrefs.syncApply, changes: NovelSourcesPrefs.changes, remoteWinsFirst: true),
           SyncSource(kind: 'live_fav', snapshot: LiveFavorites.syncSnapshot, apply: LiveFavorites.syncApply, changes: LiveFavorites.changes),
           SyncSource(kind: 'iptv_settings', snapshot: IptvSettings.syncSnapshot, apply: IptvSettings.syncApply, changes: IptvSettings.changeNotifier, remoteWinsFirst: true),
           SyncSource(kind: 'iptv_portals', snapshot: IptvStore.syncSnapshot, apply: IptvStore.syncApply, changes: IptvStore.changes),
@@ -835,7 +828,6 @@ void main() {
           SharedPreferences.setMockInitialValues({});
           MangaSites.debugReset();
           LiveFavorites.debugReset();
-          await NovelSourcesPrefs.reload();
           await IptvSettings.initialize();
           await RadioLibrary.reload();
           await MusicLibrary.reload();
@@ -843,9 +835,6 @@ void main() {
 
           for (final e in (captured['manga_sites'] ?? {}).entries) {
             await MangaSites.syncApply(e.key, e.value);
-          }
-          for (final e in (captured['novel_prefs'] ?? {}).entries) {
-            await NovelSourcesPrefs.syncApply(e.key, e.value);
           }
           for (final e in (captured['live_fav'] ?? {}).entries) {
             await LiveFavorites.syncApply(e.key, e.value);
@@ -881,8 +870,6 @@ void main() {
           // Assert every domain arrived cleanly on Device B
           expect(MangaSites.adult.value, isTrue);
           expect(MangaSites.pinned.value.contains(firstSite.id), isFalse);
-          expect(NovelSourcesPrefs.pinned.value, contains('novelupdates'));
-          expect(NovelSourcesPrefs.selectedLang.value, 'ja');
           expect(LiveFavorites.ids.value, containsAll([favCh1.key, favCh2.key]));
           expect(IptvSettings.enableSpotlight.value, isFalse);
           expect(IptvSettings.browserGridColumns.value, 6);

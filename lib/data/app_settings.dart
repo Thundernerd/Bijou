@@ -128,7 +128,7 @@ class AppSettings {
   static final addons = Setting<String>('addons.list', '[]');
   static final showAdultHomeCatalogs = Setting<bool>('addons.adultHome', true);
 
-  /// User Sources Only (Issue #5): hides built-in film, anime, manga, and novel scrapers so only
+  /// User Sources Only (Issue #5): hides built-in film, anime and manga scrapers so only
   /// user-installed JS plugins, Stremio addons, media servers, IPTV, and local libraries run.
   static const bool defaultUserSourcesOnly = bool.fromEnvironment('USER_SOURCES_ONLY');
   static final userSourcesOnly = Setting<bool>('sources.userOnly', defaultUserSourcesOnly);

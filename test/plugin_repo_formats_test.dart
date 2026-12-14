@@ -29,18 +29,25 @@ void main() {
   });
 
   test('a "plugins" list with urls is still a repo.json', () {
-    final r = parseRepoFile('{"name": "Novels", "plugins": [{"id": "nb", "name": "NovelBuddy", "url": "nb/nb.js", "novel": true}]}', '${_base}novels.json');
-    expect(r.plugins.single.url, '${_base}nb/nb.js');
-    expect(r.plugins.single.novel, isTrue);
+    final r = parseRepoFile('{"name": "Films", "plugins": [{"id": "fb", "name": "FilmBox", "url": "fb/fb.js"}]}', '${_base}films.json');
+    expect(r.plugins.single.url, '${_base}fb/fb.js');
     expect(r.plugins.single.scraper, isFalse);
+  });
+
+  test('a reading plugin in a repo.json is left out', () {
+    final r = parseRepoFile(
+      '{"name": "Mixed", "plugins": [{"id": "fb", "name": "FilmBox", "url": "fb/fb.js"}, {"id": "nb", "name": "NovelBuddy", "url": "nb/nb.js", "novel": true}, {"id": "ln", "name": "LN", "url": "ln/ln.js", "types": ["lightnovel"]}]}',
+      '${_base}mixed.json',
+    );
+    expect([for (final p in r.plugins) p.id], ['fb']);
   });
 
   final dir = Platform.environment['VYSE_EXT_DIR'];
   test('VyseTV-Extensions: every bundle reads', () {
-    for (final (file, want) in const [('manifest.json', 8), ('sfw.json', 5), ('shorts.json', 2), ('novels.json', 1)]) {
+    for (final (file, want) in const [('manifest.json', 8), ('sfw.json', 5), ('shorts.json', 2)]) {
       final r = parseRepoFile(File('$dir${Platform.pathSeparator}$file').readAsStringSync(), '$_base$file');
       // ignore: avoid_print
-      print('$file: "${r.name}" ${r.plugins.length} plugins: ${[for (final p in r.plugins) '${p.name}${p.comic ? ' (comic)' : ''}${p.novel ? ' (novel)' : ''} ${p.catalogs.length} catalogs'].join(', ')}');
+      print('$file: "${r.name}" ${r.plugins.length} plugins: ${[for (final p in r.plugins) '${p.name}${p.comic ? ' (comic)' : ''} ${p.catalogs.length} catalogs'].join(', ')}');
       expect(r.plugins.length, want, reason: file);
     }
   }, skip: dir == null ? 'set VYSE_EXT_DIR to read the live files' : false);

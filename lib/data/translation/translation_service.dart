@@ -3,8 +3,6 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
-import 'package:html/dom.dart' as dom;
-import 'package:html/parser.dart' as html_parser;
 import 'package:http/http.dart' as http;
 
 import '../../models/translation/translation_models.dart';
@@ -12,8 +10,8 @@ import 'local_llama_ffi.dart';
 import 'local_model_manager.dart';
 import 'translation_settings.dart';
 
-/// Core AI & Neural translation engine powering Novel chapters, selected text,
-/// synopses, and Vision-based Manga speech-bubble translation.
+/// Core AI & Neural translation engine powering selected text, synopses, and
+/// Vision-based Manga speech-bubble translation.
 class AiTranslationService {
   AiTranslationService({http.Client? client}) : _client = client ?? http.Client();
 
@@ -93,55 +91,6 @@ class AiTranslationService {
       onProgress?.call(start, total);
     }
     return out;
-  }
-
-  /// Translates an entire novel chapter's HTML content (or reuses cached blocks),
-  /// returning the aligned list of translated strings for translatable blocks.
-  Future<List<String>> translateNovelBlocks(
-    List<NovelBlockItem> blocks, {
-    required String chapterUrl,
-    TranslationProvider? providerOverride,
-    String? targetLangOverride,
-    bool forceRefresh = false,
-    void Function(int done, int total)? onProgress,
-  }) async {
-    await AiTranslationSettings.reloadIfNeeded();
-    final provider = providerOverride ?? AiTranslationSettings.provider.value;
-    final targetLang = targetLangOverride ?? AiTranslationSettings.targetLanguage.value;
-    final sourceLang = AiTranslationSettings.sourceLanguage.value;
-
-    final translatable = [for (final b in blocks) if (b.isTranslatable) b.text];
-    if (translatable.isEmpty) return const [];
-
-    if (!forceRefresh && chapterUrl.isNotEmpty) {
-      final cached = await TranslationCache.getNovelChapter(
-        chapterUrl,
-        targetLang: targetLang,
-        provider: provider,
-      );
-      if (cached != null && cached.length == translatable.length) {
-        onProgress?.call(translatable.length, translatable.length);
-        return cached;
-      }
-    }
-
-    final result = await translateBatch(
-      translatable,
-      provider: provider,
-      targetLang: targetLang,
-      sourceLang: sourceLang,
-      onProgress: onProgress,
-    );
-
-    if (chapterUrl.isNotEmpty && result.length == translatable.length) {
-      await TranslationCache.putNovelChapter(
-        chapterUrl,
-        targetLang: targetLang,
-        provider: provider,
-        translatedBlocks: result,
-      );
-    }
-    return result;
   }
 
   /// Translates dialogue bubbles on a manga page using a vision-capable provider.
@@ -248,7 +197,7 @@ class AiTranslationService {
       return _translateGoogleChunk(chunk, sourceLang: sourceLang, targetLang: targetLang);
     }
 
-    final systemPrompt = buildNovelSystemPrompt(
+    final systemPrompt = buildSystemPrompt(
       targetLanguage: languageNameForCode(targetLang),
       sourceLanguage: sourceLang == 'auto' ? null : languageNameForCode(sourceLang),
       style: AiTranslationSettings.stylePreset.value,
@@ -638,138 +587,8 @@ class AiTranslationService {
 
   // ── Pure, unit-tested helpers ──
 
-  /// Parses LNReader HTML into ordered structural blocks for translation & rendering.
-  static List<NovelBlockItem> extractChapterBlocks(String html, {String baseSite = ''}) {
-    final clean = html.trim();
-    if (clean.isEmpty) return const [];
-    final doc = html_parser.parse(clean);
-    final root = doc.body;
-    if (root == null) return const [];
-
-    final blocks = <NovelBlockItem>[];
-    final inlineBuf = StringBuffer();
-
-    void flushInline() {
-      final txt = inlineBuf.toString().replaceAll(RegExp(r'[ \t]+\n|\n[ \t]+'), '\n').trim();
-      inlineBuf.clear();
-      if (txt.isNotEmpty) {
-        blocks.add(NovelBlockItem(kind: NovelBlockKind.paragraph, text: txt));
-      }
-    }
-
-    String extractInlineText(dom.Node node) {
-      if (node is dom.Text) return node.text.replaceAll(RegExp(r'\s+'), ' ');
-      if (node is! dom.Element) return '';
-      final tag = node.localName?.toLowerCase() ?? '';
-      if (tag == 'script' || tag == 'style' || tag == 'noscript') return '';
-      if (tag == 'br') return '\n';
-      return [for (final c in node.nodes) extractInlineText(c)].join();
-    }
-
-    void visit(dom.Node node) {
-      if (node is dom.Text) {
-        final t = node.text.replaceAll(RegExp(r'\s+'), ' ');
-        if (t.trim().isNotEmpty || inlineBuf.isNotEmpty) {
-          inlineBuf.write(t);
-        }
-        return;
-      }
-      if (node is! dom.Element) return;
-      final tag = node.localName?.toLowerCase() ?? '';
-      if (tag == 'script' || tag == 'style' || tag == 'noscript') return;
-
-      if (tag == 'img') {
-        flushInline();
-        final rawSrc = (node.attributes['src'] ?? node.attributes['data-src'] ?? '').trim();
-        if (rawSrc.isNotEmpty) {
-          final resolved = baseSite.isNotEmpty ? (Uri.tryParse(baseSite)?.resolve(rawSrc).toString() ?? rawSrc) : rawSrc;
-          blocks.add(NovelBlockItem(kind: NovelBlockKind.image, imageUrl: resolved));
-        }
-        return;
-      }
-
-      if (tag == 'hr') {
-        flushInline();
-        blocks.add(const NovelBlockItem(kind: NovelBlockKind.divider));
-        return;
-      }
-
-      if (tag == 'h1' || tag == 'h2' || tag == 'h3' || tag == 'h4' || tag == 'h5' || tag == 'h6') {
-        flushInline();
-        final t = extractInlineText(node).trim();
-        if (t.isNotEmpty) {
-          final kind = tag == 'h1'
-              ? NovelBlockKind.heading1
-              : (tag == 'h2' ? NovelBlockKind.heading2 : NovelBlockKind.heading3);
-          blocks.add(NovelBlockItem(kind: kind, text: t));
-        }
-        return;
-      }
-
-      if (tag == 'blockquote') {
-        flushInline();
-        final q = extractInlineText(node).trim();
-        if (q.isNotEmpty) blocks.add(NovelBlockItem(kind: NovelBlockKind.quote, text: q));
-        return;
-      }
-
-      if (tag == 'pre') {
-        flushInline();
-        final code = node.text.trimRight();
-        if (code.isNotEmpty) blocks.add(NovelBlockItem(kind: NovelBlockKind.code, text: code));
-        return;
-      }
-
-      if (tag == 'ul' || tag == 'ol') {
-        flushInline();
-        var num = 1;
-        for (final li in node.children.where((c) => c.localName?.toLowerCase() == 'li')) {
-          final txt = extractInlineText(li).trim();
-          if (txt.isEmpty) continue;
-          final prefix = tag == 'ol' ? '${num++}. ' : '• ';
-          blocks.add(NovelBlockItem(kind: NovelBlockKind.listItem, text: '$prefix$txt'));
-        }
-        return;
-      }
-
-      if (tag == 'p' || tag == 'div' || tag == 'section' || tag == 'article') {
-        const containerTags = {'p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'pre', 'ul', 'ol', 'hr', 'img'};
-        final hasNested = node.children.any((c) => containerTags.contains(c.localName?.toLowerCase()));
-        if (hasNested) {
-          flushInline();
-          for (final child in node.nodes) {
-            visit(child);
-          }
-          flushInline();
-        } else {
-          flushInline();
-          final txt = extractInlineText(node).trim();
-          if (txt.isNotEmpty) {
-            blocks.add(NovelBlockItem(kind: NovelBlockKind.paragraph, text: txt));
-          }
-        }
-        return;
-      }
-
-      inlineBuf.write(extractInlineText(node));
-    }
-
-    for (final child in root.nodes) {
-      visit(child);
-    }
-    flushInline();
-
-    if (blocks.isEmpty && clean.isNotEmpty) {
-      final fallback = clean.replaceAll(RegExp(r'<[^>]+>'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
-      if (fallback.isNotEmpty) {
-        blocks.add(NovelBlockItem(kind: NovelBlockKind.paragraph, text: fallback));
-      }
-    }
-    return blocks;
-  }
-
-  /// Builds the system instruction for LLM novel/prose translation.
-  static String buildNovelSystemPrompt({
+  /// Builds the system instruction for LLM prose translation.
+  static String buildSystemPrompt({
     required String targetLanguage,
     String? sourceLanguage,
     required TranslationStylePreset style,
@@ -777,7 +596,7 @@ class AiTranslationService {
     String customPrompt = '',
   }) {
     final buf = StringBuffer()
-      ..writeln('You are an expert literary translator specializing in light novels and web fiction.')
+      ..writeln('You are an expert literary translator.')
       ..writeln(
         sourceLanguage == null || sourceLanguage.isEmpty
             ? 'Translate each numbered XML segment accurately and naturally into $targetLanguage.'

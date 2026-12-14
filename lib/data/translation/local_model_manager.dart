@@ -33,7 +33,7 @@ class LocalGgufModel {
   }
 }
 
-/// Curated Hugging Face GGUF models verified for multilingual novel & dialogue translation.
+/// Curated Hugging Face GGUF models verified for multilingual prose & dialogue translation.
 const kRecommendedGgufModels = <LocalGgufModel>[
   LocalGgufModel(
     id: 'qwen2.5-0.5b-instruct-q4_k_m',

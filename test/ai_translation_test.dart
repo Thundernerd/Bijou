@@ -17,38 +17,6 @@ import 'package:vyse_tv/models/translation/translation_models.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  group('HTML chapter block extraction', () {
-    test('extracts headings, paragraphs, images, quotes, lists, and ignores scripts', () {
-      const html = '''
-        <script>var bad = true;</script>
-        <h1>Chapter 1: Awakening</h1>
-        <p>First line.<br>Second line.</p>
-        <blockquote>Ancient voice echoed.</blockquote>
-        <ul><li>Sword</li><li>Shield</li></ul>
-        <img data-src="/art/ch1.png" />
-        <hr />
-        <p>Final paragraph.</p>
-      ''';
-
-      final blocks = AiTranslationService.extractChapterBlocks(html, baseSite: 'https://novel.example/read/1');
-      expect(blocks.map((b) => b.kind).toList(), [
-        NovelBlockKind.heading1,
-        NovelBlockKind.paragraph,
-        NovelBlockKind.quote,
-        NovelBlockKind.listItem,
-        NovelBlockKind.listItem,
-        NovelBlockKind.image,
-        NovelBlockKind.divider,
-        NovelBlockKind.paragraph,
-      ]);
-      expect(blocks[0].text, 'Chapter 1: Awakening');
-      expect(blocks[1].text, 'First line.\nSecond line.');
-      expect(blocks[5].imageUrl, 'https://novel.example/art/ch1.png');
-      expect(blocks[5].isTranslatable, isFalse);
-      expect(blocks[6].isTranslatable, isFalse);
-    });
-  });
-
   group('XML batch builder & parser', () {
     test('builds indexed XML and parses code-fenced + unescaped output cleanly', () {
       final batch = AiTranslationService.buildXmlPromptBatch(['A & B', '<Hero> smiled']);
@@ -133,24 +101,11 @@ void main() {
       expect(AiTranslationSettings.glossary.value.single.target, 'Ядро Маны');
       expect(AiTranslationSettings.apiKeyFor(TranslationProvider.openRouter), 'or-test-key');
 
-      await TranslationCache.putNovelChapter(
-        'https://ch/1',
-        targetLang: 'ru',
-        provider: TranslationProvider.openRouter,
-        translatedBlocks: ['Глава 1'],
-      );
-      final hit = await TranslationCache.getNovelChapter(
-        'https://ch/1',
-        targetLang: 'ru',
-        provider: TranslationProvider.openRouter,
-      );
-      expect(hit, ['Глава 1']);
-
       expect(Profiles.mine('ai_trans.provider'), isTrue);
       expect(Profiles.mine('ai_trans.glossary'), isTrue);
     });
 
-    test('translates novel blocks via MockClient (OpenAI-compatible) and manga vision via Gemini', () async {
+    test('translates text via MockClient (OpenAI-compatible) and manga vision via Gemini', () async {
       await AiTranslationSettings.setApiKey(TranslationProvider.openAi, 'sk-mock');
       await AiTranslationSettings.setApiKey(TranslationProvider.gemini, 'gem-mock');
       await AiTranslationSettings.setTargetLanguage('en');
@@ -188,12 +143,12 @@ void main() {
       });
 
       final svc = AiTranslationService(client: mock);
-      final novelOut = await svc.translateBatch(
+      final textOut = await svc.translateBatch(
         const ['勇者は剣を抜いた。'],
         provider: TranslationProvider.openAi,
         targetLang: 'en',
       );
-      expect(novelOut, ['The hero drew his blade.']);
+      expect(textOut, ['The hero drew his blade.']);
 
       await AiTranslationSettings.setProvider(TranslationProvider.gemini);
       final mangaRes = await svc.translateMangaPage(

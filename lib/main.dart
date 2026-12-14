@@ -16,9 +16,7 @@ import 'data/playback/now_playing.dart';
 import 'data/usage/usage_count.dart';
 import 'data/manga/manga_library.dart' show MangaFavorites, MangaHistory;
 import 'data/manga/sites/site_list.dart' show MangaSites;
-import 'data/merge/cross_source_merge.dart' show MergedMangaLinks, MergedNovelLinks;
-import 'data/novel/local_epub.dart';
-import 'data/novel/novel_library.dart' show NovelFavorites, NovelHistory, NovelReaderSettings, NovelSourcesPrefs;
+import 'data/merge/cross_source_merge.dart' show MergedMangaLinks;
 import 'data/radio/radio_library.dart' show RadioLibrary;
 import 'data/translation/local_model_manager.dart' show LocalModelManager;
 import 'data/translation/translation_settings.dart' show AiTranslationSettings;
@@ -105,7 +103,6 @@ Future<void> main() async {
     StartLog.failed('the start', e, s);
   }
   NetImage.headersFor = MangaSites.headersFor;
-  NetImage.localFile = LocalEpubs.fileFor; // (pictures of an EPUB of your own)
   runApp(const VyseApp());
   // game controllers, as the remote's keys (Settings can turn them off)
   Gamepad.instance.start();
@@ -181,11 +178,6 @@ Future<void> _prepare() async {
     UpNext.initialize(), // Continue watching's next episodes, as last found
     MyList.initialize(),
     MusicLibrary.initialize(),
-    NovelFavorites.reload(),
-    LocalEpubs.initialize(), // (EPUB books of your own, for Novels)
-    NovelSourcesPrefs.reload(),
-    NovelReaderSettings.reload(),
-    MergedNovelLinks.reload(),
     MergedMangaLinks.reload(),
     RadioLibrary.reload(),
     AiTranslationSettings.reload(),
@@ -243,21 +235,6 @@ Future<void> _prepare() async {
       changes: MangaSites.changes,
       remoteWinsFirst: true,
     ),
-    SyncSource(kind: 'novel_fav', snapshot: NovelFavorites.syncSnapshot, apply: NovelFavorites.syncApply, changes: NovelFavorites.items),
-    SyncSource(
-      kind: 'novel_read',
-      snapshot: NovelHistory.syncSnapshot,
-      apply: NovelHistory.syncApply,
-      changes: NovelHistory.revision,
-      timeOf: (d) => (d['t'] as num?)?.toInt(),
-    ),
-    SyncSource(
-      kind: 'novel_prefs',
-      snapshot: NovelSourcesPrefs.syncSnapshot,
-      apply: NovelSourcesPrefs.syncApply,
-      changes: NovelSourcesPrefs.changes,
-      remoteWinsFirst: true,
-    ),
     SyncSource(kind: 'live_fav', snapshot: LiveFavorites.syncSnapshot, apply: LiveFavorites.syncApply, changes: LiveFavorites.changes),
     SyncSource(
       kind: 'iptv_settings',
@@ -271,7 +248,6 @@ Future<void> _prepare() async {
     SyncSource(kind: 'radio_fav', snapshot: RadioLibrary.syncSnapshot, apply: RadioLibrary.syncApply, changes: RadioLibrary.favorites),
     SyncSource(kind: 'radio_custom', snapshot: RadioLibrary.syncCustomSnapshot, apply: RadioLibrary.syncCustomApply, changes: RadioLibrary.custom),
     SyncSource(kind: 'radio_recents', snapshot: RadioLibrary.syncRecentsSnapshot, apply: RadioLibrary.syncRecentsApply, changes: RadioLibrary.recents),
-    SyncSource(kind: 'novel_merged', snapshot: MergedNovelLinks.syncSnapshot, apply: MergedNovelLinks.syncApply, changes: MergedNovelLinks.revision),
     SyncSource(kind: 'manga_merged', snapshot: MergedMangaLinks.syncSnapshot, apply: MergedMangaLinks.syncApply, changes: MergedMangaLinks.revision),
     SyncSource(
       kind: 'audiobooks',

@@ -14,8 +14,6 @@ class AiTranslationSettings {
   static const _keyTargetLang = 'ai_trans.target_lang';
   static const _keySourceLang = 'ai_trans.source_lang';
   static const _keyStyle = 'ai_trans.style';
-  static const _keyNovelView = 'ai_trans.novel_view';
-  static const _keyAutoNovels = 'ai_trans.auto_novels';
   static const _keyMangaOverlay = 'ai_trans.manga_overlay';
   static const _keyCustomPrompt = 'ai_trans.custom_prompt';
   static const _keyGlossary = 'ai_trans.glossary';
@@ -31,8 +29,6 @@ class AiTranslationSettings {
   static final targetLanguage = ValueNotifier<String>('en');
   static final sourceLanguage = ValueNotifier<String>('auto');
   static final stylePreset = ValueNotifier<TranslationStylePreset>(TranslationStylePreset.professional);
-  static final novelViewMode = ValueNotifier<NovelTranslationViewMode>(NovelTranslationViewMode.translated);
-  static final autoTranslateNovels = ValueNotifier<bool>(false);
   static final showMangaOverlay = ValueNotifier<bool>(true);
   static final customPrompt = ValueNotifier<String>('');
   static final glossary = ValueNotifier<List<GlossaryEntry>>(const []);
@@ -59,8 +55,6 @@ class AiTranslationSettings {
       targetLanguage.value = prefs.getString(_keyTargetLang) ?? 'en';
       sourceLanguage.value = prefs.getString(_keySourceLang) ?? 'auto';
       stylePreset.value = TranslationStylePreset.fromId(prefs.getString(_keyStyle));
-      novelViewMode.value = NovelTranslationViewMode.fromName(prefs.getString(_keyNovelView));
-      autoTranslateNovels.value = prefs.getBool(_keyAutoNovels) ?? false;
       showMangaOverlay.value = prefs.getBool(_keyMangaOverlay) ?? true;
       customPrompt.value = prefs.getString(_keyCustomPrompt) ?? '';
       glossary.value = decodeGlossaryList(prefs.getString(_keyGlossary));
@@ -133,20 +127,6 @@ class AiTranslationSettings {
     stylePreset.value = style;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_keyStyle, style.id);
-  }
-
-  static Future<void> setNovelViewMode(NovelTranslationViewMode mode) async {
-    await _ensureLoaded();
-    novelViewMode.value = mode;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_keyNovelView, mode.name);
-  }
-
-  static Future<void> setAutoTranslateNovels(bool enabled) async {
-    await _ensureLoaded();
-    autoTranslateNovels.value = enabled;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_keyAutoNovels, enabled);
   }
 
   static Future<void> setShowMangaOverlay(bool enabled) async {
@@ -252,8 +232,6 @@ class AiTranslationSettings {
       'targetLanguage': targetLanguage.value,
       'sourceLanguage': sourceLanguage.value,
       'stylePreset': stylePreset.value.id,
-      'novelViewMode': novelViewMode.value.name,
-      'autoTranslateNovels': autoTranslateNovels.value,
       'showMangaOverlay': showMangaOverlay.value,
       'customPrompt': customPrompt.value,
       'temperature': temperature.value,
@@ -271,8 +249,6 @@ class AiTranslationSettings {
     if (data['targetLanguage'] is String) await setTargetLanguage(data['targetLanguage'] as String);
     if (data['sourceLanguage'] is String) await setSourceLanguage(data['sourceLanguage'] as String);
     if (data['stylePreset'] is String) await setStylePreset(TranslationStylePreset.fromId(data['stylePreset'] as String));
-    if (data['novelViewMode'] is String) await setNovelViewMode(NovelTranslationViewMode.fromName(data['novelViewMode'] as String));
-    if (data['autoTranslateNovels'] is bool) await setAutoTranslateNovels(data['autoTranslateNovels'] as bool);
     if (data['showMangaOverlay'] is bool) await setShowMangaOverlay(data['showMangaOverlay'] as bool);
     if (data['customPrompt'] is String) await setCustomPrompt(data['customPrompt'] as String);
     if (data['temperature'] is num) await setTemperature((data['temperature'] as num).toDouble());
@@ -347,48 +323,12 @@ class AiTranslationSettings {
   }
 }
 
-/// Bounded persistent cache for translated novel chapters and manga vision pages.
+/// Bounded persistent cache for translated manga vision pages.
 class TranslationCache {
   TranslationCache._();
 
-  static const _novelCacheKey = 'ai_trans.cache_novels';
   static const _mangaCacheKey = 'ai_trans.cache_manga';
-  static const _maxNovelEntries = 30;
   static const _maxMangaEntries = 60;
-
-  static Future<List<String>?> getNovelChapter(
-    String chapterUrl, {
-    required String targetLang,
-    required TranslationProvider provider,
-  }) async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final map = _readMap(prefs.getString(_novelCacheKey));
-      final key = '$chapterUrl|${provider.id}|$targetLang';
-      final entry = map[key];
-      if (entry is List) return [for (final s in entry) '$s'];
-    } catch (_) {}
-    return null;
-  }
-
-  static Future<void> putNovelChapter(
-    String chapterUrl, {
-    required String targetLang,
-    required TranslationProvider provider,
-    required List<String> translatedBlocks,
-  }) async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final map = _readMap(prefs.getString(_novelCacheKey));
-      final key = '$chapterUrl|${provider.id}|$targetLang';
-      map.remove(key);
-      map[key] = translatedBlocks;
-      while (map.length > _maxNovelEntries) {
-        map.remove(map.keys.first);
-      }
-      await prefs.setString(_novelCacheKey, jsonEncode(map));
-    } catch (_) {}
-  }
 
   static Future<List<MangaTranslatedRegion>?> getMangaPage(
     String pageUrl, {
@@ -430,7 +370,6 @@ class TranslationCache {
   static Future<void> clearAll() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.remove(_novelCacheKey);
       await prefs.remove(_mangaCacheKey);
     } catch (_) {}
   }

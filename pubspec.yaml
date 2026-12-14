@@ -1,5 +1,5 @@
 name: vyse_tv
-description: "VyseTV - multi-device movies, anime, manga, novels and reels"
+description: "VyseTV - multi-device movies, anime, manga and reels"
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -54,9 +54,6 @@ dependencies:
   uuid: ^4.6.0
   web_socket_channel: ^3.0.1
   xml: ^7.0.1
-  # EPUB books of your own in Novels are zip files (lib/data/novel/local_epub.dart); it was
-  # already here, brought in by other packages
-  archive: ^4.0.0
   wakelock_plus: ^1.3.3 # keeps the screen on during playback (media_kit used to)
   http: ^1.6.0
   cached_network_image: ^4.0.6

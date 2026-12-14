@@ -560,7 +560,6 @@ class VyseBackupService {
   static const _singletonKinds = <String>{
     'settings',
     'iptv_settings',
-    'novel_prefs',
   };
 
   Directory? _testFolder;

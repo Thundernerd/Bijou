@@ -6,13 +6,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../models/manga/manga.dart';
 import '../../models/manga/manga_chapter.dart';
-import '../../models/novel/novel.dart';
 import '../../services/manga/manga_service.dart';
 import '../app_settings.dart';
 import '../manga/plugin_comics.dart';
 import '../manga/sites/site_comics.dart';
 import '../manga/sites/site_list.dart';
-import '../novel/novel_plugins.dart';
 
 /// Canonical title normalization for cross-source matching: strips edition/format tags,
 /// punctuation, leading articles, and whitespace so different scrapers match cleanly.
@@ -20,7 +18,7 @@ String normalizeTitleKey(String raw) {
   var s = raw.toLowerCase().trim();
   if (s.isEmpty) return '';
   s = s.replaceAll(RegExp(r'\([^)]*\)|\[[^\]]*\]|\{[^}]*\}'), ' ');
-  s = s.replaceAll(RegExp(r'\b(light novel|web novel|wn|ln|novel|manga|manhwa|manhua|official)\b'), ' ');
+  s = s.replaceAll(RegExp(r'\b(manga|manhwa|manhua|official)\b'), ' ');
   s = s.replaceAll(RegExp(r'[^a-z0-9]+'), '');
   if (s.startsWith('the') && s.length > 5) s = s.substring(3);
   return s;
@@ -125,29 +123,6 @@ double? _extractChapterNum(String? label) {
   return double.tryParse(m.group(1) ?? m.group(2) ?? '');
 }
 
-int bestMatchingNovelChapterIndex(
-  List<NovelChapter> chapters, {
-  String? previousName,
-  double? previousNumber,
-  int fallbackIndex = 0,
-}) {
-  if (chapters.isEmpty) return 0;
-  final targetNum = previousNumber ?? _extractChapterNum(previousName);
-  if (targetNum != null) {
-    for (var i = 0; i < chapters.length; i++) {
-      final n = chapters[i].chapterNumber ?? _extractChapterNum(chapters[i].name);
-      if (n != null && (n - targetNum).abs() < 0.01) return i;
-    }
-  }
-  final cleanPrev = normalizeTitleKey(previousName ?? '');
-  if (cleanPrev.isNotEmpty) {
-    for (var i = 0; i < chapters.length; i++) {
-      if (normalizeTitleKey(chapters[i].name) == cleanPrev) return i;
-    }
-  }
-  return fallbackIndex.clamp(0, chapters.length - 1);
-}
-
 int bestMatchingMangaChapterIndex(
   List<MangaChapter> chapters, {
   String? previousLabel,
@@ -169,143 +144,6 @@ int bestMatchingMangaChapterIndex(
     }
   }
   return fallbackIndex.clamp(0, chapters.length - 1);
-}
-
-/// Persisted mirror links for Light Novels (`novel.merged`, synced across devices via `novel_merged`).
-abstract final class MergedNovelLinks {
-  static const _key = 'novel.merged';
-  static final revision = ValueNotifier(0);
-  static Map<String, List<Novel>> _map = {};
-
-  static List<Novel> linksFor(String primaryId) => List.unmodifiable(_map[primaryId] ?? const []);
-
-  static Future<void> reload() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_key);
-    if (raw == null || raw.isEmpty) {
-      _map = {};
-      revision.value++;
-      return;
-    }
-    try {
-      final decoded = jsonDecode(raw);
-      if (decoded is! Map) {
-        _map = {};
-      } else {
-        final next = <String, List<Novel>>{};
-        for (final e in decoded.entries) {
-          if (e.value is! List) continue;
-          final list = [for (final x in e.value as List) ?Novel.fromJson(x)];
-          if (list.isNotEmpty) next['${e.key}'] = list;
-        }
-        _map = next;
-      }
-    } catch (_) {
-      _map = {};
-    }
-    revision.value++;
-  }
-
-  static Future<void> _save() async {
-    final prefs = await SharedPreferences.getInstance();
-    final out = <String, Object?>{
-      for (final e in _map.entries)
-        if (e.value.isNotEmpty) e.key: [for (final n in e.value) n.toJson()],
-    };
-    await prefs.setString(_key, jsonEncode(out));
-  }
-
-  static Future<void> setLinks(String primaryId, List<Novel> mirrors) async {
-    final dedup = <String, Novel>{};
-    for (final m in mirrors) {
-      if (m.id != primaryId) dedup[m.id] = m;
-    }
-    if (dedup.isEmpty) {
-      _map.remove(primaryId);
-    } else {
-      _map[primaryId] = dedup.values.toList();
-    }
-    await _save();
-    revision.value++;
-  }
-
-  static Future<void> mergeAutoMirrors(String primaryId, List<Novel> mirrors) async {
-    if (mirrors.isEmpty) return;
-    final cur = {for (final n in linksFor(primaryId)) n.id: n};
-    var changed = false;
-    for (final m in mirrors) {
-      if (m.id == primaryId || cur.containsKey(m.id)) continue;
-      cur[m.id] = m;
-      changed = true;
-    }
-    if (!changed) return;
-    await setLinks(primaryId, cur.values.toList());
-  }
-
-  static Future<void> addLink(String primaryId, Novel mirror) => setLinks(primaryId, [...linksFor(primaryId), mirror]);
-
-  static Future<void> removeLink(String primaryId, String mirrorId) =>
-      setLinks(primaryId, [for (final n in linksFor(primaryId)) if (n.id != mirrorId) n]);
-
-  /// Searches up to 8 enabled/recommended LN sources for alternate editions matching [query].
-  static Future<List<Novel>> searchCandidates(
-    Novel target, {
-    String? query,
-    List<NovelSource>? pool,
-  }) async {
-    final q = (query ?? target.title).trim();
-    if (q.isEmpty) return const [];
-    final all = pool ?? await NovelPlugins.sources();
-    final ranked = <NovelSource>[
-      ...all.where((s) => s.lang.toLowerCase().contains('en')),
-      ...all.where((s) => !s.lang.toLowerCase().contains('en')),
-    ];
-    final picked = <NovelSource>[];
-    final seen = <String>{'${target.sourceRepo}|${target.sourcePluginId}'};
-    for (final s in ranked) {
-      if (seen.add('${s.repoUrl}|${s.pluginId}')) picked.add(s);
-      if (picked.length >= 8) break;
-    }
-
-    final found = <Novel>[];
-    await Future.wait([
-      for (final s in picked)
-        NovelPlugins.search(s, q, page: 1)
-            .timeout(const Duration(seconds: 6))
-            .then((list) => found.addAll(list.take(4)))
-            .catchError((Object _) {}),
-    ]);
-
-    final targetNorm = normalizeTitleKey(target.title);
-    found.sort((a, b) {
-      final am = normalizeTitleKey(a.title) == targetNorm ? 0 : 1;
-      final bm = normalizeTitleKey(b.title) == targetNorm ? 0 : 1;
-      return am.compareTo(bm);
-    });
-    return found;
-  }
-
-  // ── account sync ──
-
-  static Future<Map<String, Map<String, dynamic>>> syncSnapshot() async => {
-    for (final e in _map.entries)
-      e.key: {'items': [for (final n in e.value) n.toJson()]},
-  };
-
-  static Future<void> syncApply(String id, Map<String, dynamic>? data) async {
-    if (data == null || data['items'] is! List) {
-      _map.remove(id);
-    } else {
-      final list = [for (final x in data['items'] as List) ?Novel.fromJson(x)];
-      if (list.isEmpty) {
-        _map.remove(id);
-      } else {
-        _map[id] = list;
-      }
-    }
-    await _save();
-    revision.value++;
-  }
 }
 
 /// Persisted mirror links for Manga (`manga.merged`, synced across devices via `manga_merged`).

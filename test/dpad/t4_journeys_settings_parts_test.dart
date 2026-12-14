@@ -76,7 +76,7 @@ void main() {
       'Account': ['Profile and sign-in'],
       'Playback': ['Subtitles'],
       'Sources': ['Built-in sources', 'Addons', 'Debrid', 'Usenet', 'Telegram'],
-      'Reading': ['WebNovel reader', 'AI translation'],
+      'Reading': ['AI translation'],
       'Devices & backup': ['LAN Sync', 'Backup & Restore'],
       'About': ['About VyseTV', 'Danger zone'],
     };

@@ -4,49 +4,13 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vyse_tv/core/nav.dart';
 import 'package:vyse_tv/data/radio/radio_player.dart';
-import 'package:vyse_tv/screens/novel/novel_details_page.dart';
-import 'package:vyse_tv/screens/novel/novel_reader_page.dart';
-import 'package:vyse_tv/screens/novel/novel_sources_page.dart';
-import 'package:vyse_tv/screens/novel/novels_page.dart';
 import 'package:vyse_tv/screens/profile/profile_page.dart';
 import 'package:vyse_tv/screens/radio/radio_page.dart';
 
 import '../harness.dart';
 import 'fake_fork.dart';
 import 'phase8_pages.dart' show movedTabs, openProfile, openSettings;
-
-/// Opens the Novels tab's page and lets its sliders load.
-Future<void> openNovels(WidgetTester t, {String? query}) async {
-  await Bed.push(t, NovelsPage(initialQuery: query));
-  await Bed.realIo(t, until: () => find.textContaining('Novel Fire').evaluate().isNotEmpty);
-  await Bed.settle(t);
-}
-
-/// One source on its own (a slider's See all).
-Future<void> openNovelSource(WidgetTester t) async {
-  await Bed.push(t, NovelsPage(source: fakeNovelSources.first));
-  await Bed.realIo(t, until: () => find.text('Shadow Slave').evaluate().isNotEmpty);
-  await Bed.settle(t);
-}
-
-/// A novel's page: the one being read (chapter 7), its chapters loaded.
-Future<void> openNovelDetails(WidgetTester t) async {
-  await Bed.push(t, NovelDetailsPage(novel: fakeNovel(index: 1)));
-  await Bed.realIo(t, until: () => find.textContaining('chapters').evaluate().isNotEmpty);
-  await Bed.settle(t);
-}
-
-/// The reader on chapter 7, over the whole app as the details page opens it.
-Future<void> openNovelReader(WidgetTester t) async {
-  unawaited(rootNavigatorKey.currentState!.push(ShellRoute<void>(
-    child: NovelReaderPage(novel: fakeNovel(index: 1), source: fakeNovelSources.first, chapters: fakeChapters(), initialChapterIndex: 6),
-  )));
-  await Bed.settle(t);
-  await Bed.realIo(t, until: () => find.textContaining('Paragraph 1.').evaluate().isNotEmpty);
-  await Bed.settle(t);
-}
 
 /// Radio, its stations loaded.
 Future<void> openRadio(WidgetTester t) async {
@@ -63,37 +27,6 @@ Future<void> tapOn(WidgetTester t, Finder finder) async {
 
 /// Every page and sheet, by name, for pictures.
 final Map<String, Future<void> Function(WidgetTester t)> forkLooks = {
-  'novels': (t) => openNovels(t),
-  'novels_search': (t) => openNovels(t, query: 'shadow'),
-  'novel_source': openNovelSource,
-  'novel_filters': (t) async {
-    await openNovelSource(t);
-    await tapOn(t, find.text('Filters'));
-  },
-  'novel_sources': (t) async {
-    await Bed.push(t, const NovelSourcesPage());
-    await Bed.settle(t);
-  },
-  'novel_details': openNovelDetails,
-  'novel_mirrors': (t) async {
-    await openNovelDetails(t);
-    await tapOn(t, find.text('Find mirrors'));
-    await Bed.realIo(t);
-    await Bed.settle(t);
-  },
-  'novel_reader': openNovelReader,
-  'novel_reader_chapters': (t) async {
-    await openNovelReader(t);
-    await tapOn(t, find.byTooltip('Chapters'));
-  },
-  'novel_reader_settings': (t) async {
-    await openNovelReader(t);
-    await tapOn(t, find.byTooltip('Reader settings'));
-  },
-  'novel_reader_translation': (t) async {
-    await openNovelReader(t);
-    await tapOn(t, find.byTooltip('AI translation'));
-  },
   'radio': openRadio,
   'radio_playing': (t) async {
     showFakeStation();

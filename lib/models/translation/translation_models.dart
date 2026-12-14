@@ -15,7 +15,7 @@ enum TranslationProvider {
   gemini(
     id: 'gemini',
     label: 'Google Gemini',
-    subtitle: 'Best overall for novels & manga vision bubbles',
+    subtitle: 'Best overall, with manga vision bubbles',
     requiresKey: true,
     supportsVision: true,
     defaultModel: 'gemini-2.5-flash',
@@ -195,23 +195,6 @@ enum TranslationStylePreset {
   }
 }
 
-/// How translated novel chapters display inside NovelReaderPage.
-enum NovelTranslationViewMode {
-  translated('Translated'),
-  bilingual('Bilingual'),
-  original('Original');
-
-  const NovelTranslationViewMode(this.label);
-  final String label;
-
-  static NovelTranslationViewMode fromName(String? raw) {
-    for (final v in values) {
-      if (v.name == raw) return v;
-    }
-    return NovelTranslationViewMode.translated;
-  }
-}
-
 /// Persistent glossary mapping for keeping character names, titles, and terms uniform.
 class GlossaryEntry {
   const GlossaryEntry({required this.source, required this.target});
@@ -261,38 +244,6 @@ class MangaTranslatedRegion {
         xmax: ((j['xmax'] as num?)?.toInt() ?? 100).clamp(60, 1000),
         text: '${j['text'] ?? ''}'.trim(),
       );
-}
-
-/// Type of structural block inside a parsed novel chapter.
-enum NovelBlockKind {
-  heading1,
-  heading2,
-  heading3,
-  paragraph,
-  quote,
-  code,
-  listItem,
-  image,
-  divider,
-}
-
-/// Parsed structural unit of an LNReader HTML chapter for clean translation & rendering.
-class NovelBlockItem {
-  const NovelBlockItem({
-    required this.kind,
-    this.text = '',
-    this.imageUrl,
-  });
-
-  final NovelBlockKind kind;
-  final String text;
-  final String? imageUrl;
-
-  bool get isTranslatable =>
-      kind != NovelBlockKind.image &&
-      kind != NovelBlockKind.divider &&
-      kind != NovelBlockKind.code &&
-      text.trim().isNotEmpty;
 }
 
 /// Result wrapper for manga vision translation.

@@ -17,8 +17,7 @@ import '../../data/catalog/tmdb.dart' show MyList;
 import '../../data/live_tv/live_favorites.dart';
 import '../../data/manga/manga_library.dart' show MangaFavorites, MangaHistory;
 import '../../data/manga/sites/site_list.dart' show MangaSites;
-import '../../data/merge/cross_source_merge.dart' show MergedMangaLinks, MergedNovelLinks;
-import '../../data/novel/novel_library.dart' show NovelFavorites, NovelHistory, NovelReaderSettings, NovelSourcesPrefs;
+import '../../data/merge/cross_source_merge.dart' show MergedMangaLinks;
 import '../../data/radio/radio_library.dart' show RadioLibrary;
 import '../../data/radio/radio_player.dart' show RadioPlayer;
 import '../../data/translation/translation_settings.dart' show AiTranslationSettings;
@@ -61,10 +60,6 @@ Future<void> switchProfile(String id) async {
       MusicLibrary.reload(),
       MangaFavorites.reload(),
       MangaSites.reload(),
-      NovelFavorites.reload(),
-      NovelSourcesPrefs.reload(),
-      NovelReaderSettings.reload(),
-      MergedNovelLinks.reload(),
       MergedMangaLinks.reload(),
       RadioLibrary.reload(),
       AiTranslationSettings.reload(),
@@ -73,7 +68,6 @@ Future<void> switchProfile(String id) async {
       TrackerHub.reload(),
     ].map((f) => f.catchError((Object _) {})));
     MangaHistory.reload();
-    NovelHistory.reload();
   } finally {
     AccountSync.resume();
     await LanBubbleSync.resume();

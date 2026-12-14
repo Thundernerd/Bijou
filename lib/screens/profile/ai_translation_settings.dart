@@ -4,7 +4,7 @@ part of 'profile_page.dart';
 //
 // Settings → AI Translation: configures multi-provider AI & neural machine
 // translation (Google Translate, Gemini, OpenAI/compatible, OpenRouter,
-// DeepSeek, Mistral, NVIDIA NIM, Ollama) for Novel chapters, Manga vision
+// DeepSeek, Mistral, NVIDIA NIM, Ollama) for Manga vision
 // bubble overlays, and synopses. API keys live in platform secure storage;
 // preferences and glossary swap per profile (`ai_trans.*`).
 
@@ -165,8 +165,6 @@ class _AiTranslationTabState extends State<_AiTranslationTab> {
         AiTranslationSettings.targetLanguage,
         AiTranslationSettings.sourceLanguage,
         AiTranslationSettings.stylePreset,
-        AiTranslationSettings.novelViewMode,
-        AiTranslationSettings.autoTranslateNovels,
         AiTranslationSettings.showMangaOverlay,
         AiTranslationSettings.glossary,
         AiTranslationSettings.temperature,
@@ -299,7 +297,7 @@ class _AiTranslationTabState extends State<_AiTranslationTab> {
             ),
             _Section(
               title: 'Languages and style',
-              subtitle: 'For novel chapters, a paragraph you hold, manga speech bubbles and synopses.',
+              subtitle: 'For manga speech bubbles and synopses.',
               children: [
                 _Row(
                   title: 'Translate into',
@@ -376,27 +374,13 @@ class _AiTranslationTabState extends State<_AiTranslationTab> {
               title: 'Reading',
               children: [
                 _Row(
-                  title: 'Translated novels show',
-                  below: _Choice<NovelTranslationViewMode>(
-                    value: AiTranslationSettings.novelViewMode.value,
-                    options: NovelTranslationViewMode.values,
-                    label: (m) => m.label,
-                    onChanged: AiTranslationSettings.setNovelViewMode,
-                  ),
-                ),
-                _Row(
-                  title: 'Translate novel chapters as they open',
-                  subtitle: 'Each new chapter, by itself',
-                  trailing: _Switch(value: AiTranslationSettings.autoTranslateNovels.value, onChanged: AiTranslationSettings.setAutoTranslateNovels),
-                ),
-                _Row(
                   title: 'Translated bubbles over the manga page',
                   subtitle: 'After a page is translated',
                   trailing: _Switch(value: AiTranslationSettings.showMangaOverlay.value, onChanged: AiTranslationSettings.setShowMangaOverlay),
                 ),
                 _Row(
                   title: 'Clear saved translations',
-                  subtitle: 'The novel chapters and manga bubbles kept on this device',
+                  subtitle: 'The manga bubbles kept on this device',
                   trailing: _SmallButton(
                     label: 'Clear',
                     onTap: () async {

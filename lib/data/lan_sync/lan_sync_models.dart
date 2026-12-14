@@ -55,7 +55,6 @@ class LanSyncCategory {
 abstract final class LanSyncCategories {
   static const video = 'video';
   static const manga = 'manga';
-  static const novels = 'novels';
   static const liveTv = 'live_tv';
   static const music = 'music';
   static const radio = 'radio';
@@ -72,11 +71,6 @@ abstract final class LanSyncCategories {
       id: manga,
       title: 'Manga',
       subtitle: 'Syncs favorites, read chapters & page history, pinned sites, 18+ toggle & cross-source links. Downloaded chapters stay local.',
-    ),
-    LanSyncCategory(
-      id: novels,
-      title: 'Novels',
-      subtitle: 'Syncs favorites, chapter & scroll progress, pinned sources, language filter & merged links. Cached chapters stay local.',
     ),
     LanSyncCategory(
       id: liveTv,
@@ -108,7 +102,6 @@ abstract final class LanSyncCategories {
   static String categoryForKind(String kind) => switch (kind) {
     'progress' || 'mylist' => video,
     'manga_fav' || 'manga_read' || 'manga_sites' || 'manga_merged' => manga,
-    'novel_fav' || 'novel_read' || 'novel_prefs' || 'novel_merged' => novels,
     'live_fav' || 'iptv_settings' || 'iptv_portals' || 'iptv_m3u' => liveTv,
     'music_like' || 'music_pl' || 'music_album' || 'music_artist' || 'music_savedpl' || 'music_history' => music,
     'radio_fav' || 'radio_custom' || 'radio_recents' => radio,
