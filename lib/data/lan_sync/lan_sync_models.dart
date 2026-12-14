@@ -54,9 +54,6 @@ class LanSyncCategory {
 
 abstract final class LanSyncCategories {
   static const video = 'video';
-  static const music = 'music';
-  static const radio = 'radio';
-  static const audiobooks = 'audiobooks';
   static const settings = 'settings';
 
   static const List<LanSyncCategory> all = [
@@ -64,21 +61,6 @@ abstract final class LanSyncCategories {
       id: video,
       title: 'Movies, TV Shows, Anime & Shorts',
       subtitle: 'Syncs Continue Watching progress, episode marks, resume timestamps & My List for films, shows, anime & Shorts. Offline downloads stay local.',
-    ),
-    LanSyncCategory(
-      id: music,
-      title: 'Music',
-      subtitle: 'Syncs liked songs, custom & saved playlists, saved albums/artists & play history. Offline audio downloads stay local.',
-    ),
-    LanSyncCategory(
-      id: radio,
-      title: 'Radio',
-      subtitle: 'Syncs favorite stations, custom streams (My Streams) & recently played stations.',
-    ),
-    LanSyncCategory(
-      id: audiobooks,
-      title: 'Audiobooks',
-      subtitle: 'Syncs chapter positions, exact millisecond resume points, playback speed & recent books. Downloaded audio stays local.',
     ),
     LanSyncCategory(
       id: settings,
@@ -89,9 +71,6 @@ abstract final class LanSyncCategories {
 
   static String categoryForKind(String kind) => switch (kind) {
     'progress' || 'mylist' => video,
-    'music_like' || 'music_pl' || 'music_album' || 'music_artist' || 'music_savedpl' || 'music_history' => music,
-    'radio_fav' || 'radio_custom' || 'radio_recents' => radio,
-    'audiobooks' => audiobooks,
     'settings' => settings,
     _ => kind,
   };

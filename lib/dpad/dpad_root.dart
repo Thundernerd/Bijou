@@ -88,7 +88,7 @@ Map<ShortcutActivator, VoidCallback> backBindings(VoidCallback action) => {
     SingleActivator(key, includeRepeats: false): action,
 };
 
-/// For a navigator inside a page (Music's, beside its sidebar): a page opened from a control
+/// For a navigator inside a page (beside a sidebar): a page opened from a control
 /// outside that navigator (a row of the sidebar) gives focus back to that control when it
 /// closes (R6). Opened from inside, the navigator's own restore already does that. D-pad mode
 /// only: with a mouse in charge focus is left where Flutter puts it, as before.
@@ -154,7 +154,7 @@ class DpadReturnObserver extends NavigatorObserver {
   }
 }
 
-/// A page that has pages of its own inside it (Music, beside its sidebar) answers Back before
+/// A page that has pages of its own inside it (Settings) answers Back before
 /// its section does: `DpadBackScope(onBack: ..., child: ...)`. [onBack] says true when it went
 /// back a page, false when it had nowhere to go (Back is then the section's). Whoever handles
 /// Back for the app asks [handle] first.
@@ -608,7 +608,7 @@ class _DpadRootState extends State<DpadRoot> with TickerProviderStateMixin {
   }
 
   /// The page [node] is on, for the watchdog's line: the first widget named like a page
-  /// (DetailsPage, MusicShell, a sheet, a dialog) inside it when it is a page's own scope,
+  /// (DetailsPage, AppShell, a sheet, a dialog) inside it when it is a page's own scope,
   /// else above it.
   static String _pageOf(FocusNode? node) {
     final context = node?.context;

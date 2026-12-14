@@ -68,9 +68,9 @@ class PlayerWebos extends PlayerBase with VideoRectSupport {
   /// The video player (the TV's first player slot).
   PlayerWebos() : this._(slot: 0, audioOnly: false);
 
-  /// A sound-only player, for music and audiobooks. Its own slot, so it never takes the
-  /// video's; [secondary] is the second one (an audiobook beside the music).
-  PlayerWebos.audio({bool secondary = false}) : this._(slot: secondary ? 2 : 1, audioOnly: true);
+  /// A sound-only player (subtitle sync's listener). Its own slot, so it never takes the
+  /// video's.
+  PlayerWebos.audio() : this._(slot: 1, audioOnly: true);
 
   PlayerWebos._({required this.slot, required this.audioOnly})
     : methodChannel = MethodChannel('vyse/webos_media/$slot'),
@@ -665,7 +665,7 @@ class PlayerWebos extends PlayerBase with VideoRectSupport {
   }
 
   /// A TV with one player for the whole app (before webOS 6): another of the app's players
-  /// has just been given it, the film in place of the music or the other way round, and what
+  /// has just been given it, the film in place of a sound-only one or the other way round, and what
   /// this one was playing is unloaded. Nothing is wrong with it. It shows as paused, and is
   /// opened again where it was when it is asked to play (not when the app comes back to the
   /// front: that would take the player from the one that has it).

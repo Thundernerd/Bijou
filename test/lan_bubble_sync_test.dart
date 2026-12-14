@@ -5,15 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vyse_tv/data/account/account_sync.dart' show SyncSource;
-import 'package:vyse_tv/data/audiobooks/audiobook_player.dart';
 import 'package:vyse_tv/data/lan_sync/lan_bubble_sync.dart';
 import 'package:vyse_tv/data/lan_sync/lan_sync_models.dart';
-import 'package:vyse_tv/data/music/music_library.dart';
 import 'package:vyse_tv/data/playback/watch_progress.dart';
 import 'package:vyse_tv/data/profiles/profiles.dart';
-import 'package:vyse_tv/data/radio/radio_library.dart';
-import 'package:vyse_tv/models/music/music_track.dart';
-import 'package:vyse_tv/models/radio/radio_station.dart';
 import 'package:vyse_tv/screens/profile/lan_sync_settings.dart';
 import 'package:vyse_tv/widgets/common.dart';
 
@@ -519,49 +514,49 @@ void main() {
             expect(nodeB.config.value.bubbleId, tokenA.bubbleId);
 
             // 6) Verify per-category sync toggles isolate disabled categories without deleting peer data
-            final musicARev = ValueNotifier(0);
-            final musicBRev = ValueNotifier(0);
-            final musicA = <String, Map<String, dynamic>>{'song_1': {'t': 'Track One', 'u': 1000}};
-            final musicB = <String, Map<String, dynamic>>{};
+            final listARev = ValueNotifier(0);
+            final listBRev = ValueNotifier(0);
+            final listA = <String, Map<String, dynamic>>{'film_1': {'t': 'Film One', 'u': 1000}};
+            final listB = <String, Map<String, dynamic>>{};
             nodeA.attachSources([
               SyncSource(
-                kind: 'music_like',
-                snapshot: () async => {for (final e in musicA.entries) e.key: Map<String, dynamic>.from(e.value)},
+                kind: 'mylist',
+                snapshot: () async => {for (final e in listA.entries) e.key: Map<String, dynamic>.from(e.value)},
                 apply: (k, d) async {
                   if (d == null) {
-                    musicA.remove(k);
+                    listA.remove(k);
                   } else {
-                    musicA[k] = Map<String, dynamic>.from(d);
+                    listA[k] = Map<String, dynamic>.from(d);
                   }
-                  musicARev.value++;
+                  listARev.value++;
                 },
-                changes: musicARev,
+                changes: listARev,
               ),
             ]);
             nodeB.attachSources([
               SyncSource(
-                kind: 'music_like',
-                snapshot: () async => {for (final e in musicB.entries) e.key: Map<String, dynamic>.from(e.value)},
+                kind: 'mylist',
+                snapshot: () async => {for (final e in listB.entries) e.key: Map<String, dynamic>.from(e.value)},
                 apply: (k, d) async {
                   if (d == null) {
-                    musicB.remove(k);
+                    listB.remove(k);
                   } else {
-                    musicB[k] = Map<String, dynamic>.from(d);
+                    listB[k] = Map<String, dynamic>.from(d);
                   }
-                  musicBRev.value++;
+                  listBRev.value++;
                 },
-                changes: musicBRev,
+                changes: listBRev,
               ),
             ]);
 
-            await nodeB.setCategoryEnabled(LanSyncCategories.music, false);
+            await nodeB.setCategoryEnabled(LanSyncCategories.video, false);
             await nodeB.syncAllPeers();
-            expect(musicB.containsKey('song_1'), isFalse);
-            expect(musicA.containsKey('song_1'), isTrue);
+            expect(listB.containsKey('film_1'), isFalse);
+            expect(listA.containsKey('film_1'), isTrue);
 
-            await nodeB.setCategoryEnabled(LanSyncCategories.music, true);
+            await nodeB.setCategoryEnabled(LanSyncCategories.video, true);
             await nodeB.syncAllPeers();
-            expect(musicB['song_1']?['t'], 'Track One');
+            expect(listB['film_1']?['t'], 'Film One');
           } finally {
             joinClient.close(force: true);
           }
@@ -640,11 +635,6 @@ void main() {
         final captured = <String, Map<String, Map<String, dynamic>>>{};
         final captureRevs = <String, ValueNotifier<int>>{};
         final allKinds = [
-          'radio_fav',
-          'radio_custom',
-          'radio_recents',
-          'audiobooks',
-          for (final s in MusicLibrary.syncSources) s.kind,
         ];
 
         List<SyncSource> sourcesB() => [
@@ -681,45 +671,9 @@ void main() {
         // Seed Device A real stores
         SharedPreferences.setMockInitialValues({});
         final prefsA = await SharedPreferences.getInstance();
-        await RadioLibrary.reload();
-        await MusicLibrary.reload();
 
-
-        final rFav = RadioStation.custom(name: 'LoFi', streamUrl: 'http://127.0.0.1:1/lofi');
-        final rCustom = RadioStation.custom(name: 'My Stream', streamUrl: 'http://127.0.0.1:1/mine', genre: 'Chill');
-        await RadioLibrary.setFavorite(rFav, true);
-        await RadioLibrary.addCustom(rCustom);
-        await RadioLibrary.recordRecent(rCustom);
-
-        await prefsA.setString(
-          'audiobooks.recents',
-          json.encode([
-            {
-              'book': {'uuid': 'book-uuid-1', 'title': 'Dune', 'author': 'Frank Herbert'},
-              'chapter': 3,
-              'ms': 42000,
-              'chapterTitle': 'Chapter 3',
-            },
-          ]),
-        );
-
-        final track = MusicTrack.fromJson(const {
-          'id': 'trk_1',
-          'title': 'Night Drive',
-          'artist': 'Synth',
-          'album': 'Single',
-          'coverUrl': '',
-          'durationSeconds': 210,
-        });
-        MusicLibrary.toggleLike(track);
-        MusicLibrary.recordPlay(track);
 
         List<SyncSource> sourcesA() => [
-          SyncSource(kind: 'radio_fav', snapshot: RadioLibrary.syncSnapshot, apply: RadioLibrary.syncApply, changes: RadioLibrary.favorites),
-          SyncSource(kind: 'radio_custom', snapshot: RadioLibrary.syncCustomSnapshot, apply: RadioLibrary.syncCustomApply, changes: RadioLibrary.custom),
-          SyncSource(kind: 'radio_recents', snapshot: RadioLibrary.syncRecentsSnapshot, apply: RadioLibrary.syncRecentsApply, changes: RadioLibrary.recents),
-          SyncSource(kind: 'audiobooks', snapshot: AudiobookPlayer.syncSnapshot, apply: AudiobookPlayer.syncApply, changes: AudiobookPlayer.syncRevision),
-          ...MusicLibrary.syncSources,
         ];
 
         final nodeA = LanBubbleNode(
@@ -737,45 +691,13 @@ void main() {
 
           // Now reset all in-memory + prefs stores to simulate clean Device B, then replay captured payloads via real syncApply!
           SharedPreferences.setMockInitialValues({});
-          await RadioLibrary.reload();
-          await MusicLibrary.reload();
 
-          for (final e in (captured['radio_fav'] ?? {}).entries) {
-            await RadioLibrary.syncApply(e.key, e.value);
-          }
-          for (final e in (captured['radio_custom'] ?? {}).entries) {
-            await RadioLibrary.syncCustomApply(e.key, e.value);
-          }
-          for (final e in (captured['radio_recents'] ?? {}).entries) {
-            await RadioLibrary.syncRecentsApply(e.key, e.value);
-          }
-          for (final e in (captured['audiobooks'] ?? {}).entries) {
-            await AudiobookPlayer.syncApply(e.key, e.value);
-          }
-          for (final s in MusicLibrary.syncSources) {
-            for (final e in (captured[s.kind] ?? {}).entries) {
-              await s.apply(e.key, e.value);
-            }
-          }
 
           // Assert every domain arrived cleanly on Device B
-          expect(RadioLibrary.favorites.value.map((s) => s.id), contains(rFav.id));
-          expect(RadioLibrary.custom.value.map((s) => s.id), contains(rCustom.id));
-          expect(RadioLibrary.recents.value.map((s) => s.id), contains(rCustom.id));
-          expect((await AudiobookPlayer.syncSnapshot()).containsKey('book-uuid-1'), isTrue);
-          expect(MusicLibrary.isLiked('trk_1'), isTrue);
-          expect(MusicLibrary.history.value.map((h) => h.track.id), contains('trk_1'));
 
           // Verify deletion tombstones remove items cleanly
           await MusicLibrary.syncSources.last.apply('trk_1', null);
-          await RadioLibrary.syncCustomApply(rCustom.id, null);
-          await RadioLibrary.syncRecentsApply(rCustom.id, null);
-          await AudiobookPlayer.syncApply('book-uuid-1', null);
 
-          expect(RadioLibrary.custom.value, isEmpty);
-          expect(RadioLibrary.recents.value, isEmpty);
-          expect(await AudiobookPlayer.syncSnapshot(), isEmpty);
-          expect(MusicLibrary.history.value, isEmpty);
         } finally {
           await nodeA.dispose();
           await isolatedB.dispose();

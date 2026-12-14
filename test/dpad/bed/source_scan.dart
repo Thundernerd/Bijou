@@ -33,8 +33,7 @@ const _phases = <(String, int)>[
   ('lib/widgets/tv.dart', 2),
   // the phone and PC look's components (Material 3), drawn on the kit: phase 2's controls
   ('lib/widgets/m3.dart', 2),
-  ('lib/widgets/music_widgets.dart', 2),
-  ('lib/widgets/audiobook_widgets.dart', 2),
+  ('lib/widgets/playback_widgets.dart', 2),
   ('lib/widgets/page_scrollbar.dart', 2),
   ('lib/widgets/service_logos.dart', 2),
   ('lib/widgets/voice_search.dart', 2),
@@ -65,16 +64,12 @@ const _phases = <(String, int)>[
   ('lib/screens/anime/anime_page.dart', 6),
   ('lib/screens/downloads/downloads_page.dart', 6),
   ('lib/screens/shell/intro_screen.dart', 6),
-  ('lib/screens/music/', 7),
-  ('lib/screens/audiobooks/', 7),
   ('lib/screens/profile/profile_page.dart', 8),
   ('lib/screens/profile/avatar_picker.dart', 8),
   ('lib/screens/profile/phone_edit_dialog.dart', 8),
   ('lib/screens/profile/recent_playbacks.dart', 8),
   ('lib/screens/profiles/', 8), // Who's watching? (profiles, 2026-12-04)
-  // from WizardOfXerox's fork (2026-12-09): radio as Music is, LAN sync, backup and AI
-  // translation as Settings is
-  ('lib/screens/radio/', 7),
+  // from WizardOfXerox's fork (2026-12-09): LAN sync and backup as Settings is
   ('lib/screens/profile/lan_sync_settings.dart', 8),
   ('lib/screens/profile/backup_settings.dart', 8),
   ('lib/widgets/trackers/', 8),

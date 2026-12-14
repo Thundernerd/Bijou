@@ -23,7 +23,7 @@ import '../dpad/input_mode_tracker.dart';
 import 'common.dart';
 import 'voice_search.dart';
 
-/// Shared furniture for the Music / Audiobooks tabs: the warm glow behind the
+/// Shared furniture for the  tabs: the warm glow behind the
 /// header, the title block, a search field, filter chips and empty states.
 
 /// Right edge padding that matches the TMDB pages.
@@ -494,7 +494,7 @@ class NetImage extends StatelessWidget {
 
   /// For a picture that may be wider than its box (width over height), filling (covering) it:
   /// it is then drawn as wide as that over the box's height, and decoded so. Left out, 16/9
-  /// for YouTube's video stills (a song's art can be one, in a square) and the box's own
+  /// for YouTube's video stills and the box's own
   /// shape for anything else.
   final double? aspect;
 

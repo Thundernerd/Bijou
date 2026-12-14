@@ -24,7 +24,7 @@
 // webOS"). Their media library is the same one with fewer calls, so the calls that came later
 // are asked for before they are used (see "What this TV has" below), and each has an older
 // way: a player started without a window id (the id still goes in what the TV is told with the
-// address), one player that the film and the music take turns at instead of one each, and on
+// address), one player that the film and the listener take turns at instead of one each, and on
 // sets that cannot place a window under the app at all (webOS 4) the picture placed by the
 // media library itself. And there the media library takes its window from SDL, so VyseTV
 // gives it a stand-in for SDL that answers with the app's window (UseWindowForOlderLibrary).
@@ -81,10 +81,10 @@ using flutter::EncodableValue;
 typedef flutter::MethodCall<EncodableValue> Call;
 typedef std::unique_ptr<flutter::MethodResult<EncodableValue>> Reply;
 
-// The film, music, and an audiobook beside the music. (LG's library has five
+// The film and the subtitle listener. (LG's library has five
 // slots; LG's own audio plugin counts its players up from slot 0 too, so that plugin is not
 // used in this app: two plugins would each think slot 0 theirs.)
-constexpr int kSlots = 3;
+constexpr int kSlots = 2;
 
 constexpr char kWantsBack[] = "_WEBOS_ACCESS_POLICY_KEYS_BACK";
 
@@ -186,9 +186,8 @@ void Enqueue(int slot, const char* json) {
 // LG's library calls back with the text alone, so each slot has a function of its own.
 void OnSlot0(char* json) { Enqueue(0, json); }
 void OnSlot1(char* json) { Enqueue(1, json); }
-void OnSlot2(char* json) { Enqueue(2, json); }
 
-void (*const kOnSlot[kSlots])(char*) = {OnSlot0, OnSlot1, OnSlot2};
+void (*const kOnSlot[kSlots])(char*) = {OnSlot0, OnSlot1};
 
 // A TV whose library has one player (before webOS 6): the slots take turns at it, and what it
 // says goes to the slot that has it now.
@@ -481,7 +480,7 @@ class VyseWebosPlugin : public flutter::Plugin {
 
   // On a TV with one player: gives it to this slot. What another slot was playing is
   // unloaded, and its Dart side is told ("taken"), so it shows itself paused and opens its
-  // video or song again where it was when it is asked to play.
+  // video or sound again where it was when it is asked to play.
   void TakeTheOnePlayer(int index) {
     if (holder_ >= 0 && holder_ != index) {
       Slot& other = slots_[holder_];

@@ -26,12 +26,10 @@ import '../../dpad/dpad_traversal.dart';
 import '../../dpad/input_mode_tracker.dart';
 import '../../dpad/key_event_utils.dart';
 import '../../core/platform/apple_tv.dart';
-import '../../core/platform/platform_detector.dart' show PlatformDetector;
 import '../../core/platform/tizen_tv.dart' show LinuxTv;
 import '../../widgets/dialogs/update_dialog.dart';
 import '../../widgets/common.dart';
 import '../../widgets/tv.dart';
-import '../../widgets/audiobook_widgets.dart';
 import '../anime/anime_page.dart';
 import '../discover/discover_page.dart';
 import '../downloads/downloads_page.dart';
@@ -40,9 +38,6 @@ import '../library/history_page.dart';
 import '../library/my_list_page.dart';
 import '../profile/lan_sync_settings.dart' show showBubbleOfferDialogIfPending;
 import 'floating.dart';
-import '../audiobooks/audiobooks_page.dart';
-import '../music/music_shell.dart';
-import '../radio/radio_page.dart';
 import '../profile/profile_page.dart';
 import '../search/search_page.dart';
 
@@ -80,9 +75,6 @@ Widget _tabRoot(NavItem item) => switch (item.id) {
       'list' => const MyListPage(),
       'downloads' => const DownloadsPage(),
       'history' => const HistoryPage(),
-      'music' => const MusicShell(),
-      'audiobooks' => const AudiobooksPage(),
-      'radio' => const RadioPage(),
       _ => _PlaceholderPage(item: item),
     };
 
@@ -197,29 +189,12 @@ class _AppShellState extends State<AppShell> {
 
   /// Off the page: Left reaches the rail (Down reaches the bottom bar on a phone).
   bool _leavePage(TraversalDirection d) {
-    // the now-playing bar floats over the foot of the page: Down off the page reaches it
-    if (d == TraversalDirection.down && _intoNowPlaying()) return true;
     return d == (_phone ? TraversalDirection.down : TraversalDirection.left) && _focusNav();
   }
-
-  // The now-playing bar (a song or an audiobook going on while you browse) is a place of its
-  // own between the page and, on a phone, the navbar under it.
-  late final _nowRegion = DpadRegionNode(debugLabel: 'now playing', onExit: _leaveNowPlaying);
-
-  bool _intoNowPlaying() => _nowRegion.context != null && Dpad.stopsUnder(_nowRegion).isNotEmpty && Dpad.enter(_nowRegion);
-
-  bool _leaveNowPlaying(TraversalDirection d) => switch (d) {
-        TraversalDirection.up => _focusPage(),
-        TraversalDirection.down => _phone && _focusNav(),
-        TraversalDirection.left => !_phone && _focusNav(),
-        _ => false,
-      };
 
   /// Off the navbar: Right (Up on a phone) is back to the page, where you left it. Up from
   /// the top of the rail reaches the window buttons.
   bool _leaveNav(TraversalDirection d) {
-    // (on a phone the now-playing bar sits just above the navbar: it is the first step up)
-    if (_phone && d == TraversalDirection.up && _intoNowPlaying()) return true;
     if (d == (_phone ? TraversalDirection.up : TraversalDirection.right)) return _focusPage();
     if (!_phone && d == TraversalDirection.up) return Dpad.enter(_windowRegion);
     return false;
@@ -275,7 +250,6 @@ class _AppShellState extends State<AppShell> {
     _navRegion.dispose();
     _pageRegion.dispose();
     _windowRegion.dispose();
-    _nowRegion.dispose();
     for (final n in _navNodes.values) {
       n.dispose();
     }
@@ -400,7 +374,7 @@ class _AppShellState extends State<AppShell> {
       Dpad.enter(_navRegion);
       return;
     }
-    // a page with pages of its own inside it (Music) goes back one of those first
+    // a page with pages of its own inside it (Settings) goes back one of those first
     if (DpadBackScope.handle()) return;
     final nav = _nav(_current).currentState;
     // home is the first section the navbar shows, whichever that is
@@ -464,12 +438,6 @@ class _AppShellState extends State<AppShell> {
       _asking = false;
     }
   }
-
-  /// The now-playing bar, out of the way of the Radio page's own card while it shows.
-  Widget _nowPlaying() => ValueListenableBuilder<int>(
-    valueListenable: RadioMiniBar.pagesOpen,
-    builder: (context, open, _) => ActiveMiniPlayer(radioOnScreen: _current == 'radio' || open > 0),
-  );
 
   @override
   Widget build(BuildContext context) {
@@ -579,27 +547,6 @@ class _AppShellState extends State<AppShell> {
               ),
             ),
           ),
-        ],
-        // Now-playing bar: above the bottom bar on phones, floating bottom-center elsewhere. Not on
-        // a TV, where it would sit over every page with no way to put it away (Music has its own).
-        // (Left out, not replaced: everything in this Stack is positioned, and one child that is
-        // not would size the whole Stack to itself.)
-        if (!PlatformDetector.isTV()) ...[
-          if (phone)
-            Positioned(left: 8, right: 8, bottom: 68 + MediaQuery.paddingOf(context).bottom, child: DpadRegion(node: _nowRegion, child: _nowPlaying()))
-          // Music on a desktop has its own player bar along the bottom
-          else if (!(_current == 'music' && Layout.of(context) == FormFactor.desktop))
-            Positioned(
-              left: Layout.railCollapsed + 24,
-              right: 24,
-              bottom: 20,
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 560),
-                  child: DpadRegion(node: _nowRegion, child: _nowPlaying()),
-                ),
-              ),
-            ),
         ],
         if (phone)
           Positioned(

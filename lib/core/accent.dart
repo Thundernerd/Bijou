@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'theme.dart';
 
 /// The colour of the theme picked in Settings → Appearance, for the parts of the app that wear
-/// it (Music). Provided above every page so switching theme repaints them at once.
+/// it. Provided above every page so switching theme repaints them at once.
 class ThemeAccent extends InheritedWidget {
   const ThemeAccent({super.key, required this.color, required super.child});
   final Color color;

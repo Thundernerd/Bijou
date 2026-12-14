@@ -10,9 +10,7 @@ enum TransportCommand { play, pause, toggle }
 /// that are not transport keys (including the configured play/pause hotkey,
 /// which callers resolve to [TransportCommand.toggle] themselves).
 ///
-/// Shared by the video player screen (foreground remote transport, #1375) and
-/// the music hardware-transport handler (#1948); it deliberately lives outside
-/// `lib/widgets/` so the music service layer does not import widget code.
+/// Used by the video player screen (foreground remote transport, #1375).
 TransportCommand? classifyTransportKey(LogicalKeyboardKey key) {
   if (key == LogicalKeyboardKey.mediaPlay) return TransportCommand.play;
   if (key == LogicalKeyboardKey.mediaPause) return TransportCommand.pause;
@@ -44,11 +42,7 @@ MediaSeekDirection? classifyMediaTrackKey(LogicalKeyboardKey key) {
 
 /// Every hardware key the video player treats as "move within this item":
 /// the skip keys and the track keys alike, because a video steps a chapter
-/// where music changes track.
-///
-/// The music session needs the two apart, which is why they stay separate
-/// functions: [classifyMediaSeekKey] seeks there and [classifyMediaTrackKey]
-/// changes track. The video player wants them merged, and merging them here
+/// on the track keys. The video player wants them merged, and merging them here
 /// once beats spelling the same `??` out at each of its focus nodes.
 MediaSeekDirection? classifyPlayerSkipKey(LogicalKeyboardKey key) =>
     classifyMediaSeekKey(key) ?? classifyMediaTrackKey(key);

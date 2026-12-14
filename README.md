@@ -4,7 +4,7 @@
 
 <p align="center">
   Everything you watch, in one app.<br>
-  Movies, shows, anime, music and audiobooks.
+  Movies, shows and anime.
 </p>
 
 <p align="center">
@@ -31,8 +31,6 @@ This is the source code of VyseTV, a free app for Windows, Android, macOS, Linux
   - [The player](#the-player)
   - [Where things play from](#where-things-play-from)
   - [Anime](#anime)
-  - [Music](#music)
-  - [Audiobooks](#audiobooks)
   - [Downloads](#downloads)
   - [Tracking](#tracking)
   - [Updates](#updates)
@@ -85,7 +83,7 @@ The catalogue comes from TMDB. Home opens with a spotlight, then what's popular 
 - **Search** finds movies, shows and people. You can also paste a stream link or a magnet into it and it plays.
 - **My List** keeps what you want to watch. **History** keeps what you did watch and where you stopped.
 - **Continue watching** picks a film or episode up at the second you left it.
-- Sign in and your list, your progress, your settings and your audiobooks follow you from one device to the next.
+- Sign in and your list, your progress and your settings follow you from one device to the next.
 
 <p align="center"><img src="branding/screenshots/discover.webp" alt="The Discover page: a wall of posters with filters" width="100%"></p>
 
@@ -119,14 +117,6 @@ The video is a native mpv surface that sits behind the Flutter interface, not a 
 ### Anime
 
 Anime has its own section, browsed from AniList with its filters (season, format, genre and so on), with its own details pages and its own sources. If you connect AniList, your list there is kept up to date as you watch.
-
-### Music
-
-Music is browsed from YouTube Music: search, home, artists, albums, playlists, charts, moods and radio. Your liked songs and playlists are kept with your account, lyrics show while a song plays, and the player keeps going while you use the rest of the app. One thing plays at a time: starting a film pauses the music, and the other way round.
-
-### Audiobooks
-
-Search, listen, and pick up where you stopped.
 
 ### Downloads
 
@@ -321,7 +311,7 @@ Its code has its own repository, [vyseserver](https://gitlab.com/ayman707-ux/vys
 
 What is not published anywhere is the official server itself: not its address, not its keys, not its data. A build made from this source starts without a server. To give it one, set up your own from that repository and put its address in `lib/data/server_config.dart`, the file you made from the example next to it. Git ignores that file, so your address stays on your machine too.
 
-Everything except your account works without that server: browsing, playing, sources, music, downloads and trackers.
+Everything except your account works without that server: browsing, playing, sources, downloads and trackers.
 
 ## If you fork it
 
@@ -349,7 +339,7 @@ lib/
                          JavaScript plugins, torrents, Knaben, the debrid providers
     playback/            watch progress, intro timings, the local relay, audio focus
     subtitles/           finding, decoding and styling subtitles
-    anime/  music/  audiobooks/  downloads/
+    anime/  downloads/
     trackers/            AniList, Simkl, Trakt, the outbox
     updates/             the update check and its signature
   dpad/                TV remote and keyboard navigation: where an arrow key goes, the focus ring
@@ -357,8 +347,6 @@ lib/
   screens/             one folder per section (home, details, player, ...),
                          with the widgets only that section uses
   widgets/             shared pieces of interface; dialogs/ holds the shared pop-ups
-  services/, models/   the music and audiobook backends
-  utils/               the search ranking those backends use
 packages/
   torrserver_flutter/        the torrent engine and its binaries
   screen_brightness_windows/ an empty stand-in (see below)
@@ -398,7 +386,6 @@ The private half of the release key is not in this repository and never will be.
 ## Finding problems
 
 - **Frame timing.** Build with `--dart-define=VYSE_PERF=true` and the app writes one summary line per second to `vyse_perf.log` in the temp folder.
-- **Music that won't play.** `vyse_music/music-log.txt` in the temp folder: one block per song, with what was asked for and what came back.
 - **Subtitles that vanish or drift.** `vyse_subs/subtitle-log.txt` in the temp folder, one section per player session.
 - **Windows renderer.** The app runs on Skia on Windows. Impeller made the home spotlight stutter, and the opt-out is in `windows/runner/main.cpp`.
 
@@ -418,7 +405,6 @@ VyseTV stands on a lot of other people's work.
 - **[TorrServer](https://github.com/YouROK/TorrServer)** (GPL-3.0), by YouROK: the torrent engine.
 - **PlayTorrio** (GPL-3.0): the anime sources, the built-in torrent search and the debrid providers were ported from it.
 - **[nextlib](https://github.com/anilbeesetti/nextlib)** (GPL-3.0), by Anil Beesetti: the FFmpeg video decoder inside Media3 on Android TV, under `android/app/src/main/java/io/github/anilbeesetti` and `android/app/src/main/cpp/nextlib_ffvideo`.
-- **[Metrolist](https://github.com/MetrolistGroup/Metrolist)** and its **InnerTubeX** library (GPL-3.0): VyseTV's own YouTube Music lookup (`lib/data/music/yt_audio.dart`) is translated from their Kotlin.
 - **The Vyla SDK** provided shared plugin and metadata helpers.
 - **Anime4K**, **ArtCNN** and **NVIDIA Image Scaling**: the upscaling shaders in `assets/shaders`.
 - **[TMDB](https://www.themoviedb.org/)**: the catalogue. This product uses the TMDB API but is not endorsed or certified by TMDB.
@@ -432,7 +418,7 @@ If something of yours is in here and isn't credited properly, tell me and I'll f
 
 ## Disclaimer
 
-VyseTV is a player and a browser. It doesn't host, store or distribute any video, music, books or streams. What it plays comes from sources on the internet, and from the addons and playlists you add yourself. What you open with it, and whether that is allowed where you live, is up to you.
+VyseTV is a player and a browser. It doesn't host, store or distribute any video, books or streams. What it plays comes from sources on the internet, and from the addons and playlists you add yourself. What you open with it, and whether that is allowed where you live, is up to you.
 
 ## Licence
 

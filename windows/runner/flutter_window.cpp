@@ -77,14 +77,8 @@ bool FlutterWindow::OnCreate() {
   }
   RegisterPlugins(flutter_controller_->engine());
 
-  // The mpv player (video + music cores), see windows/runner/mpv/.
+  // The mpv player (video, and the subtitle sync core), see windows/runner/mpv/.
   MpvPlayerPluginRegisterWithRegistrar(flutter_controller_->engine()->GetRegistrarForPlugin("MpvPlayerPlugin"));
-  MpvAudioPlayerPluginRegisterWithRegistrar(
-      flutter_controller_->engine()->GetRegistrarForPlugin("MpvAudioPlayerPlugin"));
-  MpvAudio2PlayerPluginRegisterWithRegistrar(
-      flutter_controller_->engine()->GetRegistrarForPlugin("MpvAudio2PlayerPlugin"));
-  MpvAudio3PlayerPluginRegisterWithRegistrar(
-      flutter_controller_->engine()->GetRegistrarForPlugin("MpvAudio3PlayerPlugin"));
   MpvAudioListenerPluginRegisterWithRegistrar(
       flutter_controller_->engine()->GetRegistrarForPlugin("MpvAudioListenerPlugin"));
 
@@ -226,7 +220,6 @@ bool FlutterWindow::OnCreate() {
 
   // Game controllers: read once the app turns them on (Settings can turn them off)
   gamepads_ = std::make_unique<Gamepads>(flutter_controller_->engine()->messenger(), GetHandle());
-  now_playing_ = std::make_unique<NowPlaying>(flutter_controller_->engine()->messenger(), GetHandle());
 
   // The colour behind the app: dark until the app sends its theme's (lib/core/platform/window_background.dart)
   SetBackground(RGB(0, 0, 0));
@@ -270,7 +263,6 @@ bool FlutterWindow::OnCreate() {
 
 void FlutterWindow::OnDestroy() {
   gamepads_ = nullptr;
-  now_playing_ = nullptr;
   fonts_channel_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
@@ -323,11 +315,6 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   // the game controllers' timer: theirs alone, before anything else sees it
   if (message == WM_TIMER && wparam == Gamepads::kTimerId) {
     if (gamepads_) gamepads_->Poll();
-    return 0;
-  }
-  // a button pressed in Windows' media box (now_playing.h)
-  if (message == NowPlaying::kMessage) {
-    if (now_playing_) now_playing_->OnMessage(wparam, lparam);
     return 0;
   }
   // no frame was ever drawn (see OnCreate): the window shows all the same

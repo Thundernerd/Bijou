@@ -1,5 +1,5 @@
 // Voice search on a TV. Testers: "the option to hit mic and say the name of what you are looking
-// for", on the Search page, Music, Anime, "whatever has a search section", and "just one button".
+// for", on the Search page, Anime, "whatever has a search section", and "just one button".
 // So every search box has a microphone at its end on an Android TV: one press and the TV listens
 // at once, with Android's own "Speak now" (MainActivity.kt, the vyse/voice channel); what it heard
 // goes into the box and is searched for, with no other button to press.

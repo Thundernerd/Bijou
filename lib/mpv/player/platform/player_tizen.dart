@@ -61,9 +61,8 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
   /// The video player.
   PlayerTizen() : this._(slot: 0, audioOnly: false);
 
-  /// A sound-only player, for music and audiobooks; [secondary] is the second one (an
-  /// audiobook beside the music).
-  PlayerTizen.audio({bool secondary = false}) : this._(slot: secondary ? 2 : 1, audioOnly: true);
+  /// A sound-only player (subtitle sync's listener).
+  PlayerTizen.audio() : this._(slot: 1, audioOnly: true);
 
   PlayerTizen._({required this.slot, required this.audioOnly})
     // (never used: this engine has no native side of its own, see [usesNativeChannels])

@@ -12,12 +12,7 @@ import '../../data/account/account.dart';
 import '../../data/account/account_sync.dart';
 import '../../data/lan_sync/lan_bubble_sync.dart';
 import '../../data/app_settings.dart';
-import '../../data/audiobooks/audiobook_player.dart';
 import '../../data/catalog/tmdb.dart' show MyList;
-import '../../data/radio/radio_library.dart' show RadioLibrary;
-import '../../data/radio/radio_player.dart' show RadioPlayer;
-import '../../data/music/music_library.dart';
-import '../../data/music/music_player.dart';
 import '../../data/playback/watch_progress.dart';
 import '../../data/profiles/profiles.dart';
 import '../../data/trackers/tracker_hub.dart';
@@ -30,11 +25,6 @@ Future<void> switchProfile(String id) async {
   if (id == Profiles.active.value) return;
   // what plays stops
   MiniPlayer.close();
-  await Future.wait([
-    MusicPlayer.stopIfAny().catchError((Object _) {}),
-    AudiobookPlayer.stopIfAny().catchError((Object _) {}),
-    RadioPlayer.stopIfAny().catchError((Object _) {}),
-  ]);
   // no syncing while the data changes hands
   AccountSync.pause();
   LanBubbleSync.pause();
@@ -52,9 +42,6 @@ Future<void> switchProfile(String id) async {
       WatchProgress.reload(),
       UpNext.reload(),
       MyList.reload(),
-      MusicLibrary.reload(),
-      RadioLibrary.reload(),
-      AudiobookPlayer.reloadRecents(),
       TrackerHub.reload(),
     ].map((f) => f.catchError((Object _) {})));
   } finally {

@@ -6,19 +6,14 @@ import 'data/account/account_sync.dart';
 import 'data/lan_sync/lan_bubble_sync.dart';
 import 'data/sources/addons.dart' show Addons;
 import 'data/sources/badges.dart' show Badges;
-import 'data/audiobooks/audiobook_player.dart' show AudiobookPlayer;
 import 'data/discord/discord_presence.dart' show DiscordPresence;
-import 'data/playback/now_playing.dart';
 import 'data/usage/usage_count.dart';
-import 'data/radio/radio_library.dart' show RadioLibrary;
 import 'data/app_settings.dart';
 import 'data/net.dart' show EncryptedDns;
 import 'data/catalog/tmdb.dart' show MyList;
 import 'data/catalog/tmdb_key.dart' show TmdbKey;
 import 'data/downloads/downloads.dart';
-import 'data/music/music_downloads.dart' show MusicDownloads;
 import 'data/sources/torrents.dart' show Torrents;
-import 'data/music/music_library.dart' show MusicLibrary;
 import 'data/sources/debrid/debrid.dart' show Debrid;
 import 'data/playback/watch_progress.dart';
 import 'data/trackers/tracker_hub.dart';
@@ -163,8 +158,6 @@ Future<void> _prepare() async {
     WatchProgress.initialize(),
     UpNext.initialize(), // Continue watching's next episodes, as last found
     MyList.initialize(),
-    MusicLibrary.initialize(),
-    RadioLibrary.reload(),
     Debrid.initialize(),
     TmdbKey.initialize(), // (your own TMDB key, from the keychain: TMDB is asked with it)
     Account.initialize(),
@@ -172,11 +165,8 @@ Future<void> _prepare() async {
       step.then<void>((_) {}, onError: _startFailed),
   ]);
   // A part that fails as it starts stays off, and the app opens all the same.
-  // music and audiobooks in the media notification and on the lock screen (phones and tablets)
-  _safely(NowPlaying.start);
   // this device, in the count of devices that use VyseTV (Settings > About turns it off)
   _safely(UsageCount.start);
-  _safely(MusicDownloads.ensureWired);
   final syncSources = <SyncSource>[
     SyncSource(
       kind: 'progress',
@@ -200,15 +190,6 @@ Future<void> _prepare() async {
       changes: AppSettings.anySynced,
       remoteWinsFirst: true,
     ),
-    SyncSource(kind: 'radio_fav', snapshot: RadioLibrary.syncSnapshot, apply: RadioLibrary.syncApply, changes: RadioLibrary.favorites),
-    SyncSource(kind: 'radio_custom', snapshot: RadioLibrary.syncCustomSnapshot, apply: RadioLibrary.syncCustomApply, changes: RadioLibrary.custom),
-    SyncSource(kind: 'radio_recents', snapshot: RadioLibrary.syncRecentsSnapshot, apply: RadioLibrary.syncRecentsApply, changes: RadioLibrary.recents),
-    SyncSource(
-      kind: 'audiobooks',
-      snapshot: AudiobookPlayer.syncSnapshot,
-      apply: AudiobookPlayer.syncApply,
-      changes: AudiobookPlayer.syncRevision,
-    ),
     SyncSource(
       kind: 'debrid_keys',
       snapshot: Debrid.syncSnapshot,
@@ -216,7 +197,6 @@ Future<void> _prepare() async {
       changes: Debrid.syncRevision,
       timeOf: (d) => (d['u'] as num?)?.toInt(),
     ),
-    ...MusicLibrary.syncSources,
   ];
   await AccountSync.initialize(syncSources).then<void>((_) {}, onError: _startFailed);
   unawaited(LanBubbleSync.initialize(syncSources));

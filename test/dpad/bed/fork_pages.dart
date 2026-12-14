@@ -4,20 +4,10 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vyse_tv/data/radio/radio_player.dart';
 import 'package:vyse_tv/screens/profile/profile_page.dart';
-import 'package:vyse_tv/screens/radio/radio_page.dart';
 
 import '../harness.dart';
-import 'fake_fork.dart';
 import 'phase8_pages.dart' show movedTabs, openProfile, openSettings;
-
-/// Radio, its stations loaded.
-Future<void> openRadio(WidgetTester t) async {
-  await Bed.push(t, const RadioPage());
-  await Bed.realIo(t, until: () => find.textContaining('Groove Salad').evaluate().isNotEmpty);
-  await Bed.settle(t);
-}
 
 /// Presses what [finder] finds, as a pointer does, and lets the page answer.
 Future<void> tapOn(WidgetTester t, Finder finder) async {
@@ -27,11 +17,6 @@ Future<void> tapOn(WidgetTester t, Finder finder) async {
 
 /// Every page and sheet, by name, for pictures.
 final Map<String, Future<void> Function(WidgetTester t)> forkLooks = {
-  'radio': openRadio,
-  'radio_playing': (t) async {
-    showFakeStation();
-    await openRadio(t);
-  },
   'settings_lan': (t) => openSettingsTab(t, 'LAN Sync'),
   'settings_backup': (t) => openSettingsTab(t, 'Backup & Restore'),
 };
@@ -52,10 +37,4 @@ Future<void> openSettingsTab(WidgetTester t, String tab) async {
     await t.tap(find.descendant(of: find.byType(ProfilePage), matching: find.text(part)).last);
     await Bed.settle(t, rounds: 4);
   }
-}
-
-/// Puts the radio back to nothing playing (after a test that showed a station).
-Future<void> stopRadio(WidgetTester t) async {
-  unawaited(RadioPlayer.instance.stop());
-  await Bed.settle(t, rounds: 2);
 }

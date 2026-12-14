@@ -1,16 +1,15 @@
 // The pages that came with WizardOfXerox's fork as a computer draws them (pictures in
-// docs/dpad/pictures/fork): Radio, and Settings > LAN Sync, Backup & Restore.
+// docs/dpad/pictures/fork): and Settings > LAN Sync, Backup & Restore.
 // Nothing may overflow, and a pushed page has one Back, never two.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'bed/fake_fork.dart';
 import 'bed/fork_pages.dart';
 import 'harness.dart';
 
 void main() {
   setUpAll(() async {
-    await Bed.boot(as: TargetPlatform.windows, route: fakeRadio);
+    await Bed.boot(as: TargetPlatform.windows);
   });
 
   for (final MapEntry(key: name, value: open) in forkLooks.entries) {
@@ -22,7 +21,6 @@ void main() {
       });
       expect(bad, isEmpty, reason: 'overflows on $name');
       expect(find.text('Back').evaluate().length, lessThanOrEqualTo(1), reason: '$name shows Back twice');
-      if (name == 'radio_playing') await stopRadio(t);
     }, variant: OnScreens([Screens.desktop]));
   }
 }

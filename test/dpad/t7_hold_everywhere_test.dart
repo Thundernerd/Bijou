@@ -15,7 +15,7 @@ import 'package:vyse_tv/screens/home/home_page.dart';
 
 import 'harness.dart';
 
-const _sections = ['home', 'discover', 'search', 'movies', 'tv', 'top', 'list', 'history', 'anime', 'live', 'downloads', 'music', 'audiobooks'];
+const _sections = ['home', 'discover', 'search', 'movies', 'tv', 'top', 'list', 'history', 'anime', 'downloads'];
 
 /// Every held step's time, in milliseconds, by section.
 final _times = <String, List<double>>{};

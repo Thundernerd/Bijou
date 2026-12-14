@@ -315,7 +315,7 @@ inline mpv_node ExtractPropertyNode(const mpv_event_property* prop) {
 // only what reaches the event channel moves.
 //
 // A line the next entry logs after the END_FILE can be pulled ahead too. That
-// is reachable in ordinary music playback, not only an HLS variant walk:
+// is reachable in ordinary audio playback, not only an HLS variant walk:
 // gapless playback arms the following track with `loadfile append` and
 // prefetch, so when that track fails fast in the same drain its error line can
 // reach Dart ahead of the previous track's end-file. Only diagnostic text is
@@ -526,7 +526,7 @@ inline const char* TargetColorspaceHint(bool hdr_enabled) { return hdr_enabled ?
 // wid, HDR/tone-mapping, log level) stay with the caller.
 inline void ApplyCommonStartupOptions(mpv_handle* mpv, bool audio_only) {
   if (audio_only) {
-    // Music core: no VO, no video decode. vid=no keeps embedded cover art
+    // Sound-only core: no VO, no video decode. vid=no keeps embedded cover art
     // from ever becoming a video track, and force-window/audio-display make
     // sure mpv never opens a video output for it either.
     mpv_set_option_string(mpv, "vid", "no");

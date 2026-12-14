@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
-/// One thing plays at a time. Music, audiobooks and the player call [claim] before they start;
-/// whoever held focus before is told to pause. [owner] tells the shell which mini player to show.
+/// One thing plays at a time. A film and the player call [claim] before they start;
+/// whoever held focus before is told to pause.
 class AudioFocus {
   static final owner = ValueNotifier<Object?>(null);
   static VoidCallback? _pause;

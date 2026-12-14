@@ -75,7 +75,7 @@ void EnqueueNativeRenderTeardownForTesting(NativeRenderTeardownBatch batch);
 /// commands, properties, and event dispatching.
 class MpvPlayer {
  public:
-  /// |audio_only| runs mpv as a music core with video disabled entirely:
+  /// |audio_only| runs mpv as a sound-only core with video disabled entirely:
   /// no render context is ever created (InitRenderContextForSurface must not
   /// be called) and no GL/EGL state is touched.
   explicit MpvPlayer(bool audio_only = false);

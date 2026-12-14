@@ -82,7 +82,7 @@ void main() {
         initialIdentity: const LanDeviceIdentity(deviceId: 'devA', deviceName: 'Living Room PC', platform: 'windows'),
       );
       await nodeA.initialize(storeA.sources(), overridePort: 0);
-      await nodeA.setCategoryEnabled(LanSyncCategories.radio, false);
+      await nodeA.setCategoryEnabled(LanSyncCategories.video, false);
       await nodeA.addManualPeer('192.168.1.55:47832');
 
       try {
@@ -136,7 +136,7 @@ void main() {
           expect(File(mergeRes.safetyBackupPath!).existsSync(), isTrue);
           expect(storeB.mylist.keys, containsAll(['movie_1', 'movie_local_only']));
           expect(AppSettings.displayName.value, 'Alex');
-          expect(nodeB.config.value.disabledCategories, contains(LanSyncCategories.radio));
+          expect(nodeB.config.value.disabledCategories, contains(LanSyncCategories.video));
           expect(nodeB.config.value.manualPeers, contains('192.168.1.55:47832'));
           // Never clones deviceId or bubble identity from A!
           expect(nodeB.identity.value.deviceId, 'devB');

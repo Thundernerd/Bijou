@@ -173,12 +173,10 @@ Map<String, dynamic> act(PresenceSnapshot s, {bool titles = true, DateTime? now}
 
 PresenceSnapshot snap({
   NowWatching? video,
-  NowSong? song,
-  NowBook? book,
   String section = 'home',
   bool settings = false,
 }) =>
-    PresenceSnapshot(started: t0.subtract(const Duration(minutes: 30)), section: section, inSettings: settings, video: video, song: song, book: book);
+    PresenceSnapshot(started: t0.subtract(const Duration(minutes: 30)), section: section, inSettings: settings, video: video);
 
 /// Every text Discord is sent, for the 2-to-128 rule.
 Iterable<String> texts(Map<String, dynamic> a) sync* {
@@ -410,45 +408,15 @@ void main() {
       expect(act(snap(video: film()), titles: false)['details'], 'Watching a movie');
       expect(act(snap(video: episode()), titles: false)['details'], 'Watching a show');
       expect(act(snap(video: film(paused: true)), titles: false)['state'], 'Paused');
-      final song = NowSong(title: 'Bohemian Rhapsody', artist: 'Queen', at: t0);
-      expect(act(snap(song: song), titles: false)['details'], 'Listening to music');
-      expect(jsonEncode(act(snap(song: song), titles: false)), isNot(contains('Queen')));
     });
 
-    test('a song: Listening, song / artist, album on the picture, a bar; paused long ago is no longer it', () {
-      final s = NowSong(title: 'Bohemian Rhapsody', artist: 'Queen', album: 'A Night at the Opera', image: 'https://lh3.googleusercontent.com/abc=w544-h544', position: const Duration(minutes: 1), duration: const Duration(minutes: 5, seconds: 55), at: t0);
-      final a = act(snap(song: s));
-      expect(a['type'], 2);
-      expect(a['status_display_type'], 2); // "Listening to Bohemian Rhapsody"
-      expect(a['details'], 'Bohemian Rhapsody');
-      expect(a['state'], 'Queen');
-      expect((a['assets'] as Map)['large_text'], 'A Night at the Opera');
-      expect((a['timestamps'] as Map)['end'] - (a['timestamps'] as Map)['start'], const Duration(minutes: 5, seconds: 55).inMilliseconds);
-      final paused = NowSong(title: 'Bohemian Rhapsody', artist: 'Queen', paused: true, pausedAt: t0.subtract(const Duration(minutes: 2)), at: t0);
-      expect(act(snap(song: paused))['state'], 'Paused · Queen');
-      final stale = NowSong(title: 'Bohemian Rhapsody', artist: 'Queen', paused: true, pausedAt: t0.subtract(const Duration(minutes: 11)), at: t0);
-      expect(act(snap(song: stale, section: 'music'))['details'], 'Browsing Music');
-    });
-
-    test('an audiobook: the book, "Chapter 3 of 19 · author", the chapter as a bar', () {
-      final b = NowBook(title: 'The Hobbit', author: 'J.R.R. Tolkien', chapter: 2, chapters: 19, chapterTitle: 'Chapter 3', image: 'https://covers.example.org/hobbit.jpg', position: const Duration(minutes: 3), duration: const Duration(minutes: 40), at: t0);
-      final a = act(snap(book: b));
-      expect(a['type'], 2);
-      expect(a['details'], 'The Hobbit');
-      expect(a['state'], 'Chapter 3 of 19 · J.R.R. Tolkien');
-      expect((a['assets'] as Map)['large_text'], 'The Hobbit by J.R.R. Tolkien');
-      final named = NowBook(title: 'The Hobbit', chapter: 4, chapters: 19, chapterTitle: 'Riddles in the Dark', at: t0);
-      expect((act(snap(book: named))['assets'] as Map)['large_text'], 'Riddles in the Dark');
-      expect(act(snap(book: NowBook(title: 'The Hobbit', chapter: 2, chapters: 19, paused: true, pausedAt: t0, at: t0)))['state'], 'Paused · Chapter 3 of 19');
-      // a book on beats a song left paused
-      expect(act(snap(book: b, song: NowSong(title: 'x y', paused: true, pausedAt: t0, at: t0)))['details'], 'The Hobbit');
     });
 
     test('browsing: which part of the app, Playing VyseTV, time since it opened', () {
       expect(act(snap(section: 'home'))['details'], 'Browsing Home');
       expect(act(snap(section: 'tv'))['details'], 'Browsing TV Shows');
       expect(act(snap(section: 'search'))['details'], 'Searching');
-      expect(act(snap(section: 'music', settings: true))['details'], 'In Settings');
+      expect(act(snap(section: 'manga', settings: true))['details'], 'In Settings');
       final a = act(snap());
       expect(a['type'], 0);
       expect(a['status_display_type'], 0);
@@ -457,10 +425,8 @@ void main() {
       expect(a['assets'], {'large_image': VyseDiscord.icon, 'large_text': 'VyseTV', 'large_url': VyseDiscord.site});
     });
 
-    test('what comes first: a video, then audio, then browsing', () {
-      final s = NowSong(title: 'Song', artist: 'Artist', at: t0);
-      expect(act(snap(video: film(), song: s))['details'], 'Interstellar (2014)');
-      expect(act(snap(song: s))['details'], 'Song');
+    test('what comes first: a video, then browsing', () {
+      expect(act(snap(video: film()))['details'], 'Interstellar (2014)');
     });
 
     test('Discord\'s text limits: 2 to 128 characters everywhere, cut cleanly', () {
@@ -627,13 +593,13 @@ void main() {
       await wait(t, const Duration(seconds: 1));
       expect(d.activities, hasLength(1));
       d.quit();
-      state.value = snap(section: 'music');
+      state.value = snap(section: 'manga');
       await wait(t, const Duration(seconds: 6));
       expect(p.linked.value, isFalse);
       d.running = true;
       await wait(t, const Duration(seconds: 20));
       expect(d.opened, 2);
-      expect(d.activities.last!['details'], 'Browsing Music');
+      expect(d.activities.last!['details'], 'Browsing Manga');
       await p.stop();
     });
 

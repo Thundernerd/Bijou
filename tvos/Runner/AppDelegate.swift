@@ -88,13 +88,10 @@ import UIKit
     func add(_ name: String, _ register: (FlutterPluginRegistrar) -> Void) {
       if let registrar = registry.registrar(forPlugin: name) { register(registrar) }
     }
-    // the player (the iPhone's): video, music, audiobooks, and the core that listens for
+    // the player (the iPhone's): video, and the core that listens for
     // subtitle sync
     add("MpvPlayerPlugin") { MpvPlayerPlugin.register(with: $0) }
-    add("MpvAudioPlayerPlugin") { MpvAudioPlayerPlugin.register(with: $0) }
-    add("MpvAudio2PlayerPlugin") { MpvAudioPlayerPlugin.registerSecondary(with: $0) }
-    add("MpvAudio3PlayerPlugin") { MpvAudioPlayerPlugin.registerRadio(with: $0) }
-    add("MpvAudioListenerPlugin") { MpvAudioPlayerPlugin.registerListener(with: $0) }
+    add("MpvAudioListenerPlugin") { MpvAudioPlayerPlugin.register(with: $0) }
     // plugins of the app's packages, compiled in here (Runner/Plugins)
     add("SharedPreferencesPlugin") { SharedPreferencesPlugin.register(with: $0) }
     add("PathProviderPlugin") { PathProviderPlugin.register(with: $0) }

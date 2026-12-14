@@ -492,27 +492,22 @@ abstract class Player {
   @visibleForTesting
   static bool debugExoOnAnyPlatform = false;
 
-  /// Creates the dedicated audio-only player used for music playback.
+  /// Creates the dedicated audio-only player.
   ///
-  /// An mpv audio-only core on every platform — regardless of the Android
-  /// video backend setting — running on its own native core and channels
-  /// (`vyse/mpv_audio_player`), so it never contends with the video
-  /// pipeline. Desktop and Android need none of the video plumbing (display
-  /// modes, GL textures, surfaces) — the plain mpv wrapper suffices. Only
-  /// one native player is kept alive at a time: the music service disposes
-  /// this instance when video playback claims the session (see
-  /// `PlaybackCoordinator`), and the video core only exists while the video
-  /// player screen is open.
+  /// An mpv audio-only core on every platform, regardless of the Android video backend setting,
+  /// running on its own native core and channels (`vyse/mpv_audio_listener`), so it never
+  /// contends with the video pipeline. Desktop and Android need none of the video plumbing
+  /// (display modes, GL textures, surfaces): the plain mpv wrapper suffices.
   ///
-  /// VyseTV: [listener] is a third audio-only core that plays nothing out loud: it decodes
-  /// stretches of a video's sound to a file (`ao=pcm`) for subtitle sync by ear.
-  factory Player.audio({bool secondary = false, bool listener = false, bool radio = false}) {
-    // VyseTV: on an LG TV music plays through the TV's player too. (It has nothing that
-    // decodes sound to a file: whoever asks for a listener there gets a player that hears nothing.)
-    if (WebOS.isTv) return PlayerWebos.audio(secondary: secondary || listener || radio);
-    if (TizenTv.isTv) return PlayerTizen.audio(secondary: secondary || listener || radio);
+  /// VyseTV: it plays nothing out loud: it decodes stretches of a video's sound to a file
+  /// (`ao=pcm`) for subtitle sync by ear.
+  factory Player.audio() {
+    // VyseTV: an LG or Samsung TV has nothing that decodes sound to a file: whoever asks there
+    // gets a player that hears nothing.
+    if (WebOS.isTv) return PlayerWebos.audio();
+    if (TizenTv.isTv) return PlayerTizen.audio();
     if (Platform.isAndroid || Platform.isMacOS || Platform.isIOS || Platform.isWindows || Platform.isLinux) {
-      return PlayerNative.audio(secondary: secondary, listener: listener, radio: radio);
+      return PlayerNative.audio();
     }
     throw UnsupportedError('Player is not supported on this platform');
   }

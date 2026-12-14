@@ -8,8 +8,6 @@ import '../../core/layout.dart';
 import '../../core/platform/tizen_tv.dart';
 import '../../core/theme.dart';
 import '../../data/downloads/downloads.dart';
-import '../../data/music/music_downloads.dart';
-import '../../data/music/music_player.dart';
 import '../../data/playback/outside_play.dart';
 import '../../data/playback/stream_proxy.dart';
 import '../../data/subtitles/subtitles.dart' as sub;
@@ -17,7 +15,6 @@ import '../../widgets/common.dart';
 import '../../widgets/page_scrollbar.dart';
 import '../../widgets/section_chrome.dart';
 import '../../widgets/dialogs/torrent_file_dialog.dart' show bytesLabel;
-import '../music/music_detail_pages.dart' show openMusicPlayer;
 import '../search/open_link.dart';
 
 /// Downloads: what you saved from the player's More menu. What's still coming shows how far it
@@ -50,12 +47,6 @@ class _DownloadsPageState extends State<DownloadsPage> {
       if (mounted) {
         showToast(context, const Text('Downloaded file is missing from this device', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)), icon: Icons.error_outline_rounded);
       }
-      return;
-    }
-    if (d.kind == DownloadKind.music) {
-      final track = MusicDownloads.trackOf(d);
-      await MusicPlayer.instance.playQueue([track]);
-      if (mounted) await openMusicPlayer(context);
       return;
     }
     final String url;
@@ -301,8 +292,6 @@ class _DownloadCard extends StatelessWidget {
         if (bytesLabel(d.total).isNotEmpty) bytesLabel(d.total),
         if (d.positionMs > 5000 && (d.durationMs == 0 || d.positionMs < d.durationMs * .95))
           'stopped at ${_clock(d.positionMs ~/ 1000)}'
-        else if (d.kind == DownloadKind.music)
-          'Ready to play'
         else
           'Ready to watch',
       ].join('  ·  '),
@@ -325,7 +314,7 @@ class _DownloadCard extends StatelessWidget {
         child: d.poster == null
             ? ColoredBox(
                 color: VyseColors.surfaceHi,
-                child: Icon(d.kind == DownloadKind.music ? Icons.music_note_rounded : Icons.movie_outlined, color: VyseColors.textFaint, size: 22),
+                child: Icon(Icons.movie_outlined, color: VyseColors.textFaint, size: 22),
               )
             : NetImage(url: d.poster!),
       ),

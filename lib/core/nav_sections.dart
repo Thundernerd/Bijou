@@ -34,9 +34,6 @@ const navItems = [
   NavItem('list', 'My List', Icons.bookmark_border_rounded, Icons.bookmark_rounded),
   NavItem('downloads', 'Downloads', Icons.download_outlined, Icons.download_rounded),
   NavItem('history', 'History', Icons.history_rounded, Icons.history_rounded),
-  NavItem('music', 'Music', Icons.music_note_outlined, Icons.music_note_rounded),
-  NavItem('audiobooks', 'Audiobooks', Icons.headphones_outlined, Icons.headphones_rounded),
-  NavItem('radio', 'Radio', Icons.radio_outlined, Icons.radio_rounded),
 ];
 
 NavItem navItem(String id) => navItems.firstWhere((s) => s.id == id, orElse: () => navItems.first);

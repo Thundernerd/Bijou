@@ -18,7 +18,6 @@ import 'package:vyse_tv/screens/player/sources_page.dart';
 import 'package:vyse_tv/widgets/common.dart';
 
 import 'bed/phase6_pages.dart' show pressOn;
-import 'bed/phase7_pages.dart' show phase7Pages, quiet;
 import 'bed/phase8_pages.dart' show openSettings;
 import 'harness.dart';
 
@@ -237,7 +236,6 @@ void main() {
   // opened as a TV draws it: it builds (these are paths no other test takes), and it holds no
   // live blur and no mask.
   final pages = <String, Future<void> Function(WidgetTester)>{
-    ...phase7Pages,
     'My List': (t) async {
       await Bed.pumpShell(t);
       await Bed.openSection(t, 'list');
@@ -274,7 +272,6 @@ void main() {
         expect(find.byType(ImageFiltered), findsNothing);
         expect(find.byType(BackdropFilter), findsNothing);
         expect(find.byType(ShaderMask), findsNothing);
-        if (phase7Pages.containsKey(page.key)) await quiet(t);
       } finally {
         debugSemanticsDisableAnimations = null;
       }

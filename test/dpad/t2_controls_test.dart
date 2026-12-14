@@ -14,7 +14,6 @@ import 'package:vyse_tv/widgets/common.dart';
 import 'package:vyse_tv/screens/home/continue_watching.dart';
 import 'package:vyse_tv/widgets/hero_carousel.dart';
 import 'package:vyse_tv/widgets/media_rows.dart';
-import 'package:vyse_tv/widgets/music_widgets.dart';
 import 'package:vyse_tv/widgets/section_chrome.dart';
 
 import 'harness.dart';
@@ -212,11 +211,6 @@ void main() {
       await _checkStop(t, FilterChipPill(label: 'Popular', selected: false, onTap: () => n++), presses: () => n, shape: _r(20));
       n = 0;
       await _checkStop(t, FilterChipPill(label: 'Popular', selected: true, icon: Icons.local_fire_department_rounded, onTap: () => n++), presses: () => n, shape: _r(20));
-    }, variant: screen);
-
-    testWidgets('PlayBubble', (t) async {
-      var n = 0;
-      await _checkStop(t, PlayBubble(onTap: () => n++), presses: () => n, shape: _r(21));
     }, variant: screen);
 
     testWidgets('the search box\'s clear button is a stop only while there is text', (t) async {

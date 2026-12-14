@@ -236,14 +236,9 @@ void main() {
     expect(Bed.http.seen.where((r) => r.contains('anilist')), isNotEmpty, reason: 'Anime searched for it');
 
     // and every other page with a search box has one
-    for (final section in const ['music', 'audiobooks', 'live', 'history', 'list']) {
+    for (final section in const ['history', 'list']) {
       await Bed.openSection(t, section);
       await Bed.settle(t, rounds: 4);
-      if (section == 'live') {
-        // (its search box is on the Channels tab; it opens on Matches)
-        await t.tap(find.text('Channels'));
-        await Bed.settle(t, rounds: 4);
-      }
       expect(find.byType(VoiceSearchButton), findsWidgets, reason: '$section has a microphone on its search box');
     }
   }, variant: tv);

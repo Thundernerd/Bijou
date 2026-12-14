@@ -29,11 +29,7 @@ import 'package:vyse_tv/core/nav.dart';
 import 'package:vyse_tv/core/nav_sections.dart';
 import 'package:vyse_tv/data/anime/anilist.dart';
 import 'package:vyse_tv/data/app_settings.dart';
-import 'package:vyse_tv/data/audiobooks/audiobook_player.dart';
 import 'package:vyse_tv/data/downloads/downloads.dart';
-import 'package:vyse_tv/data/music/music_library.dart';
-import 'package:vyse_tv/models/audiobook/audiobook_model.dart';
-import 'package:vyse_tv/models/music/music_track.dart';
 import 'package:vyse_tv/data/catalog/tmdb.dart';
 import 'package:vyse_tv/data/updates/updater.dart';
 import 'package:vyse_tv/data/playback/watch_progress.dart';
@@ -325,9 +321,8 @@ abstract final class Bed {
   /// ('track-list/count': '2'). Anything not listed reads as nothing.
   static final videoProperties = <String, String>{};
 
-  /// The same for the audio engines (music, audiobooks on the second, and the listener that
-  /// decodes a video's sound for subtitle sync): each call starts with its channel's last part
-  /// ("mpv_audio_player_2 stop").
+  /// The same for the audio engine (the listener that decodes a video's sound for subtitle
+  /// sync): each call starts with its channel's last part ("mpv_audio_listener stop").
   static final audioCalls = <String>[];
 
   /// A property an audio engine reports ([core]: 'mpv_audio_listener'), under the number its
@@ -450,46 +445,8 @@ abstract final class Bed {
     await Downloads.instance.initialize();
     PathProviderPlatform.instance = paths;
 
-    // Music: liked songs, a playlist of your own and some history.
-    // Audiobooks: two books in progress. All kept on the device, so no made-up server.
-    await MusicLibrary.initialize();
-    for (final t in tracks.take(8)) {
-      MusicLibrary.setLiked(t, true);
-    }
-    MusicLibrary.createPlaylist('Road trip', description: 'Made up for the tests', tracks: tracks.skip(4).take(10).toList());
-    MusicLibrary.history.value = [for (final t in tracks.skip(10).take(6)) LikedSong(t, DateTime(2026, 11, 10))];
-    AudiobookPlayer.instance.recents.value = [
-      for (var i = 0; i < 2; i++) BookProgress(books[i], i, Duration(minutes: 12 + i * 9), 'Chapter ${i + 1}'),
-    ];
   }
 
-  /// Made-up songs and audiobooks for the pages that take one.
-  static final tracks = <MusicTrack>[
-    for (var i = 0; i < 120; i++)
-      MusicTrack(
-        id: 'song$i',
-        title: const ['Kite Season', 'Blue Hour', 'Far Country', 'Marrow', 'Ninety East', 'Greywater', 'Last Light', 'Stillwater', 'The Fold', 'Glasshouse'][i % 10] + (i < 10 ? '' : ' (take ${i ~/ 10})'),
-        artist: const ['The Lamplighters', 'Mara Ellison', 'Old Harbour'][i % 3],
-        album: const ['Understory', 'Borrowed Time'][i % 2],
-        coverUrl: 'https://img.music.example/cover$i.jpg',
-        durationSeconds: 180 + i * 7,
-      ),
-  ];
-  static final bookChapters = <AudiobookChapter>[
-    for (var i = 1; i <= 6; i++) AudiobookChapter(title: 'Chapter $i', url: 'https://books.example/0/chapter$i.mp3'),
-  ];
-  static final books = <Audiobook>[
-    for (var i = 0; i < 3; i++)
-      Audiobook(
-        audioBookId: 'book$i',
-        coverImage: 'https://img.books.example/cover$i.jpg',
-        dynamicSlugId: 'slug$i',
-        pageUrl: 'https://books.example/$i',
-        source: 'made-up',
-        title: const ['The Weather Station', 'Borrowed Time', 'Harbor of Stars'][i],
-        uuid: 'uuid$i',
-      ),
-  ];
 
   static FakeReply? _other(String method, Uri uri) {
     if (uri.host == 'graphql.anilist.co' && _anilist) return FakeReply.json(fakeAniList());

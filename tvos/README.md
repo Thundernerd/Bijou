@@ -56,7 +56,7 @@ the app and registered by hand (`tvos/Runner/AppDelegate.swift`):
 
 | What | From |
 |---|---|
-| The player (mpv: video, music, audiobooks) | the iPhone's, `ios/Runner/MpvPlayer`, with MPVKit at the iPhone's revision |
+| The player (mpv: video, subtitle sync) | the iPhone's, `ios/Runner/MpvPlayer`, with MPVKit at the iPhone's revision |
 | Settings (`shared_preferences`) | copies of the locked version, made by `tool/tvos/vendor_plugins.py` |
 | Paths, device and app info | ports from upstream (`tvos/Runner/Plugins`) |
 | Sign-ins and keys | `KeychainPlugin.swift`: the Keychain, which the system never clears |
@@ -85,7 +85,7 @@ Keychain).
 
 **The preferences store holds one megabyte.** tvOS ends an app whose `UserDefaults` reaches
 1 MB (it warns at 512 KB). VyseTV saves its long lists as preferences (Continue watching, My
-List, the music library), and signing in brings an account's whole history down
+List), and signing in brings an account's whole history down
 into them at once: 1.0.7 to 1.0.9 closed on a signed-in Apple TV, and at every start after,
 until reinstalled. Since then every preference is kept in a file in the app's folder
 (`preferences.json`, in Caches), and `UserDefaults` keeps a copy of the small ones only, 256 KB

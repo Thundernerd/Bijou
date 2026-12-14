@@ -23,11 +23,6 @@
 // C-style registration functions for the video and audio-only plugin
 // instances.
 void MpvPlayerPluginRegisterWithRegistrar(FlutterDesktopPluginRegistrarRef registrar);
-void MpvAudioPlayerPluginRegisterWithRegistrar(FlutterDesktopPluginRegistrarRef registrar);
-// VyseTV: second audio-only core (audiobooks), channel vyse/mpv_audio_player_2.
-void MpvAudio2PlayerPluginRegisterWithRegistrar(FlutterDesktopPluginRegistrarRef registrar);
-// VyseTV: third audio-only core (internet radio), channel vyse/mpv_audio_player_3.
-void MpvAudio3PlayerPluginRegisterWithRegistrar(FlutterDesktopPluginRegistrarRef registrar);
 // VyseTV: the core that decodes a video's sound for subtitle sync by ear.
 void MpvAudioListenerPluginRegisterWithRegistrar(FlutterDesktopPluginRegistrarRef registrar);
 
@@ -36,7 +31,7 @@ namespace mpv {
 class MpvPlayerPlugin : public flutter::Plugin {
  public:
   // |channel_name| is the method channel name; the event channel is
-  // |channel_name| + "/events". |audio_only| runs a windowless music core:
+  // |channel_name| + "/events". |audio_only| runs a windowless sound-only core:
   // no child HWND, no display-mode handling (see MpvPlayer).
   static void RegisterWithRegistrar(
       flutter::PluginRegistrarWindows* registrar, const std::string& channel_name = "vyse/mpv_player",

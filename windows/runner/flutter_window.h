@@ -11,7 +11,6 @@
 #include <vector>
 
 #include "gamepads.h"
-#include "now_playing.h"
 #include "win32_window.h"
 
 // A window that does nothing but host a Flutter view.
@@ -45,8 +44,6 @@ class FlutterWindow : public Win32Window {
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> folders_channel_;
   // "vyse/gamepad": game controllers, for lib/dpad/gamepad.dart (gamepads.h)
   std::unique_ptr<Gamepads> gamepads_;
-  // "vyse/now_playing": what plays, in Windows' media box, and its buttons (now_playing.h)
-  std::unique_ptr<NowPlaying> now_playing_;
   HANDLE kill_job_ = nullptr;
 
   // "vyse/window": the colour behind the app (the theme's background, from Dart). While the window

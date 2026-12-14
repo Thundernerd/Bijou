@@ -81,7 +81,7 @@ class SoundListener {
 
   Future<Heard?> _hear(String url, Map<String, String> headers, double at, double length, int run, WhisperEngine? whisper) async {
     final stopped = (_stopped ??= Completer<void>()).future;
-    final core = _core ??= pz.Player.audio(listener: true);
+    final core = _core ??= pz.Player.audio();
     final dir = Directory('${Directory.systemTemp.path}${Platform.pathSeparator}vyse_sound')..createSync(recursive: true);
     final file = File('${dir.path}${Platform.pathSeparator}${DateTime.now().microsecondsSinceEpoch}.pcm');
     try {

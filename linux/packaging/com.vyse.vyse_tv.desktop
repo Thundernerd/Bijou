@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=VyseTV
-Comment=Films, shows, anime and music
+Comment=Films, shows and anime
 Exec=vyse_tv
 Icon=vysetv
 Terminal=false

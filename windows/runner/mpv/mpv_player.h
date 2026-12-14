@@ -31,7 +31,7 @@ class MpvPlayer {
  public:
   using EventCallback = std::function<void(const flutter::EncodableValue&)>;
 
-  // |audio_only| runs mpv as a windowless music core: no child HWND, no VO,
+  // |audio_only| runs mpv as a windowless sound-only core: no child HWND, no VO,
   // video decode disabled entirely (vid=no).
   explicit MpvPlayer(bool audio_only = false);
   ~MpvPlayer();

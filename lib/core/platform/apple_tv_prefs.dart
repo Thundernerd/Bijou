@@ -20,8 +20,8 @@ import 'package:shared_preferences_platform_interface/types.dart';
 /// shared_preferences keeps them in UserDefaults there, as on an iPhone. But tvOS gives an app
 /// one megabyte of UserDefaults: it warns at 512 KB, and "the system terminates your app when
 /// the database reaches or exceeds 1 megabyte" (Apple, `UserDefaults.sizeLimitExceededNotification`).
-/// VyseTV saves its long lists as preferences too (Continue watching, My List, the music
-/// library), and signing in brings an account's whole history down into
+/// VyseTV saves its long lists as preferences too (Continue watching, My List), and
+/// signing in brings an account's whole history down into
 /// them at once (AccountSync). Past a megabyte the Apple TV ended the app, and at every start
 /// after that, since each start writes to them again; only reinstalling got it to open. A guest's
 /// lists stayed small.

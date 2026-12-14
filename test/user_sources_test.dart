@@ -9,15 +9,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vyse_tv/data/anime/anime_sources.dart';
 import 'package:vyse_tv/data/anime/anilist.dart' show Anime;
 import 'package:vyse_tv/data/app_settings.dart';
-import 'package:vyse_tv/data/downloads/downloads.dart';
-import 'package:vyse_tv/data/music/music_downloads.dart';
-import 'package:vyse_tv/data/music/yt_audio.dart';
 import 'package:vyse_tv/data/sources/addons.dart';
 import 'package:vyse_tv/data/sources/plugins/js_plugins.dart';
 import 'package:vyse_tv/data/sources/plugins/plugin_index.dart';
-import 'package:vyse_tv/models/music/music_track.dart';
-import 'package:vyse_tv/screens/downloads/downloads_page.dart';
 import 'package:vyse_tv/screens/profile/plugin_index_page.dart';
+
 
 class _TestHttpOverrides extends HttpOverrides {}
 
@@ -175,115 +171,6 @@ void main() {
         if (server != null) await t.runAsync(() => server!.close(force: true));
         try {
           tmp.deleteSync(recursive: true);
-        } catch (_) {}
-      }
-    });
-  });
-
-  group('Offline Music Downloads (Issue #1)', () {
-    test('MusicDownloads queues, downloads audio locally via Downloads, exposes localPathFor, and cleans up', () async {
-      await HttpOverrides.runWithHttpOverrides(() async {
-        final tmpDir = Directory.systemTemp.createTempSync('vysetv_music_dl_test_');
-        final prevPaths = PathProviderPlatform.instance;
-        PathProviderPlatform.instance = _TempPaths(tmpDir.path);
-        final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-        final fakeAudio = utf8.encode('FAKE-M4A-AUDIO-BYTES-${'0123456789' * 20}');
-        server.listen((req) async {
-          req.response.statusCode = 200;
-          req.response.headers.contentType = ContentType('audio', 'mp4');
-          req.response.contentLength = fakeAudio.length;
-          req.response.add(fakeAudio);
-          await req.response.close();
-        });
-
-        final prevResolver = Downloads.resolveMusic;
-        try {
-          await Downloads.instance.initialize();
-          const track = MusicTrack(
-            id: 'dQw4w9WgXcQ',
-            title: 'Offline Song',
-            artist: 'Test Artist',
-            album: 'Test Album',
-            coverUrl: '',
-            durationSeconds: 180,
-          );
-          MusicDownloads.ensureWired();
-          Downloads.resolveMusic = (_) async => (
-            url: 'http://127.0.0.1:${server.port}/audio.m4a',
-            headers: const <String, String>{},
-          );
-
-          final item = await MusicDownloads.downloadTrack(track);
-          for (var i = 0; i < 60 && item.state != DownloadState.done && item.state != DownloadState.failed; i++) {
-            await Future<void>.delayed(const Duration(milliseconds: 50));
-          }
-          expect(item.state, DownloadState.done, reason: 'error was: ${item.error}');
-          expect(await File(item.path).readAsBytes(), fakeAudio);
-          expect(await MusicDownloads.localPathFor(track.id), item.path);
-          expect(MusicDownloads.isDownloaded(track.id), isTrue);
-
-          final addedAgain = await MusicDownloads.downloadTracks([track]);
-          expect(addedAgain, 0, reason: 'duplicate track already downloaded is skipped cleanly');
-
-          await MusicDownloads.removeTrack(track.id);
-          expect(MusicDownloads.isDownloaded(track.id), isFalse);
-          expect(await MusicDownloads.localPathFor(track.id), isNull);
-        } finally {
-          Downloads.resolveMusic = prevResolver;
-          PathProviderPlatform.instance = prevPaths;
-          await server.close(force: true);
-          try {
-            tmpDir.deleteSync(recursive: true);
-          } catch (_) {}
-        }
-      }, _TestHttpOverrides());
-    });
-
-    test('YtAudio keeps its 3-client lookup order while YoutubeAudioExtractor includes ANDROID_VR resilience', () {
-      expect(YtAudio.clients.length, 3);
-      expect(YtAudio.clients.last.key, 'IOS_PRODUCER');
-    });
-
-    testWidgets('DownloadsPage renders saved music items cleanly at phone (390x844) and TV (960x540)', (t) async {
-      final tmpDir = Directory.systemTemp.createTempSync('vysetv_music_ui_test_');
-      final prevPaths = PathProviderPlatform.instance;
-      PathProviderPlatform.instance = _TempPaths(tmpDir.path);
-      final prevResolver = Downloads.resolveMusic;
-      final errors = <String>[];
-      final prev = FlutterError.onError;
-      FlutterError.onError = (d) => errors.add(d.exceptionAsString());
-      try {
-        await t.runAsync(() async {
-          await Downloads.instance.initialize();
-          Downloads.resolveMusic = (_) async => null;
-          await MusicDownloads.downloadTrack(
-            const MusicTrack(
-              id: 'song_ui_1',
-              title: 'UI Test Track',
-              artist: 'Artist',
-              album: 'Album',
-              coverUrl: '',
-              durationSeconds: 120,
-            ),
-          );
-        });
-        for (final size in const [Size(390, 844), Size(960, 540)]) {
-          t.view.physicalSize = size;
-          t.view.devicePixelRatio = 1.0;
-          addTearDown(t.view.reset);
-          await t.pumpWidget(const MaterialApp(home: Scaffold(body: DownloadsPage())));
-          await t.pump(const Duration(milliseconds: 50));
-          expect(find.text('UI Test Track'), findsOneWidget);
-        }
-        await t.pumpWidget(const SizedBox.shrink());
-        await t.runAsync(() => MusicDownloads.removeTrack('song_ui_1'));
-        expect(errors, isEmpty);
-      } finally {
-        FlutterError.onError = prev;
-        Downloads.resolveMusic = prevResolver;
-        PathProviderPlatform.instance = prevPaths;
-        try {
-          tmpDir.deleteSync(recursive: true);
         } catch (_) {}
       }
     });

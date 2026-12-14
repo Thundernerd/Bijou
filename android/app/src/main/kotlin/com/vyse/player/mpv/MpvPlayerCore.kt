@@ -39,7 +39,7 @@ import kotlinx.coroutines.sync.withLock
  * - Video (default): [context] is the host Activity, which is needed for the
  *   SurfaceView/window hierarchy, display refresh-rate reads and frame-rate
  *   matching.
- * - Audio-only ([audioOnly]): the music core. Built on the application
+ * - Audio-only ([audioOnly]): the sound-only core. Built on the application
  *   context (no Activity dependency, so it survives activity teardown);
  *   never creates a surface, view, or frame-rate manager, and mpv is
  *   configured before init to never open a video output (`vid=no`,
@@ -2448,7 +2448,7 @@ class MpvPlayerCore private constructor(
     Log.e(TAG, "MPV video output failed during $reason", error)
     // Same terminal playback-error envelope as the other Android player.
     // Do not claim that the native call finished or retire its surfaces here.
-    // The audio-only core has no video output to lose, and telling the music
+    // The audio-only core has no video output to lose, and telling the audio
     // delegate its video output failed would be a lie about what broke.
     if (!audioOnly) {
       delegate?.onEvent(

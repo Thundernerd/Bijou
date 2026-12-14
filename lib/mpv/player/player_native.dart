@@ -40,32 +40,13 @@ class PlayerNative extends PlayerBase {
       eventChannel = const EventChannel('vyse/mpv_player/events'),
       audioOnly = false;
 
-  /// Audio-only player on the dedicated music channels/core (see
+  /// Audio-only player on the dedicated listener channels/core (see
   /// [Player.audio]). Skips every video concern: no render layer
   /// ([setVisible] no-ops via [audioOnly]), no subtitle plumbing, no
   /// display-mode handling.
-  ///
-  /// VyseTV: [secondary] uses the second audio core
-  /// (`vyse/mpv_audio_player_2`), so audiobooks keep their own loaded
-  /// track next to music's.
-  /// [radio] uses `vyse/mpv_audio_player_3` for live internet radio streams.
-  /// [listener] uses the listener core (`vyse/mpv_audio_listener`), which decodes a video's sound to a
-  /// file for subtitle sync by ear and plays nothing out loud.
-  PlayerNative.audio({bool secondary = false, bool listener = false, bool radio = false})
-    : methodChannel = MethodChannel(
-        listener
-            ? 'vyse/mpv_audio_listener'
-            : (radio
-                ? 'vyse/mpv_audio_player_3'
-                : (secondary ? 'vyse/mpv_audio_player_2' : 'vyse/mpv_audio_player')),
-      ),
-      eventChannel = EventChannel(
-        listener
-            ? 'vyse/mpv_audio_listener/events'
-            : (radio
-                ? 'vyse/mpv_audio_player_3/events'
-                : (secondary ? 'vyse/mpv_audio_player_2/events' : 'vyse/mpv_audio_player/events')),
-      ),
+  PlayerNative.audio()
+    : methodChannel = const MethodChannel('vyse/mpv_audio_listener'),
+      eventChannel = const EventChannel('vyse/mpv_audio_listener/events'),
       audioOnly = true,
       _hardwareDecoding = true;
 
@@ -78,7 +59,7 @@ class PlayerNative extends PlayerBase {
 
   // Gapless-audio arming state (audioOnly). The native playlist is always
   // [current, next?]; these track whether entry 1 exists and what it plays.
-  // _armedNextUri keeps the ORIGINAL media URI (the music service matches
+  // _armedNextUri keeps the ORIGINAL media URI (the caller matches
   // trackTransition events against it); _armedNextFd is the content-fd claim
   // when the armed URI needed fdclose:// conversion (see _toPlayableUri).
   // _armedNextHeaders are the HTTP headers the armed entry opens with (empty
@@ -306,11 +287,11 @@ class PlayerNative extends PlayerBase {
       // failures don't leave us in a half-initialized state that the memoized
       // future would falsely treat as ready.
       if (audioOnly) {
-        // Only what the music service consumes (position/duration/playing/
+        // Only what an audio caller consumes (position/duration/playing/
         // completed). Every observation costs an initial notification plus a
         // channel event per edge; the video set's track-list,
         // demuxer-cache-state, and audio-device-list decode structured nodes
-        // into models nobody on the music path reads.
+        // into models nobody on the audio path reads.
         await observeProperty('time-pos', 'double');
         await observeProperty('duration', 'double');
         await observeProperty('pause', 'flag');
@@ -394,7 +375,7 @@ class PlayerNative extends PlayerBase {
   /// opened fd (null when no conversion applied). [strict] throws instead of
   /// falling back to the raw URI when the fd cannot be opened: mpv cannot
   /// open content:// itself, so arming one would stall playback at the track
-  /// boundary — setNext must fail loudly so the music service falls back to
+  /// boundary — setNext must fail loudly so the caller falls back to
   /// an explicit open.
   Future<(String, int?)> _toPlayableUri(String uri, {bool strict = false}) async {
     final convert = (Platform.isAndroid || debugForceContentFdConversion) && uri.startsWith('content://');
@@ -707,7 +688,7 @@ class PlayerNative extends PlayerBase {
   /// [adoptIfRolledIn]: when mpv already advanced into the armed entry,
   /// surface the transition here (the pending file-loaded event becomes a
   /// no-op once the flags are cleared) — without this a queue edit landing
-  /// exactly at the gapless boundary desyncs the music service from the
+  /// exactly at the gapless boundary desyncs the caller from the
   /// audio for the whole next track. Callers that replace or stop playback
   /// pass false: no one is listening for that entry anymore.
   Future<void> _clearArmedNext({bool adoptIfRolledIn = true, bool duringDispose = false}) async {

@@ -71,7 +71,6 @@ const passedOver = [
   Reviewed('lib/screens/player/player_episodes.dart', 'focusable: false,', 1,
       'The tick at the end of an episode row (watched or not), for a pointer. Holding OK on the row marks it (t4_journeys_watched_test).'),
   Reviewed('lib/widgets/tv.dart', 'focusable: false,', 1, 'TV M3\'s carousel dots (8 dp each), for a mouse. Slides are browsed in the spotlight: Up from the hero, then Left and Right.'),
-  Reviewed('lib/widgets/audiobook_widgets.dart', 'focusable: false,', 1, 'The × on a Continue listening book. Holding OK on the card removes it.'),
 ];
 
 /// `autofocus: true` in the files of finished phases.
@@ -102,14 +101,6 @@ const autofocus = <Reviewed>[
       'The intro listening for the keys that skip it. Not a focus stop: there is nothing on it to press.'),
   Reviewed('lib/screens/profile/profile_page.dart', 'autofocus: true,', 6,
       'Six boxes that are about one text field and open with the caret in it: the new display name, the font search, the word that confirms deleting the account, your torrent trackers (Down leaves it with the caret at the end), your TMDB key, and your own DNS-over-HTTPS server.'),
-  Reviewed('lib/screens/audiobooks/audiobook_player_page.dart', 'autofocus: true,', 1,
-      'The audiobook player itself: with a mouse in charge focus rests on the page (Left and Right skip 30 seconds). Not a focus stop: a D-pad is put straight on its controls.'),
-  Reviewed('lib/screens/music/music_player_page.dart', 'autofocus: true,', 1,
-      'The same for the music player (Left and Right seek five seconds).'),
-  Reviewed('lib/screens/audiobooks/audiobooks_page.dart', 'autofocus: true,', 1,
-      'Audiobooks opens with the caret in its search box, as Search does. Arrows leave the box.'),
-  Reviewed('lib/screens/music/music_ui.dart', "TextField(controller: _name, autofocus: true, maxLength: 80, decoration: _field('Name'), onSubmitted: (_) => _save()),", 1,
-      'The "new playlist" box opens with the caret in its name field, as a form should.'),
   Reviewed('lib/screens/profile/avatar_picker.dart', 'autofocus: true,', 1,
       'The link of a picture: the box is about one text field, and opens with the caret in it.'),
 ];
@@ -164,21 +155,12 @@ void main() {
   });
 
   test('the tests and the kit keep out of lib/services and lib/models', () {
-    // The one way in that is allowed: the bed names a few plain data types (a song and
-    // an audiobook and its chapters) so it can hand made-up ones to the pages that take one. Their shapes
-    // came from the analyzer's own messages, not from reading the files. Nothing else in the
-    // tests, the kit or the tool may import from either folder.
-    const allowed = {
-      "import 'package:vyse_tv/models/audiobook/audiobook_model.dart';",
-      "import 'package:vyse_tv/models/music/music_track.dart';",
-    };
+    // lib/services and lib/models are gone: nothing may bring an import of them back.
     final bad = <String>[];
     for (final root in const ['test/dpad', 'lib/dpad', 'tool']) {
       for (final f in Directory(root).listSync(recursive: true).whereType<File>().where((f) => f.path.endsWith('.dart'))) {
-        final bed = f.path.replaceAll('\\', '/').endsWith('test/dpad/harness.dart');
         for (final line in f.readAsLinesSync()) {
           if (line.startsWith('import') && (line.contains('vyse_tv/services/') || line.contains('vyse_tv/models/') || line.contains("'../../services/") || line.contains("'../../models/"))) {
-            if (bed && allowed.contains(line.trim())) continue;
             bad.add('${f.path}: $line');
           }
         }
