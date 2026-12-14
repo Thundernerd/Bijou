@@ -2074,7 +2074,7 @@ class _PlaybackTab extends StatelessWidget {
     tab: 'Playback',
     open: open,
     parts: [
-      _Part('Player', 'The engine, anime servers, picture-in-picture and brightness', Icons.play_circle_outline_rounded, (context) => _Section(
+      _Part('Player', 'The engine, autoplay, picture-in-picture and brightness', Icons.play_circle_outline_rounded, (context) => _Section(
         title: 'Player',
         children: [
           if (PlayerEngine.offered) const _EngineRow(),
@@ -2106,11 +2106,6 @@ class _PlaybackTab extends StatelessWidget {
                   'Off: files go to the TV as they are',
               trailing: _Toggle(AppSettings.tvConverter),
             ),
-          _Row(
-            title: 'Anime servers',
-            subtitle: 'Play anime directly from anime servers instead of picking an addon',
-            trailing: _Toggle(AppSettings.streamingMode),
-          ),
           _Row(
             title: 'Autoplay the best source',
             subtitle: 'The Next episode button plays the best match from your addons. '
@@ -3849,7 +3844,7 @@ class _AddonsTabState extends State<_AddonsTab> {
         children: [
           _Row(
             title: 'Use your own sources only',
-            subtitle: 'Hides built-in anime, manga, and novel scrapers so only repositories and addons you add are used (supports repo.json, manifest.json, and vyse://plugin?repo=… links)',
+            subtitle: 'Hides built-in manga and novel scrapers so only repositories and addons you add are used (supports repo.json, manifest.json, and vyse://plugin?repo=… links)',
             trailing: _Toggle(AppSettings.userSourcesOnly),
           ),
         ],

@@ -119,22 +119,17 @@ class AppSettings {
   // Anime: adult titles may show (turned on in the filters, after saying you're 18 or older)
   static final animeAdult = Setting<bool>('anime.adult', false);
 
-  // Anime: the audio language to start on ('' = the original; 'English', 'Hindi': that dub,
-  // when there is one), as last picked by hand
-  static final animeAudio = Setting<String>('anime.audio', '');
-
   // Stremio addons you installed (JSON list; their links can hold your debrid keys, so they
   // travel only to your own account)
   static final addons = Setting<String>('addons.list', '[]');
   static final showAdultHomeCatalogs = Setting<bool>('addons.adultHome', true);
 
-  /// User Sources Only (Issue #5): hides built-in anime, manga, and novel scrapers so only
+  /// User Sources Only (Issue #5): hides built-in manga and novel sources so only
   /// user-installed JS plugins, Stremio addons, media servers, IPTV, and local libraries run.
   static const bool defaultUserSourcesOnly = bool.fromEnvironment('USER_SOURCES_ONLY');
   static final userSourcesOnly = Setting<bool>('sources.userOnly', defaultUserSourcesOnly);
 
   // Playback
-  static final streamingMode = Setting<bool>('play.streaming', true);
   static final autoNext = Setting<bool>('play.autoNext', true);
   static final autoplayBest = Setting<bool>('play.autoplayBest', false);
   // Your own order for it (AutoplayOrder): its steps as JSON, '' for the built-in order; and
@@ -351,7 +346,7 @@ class AppSettings {
   static List<Setting<Object?>> get _all => [
         displayName, avatarUrl, avatarLabel, themeId, themeMode, themeStyle, phoneNav, uiScale, navOrder, navOff,
         homeCards, homeCardSize, homeHero, homeCategories, homeLogos, homeNames, homeAddonRows, homePluginRows, franchise, unreleased,
-        addons, userSourcesOnly, showAdultHomeCatalogs, streamingMode, autoNext, autoplayBest, autoplayOrder, autoplayRest, hideCamStreams, autoSourceSwap, reportedBadStreams, autoSubtitles, avoidSoftwareAv1, seekSeconds, skipButtonsOff, p2pStreaming, trackAniList, trackAniListManga, trackRewatches, simklScrobble, simklList, simklHistory,
+        addons, userSourcesOnly, showAdultHomeCatalogs, autoNext, autoplayBest, autoplayOrder, autoplayRest, hideCamStreams, autoSourceSwap, reportedBadStreams, autoSubtitles, avoidSoftwareAv1, seekSeconds, skipButtonsOff, p2pStreaming, trackAniList, trackAniListManga, trackRewatches, simklScrobble, simklList, simklHistory,
         traktScrobble, traktList, traktHistory,
         subtitleLanguage, autoSyncSubtitles, subtitleSyncAi, subtitleSyncMemory, subtitleSize, subtitleColor,
         subtitleBackground, subtitleFont, subtitleBold, subtitleItalic, subtitleBackColor, subtitleOutline, subtitleOutlineColor,
@@ -359,7 +354,7 @@ class AppSettings {
         audioDelayMs, audioPassthrough, audioChannels, hdrOutput, matchRefreshRate, playerEngine, mpvHandOver, tvConverter, videoDecoding, leanMotion, frameTiming, renderer, pictureShape, playSideways, autoPip, preferExternalPlayer, externalPlayerName, volumeLevelling,
         upscaler, ambientLight, musicAutoplay, debridProvider, debridOn, syncDebridKeys, addonsAutoUpdate, updateAuto, updateSkipped, addonsRefreshed,
         hideSpoilers, hideCopyAndDownload, disableTorrentDebrid, disableLiveTvSources,
-        torrentMemory, torrentPreload, torrentConnections, torrentUpload, torrentTrackers, publicTrackers, myListGrid, myListSort, animeAdult, animeAudio,
+        torrentMemory, torrentPreload, torrentConnections, torrentUpload, torrentTrackers, publicTrackers, myListGrid, myListSort, animeAdult,
         dns, dnsUrl, discord, discordTitles, gamepad, usageCount,
         preferredQuality, autoNextSeconds, audioLanguage, audioServers, downloadFolder, smoothMotion, videoBrightness, contentWarning, lastSources,
       ];

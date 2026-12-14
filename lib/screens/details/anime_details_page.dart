@@ -645,7 +645,6 @@ class _AnimeBody extends StatelessWidget {
             runSpacing: 8,
             children: [
               _Pill(icon: Icons.play_arrow_rounded, label: playLabel, primary: true, onTap: onPlay),
-              if (!a.isAdult) const _AudioToggle(),
               _SaveButton(media: a.media),
               // a series' episodes are marked in its episode list, or all at once here
               if (a.isMovie) WatchedButton(media: a.media, runtime: a.duration),
@@ -791,53 +790,4 @@ class _AnimeTrailer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => _VideoCard(video: Video(anime.trailer!, '${anime.title} trailer', 'Trailer', true));
-}
-
-/// Sub or dub: which version Play and the episode list start on. Every server that has the dub
-/// is tried first; with none, it plays the original. The player's Sources list (and its Audio
-/// tab) can still switch either way, and that choice comes back here.
-class _AudioToggle extends StatelessWidget {
-  const _AudioToggle();
-
-  @override
-  Widget build(BuildContext context) => ValueListenableBuilder<String>(
-    valueListenable: AppSettings.animeAudio,
-    builder: (context, audio, _) {
-      final dub = audio.isNotEmpty;
-      Widget side(String label, bool on, VoidCallback pick) => Pressable(
-        onTap: on ? () {} : pick,
-        builder: (context, hovered, _) => AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
-          curve: Curves.easeOutCubic,
-          height: 28,
-          padding: const EdgeInsets.symmetric(horizontal: 13),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(5),
-            color: on ? Colors.white : VyseColors.ink.withValues(alpha: hovered ? .08 : 0),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(color: on ? Colors.black : (hovered ? VyseColors.text : VyseColors.textDim), fontWeight: FontWeight.w700, fontSize: 13),
-          ),
-        ),
-      );
-      return Tooltip(
-        message: dub ? '$audio dub where there is one' : 'Japanese audio with subtitles',
-        child: Container(
-          height: 38,
-          padding: const EdgeInsets.all(4),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(8),
-            color: VyseColors.ink.withValues(alpha: .06),
-            border: Border.all(color: VyseColors.ink.withValues(alpha: .08)),
-          ),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            side('Sub', !dub, () => AppSettings.animeAudio.set('')),
-            side('Dub', dub, () => AppSettings.animeAudio.set('English')),
-          ]),
-        ),
-      );
-    },
-  );
 }

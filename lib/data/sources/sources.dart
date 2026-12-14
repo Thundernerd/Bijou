@@ -11,7 +11,6 @@ class StreamSource {
     required this.userAgent,
     this.headers = const {},
     this.hls = true,
-    this.audio,
     this.qualities = const [],
     this.playsUrlFirst = false,
     this.subtitles = const [],
@@ -35,8 +34,6 @@ class StreamSource {
   /// The source's or server's own name, as the menus show it.
   final String server;
 
-  /// Set when the server carries dubbed audio.
-  final String? audio;
   final String quality;
   final String referrer;
   final String userAgent;

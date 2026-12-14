@@ -39,8 +39,9 @@ class Knaben {
   static const _timeout = Duration(seconds: 20);
 
   /// Torrents for a film ([series] false; [year] narrows it) or one episode of a show, most
-  /// seeded first. Throws when Knaben can't be reached at all.
-  static Future<List<KnabenHit>> search({required String title, required bool series, int? year, int? season, int? episode}) async {
+  /// seeded first. Throws when Knaben can't be reached at all. [anime]: its releases often leave
+  /// the season out and count from the show's first episode ([absolute]).
+  static Future<List<KnabenHit>> search({required String title, required bool series, int? year, int? season, int? episode, bool anime = false, int? absolute}) async {
     final clean = title.trim();
     if (clean.isEmpty) return const [];
     String two(int n) => n.toString().padLeft(2, '0');
@@ -49,6 +50,7 @@ class Knaben {
       if (series && season != null) '$clean s${two(season)}',
       if (series && season != null && episode != null) '$clean s${two(season)}e${two(episode)}',
       if (series && season == null) clean,
+      if (series && anime && absolute != null) '$clean ${two(absolute)}',
     ];
     final lists = await Future.wait([for (final q in queries) _query(q)]);
     final seen = <String>{};
@@ -57,7 +59,7 @@ class Knaben {
         for (final h in l)
           if (seen.add(h.infoHash)) h,
     ];
-    return filter(all, title: clean, series: series, year: year, season: season, episode: episode);
+    return filter(all, title: clean, series: series, year: year, season: season, episode: episode, anime: anime, absolute: absolute);
   }
 
   /// One search: the API, or the search page when the API fails.
@@ -145,18 +147,31 @@ class Knaben {
   static final _ptt = ParseTorrentTitle();
   static String _plain(String s) => s.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
 
+  static final _fansub = RegExp(r'^(.+?)(?:\s+S(?:eason\s*)?(\d{1,2}))?\s+-\s+(\d{1,4})(?:v\d)?\s*(?:[\[(]|\.\w{2,4}$|$)', caseSensitive: false);
+
+  /// An anime release's name, read: the fansub way, "[Group] Title S3 - 13 (1080p)", which
+  /// [ParseTorrentTitle] doesn't know, or as any other with the group in front left out.
+  static Map<String, dynamic> _animeName(String name) {
+    final plain = name.replaceFirst(RegExp(r'^\s*\[[^\]]*\]\s*'), '');
+    final m = _fansub.firstMatch(plain);
+    if (m == null) return _ptt.parse(plain);
+    return {'title': m[1], 'season': ?int.tryParse(m[2] ?? ''), 'episode': int.parse(m[3]!)};
+  }
+
   /// PlayTorrio's rule: the torrent's name has to parse to exactly this title; for a show, a
   /// season in the name has to be this season, and an episode in the name this episode (none:
   /// a season pack, kept). Added here: a film's year in the name has to be the film's, give or
   /// take one, and an episode range (E01-E04) counts when the episode is inside it.
+  /// An anime's name without a season counts from the show's first episode, so it has to be
+  /// [absolute] (the same number in season 1), and past season 1 a pack has to say its season.
   /// Best seeded first.
-  static List<KnabenHit> filter(List<KnabenHit> hits, {required String title, required bool series, int? year, int? season, int? episode}) {
+  static List<KnabenHit> filter(List<KnabenHit> hits, {required String title, required bool series, int? year, int? season, int? episode, bool anime = false, int? absolute}) {
     final want = _plain(title);
     final out = <KnabenHit>[];
     for (final h in hits) {
       final Map<String, dynamic> p;
       try {
-        p = _ptt.parse(h.name);
+        p = anime ? _animeName(h.name) : _ptt.parse(h.name);
       } catch (_) {
         continue;
       }
@@ -171,6 +186,14 @@ class Knaben {
       final pEpisode = p['episode'] as int?;
       final range = p['episodeRange'] as List<int>?;
       if (season != null && pSeason != null && pSeason != season) continue;
+      if (anime && pSeason == null && season != null) {
+        final n = absolute ?? (season == 1 ? episode : null);
+        if (pEpisode != null && range == null) {
+          if (pEpisode == n) out.add(h);
+          continue;
+        }
+        if (season != 1) continue;
+      }
       final inRange = episode != null && range != null && episode >= range[0] && episode <= range[1];
       if (episode != null && pEpisode != null && pEpisode != episode && !inRange) continue;
       out.add(h.asPack(pEpisode == null || range != null));

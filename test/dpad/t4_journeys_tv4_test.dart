@@ -8,7 +8,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/data/anime/anilist.dart';
 import 'package:vyse_tv/data/app_settings.dart';
 import 'package:vyse_tv/data/playback/watch_progress.dart';
+import 'package:vyse_tv/data/sources/addons.dart';
 import 'package:vyse_tv/screens/player/player_page.dart';
+import 'package:vyse_tv/screens/player/sources_page.dart';
 import 'package:vyse_tv/dpad/focus_chrome.dart';
 import 'package:vyse_tv/core/platform/platform_detector.dart';
 import 'package:vyse_tv/screens/profile/account_sheet.dart';
@@ -295,13 +297,27 @@ void main() {
     // a finished series of 13, like the tester's (the bed's AniList otherwise answers with a film)
     final was = Bed.http.route;
     Bed.http.route = (method, uri) {
+      if (uri.host == 'api.ani.zip') return FakeReply.json({'mappings': {'kitsu_id': 900}, 'episodes': <String, Object>{}});
+      if (uri.host == 'ferry.test') {
+        return FakeReply.json({
+          'streams': [
+            {'url': 'http://files.test/episode.mkv', 'name': 'Ferry 1080p', 'description': 'Night Ferry 1080p'},
+          ],
+        });
+      }
       if (uri.host != 'graphql.anilist.co') return was(method, uri);
       final data = fakeAniList();
       final inner = data['data']! as Map<String, Object?>;
       inner['Media'] = {...inner['Media']! as Map<String, Object?>, 'format': 'TV', 'episodes': 13, 'status': 'FINISHED'};
       return FakeReply.json(data);
     };
-    addTearDown(() => Bed.http.route = was);
+    Addons.list.value = [
+      const Addon(manifestUrl: 'https://ferry.test/manifest.json', id: 'ferry', name: 'Ferry', streams: true, streamPrefixes: ['kitsu']),
+    ];
+    addTearDown(() {
+      Bed.http.route = was;
+      Addons.list.value = const [];
+    });
     final anime = Anime.fromMedia(Bed.catalogue[81]);
     final details = await AniList.details(anime.id);
     final last = details.aired ?? details.episodes ?? 1;
@@ -326,9 +342,12 @@ void main() {
     expect(find.text('Play'), findsOneWidget, reason: 'the last one out finished: from the first again, not the finale once more');
     await Bed.picture(t, 'tv4/anime_play');
 
-    // Play, with the remote: the player opens on episode 1
+    // Play, with the remote: episode 1's sources, and the player opens on the one picked
     await Bed.focus(t, find.ancestor(of: find.text('Play'), matching: find.byType(Pressable)).first);
     await Bed.ok(t);
+    await Bed.settle(t, rounds: 4);
+    expect(t.widget<SourcesPage>(find.byType(SourcesPage)).episode?.number, 1);
+    await t.tap(find.textContaining('Night Ferry 1080p').first);
     await Bed.settle(t, rounds: 4);
     expect(find.byType(PlayerPage), findsOneWidget);
     expect(t.widget<PlayerPage>(find.byType(PlayerPage)).episode?.number, 1);

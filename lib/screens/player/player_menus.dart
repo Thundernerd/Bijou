@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme.dart';
 import '../../core/lean.dart';
-import '../../data/anime/anime_sources.dart' show animeServers;
 import '../../data/app_settings.dart';
 import '../../data/subtitles/subtitle_style.dart';
 import '../../data/subtitles/subtitles.dart' as sub;
@@ -545,7 +544,6 @@ class MenuRow extends StatelessWidget {
     this.tags = const [],
     this.selected = false,
     this.live = false,
-    this.quiet = false,
     this.chevron = false,
     this.value,
     this.leading,
@@ -570,7 +568,6 @@ class MenuRow extends StatelessWidget {
   /// this is the current choice ([selected]), so a list opens on what is in use.
   final bool? start;
   final bool live; // playing right now: moving bars, not a tick
-  final bool quiet; // something's wrong with it
   final bool chevron; // goes somewhere
   final String? value;
   final Widget? leading;
@@ -622,7 +619,7 @@ class MenuRow extends StatelessWidget {
                           height: 1.28,
                           fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
                           letterSpacing: -.15,
-                          color: quiet ? MenuInk.dim : (selected || hovered ? Colors.white : MenuInk.body),
+                          color: selected || hovered ? Colors.white : MenuInk.body,
                         ),
                       ),
                       child: inline
@@ -797,14 +794,11 @@ class _Onward extends StatelessWidget {
 
 // ───────────────────────── Sources ─────────────────────────
 
-enum SourceState { loading, ready, dead }
-
 class MenuSource {
-  const MenuSource({required this.name, this.note, this.quality, this.state = SourceState.ready, this.current = false, this.onTap});
+  const MenuSource({required this.name, this.note, this.quality, this.current = false, this.onTap});
   final String name;
   final String? note;
   final String? quality;
-  final SourceState state;
   final bool current;
   final VoidCallback? onTap;
 }
@@ -829,20 +823,10 @@ class SourcesPane extends StatelessWidget {
             index: i++,
             child: MenuRow(
               title: s.name,
-              detail: switch (s.state) {
-                SourceState.dead => 'Not working for this one · retry',
-                SourceState.loading => 'Checking…',
-                SourceState.ready => s.note,
-              },
+              detail: s.note,
               value: s.quality,
-              quiet: s.state == SourceState.dead,
               selected: s.current,
               live: true,
-              leading: switch (s.state) {
-                SourceState.dead => const _Dot(color: Color(0xFFFF5A5F)),
-                SourceState.loading => const SizedBox.square(dimension: 10, child: CircularProgressIndicator(strokeWidth: 1.5, color: MenuInk.body)),
-                SourceState.ready => null,
-              },
               onTap: s.onTap,
             ),
           ),
@@ -867,22 +851,6 @@ class SourcesPane extends StatelessWidget {
   /// One column on a TV; the card's list everywhere else.
   static Widget _column({required bool tv, required List<Widget> children}) =>
       tv ? TvRail(title: 'Servers', width: 470, children: children) : MenuScroll(children: children);
-}
-
-class _Dot extends StatelessWidget {
-  const _Dot({required this.color});
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    width: 8,
-    height: 8,
-    decoration: BoxDecoration(
-      shape: BoxShape.circle,
-      color: color,
-      boxShadow: [BoxShadow(color: color.withValues(alpha: .55), blurRadius: 7)],
-    ),
-  );
 }
 
 /// What's playing from an addon: its logo, its line, its badges.
@@ -975,11 +943,9 @@ class AudioPane extends StatelessWidget {
   const AudioPane({
     super.key,
     required this.tracks,
-    this.elsewhere = const [],
     this.sound = const [],
   });
   final List<MenuAudio> tracks;
-  final List<MenuAudio> elsewhere; // languages on other servers
   final List<Widget> sound; // sync, passthrough, channels, levelling
 
   @override
@@ -995,10 +961,6 @@ class AudioPane extends StatelessWidget {
           children: [
             if (tracks.isEmpty) const TvNote('Loading…', busy: true),
             for (final t in tracks) MenuRow(title: t.title, detail: t.detail, selected: t.current, entry: t.current, live: true, onTap: t.onTap),
-            if (elsewhere.isNotEmpty) ...[
-              const MenuCaption('ON ANOTHER SERVER'),
-              for (final t in elsewhere) MenuRow(title: t.title, detail: t.detail, chevron: true, onTap: t.onTap),
-            ],
           ],
         ),
         if (sound.isNotEmpty) TvRail(title: 'Sound', width: 430, children: sound),
@@ -1012,14 +974,6 @@ class AudioPane extends StatelessWidget {
             index: i++,
             child: MenuRow(title: t.title, detail: t.detail, selected: t.current, live: true, onTap: t.onTap),
           ),
-        if (elsewhere.isNotEmpty) ...[
-          const MenuCaption('ON ANOTHER SERVER'),
-          for (final t in elsewhere)
-            Rise(
-              index: i++,
-              child: MenuRow(title: t.title, detail: t.detail, chevron: true, onTap: t.onTap),
-            ),
-        ],
         if (sound.isNotEmpty) ...[
           const MenuCaption('SOUND'),
           for (final w in sound) Rise(index: i++, child: w),
@@ -1373,8 +1327,6 @@ class _SubtitlesPaneState extends State<SubtitlesPane> {
     tags: [
       // inside the video, or a file in the torrent
       if (t.provider == 'Built in') const MenuTag('Built in', strong: true),
-      // anime: which of our servers it came from (they're all in the menu at once)
-      if (animeServers.any((s) => s.name == t.provider)) MenuTag('From ${t.provider}'),
       if (t.translated) const MenuTag('Auto-translated'),
       if (t.hearingImpaired) const MenuTag('SDH'),
       if (_extra(t)) const MenuTag('Maybe not this film') else if (_cam(t)) const MenuTag('Cam copy timing'),

@@ -357,7 +357,7 @@ Future<List<SubtitleTrack>> _cinejoy(_Query q) async {
   ];
 }
 
-/// A subtitle file that came with a stream (anime sources), its language read from [rawLang]
+/// A subtitle file that came with a stream, its language read from [rawLang]
 /// ("English", "en", "Portuguese - Brazil"…).
 SubtitleTrack subtitleTrack(String id, String provider, String rawLang, String url, {String release = '', String format = 'srt', Map<String, String> headers = const {}}) =>
     _track(id, provider, rawLang, url, release: release, format: format, headers: headers);

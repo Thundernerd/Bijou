@@ -40,7 +40,7 @@ class StreamProxy {
     old.close(force: false);
   }
   final _vod = <String, String>{}; // finished (VOD) playlists never change; keep their text
-  final _hosts = <String, Map<String, String>>{}; // hosts that want their own headers (anime sources)
+  final _hosts = <String, Map<String, String>>{}; // hosts that want their own headers
 
   /// Apply source headers to playlists and their segments. With [exact], an empty map clears previous headers.
   void useHeaders(String url, Map<String, String> headers, {bool exact = false}) {
@@ -224,7 +224,7 @@ class StreamProxy {
     final text = await _text(url);
     if (!text.contains('#EXT-X-STREAM-INF')) return const [];
     final base = Uri.parse(url);
-    // audio kept as its own track (anime sources): a quality's own playlist is silent, so each
+    // audio kept as its own track: a quality's own playlist is silent, so each
     // quality plays as the master narrowed to it
     final splitAudio = RegExp(r'#EXT-X-MEDIA:[^\n]*TYPE=AUDIO[^\n]*URI=').hasMatch(text);
     final out = <StreamVariant>[];
@@ -442,8 +442,8 @@ class StreamProxy {
     final hidden = _hidden[target];
     // a part of a piece hidden in a picture: the same part of the video inside it
     if (range != null && hidden != null) return _hiddenPart(req, target, range, hidden);
-    // a cold CDN edge can stall or fail the first ask for a piece while it pulls it in (ReCloud's
-    // does); a second ask usually gets it, so the player never sees that first failure
+    // a cold CDN edge can stall or fail the first ask for a piece while it pulls it in;
+    // a second ask usually gets it, so the player never sees that first failure
     HttpClientResponse? up;
     for (var i = 0; up == null; i++) {
       if (seeks != _seeks) {

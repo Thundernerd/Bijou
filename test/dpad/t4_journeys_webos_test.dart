@@ -125,12 +125,12 @@ void main() {
     expect(InputModeTracker.isKeyboardMode(page()), isTrue, reason: "an arrow: the remote's keys again");
   }, variant: tv);
 
-  testWidgets('Settings > Playback: Anime servers is reached with the remote and switches', (t) async {
-    final before = AppSettings.streamingMode.value;
-    addTearDown(() => AppSettings.streamingMode.value = before);
+  testWidgets('Settings > Playback: Auto-swap stalled sources is reached with the remote and switches', (t) async {
+    final before = AppSettings.autoSourceSwap.value;
+    addTearDown(() => AppSettings.autoSourceSwap.value = before);
     await openSettings(t, 'Playback', part: 'Player');
     await Bed.settle(t);
-    final row = find.ancestor(of: find.text('Anime servers'), matching: find.byType(Row)).first;
+    final row = find.ancestor(of: find.text('Auto-swap stalled sources'), matching: find.byType(Row)).first;
     bool onIt() {
       final node = FocusManager.instance.primaryFocus;
       return node != null && node.context != null && t.getRect(row).contains(node.rect.center);
@@ -143,10 +143,10 @@ void main() {
     expect(onIt(), isTrue, reason: 'the arrows reach its switch');
     await Bed.ok(t);
     await Bed.settle(t);
-    expect(AppSettings.streamingMode.value, !before, reason: 'OK switches it');
+    expect(AppSettings.autoSourceSwap.value, !before, reason: 'OK switches it');
     await Bed.ok(t);
     await Bed.settle(t);
-    expect(AppSettings.streamingMode.value, before, reason: 'and back');
+    expect(AppSettings.autoSourceSwap.value, before, reason: 'and back');
   }, variant: tv);
 
   testWidgets('Back at Home asks before the app closes, and Back again stays', (t) async {

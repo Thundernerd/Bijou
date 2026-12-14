@@ -120,7 +120,7 @@ The video is a native mpv surface that sits behind the Flutter interface, not a 
 
 ### Anime
 
-Anime has its own section, browsed from AniList with its filters (season, format, genre and so on), with its own details pages and its own sources. If you connect AniList, your list there is kept up to date as you watch.
+Anime has its own section, browsed from AniList with its filters (season, format, genre and so on), with its own details pages. Episodes and films play from the same addons, plugins and torrents as everything else. If you connect AniList, your list there is kept up to date as you watch.
 
 ### Live TV
 
@@ -437,7 +437,7 @@ VyseTV stands on a lot of other people's work.
 - **[flutter-plezy](https://github.com/edde746/flutter-plezy)**, the patched Flutter engine for Windows, and **[mpv-build](https://github.com/edde746/mpv-build)**, the libmpv builds the players link against.
 - **[mpv](https://mpv.io/)**, **FFmpeg** and **libass**, which do the actual playing.
 - **[TorrServer](https://github.com/YouROK/TorrServer)** (GPL-3.0), by YouROK: the torrent engine.
-- **PlayTorrio** (GPL-3.0): the anime sources, the built-in torrent search and the debrid providers were ported from it.
+- **PlayTorrio** (GPL-3.0): the built-in torrent search and the debrid providers were ported from it.
 - **[nextlib](https://github.com/anilbeesetti/nextlib)** (GPL-3.0), by Anil Beesetti: the FFmpeg video decoder inside Media3 on Android TV, under `android/app/src/main/java/io/github/anilbeesetti` and `android/app/src/main/cpp/nextlib_ffvideo`.
 - **[Metrolist](https://github.com/MetrolistGroup/Metrolist)** and its **InnerTubeX** library (GPL-3.0): VyseTV's own YouTube Music lookup (`lib/data/music/yt_audio.dart`) is translated from their Kotlin.
 - **The Vyla SDK** provided shared plugin and metadata helpers.

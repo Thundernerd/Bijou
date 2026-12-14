@@ -15,7 +15,6 @@ import '../../core/platform/platform_detector.dart' show PlatformDetector;
 import '../../core/platform/tizen_tv.dart' show LinuxTv;
 import '../../core/lean.dart';
 import '../../data/anime/anilist.dart';
-import '../../data/anime/anime_sources.dart' show AnimeTarget;
 import '../../data/app_settings.dart';
 import '../../data/sources/addons.dart';
 import '../../data/sources/debrid/debrid.dart' show Debrid;
@@ -36,7 +35,7 @@ import '../../core/interface_scale.dart' show InterfaceScale;
 
 /// Before a film or an episode plays, its sources from your Stremio addons,
 /// to pick one. Each source reads as its addon wrote it (the way Stremio shows them),
-/// with badges from your badge template under it. Anime come through here too (by Kitsu id).
+/// with badges from your badge template under it. Anime come through here too (Addons.target says by which ids).
 /// [again]: the source it was last played from (picking it up from Continue watching), played
 /// again as soon as its addon answers with it; when it doesn't, the page says so.
 Future<void> openSources(BuildContext context, Media media, {PlayerEpisode? episode, int? runtime, AnimeTarget? anime, LastSource? again}) =>
@@ -149,7 +148,7 @@ class _SourcesPageState extends State<SourcesPage> {
   };
 
   _Result _initialResult(Addon a) {
-    final prelimType = widget.anime != null ? 'series' : (_m.addonType ?? (_m.isTv ? 'series' : 'movie'));
+    final prelimType = widget.anime != null ? (widget.anime!.anime.isMovie ? 'movie' : 'series') : (_m.addonType ?? (_m.isTv ? 'series' : 'movie'));
     final prelimAnime = widget.anime != null || MetaAddons.isAnimeOrigin(_m);
     final ok = AddonTarget.typeMatches(prelimType, anime: prelimAnime, streamTypes: a.streamTypes);
     return _Result()
@@ -845,7 +844,9 @@ class _SourcesPageState extends State<SourcesPage> {
       sliver: SliverToBoxAdapter(child: child),
     );
     final visibleAddons = [for (final a in _addons) if (_results[a.manifestUrl]!.covered) a];
-    if (_addons.isEmpty || (visibleAddons.isEmpty && !_loading && list.isEmpty)) {
+    // (an anime no database could place: the addons are fine, there is just nothing to ask them)
+    final unplaced = widget.anime != null && _addons.any((a) => _target?.typeOk(a.streamTypes) ?? false);
+    if (_addons.isEmpty || (visibleAddons.isEmpty && !_loading && list.isEmpty && !unplaced)) {
       final category = _target?.type ?? _m.addonType ?? (_m.isTv ? 'series' : 'movie');
       return [
         one(

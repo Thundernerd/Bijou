@@ -6,8 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 // ignore: depend_on_referenced_packages
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:vyse_tv/data/anime/anime_sources.dart';
-import 'package:vyse_tv/data/anime/anilist.dart' show Anime;
 import 'package:vyse_tv/data/app_settings.dart';
 import 'package:vyse_tv/data/downloads/downloads.dart';
 import 'package:vyse_tv/data/manga/sites/site_list.dart';
@@ -53,11 +51,10 @@ void main() {
       AppSettings.userSourcesOnly.set(false);
     });
 
-    test('hides built-in anime, manga, and knaben sources while unwrapping vyse://plugin links', () async {
+    test('hides built-in manga and knaben sources while unwrapping vyse://plugin links', () async {
       expect(normalizeRepoUrl('vyse://plugin?repo=https%3A%2F%2Fexample.com%2Frepo.json'), 'https://example.com/repo.json');
       expect(normalizeRepoUrl('vysetv://plugin?url=https://github.com/user/my-repo'), 'https://raw.githubusercontent.com/user/my-repo/HEAD/repo.json');
 
-      expect(animeServersFor(const Anime(id: 1, romaji: 'Test')), isNotEmpty);
       expect(MangaSites.active, isNotEmpty);
 
       Addons.list.value = [
@@ -74,7 +71,6 @@ void main() {
 
       AppSettings.userSourcesOnly.set(true);
 
-      expect(animeServersFor(const Anime(id: 1, romaji: 'Test')), isEmpty);
       expect(MangaSites.active, isEmpty);
       expect(Addons.streamAddons.any((a) => a.manifestUrl == Addon.knaben.manifestUrl), isFalse);
       expect(Addons.streamAddons.any((a) => a.manifestUrl == 'https://user-addon.test/manifest.json'), isTrue);

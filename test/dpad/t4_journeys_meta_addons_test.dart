@@ -58,13 +58,11 @@ void main() {
     MetaAddons.debugReset();
     Addons.list.value = Addons.withBuiltIns(addons);
     if (!tmdb) Addons.setEnabled(Addon.tmdb, false);
-    final streaming = AppSettings.streamingMode.value;
     final progress = WatchProgress.entries.value;
     final list = MyList.items.value;
     addTearDown(() {
       Addons.list.value = const [];
       AppSettings.addons.value = '[]';
-      AppSettings.streamingMode.value = streaming;
       WatchProgress.entries.value = progress;
       MyList.removeAll({for (final s in MyList.items.value) s.media.key});
       MyList.addAll(list);
@@ -378,7 +376,6 @@ void main() {
 
   testWidgets('An addon show: episodes from its videos; OK on an episode asks the stream addons for its own id', (t) async {
     await start(t, addons: [lantern, kite, brook]);
-    AppSettings.streamingMode.value = false;
     final show = MetaAddons.media(kiteShow(7), type: 'anime', from: kite)!;
     expect(show.key, 'meta/kite:7');
     expect(show.tmdbKnown, isFalse);
@@ -416,7 +413,6 @@ void main() {
 
   testWidgets('addon titles keep their keys on the sources page with or without a TMDB match', (t) async {
     await start(t, addons: [lantern, kite, brook]);
-    AppSettings.streamingMode.value = true;
     await Bed.pumpShell(t);
     await Bed.dpadMode(t);
 
@@ -511,7 +507,6 @@ void main() {
 
   testWidgets("a collection's Play opens sources for its first unwatched film", (t) async {
     await start(t, addons: [shelfmark]);
-    AppSettings.streamingMode.value = true;
     await Bed.pumpShell(t);
     await Bed.dpadMode(t);
     final col = MetaAddons.media(shelfmarkCollection(), type: 'collections', from: shelfmark)!;
@@ -528,7 +523,6 @@ void main() {
 
   testWidgets('a source that is a link says where it opens, comes last, and OK on it opens it', (t) async {
     await start(t, addons: [shelfmark, brook]);
-    AppSettings.streamingMode.value = false;
     await Bed.pumpShell(t);
     await Bed.dpadMode(t);
     final film = MetaAddons.media({'id': 'tt1000004', 'type': 'movie', 'name': 'Harbour Lights', 'releaseInfo': '2013'})!;
@@ -572,7 +566,6 @@ void main() {
 
   testWidgets("a film whose details carry a stream: the sources screen lists it as that addon's", (t) async {
     await start(t, addons: [lantern, brook]);
-    AppSettings.streamingMode.value = false;
     await Bed.pumpShell(t);
     await Bed.dpadMode(t);
     final film = MetaAddons.media(lanternFilm(7), type: 'movie', from: lantern)!;

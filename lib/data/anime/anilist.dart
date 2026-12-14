@@ -939,3 +939,11 @@ query (\$id: Int) {
   }
 }
 ''';
+
+/// An anime in the player: the title, how many episodes are out (for "next") and their names.
+class AnimeTarget {
+  const AnimeTarget(this.anime, {this.episodes, this.names = const {}});
+  final Anime anime;
+  final int? episodes;
+  final Map<int, String> names;
+}
