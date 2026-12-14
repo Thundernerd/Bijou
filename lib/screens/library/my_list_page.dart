@@ -10,6 +10,7 @@ import '../../core/nav.dart';
 import '../../core/theme.dart';
 import '../../core/lean.dart';
 import '../../data/app_settings.dart';
+import '../../data/catalog/season_layouts.dart';
 import '../../data/catalog/latest_release.dart';
 import '../../data/catalog/tmdb.dart';
 import '../../data/playback/watch_progress.dart';
@@ -949,7 +950,10 @@ class _PosterTile extends StatelessWidget {
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
                       decoration: BoxDecoration(color: Colors.black.withValues(alpha: .7), borderRadius: BorderRadius.circular(6)),
-                      child: Text(episodeLabel(p.season, p.episode ?? 0), style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800)),
+                      child: ListenableBuilder(
+                        listenable: SeasonLayouts.changed,
+                        builder: (_, _) => Text(SeasonLayouts.label(m, p.season, p.episode ?? 0), style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800)),
+                      ),
                     ),
                   ),
                 Positioned(left: 0, right: 0, bottom: 0, child: _ProgressLine(fraction: p.fraction)),
@@ -1058,9 +1062,12 @@ class _RowTile extends StatelessWidget {
                   Text(meta, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: VyseColors.textFaint)),
                   if (p != null) ...[
                     const SizedBox(height: 6),
-                    Text(
-                      [if (p.season != null && p.episode != null) episodeLabel(p.season, p.episode ?? 0), _left(p.left)].join('  ·  '),
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: VyseColors.accent),
+                    ListenableBuilder(
+                      listenable: SeasonLayouts.changed,
+                      builder: (_, _) => Text(
+                        [if (p.season != null && p.episode != null) SeasonLayouts.label(m, p.season, p.episode ?? 0), _left(p.left)].join('  ·  '),
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: VyseColors.accent),
+                      ),
                     ),
                   ] else if (!phone && m.overview.isNotEmpty) ...[
                     const SizedBox(height: 6),

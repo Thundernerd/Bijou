@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import '../../core/layout.dart';
 import '../../core/nav.dart';
 import '../../core/theme.dart';
-import '../../data/catalog/tmdb.dart' show episodeLabel;
+import '../../data/catalog/season_layouts.dart';
 import '../../data/playback/watch_progress.dart';
 import '../../widgets/common.dart';
 import '../../widgets/voice_search.dart';
@@ -360,7 +360,9 @@ class _HistoryRow extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(listenable: SeasonLayouts.changed, builder: (context, _) => _build(context));
+
+  Widget _build(BuildContext context) {
     final e = entry;
     final m = e.media;
     final pct = (e.fraction * 100).round();
@@ -368,7 +370,7 @@ class _HistoryRow extends StatelessWidget {
       if (m.year != null) m.year!,
       m.kind,
       if (m.rating > 0) '★ ${m.rating.toStringAsFixed(1)}',
-      if (e.season != null && e.episode != null) episodeLabel(e.season, e.episode ?? 0, gap: ' '),
+      if (e.season != null && e.episode != null) SeasonLayouts.label(m, e.season, e.episode ?? 0, gap: ' '),
       _ago(e.updated),
     ].join('  ·  ');
     final watchedEps = e.episodes.length;

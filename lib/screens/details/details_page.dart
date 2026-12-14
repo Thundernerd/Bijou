@@ -19,6 +19,7 @@ import '../../core/tv_theme.dart';
 import '../../data/anime/anilist.dart';
 import '../../data/playback/watch_progress.dart';
 import '../../data/app_settings.dart';
+import '../../data/catalog/season_layouts.dart';
 import '../../data/catalog/discover.dart';
 import '../../data/catalog/franchise.dart';
 import '../../data/catalog/meta_addons.dart';
@@ -60,6 +61,7 @@ class _DetailsPageState extends State<DetailsPage> {
 
   Future<MediaDetails> _load() {
     final f = HomeFeed.instance.details(widget.media);
+    _layout = SeasonLayouts.choice(widget.media);
     f.then((d) {
       if (!AppSettings.franchise.value) return;
       Franchises.of(d).then((x) {
@@ -77,9 +79,27 @@ class _DetailsPageState extends State<DetailsPage> {
   double? _blockH;
 
   @override
+  void initState() {
+    super.initState();
+    SeasonLayouts.changed.addListener(_relaid);
+  }
+
+  @override
   void dispose() {
+    SeasonLayouts.changed.removeListener(_relaid);
     _scroll.dispose();
     super.dispose();
+  }
+
+  /// What the episodes' split was picked by when the details were asked for.
+  late String _layout;
+
+  /// Another split was picked: the details again, with its seasons.
+  void _relaid() {
+    if (!mounted || !widget.media.isTv || _layout == SeasonLayouts.choice(widget.media)) return;
+    setState(() {
+      _details = _load();
+    });
   }
 
   void _back() => Navigator.of(context).maybePop();
@@ -222,7 +242,8 @@ class _DetailsPageState extends State<DetailsPage> {
           'Episodes',
           Padding(
             padding: EdgeInsets.fromLTRB(inset, 6, right, 34),
-            child: EpisodeExplorer(show: d.media, seasons: [for (final s in d.seasons) if (s.episodes > 0) s]),
+            // (a new list for another split of the episodes)
+            child: EpisodeExplorer(key: ValueKey(d.seasons), show: d.media, seasons: [for (final s in d.seasons) if (s.episodes > 0) s]),
           ),
         ),
       if (d.cast.isNotEmpty && !d.media.isAddon)
@@ -878,7 +899,7 @@ class _Actions extends StatelessWidget {
       runSpacing: 8,
       children: [
         ListenableBuilder(
-          listenable: Listenable.merge([WatchProgress.entries, UpNext.answered]),
+          listenable: Listenable.merge([WatchProgress.entries, UpNext.answered, SeasonLayouts.changed]),
           builder: (context, _) {
             final films = details?.parts ?? const <Media>[];
             // carrying on (from any of your devices): the film or the episode you left; an episode
@@ -894,12 +915,12 @@ class _Actions extends StatelessWidget {
                 at = resume ? PlayerEpisode(season: saved.season!, number: saved.episode!, name: saved.episodeName) : UpNext.of(saved);
               }
             }
-            final which = at == null ? '' : ' S${at.season}:E${at.number}';
+            final which = at == null ? '' : ' ${SeasonLayouts.label(media, at.season, at.number)}';
             return _Pill(
               icon: Icons.play_arrow_rounded,
               label: '${resume ? 'Resume' : 'Play'}$which',
               primary: true,
-              onTap: () {
+              onTap: () async {
                 // a collection: its first film not watched to the end
                 if (films.isNotEmpty) {
                   openPlayer(context, films.where((p) => !(WatchProgress.find(p)?.finished ?? false)).firstOrNull ?? films.first);
@@ -909,10 +930,13 @@ class _Actions extends StatelessWidget {
                 // specials; an addon's run with no seasons is season 0).
                 final first = details?.seasons.where((s) => s.number > 0 && s.episodes > 0).firstOrNull ??
                     (media.isAddon ? details?.seasons.where((s) => s.episodes > 0).firstOrNull : null);
+                // (in a split other than TMDB's own: the first episode there)
+                final opening = at == null ? (await SeasonLayouts.of(media))?.order.firstOrNull : null;
+                if (!context.mounted) return;
                 openPlayer(
                   context,
                   media,
-                  episode: media.isTv ? at ?? PlayerEpisode(season: first?.number ?? 1, number: 1) : null,
+                  episode: media.isTv ? at ?? PlayerEpisode(season: opening?.$1 ?? first?.number ?? 1, number: opening?.$2 ?? 1) : null,
                   runtime: details?.runtime,
                 );
               },
@@ -969,8 +993,8 @@ class _RandomEpisodeState extends State<_RandomEpisode> {
       showToast(context, const Text("Couldn't pick an episode", style: TextStyle(fontSize: 13)), icon: Icons.error_outline);
       return;
     }
-    final (season, e) = pick;
-    openPlayer(context, media, episode: PlayerEpisode(season: season.number, number: e.number, name: e.name, runtime: e.runtime));
+    final (_, e) = pick;
+    openPlayer(context, media, episode: e.toPlayer());
   }
 
   // (round: a pill more would put the buttons on two lines on a TV, and Down from Play would no

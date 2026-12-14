@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../net.dart' show decodeJsonBytes;
 import '../sources/addons.dart' show Addons;
 import 'meta_addons.dart';
+import 'season_layouts.dart';
 import 'tmdb_key.dart';
 import 'unreleased.dart';
 
@@ -214,9 +215,10 @@ class Tmdb {
     if (m.anime) throw UnsupportedError('${m.title} is an AniList title');
     final json = await _get('/${m.isTv ? 'tv' : 'movie'}/${m.id}', {
       'append_to_response': m.isTv
-          ? 'credits,videos,recommendations,similar,content_ratings'
+          ? 'credits,videos,recommendations,similar,content_ratings,episode_groups'
           : 'credits,videos,recommendations,similar,release_dates',
     });
+    if (m.isTv) SeasonLayouts.keep(m.id, json);
     return MediaDetails.fromJson(m, json);
   }
 
@@ -348,8 +350,9 @@ class HomeFeed {
         return [...networks.nonNulls, ...companies.take(20)];
       });
 
-  // (an addon title's details are kept by MetaAddons, with the rest of what its addons said)
-  Future<MediaDetails> details(Media m) => m.isAddon ? MetaAddons.details(m) : _memo('details/${m.key}', () => Tmdb.details(m));
+  // (an addon title's details are kept by MetaAddons, with the rest of what its addons said; a
+  // show's seasons are as its layout has them now: season_layouts.dart)
+  Future<MediaDetails> details(Media m) => m.isAddon ? MetaAddons.details(m) : _memo('details/${m.key}', () => Tmdb.details(m)).then((d) => m.isTv ? SeasonLayouts.apply(m, d) : d);
 
   Future<List<Media>> because(Media m) => m.anime || m.isAddon ? Future.value(const []) : _memo(
       'rec${m.isTv}${m.id}', () => Tmdb.list('/${m.isTv ? 'tv' : 'movie'}/${m.id}/recommendations', tv: m.isTv)).then(Unreleased.browsing);
@@ -412,12 +415,17 @@ class CastMember {
 }
 
 class Season {
-  const Season(this.number, this.name, this.episodes, this.year, this.posterPath);
+  const Season(this.number, this.name, this.episodes, this.year, this.posterPath, {this.named = false});
   final int number;
   final String name;
   final int episodes;
   final String? year;
   final String? posterPath;
+
+  /// Called by its name, not its number ("Cour 2", of a split that isn't seasons).
+  final bool named;
+
+  String get label => number == 0 ? 'Specials' : (named ? name : 'Season $number');
 
   factory Season.fromJson(Map<String, dynamic> j) {
     final date = (j['air_date'] ?? '') as String;
@@ -518,6 +526,34 @@ class MediaDetails {
   final ({int id, String name})? collection;
 
   Video? get trailer => videos.firstOrNull;
+
+  /// The same, its episodes split into [seasons].
+  MediaDetails withSeasons(List<Season> seasons) => MediaDetails(
+    media: media,
+    runtime: runtime,
+    genres: genres,
+    status: status,
+    released: released,
+    tagline: tagline,
+    certification: certification,
+    directors: directors,
+    writers: writers,
+    studios: studios,
+    networks: networks,
+    countries: countries,
+    language: language,
+    budget: budget,
+    revenue: revenue,
+    seasonCount: seasons.length,
+    episodeCount: episodeCount,
+    voteCount: voteCount,
+    cast: cast,
+    seasons: seasons,
+    videos: videos,
+    recommendations: recommendations,
+    parts: parts,
+    collection: collection,
+  );
 
   factory MediaDetails.fromJson(Media base, Map<String, dynamic> j) {
     List<Map<String, dynamic>> maps(Object? v) => ((v as List?) ?? const []).cast<Map<String, dynamic>>();

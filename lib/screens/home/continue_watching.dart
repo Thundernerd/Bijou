@@ -9,6 +9,7 @@ import '../../core/layout.dart';
 import '../../core/nav.dart' show openDetails;
 import '../../core/theme.dart';
 import '../../core/tv_theme.dart';
+import '../../data/catalog/season_layouts.dart';
 import '../../data/catalog/meta_addons.dart';
 import '../../data/catalog/tmdb.dart';
 import '../../data/playback/watch_progress.dart';
@@ -308,13 +309,16 @@ class _ResumeCardState extends State<_ResumeCard> {
     }
   }
 
+  // (its episode's number waits on how the show is split into seasons)
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(listenable: SeasonLayouts.changed, builder: (context, _) => _build(context));
+
+  Widget _build(BuildContext context) {
     final e = widget.entry;
     final next = widget.next;
     final (season, episode, name) = next != null ? (next.season, next.number, next.name) : (e.season, e.episode, e.episodeName);
     final sub = season != null && episode != null
-        ? '${episodeLabel(season, episode)}${name == null ? '' : '  $name'}'
+        ? '${SeasonLayouts.label(e.media, season, episode)}${name == null ? '' : '  $name'}'
         : (e.media.year ?? e.media.kind);
     final fraction = next != null ? 0.0 : e.fraction;
     final left = next != null ? 'Up next' : _left(e.left);

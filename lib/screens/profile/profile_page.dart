@@ -1446,6 +1446,11 @@ class _TitlePagesSection extends StatelessWidget {
         subtitle: "A film's page lists every film of its series, numbered in release order, in a Franchise tab",
         trailing: _Toggle(AppSettings.franchise),
       ),
+      _Row(
+        title: 'Prefer "Seasons" order',
+        subtitle: "Splits a show's episodes by its Seasons group on TMDB when it has one. Off: TMDB's default. Any show can be set by itself, over its episode list",
+        trailing: _Toggle(AppSettings.preferSeasonGroups),
+      ),
     ],
   );
 }
