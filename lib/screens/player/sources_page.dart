@@ -20,6 +20,7 @@ import '../../data/sources/addons.dart';
 import '../../data/sources/debrid/debrid.dart' show Debrid;
 import '../../data/sources/badges.dart';
 import '../../data/sources/last_source.dart';
+import '../../data/catalog/season_layouts.dart';
 import '../../data/catalog/meta_addons.dart';
 import '../../data/catalog/tmdb.dart';
 import '../../data/sources/torrents.dart';
@@ -169,6 +170,13 @@ class _SourcesPageState extends State<SourcesPage> {
   _Kind? _kind;
 
   PlayerEpisode? get _ep => widget.episode;
+
+  /// "Season 2 · Episode 5", as the show's layout numbers it.
+  String _where(PlayerEpisode ep) {
+    final (s, e) = SeasonLayouts.shown(_m, ep.season, ep.number);
+    return 'Season $s · Episode $e';
+  }
+
   Media get _m => widget.media;
 
   @override
@@ -326,12 +334,12 @@ class _SourcesPageState extends State<SourcesPage> {
       );
     }
     if (ep != null) {
-      final eps = await EpisodeStore(_m).season(ep.season).catchError((Object _) => const <Never>[]);
-      final e = eps.where((x) => x.number == ep.number).firstOrNull;
+      final eps = await EpisodeStore(_m).seasonOf(ep).catchError((Object _) => const <Never>[]);
+      final e = eps.where((x) => x.season == ep.season && x.number == ep.number).firstOrNull;
       return _Info(
         title: e?.name ?? ep.name ?? 'Episode ${ep.number}',
         show: _m.title,
-        episode: 'Season ${ep.season} · Episode ${ep.number}',
+        episode: _where(ep),
         overview: (e?.overview.isNotEmpty ?? false) ? e!.overview : _m.overview,
         art: _m.backdrop('w1280') ?? e?.stillUrl('w1280'),
         meta: [if (e?.aired != null) '${e!.aired!.year}' else ?_m.year, ?mins(e?.runtime), if (_m.rating > 0) '${_m.rating.toStringAsFixed(1)} / 10'],
@@ -549,7 +557,7 @@ class _SourcesPageState extends State<SourcesPage> {
                 _Info(
                   title: ep == null ? _m.title : (ep.name ?? 'Episode ${ep.number}'),
                   show: ep == null ? '' : _m.title,
-                  episode: ep == null ? null : (widget.anime != null ? 'Episode ${ep.number}' : 'Season ${ep.season} · Episode ${ep.number}'),
+                  episode: ep == null ? null : (widget.anime != null ? 'Episode ${ep.number}' : _where(ep)),
                   art: _m.backdrop('w1280'),
                 );
             return Layout.isPhone(context) ? _phone(info) : _desktop(info);
