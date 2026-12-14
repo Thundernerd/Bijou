@@ -379,7 +379,6 @@ lib/
                          with the widgets only that section uses
   widgets/             shared pieces of interface; dialogs/ holds the shared pop-ups
   services/, models/   the IPTV, manga and music backends
-  utils/               the search ranking those backends use
 packages/
   torrserver_flutter/        the torrent engine and its binaries
   screen_brightness_windows/ an empty stand-in (see below)
