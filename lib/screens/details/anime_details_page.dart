@@ -657,7 +657,6 @@ class _AnimeBody extends StatelessWidget {
                 ),
               if (onRandom != null) _RoundAction(icon: Icons.shuffle_rounded, tooltip: 'Random episode', onTap: onRandom!),
               _RoundAction(icon: Icons.open_in_new_rounded, tooltip: 'Open on AniList', onTap: () => _open(context, link)),
-              _RoundAction(icon: Icons.groups_outlined, tooltip: 'Watch party', onTap: () => startWatchParty(context, a.media)),
             ],
           ),
         ),

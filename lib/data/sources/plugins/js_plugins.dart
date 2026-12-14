@@ -682,110 +682,6 @@ class PluginHit {
   final int index;
 }
 
-/// Which plugin found a stream, and which of its links it was: how a watch party's guest finds
-/// the same one on their own device. The host's link is never shared: a plugin's links are often
-/// only good for whoever asked, so each guest runs the host's plugin and plays their own.
-@immutable
-class PluginRef {
-  const PluginRef({
-    required this.repo,
-    required this.id,
-    required this.name,
-    this.server = '',
-    this.quality = '',
-    this.label = '',
-    this.audio = '',
-    this.type = '',
-    this.host = '',
-    this.index = 0,
-  });
-
-  factory PluginRef.of(String repo, PluginHit h) {
-    final s = h.stream, label = s.label?.trim() ?? '';
-    return PluginRef(
-      repo: repo,
-      id: h.plugin.id,
-      name: h.plugin.name,
-      server: s.server,
-      quality: s.quality,
-      // (as it travels: the host's and a guest's are the same)
-      label: label.length > 200 ? label.substring(0, 200) : label,
-      audio: s.audio ?? '',
-      type: s.type,
-      host: Uri.tryParse(s.url)?.host ?? '',
-      index: h.index,
-    );
-  }
-
-  /// The repository's link, the plugin's id in it, and its name.
-  final String repo, id, name;
-
-  /// What the plugin said of the link: its server, quality, label, language and kind (hls, dash,
-  /// mp4), and the site it was on.
-  final String server, quality, label, audio, type, host;
-
-  /// Its place among what the plugin found.
-  final int index;
-
-  /// The same link of the same plugin, whichever device found it.
-  String get key => '$repo#$id#$index|$server|$quality|$label|$audio';
-
-  Map<String, Object?> toJson() => {
-    'repo': repo,
-    'id': id,
-    'name': name,
-    'server': server,
-    'quality': quality,
-    'label': label.length > 200 ? label.substring(0, 200) : label,
-    'audio': audio,
-    'type': type,
-    'host': host,
-    'index': index,
-  };
-
-  /// Null unless it names a repository (a web link) and a plugin.
-  static PluginRef? fromJson(Object? j) {
-    if (j is! Map || j['repo'] is! String || j['id'] is! String) return null;
-    final repo = j['repo'] as String, u = Uri.tryParse(repo);
-    if (u == null || !(u.scheme == 'https' || u.scheme == 'http') || u.host.isEmpty) return null;
-    String s(String k) => j[k] is String ? j[k] as String : '';
-    final name = s('name').trim().isEmpty ? j['id'] as String : s('name').trim();
-    return PluginRef(
-      repo: repo,
-      id: j['id'] as String,
-      name: name.length > 60 ? '${name.substring(0, 60)}…' : name,
-      server: s('server'),
-      quality: s('quality'),
-      label: s('label'),
-      audio: s('audio'),
-      type: s('type'),
-      host: s('host'),
-      index: j['index'] is num ? (j['index'] as num).toInt() : 0,
-    );
-  }
-}
-
-/// [hits] (found on this device) ordered by how alike each is to [ref]'s link: the same plugin,
-/// then the same language, label, server, quality, kind and site, as many as can be; then the
-/// nearest place in the plugin's list.
-List<PluginHit> closestHits(PluginRef ref, List<PluginHit> hits) {
-  String n(String? s) => (s ?? '').trim().toLowerCase();
-  int score(PluginHit h) {
-    final s = h.stream;
-    return (h.plugin.id == ref.id ? 64 : 0) +
-        (n(s.audio) == n(ref.audio) ? 32 : 0) +
-        (n(s.label) == n(ref.label) ? 16 : 0) +
-        (n(s.server) == n(ref.server) ? 8 : 0) +
-        (n(s.quality) == n(ref.quality) ? 4 : 0) +
-        (s.type == ref.type ? 2 : 0) +
-        (ref.host.isNotEmpty && Uri.tryParse(s.url)?.host == ref.host ? 1 : 0);
-  }
-
-  final scored = [for (final h in hits) (h: h, score: score(h), gap: (h.index - ref.index).abs())];
-  scored.sort((a, b) => a.score != b.score ? b.score - a.score : a.gap - b.gap);
-  return [for (final x in scored) x.h];
-}
-
 /// The repositories on this device: their lists and scripts, in files of their own.
 abstract final class PluginRepos {
   /// Where a test keeps them (the app: its support folder).
@@ -807,7 +703,7 @@ abstract final class PluginRepos {
   static final _scripts = <String, String>{};
   static final _busy = <String, Future<PluginRepoInfo>>{};
 
-  /// Repositories read for a watch party's host's plugin that aren't installed here: their lists,
+  /// Repositories read for [findFor] that aren't installed here: their lists,
   /// kept in memory only (never added to your addons, nothing saved).
   static final _listed = <String, Future<PluginRepoInfo>>{};
 
@@ -974,7 +870,7 @@ abstract final class PluginRepos {
   }
 
   /// A plugin's script: from memory, else its file. [fetch]: one this device doesn't have is
-  /// downloaded and kept in memory only (a watch party's host's plugin, see [findFor]).
+  /// downloaded and kept in memory only (see [findFor]).
   static Future<String?> _script(String url, PluginEntry p, {bool fetch = false}) async {
     final key = '$url#${p.id}';
     if (_scripts[key] case final s?) return s;
@@ -1094,7 +990,7 @@ abstract final class PluginRepos {
   static Future<PluginRepoInfo> _listing(String url) {
     final f = _listed[url] ??= () async {
       final uri = Uri.tryParse(url);
-      // (a link someone else sent, the host of a watch party: never this device's own network)
+      // (a link from elsewhere: never this device's own network)
       if (uri == null || !(uri.scheme == 'https' || uri.scheme == 'http') || _plainlyLocal(uri)) throw const FormatException('Not a web link.');
       final parsed = parseRepoFile(await fetchText(url, timeout: const Duration(seconds: 20)), url);
       return PluginRepoInfo(url: url, name: parsed.name.isEmpty ? uri.host : parsed.name, plugins: parsed.plugins);
@@ -1122,7 +1018,7 @@ abstract final class PluginRepos {
   static Future<List<PluginHit>> find(String url, Map<String, Object?> query, {void Function(List<PluginHit> soFar)? onSome}) =>
       _cached('$url|${jsonEncode(query)}', (soFar) => _find(url, query, soFar), onSome);
 
-  /// A watch party's guest: the host's plugin [only] of the repository at [url] asked for [query]
+  /// The plugin [only] of the repository at [url] asked for [query]
   /// on this device; or, with [except], the repository's other plugins, a few at a time until one
   /// finds something. The repository needn't be one of your addons: its list and the scripts
   /// asked for are fetched and kept in memory, never installed.

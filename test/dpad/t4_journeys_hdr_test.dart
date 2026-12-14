@@ -264,7 +264,7 @@ void main() {
     await Bed.closePlayer(t);
   }, variant: tv);
 
-  testWidgets('in a small tile (a watch party room) the reason is one short block, and nothing runs over', (t) async {
+  testWidgets('in a small tile the reason is one short block, and nothing runs over', (t) async {
     for (final size in const [Size(320, 180), Size(240, 135), Size(560, 240)]) {
       await t.pumpWidget(MaterialApp(
         home: Center(

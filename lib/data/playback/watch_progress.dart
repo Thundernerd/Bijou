@@ -58,7 +58,7 @@ class WatchEntry {
   /// on another device, from bringing the episode back.
   final Map<String, int> marks;
 
-  /// The VyseTV source it was last played from (a film source link's party key): asked first
+  /// The VyseTV source it was last played from (a film source link's resume key): asked first
   /// when you carry on, and for the next episode.
   final String? server;
 
@@ -194,7 +194,7 @@ class WatchProgress {
   static List<WatchEntry> get continueWatching => entries.value.where((e) => e.inContinue).toList();
 
   /// Seconds into [media] (that episode, for shows) where you left it, or 0 when you didn't or
-  /// finished it: where a watch party you start carries on from.
+  /// finished it: where it carries on from.
   static double resumeSeconds(Media media, {int? season, int? episode}) {
     final s = find(media);
     if (s == null || s.season != season || s.episode != episode || s.fraction >= finishedAt) return 0;

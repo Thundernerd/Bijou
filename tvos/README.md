@@ -9,8 +9,7 @@ proven" at the end says how far each part got.
 ## Which Apple TVs
 
 Apple TV HD and Apple TV 4K, on tvOS 17 or newer (every Apple TV that had tvOS 15 can update to
-17). It was 15 until the party's voice call came in: the WebRTC build it runs on has its Apple TV
-slices from tvOS 17.
+17).
 
 ## Putting it on an Apple TV
 
@@ -63,7 +62,6 @@ the app and registered by hand (`tvos/Runner/AppDelegate.swift`):
 | Sign-ins and keys | `KeychainPlugin.swift`: the Keychain, which the system never clears |
 | Torrents | `packages/torrserver_flutter`'s plugin, with TorrServer (MatriX.151) linked into the app in the same Go library as the Usenet engine: `packages/vyse_usenet/apple`, built by `packages/vyse_usenet/tool/build_engine.py tvos-arm64` (`[usenet-engine-apple]`) into `vyse-usenet-tvos-arm64.xcframework.zip`. One Go library, never two: two Go runtimes in the app's program crashed 1.0.4 at launch, and the build now fails if it ever holds two (`packages/vyse_usenet/tool/one_go_runtime.sh`). The older `TorrServerKit-tvos.xcframework.zip` (`[tvos-torrent]`) is no longer linked. Device only: there is no simulator build |
 | No screen saver during a video | `AppleTvPlugin.swift` |
-| A party's voice call | the iPhone's `flutter_webrtc` and `livekit_client`, copied whole at the locked versions by `tool/tvos/vendor_plugins.py` with what tvOS lacks taken out (a phone's loudspeaker switch; the camera and screen capture answer "not on Apple TV"), their Objective-C reaching the Swift through `Runner/Runner-Bridging-Header.h`; WebRTC itself is the build `flutter_webrtc` pins (`tvos/webrtc.version`), its Apple TV slices fetched by `tvos/scripts/fetch_webrtc.sh` and put in the app |
 
 The Dart halves the tool would register from Dart are registered in `AppleTv.install()`.
 
@@ -75,11 +73,7 @@ not what the scripts make.
 
 - **Downloads.** An app on an Apple TV has no storage the system will not clear when it runs
   short. The Downloads section and the player's Download are not shown.
-- **Talking in a party's voice call** needs an iPhone or iPad to lend its microphone: the call
-  bar's "Use an iPhone's mic" opens tvOS 17's Continuity picker. Without one the Apple TV is in
-  the call listening.
-- **Notifications.** A TV app has none; the in-app pop-up is all there is. (Party sounds play,
-  through AVAudioPlayer: `AppleTvPlugin.swift`.)
+- **Notifications.** A TV app has none; the in-app pop-up is all there is.
 - **Links that open another app or a browser.** There is no browser; the TV's settings QR and the
   phone page are the way to anything that needs one.
 - **Updates from inside the app.** It is signed and put on from a computer (see "Updates" above:
@@ -112,7 +106,6 @@ the first Siri Remote (no ring) is driven by.
 |---|---|
 | The Dart | Analyzed and tested on a PC (`test/apple_tv_remote_test.dart`, `test/tv_secrets_test.dart`, `test/apple_tv_prefs_test.dart`) |
 | The project, the engine, the Swift | Built on GitHub (26 November 2026): a 45 MB `.ipa`, tvOS 15 and up, arm64, with App.framework (20 MB), the tvOS Flutter engine and the mpv frameworks. The Dart snapshot matches the engine's version hash |
-| The voice call | Every copied WebRTC and LiveKit source compiled for tvOS on GitHub (27 November 2026); never run |
 | Other player apps | VyseTV hands a link to VLC or Infuse when installed (their x-callback schemes); never run |
 | Anything on an Apple TV | Not run yet |
 

@@ -13,7 +13,6 @@ import 'package:vyse_tv/screens/details/person_page.dart';
 import 'package:vyse_tv/screens/search/search_page.dart';
 import 'package:vyse_tv/screens/player/sources_page.dart';
 import 'package:vyse_tv/widgets/common.dart';
-import 'package:vyse_tv/widgets/dialogs/debrid_consent.dart';
 import 'package:vyse_tv/screens/details/episode_explorer.dart';
 import 'package:vyse_tv/widgets/dialogs/p2p_consent.dart';
 import 'package:vyse_tv/widgets/dialogs/torrent_file_dialog.dart';
@@ -229,10 +228,6 @@ void main() {
       expect(answer, isTrue);
       expect(find.byType(AlertDialog), findsNothing);
       expect(Bed.focused(), from);
-    }, variant: screen);
-
-    testWidgets('the debrid question', (t) async {
-      await opened(t, (c) => allowDebridInRoom(c), first: 'Cancel', dialog: AlertDialog);
     }, variant: screen);
 
     testWidgets('choosing a file in a torrent', (t) async {

@@ -33,10 +33,6 @@ import '../../data/phone_edit/phone_session.dart';
 import '../../data/playback/playback_report.dart';
 import '../../data/playback/player_engine.dart';
 import '../player/player_info.dart' show showReportCard;
-import '../../data/party/party.dart';
-import '../../data/party/friends.dart';
-import '../party/friends_view.dart';
-import '../party/party_widgets.dart';
 import 'account_sheet.dart';
 import 'phone_edit_dialog.dart';
 import 'recent_playbacks.dart';
@@ -108,7 +104,7 @@ const _danger = Color(0xFFF26B6B);
 /// Settings' tabs: seven (2026-12-11, the user: Settings "feel overwhelming, its cluttered"; it
 /// had fifteen). Each opens to a short list of parts (_Parts); every setting is still there.
 enum _Tab {
-  account('Account', 'Signing in, your profiles and sync, and how Party sees you.', Icons.person_outline_rounded),
+  account('Account', 'Signing in, your profiles and sync.', Icons.person_outline_rounded),
   appearance('Appearance', 'How VyseTV looks: the style, Home, title pages, the player and the navbar.', Icons.palette_outlined),
   playback('Playback', 'How videos play, and their subtitles. Saved on this device.', Icons.play_circle_outline_rounded),
   sources('Sources', 'Where films and shows come from: the built-in sources, your addons and your own services.', Icons.dns_outlined),
@@ -124,11 +120,8 @@ enum _Tab {
 
 /// Profile & settings, opened from the avatar at the bottom of the rail.
 class ProfilePage extends StatefulWidget {
-  const ProfilePage({super.key, this.partyProfile = false, this.addons = false, this.translation = false, this.backup = false});
+  const ProfilePage({super.key, this.addons = false, this.translation = false, this.backup = false});
   static const route = 'profile';
-
-  /// Open on Account > Party profile.
-  final bool partyProfile;
 
   /// Open on Sources > Addons.
   final bool addons;
@@ -154,11 +147,9 @@ class _ProfilePageState extends State<ProfilePage> {
       ? (tab: _Tab.devices, part: 'Backup & Restore', n: 0)
       : widget.translation
           ? (tab: _Tab.reading, part: 'AI translation', n: 0)
-          : widget.partyProfile
-              ? (tab: _Tab.account, part: 'Party profile', n: 0)
-              : widget.addons
-                  ? (tab: _Tab.sources, part: 'Addons', n: 0)
-                  : null;
+          : widget.addons
+              ? (tab: _Tab.sources, part: 'Addons', n: 0)
+              : null;
   final _scroll = ScrollController();
 
   @override
@@ -206,7 +197,6 @@ class _ProfilePageState extends State<ProfilePage> {
           switch (_tab) {
             _Tab.account => _Parts(tab: 'Account', open: _askedOf(_Tab.account), parts: [
                 _Part('Profile and sign-in', 'Your name and avatar, profiles, signing in, Discord and connected services', Icons.person_outline_rounded, (_) => const _AccountTab()),
-                _Part('Party profile', 'How everyone in Party sees you', Icons.public_rounded, (_) => const _PartyTab()),
               ]),
             _Tab.appearance => _AppearanceTab(open: _askedOf(_Tab.appearance)),
             _Tab.playback => _PlaybackTab(open: _askedOf(_Tab.playback)),
@@ -1286,7 +1276,7 @@ class _DiscordSection extends StatelessWidget {
     builder: (context, on, _) => _Section(
       title: 'Discord',
       subtitle: 'Your Discord status shows what you watch, listen to and read here while the Discord app is open on this computer. '
-          'Private Parties never show. Saved on this device.',
+          'Saved on this device.',
       children: [
         _Row(
           title: 'Show on Discord',
@@ -1417,216 +1407,6 @@ class _ConnectedServices extends StatelessWidget {
               subtitle: 'Finishing episode 1 of something you completed starts a rewatch there',
               trailing: _Toggle(AppSettings.trackRewatches),
             ),
-        ],
-      );
-    },
-  );
-}
-
-class _PartyTab extends StatelessWidget {
-  const _PartyTab();
-
-  @override
-  Widget build(BuildContext context) => ValueListenableBuilder<AccountUser?>(
-    valueListenable: Account.user,
-    builder: (context, u, _) {
-      if (u == null) {
-        return _Section(
-          title: 'Your Party profile',
-          subtitle: 'Bio, banner, privacy and status belong to your account.',
-          children: [
-            _Row(
-              title: 'Not signed in',
-              subtitle: 'Sign in to set up how others see you.',
-              trailing: _SmallButton(label: 'Sign in', primary: true, onTap: () => showAccountSheet(context)),
-            ),
-          ],
-        );
-      }
-      final phone = Layout.isPhone(context);
-      final preview = ListenableBuilder(
-        listenable: Listenable.merge([AppSettings.displayName, AppSettings.avatarUrl]),
-        builder: (context, _) => PartyProfileCard(profile: PartyProfile.mine()!, preview: true),
-      );
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'PREVIEW',
-            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: .8, color: VyseColors.textDim),
-          ),
-          const SizedBox(height: 10),
-          ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: phone ? double.infinity : 380),
-            child: preview,
-          ),
-          const SizedBox(height: 34),
-          _Section(
-            title: 'Look',
-            children: [
-              ValueListenableBuilder(
-                valueListenable: AppSettings.avatarLabel,
-                builder: (context, label, _) => _Row(
-                  title: 'Avatar',
-                  subtitle: label ?? 'Default',
-                  trailing: _SmallButton(label: 'Change', onTap: () => showAvatarPicker(context)),
-                ),
-              ),
-              _Row(
-                title: 'Banner',
-                subtitle: u.bannerUrl.isEmpty ? 'None yet. A colour from your username shows instead.' : 'Shown across the top of your profile.',
-                trailing: _SmallButton(label: u.bannerUrl.isEmpty ? 'Add' : 'Change', onTap: () => showBannerDialog(context)),
-              ),
-              _Row(
-                title: 'Bio',
-                subtitle: u.bio.isEmpty ? 'A few words about you.' : u.bio,
-                trailing: _SmallButton(
-                  label: 'Edit',
-                  onTap: () async {
-                    final v = await showTextEditDialog(context, title: 'Bio', initial: u.bio, maxLength: 190, maxLines: 4, hint: 'Movies, shows, vibes…');
-                    if (v != null && v != u.bio && context.mounted) await saveProfile(context, {'bio': v});
-                  },
-                ),
-              ),
-              _Row(
-                title: 'Status line',
-                subtitle: u.customStatus.isEmpty ? 'Shows under your name, e.g. "rewatching Dark".' : u.customStatus,
-                trailing: _SmallButton(
-                  label: 'Edit',
-                  onTap: () async {
-                    final v = await showTextEditDialog(context, title: 'Status line', initial: u.customStatus, maxLength: 80, hint: 'What are you up to?');
-                    if (v != null && v != u.customStatus && context.mounted) await saveProfile(context, {'customStatus': v});
-                  },
-                ),
-              ),
-            ],
-          ),
-          _Section(
-            title: 'Privacy',
-            children: [
-              _Row(
-                title: 'Profile',
-                subtitle: u.private
-                    ? "Private. Nobody can add you or message you, and only friends see your bio, banner, status line and what you watch. You can still add people, and once you're friends it works both ways."
-                    : 'Public. Anyone can add you and see your profile and what you watch. Friends can message you.',
-                below: _Choice<bool>(
-                  value: u.private,
-                  options: const [false, true],
-                  label: (v) => v ? 'Private' : 'Public',
-                  onChanged: (v) => saveProfile(context, {'visibility': v ? 'private' : 'public'}),
-                ),
-              ),
-              _Row(
-                title: 'Online list',
-                subtitle: u.onlineListHidden
-                    ? "Hidden. You never appear in Party's online list, but your profile still shows when you're online. To look offline everywhere, set Status to Invisible."
-                    : u.private
-                    ? "Shown. You appear in Party's online list with your name and avatar; your status line and what you watch stay with friends."
-                    : "Shown. You appear in Party's online list, with what you're watching.",
-                below: _Choice<bool>(
-                  value: u.onlineListHidden,
-                  options: const [false, true],
-                  label: (v) => v ? 'Hide' : 'Show',
-                  onChanged: (v) => saveProfile(context, {'onlineList': v ? 'hide' : 'show'}),
-                ),
-              ),
-              _Row(
-                title: 'Who can message me',
-                subtitle: 'Messages disappear 24 hours after they are sent.',
-                below: _Choice<bool>(
-                  value: u.dmsOff,
-                  options: const [false, true],
-                  label: (v) => v ? 'Nobody' : 'Friends',
-                  onChanged: (v) => saveProfile(context, {'dmPolicy': v ? 'nobody' : 'friends'}),
-                ),
-              ),
-              _Row(
-                title: "Show what I'm watching",
-                subtitle: u.private
-                    ? 'Only your friends see the title you have playing while your profile is private.'
-                    : 'Your profile and the online list show the title you have playing.',
-                trailing: _Switch(value: !u.hideActivity, onChanged: (v) => saveProfile(context, {'hideActivity': !v})),
-              ),
-              _Row(
-                title: 'Show my library',
-                subtitle: u.private
-                    ? 'Friends can open your My List, liked songs, public playlists and the artists you follow from your profile.'
-                    : 'People can open your My List, liked songs, public playlists and the artists you follow from your profile.',
-                trailing: _Toggle(AppSettings.partyLibrary),
-              ),
-              _Row(
-                title: 'Music autoplay',
-                subtitle: 'When your queue runs out, keep playing songs like the last one.',
-                trailing: _Toggle(AppSettings.musicAutoplay),
-              ),
-              _Row(
-                title: 'Hide spoilers (Spoiler Guard)',
-                subtitle: 'Hides episode descriptions, overviews and ratings until you turn it off.',
-                trailing: _Toggle(AppSettings.hideSpoilers),
-              ),
-              _Row(
-                title: 'Hide Copy Link & Download buttons',
-                subtitle: 'Removes Copy link, Copy magnet and Download actions from the player and sources list.',
-                trailing: _Toggle(AppSettings.hideCopyAndDownload),
-              ),
-              _Row(
-                title: 'Disable Torrent & Debrid sources',
-                subtitle: 'Shows only direct streaming sources and disables P2P/Debrid torrent playback.',
-                trailing: _Toggle(AppSettings.disableTorrentDebrid),
-              ),
-              _Row(
-                title: 'Hide Live TV tab & sources',
-                subtitle: 'Removes Live TV from the navigation bar on this profile.',
-                trailing: _Toggle(AppSettings.disableLiveTvSources),
-              ),
-              ValueListenableBuilder<FriendLists>(
-                valueListenable: Friends.lists,
-                builder: (context, l, _) => _Row(
-                  title: 'Blocked people',
-                  subtitle: l.blocked.isEmpty
-                      ? "Nobody. Blocked people can't add you, message you or see your profile."
-                      : '${l.blocked.length} blocked. They can\'t add you, message you or see your profile.',
-                  trailing: _SmallButton(label: 'Manage', onTap: () => showBlockedDialog(context)),
-                ),
-              ),
-              _Row(
-                title: 'Party rules',
-                subtitle: switch (u.termsAt) {
-                  final d? => 'You accepted these on ${d.day} ${const ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.month - 1]} ${d.year}.',
-                  null => 'What everyone in Party agrees to.',
-                },
-                trailing: _SmallButton(label: 'Read', onTap: () => showPartyRules(context)),
-              ),
-            ],
-          ),
-          _Section(
-            title: 'Status',
-            children: [
-              _Row(
-                title: 'Show me as',
-                subtitle: switch (u.statusMode) {
-                  'idle' => 'Idle: you look away from keyboard.',
-                  'dnd' => 'Do not disturb: no message pop-ups.',
-                  'invisible' => 'Invisible: you appear offline but can use everything.',
-                  _ => 'Online: everyone sees when you are around.',
-                },
-                below: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal, // four options don't fit a phone's width
-                  child: _Choice<String>(
-                    value: u.statusMode,
-                    options: const ['online', 'idle', 'dnd', 'invisible'],
-                    label: (v) => switch (v) {
-                      'idle' => 'Idle',
-                      'dnd' => 'Do not disturb',
-                      'invisible' => 'Invisible',
-                      _ => 'Online',
-                    },
-                    onChanged: (v) => saveProfile(context, {'statusMode': v}),
-                  ),
-                ),
-              ),
-            ],
-          ),
         ],
       );
     },
@@ -3948,7 +3728,7 @@ class _DangerTab extends StatelessWidget {
                 children: [
                   _Row(
                     title: 'Delete account',
-                    subtitle: 'Deletes @${u.username} with your profile, friends, messages and synced data. This can\'t be undone.',
+                    subtitle: 'Deletes @${u.username} with your profile and synced data. This can\'t be undone.',
                     trailing: _SmallButton(
                       label: 'Delete',
                       danger: true,
@@ -4011,7 +3791,7 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            "Your profile, friends, messages and everything synced to your account are deleted from the server. What's saved on this device stays.",
+            "Your profile and everything synced to your account are deleted from the server. What's saved on this device stays.",
             style: TextStyle(color: VyseColors.textDim, height: 1.35),
           ),
           const SizedBox(height: 16),
@@ -5753,7 +5533,7 @@ class _DebridTabState extends State<_DebridTab> {
               _Row(
                 title: 'Play torrents through debrid',
                 subtitle: Debrid.active
-                    ? 'On: torrents play from ${Debrid.name} instead of peer to peer. In a watch party you host, everyone streams your link.'
+                    ? 'On: torrents play from ${Debrid.name} instead of peer to peer.'
                     : p == null
                     ? 'Pick a service and save its key first.'
                     : !Debrid.keyed.value.contains(p)

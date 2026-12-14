@@ -45,11 +45,7 @@ bool get playersHaveVolume => !PlatformDetector.isTV();
 /// made smaller (testers saw a black square with the bottom of the film cut off).
 bool get playersCanMinimize => !PlatformDetector.isTV();
 
-/// Pages that need the whole phone screen (chats, rooms) raise this while open; the phone's
-/// bottom tab bar stays hidden while it's above zero.
-final hideBottomBar = ValueNotifier<int>(0);
-
-/// A page showing something over the whole window (a room's watch party in full screen): the
+/// A page showing something over the whole window (a web portal in full screen): the
 /// shell's rail, bars and glow step aside while it's above zero.
 final fullWindow = ValueNotifier<int>(0);
 

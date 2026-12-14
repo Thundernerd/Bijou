@@ -48,9 +48,3 @@ List<FilmSource> activeFilmSources() =>
 /// Tests: made-up sources in place of yours (no site is asked).
 @visibleForTesting
 List<FilmSource>? debugFilmSources;
-
-/// A party host's list, in their order. Ones this version doesn't have are left out.
-List<FilmSource> filmSourcesFrom(List<String> ids) {
-  final byId = {for (final s in filmSources) s.id: s};
-  return [for (final id in ids) ?byId[id]];
-}

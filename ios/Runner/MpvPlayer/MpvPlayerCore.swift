@@ -13,7 +13,7 @@ class MpvPlayerCore: MpvPlayerCoreBase {
   private var mainBlankView: UIView?
   private var isVisible = false
   /// VyseTV: where the video sits when it is smaller than the window (a
-  /// watch-party tile, the mini player), in points from the window's top left.
+  /// preview tile, the mini player), in points from the window's top left.
   /// Nil while it fills the window. See `vyseSetVideoRect`.
   var vyseTileRect: CGRect?
   private static var activeDisplayCriteriaKey: String?
@@ -929,7 +929,7 @@ class MpvPlayerCore: MpvPlayerCoreBase {
   #endif
 }
 
-// MARK: - VyseTV: video in a sub-rectangle of the window (watch-party tiles)
+// MARK: - VyseTV: video in a sub-rectangle of the window (a preview tile, the mini player)
 
 extension MpvPlayerCore {
   /// [rect] is in points, top-left origin, relative to the app window. Ignored

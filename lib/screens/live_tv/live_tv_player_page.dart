@@ -14,9 +14,6 @@ import '../../data/playback/audio_focus.dart';
 import '../../data/playback/player_engine.dart';
 import '../../data/live_tv/live_tv.dart';
 import '../../data/live_tv/live_favorites.dart';
-import '../../data/party/party_live.dart';
-import '../../data/party/rooms.dart';
-import '../../data/party/watch_party.dart';
 import '../../models/iptv/iptv_models.dart';
 import '../../mpv/mpv.dart';
 import '../../data/app_settings.dart';
@@ -29,15 +26,13 @@ import '../../widgets/section_chrome.dart';
 import '../player/picture_shape.dart';
 import '../player/picture_shape_button.dart';
 import '../player/volume_slider.dart';
-import '../party/rooms_view.dart' show openRoom;
 import '../shell/shell.dart' show WindowBar;
 
 Future<void> openLivePlayer(BuildContext context, List<LiveItem> items, int index) {
-  final tab = Navigator.of(context); // the room opens here, beside the rail
   return Navigator.of(context, rootNavigator: true).push(PageRouteBuilder(
       transitionDuration: const Duration(milliseconds: 420),
       reverseTransitionDuration: const Duration(milliseconds: 300),
-      pageBuilder: (_, _, _) => LiveTvPlayerPage(items: items, index: index, tab: tab),
+      pageBuilder: (_, _, _) => LiveTvPlayerPage(items: items, index: index),
       transitionsBuilder: (_, a, _, child) => FadeTransition(opacity: a, child: child),
     ));
 }
@@ -54,13 +49,11 @@ class LiveTvPlayerPage extends StatefulWidget {
     super.key,
     required this.items,
     required this.index,
-    this.tab,
     this.initialPosition,
     this.startPaused = false,
   });
   final List<LiveItem> items;
   final int index;
-  final NavigatorState? tab;
   final Duration? initialPosition;
   final bool startPaused;
 
@@ -91,7 +84,6 @@ class _LiveTvPlayerPageState extends State<LiveTvPlayerPage> with WidgetsBinding
   bool _chrome = true;
   bool _list = false;
   bool _fullscreen = false;
-  bool _sharing = false;
   double _volume = 100;
   double _lastVolume = 100;
   String? _error;
@@ -274,40 +266,6 @@ class _LiveTvPlayerPageState extends State<LiveTvPlayerPage> with WidgetsBinding
         at: _toldDiscord,
       ),
     );
-  }
-
-  /// Everyone in your room watches this channel through one connection, on the relay. This player
-  /// lets go of it first: most providers allow one at a time, and some take a while to free the
-  /// slot, so the relay keeps trying for about half a minute. If it can't get in, this device
-  /// opens the channel and sends it to the relay instead.
-  Future<void> _share() async {
-    if (_sharing) return;
-    setState(() => _sharing = true);
-    final nav = Navigator.of(context);
-    final item = _item;
-    showToast(context, const Text('Freeing the channel for your room. This can take up to a minute.', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)), icon: Icons.groups_rounded);
-    try {
-      await _player.stop();
-      await Future<void>.delayed(const Duration(milliseconds: 1500));
-      await PartyLive.host(
-        url: item.url,
-        title: item.title,
-        logo: item.logo,
-        onUploading: () {
-          if (!mounted) return;
-          showToast(context, const Text("Our server couldn't open this channel. Sending it from your device instead.", style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)), icon: Icons.upload_rounded);
-        },
-      );
-    } on LiveShareError catch (e) {
-      if (!mounted) return;
-      setState(() => _sharing = false);
-      showToast(context, Text(e.message, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)), icon: Icons.error_outline_rounded);
-      unawaited(_open());
-      return;
-    }
-    if (!mounted) return; // they left while it opened: the room has it anyway
-    nav.pop();
-    await openRoom(widget.tab ?? nav, theater: true);
   }
 
   Future<void> _open({Duration? initialSeek, bool play = true}) async {
@@ -605,12 +563,6 @@ class _LiveTvPlayerPageState extends State<LiveTvPlayerPage> with WidgetsBinding
                               );
                             },
                           ),
-                        ],
-                        if (_item.live && Rooms.mine.value != null && WatchParty.canControl) ...[
-                          const SizedBox(width: 10),
-                          _sharing
-                              ? const SizedBox.square(dimension: 40, child: Padding(padding: EdgeInsets.all(10), child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.white)))
-                              : GlassIconButton(icon: Icons.groups_rounded, label: 'Watch with my room', size: 40, onTap: _share),
                         ],
                         if (_turnable) ...[
                           const SizedBox(width: 10),

@@ -474,7 +474,7 @@ class _SidebarState extends State<_Sidebar> {
                 _SideRow(
                   art: PlaylistArt(covers: p.covers, cover: p.cover, size: 44, radius: 7),
                   title: p.name,
-                  subtitle: '${p.public ? 'Playlist' : 'Private'} · ${songCount(p.tracks.length)}',
+                  subtitle: 'Playlist · ${songCount(p.tracks.length)}',
                   onTap: () => widget.open(MyPlaylistPage(id: p.id)),
                 ),
             for (final s in MusicLibrary.savedPlaylists)

@@ -78,8 +78,8 @@ abstract final class PlayerEngine {
   /// Tells when the choice changes.
   static Listenable get changes => AppSettings.playerEngine;
 
-  /// Whether a player that fills the screen should be a Media3 one. Video in a tile (a
-  /// watch-party room, the Live TV browser's preview) stays on mpv: only its side can place the
+  /// Whether a player that fills the screen should be a Media3 one. Video in a tile (the Live
+  /// TV browser's preview) stays on mpv: only its side can place the
   /// picture in a rectangle.
   static bool get forFullScreen => isMedia3;
 

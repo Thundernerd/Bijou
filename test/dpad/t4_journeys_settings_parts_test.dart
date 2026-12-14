@@ -73,7 +73,7 @@ void main() {
       expect(find.descendant(of: find.byType(ProfilePage), matching: find.widgetWithText(Pressable, old)), findsNothing, reason: '$old is no tab now');
     }
     const parts = {
-      'Account': ['Profile and sign-in', 'Party profile'],
+      'Account': ['Profile and sign-in'],
       'Playback': ['Subtitles'],
       'Sources': ['Built-in sources', 'Addons', 'Debrid', 'Usenet', 'Telegram'],
       'Reading': ['WebNovel reader', 'AI translation'],
@@ -101,7 +101,6 @@ void main() {
   testWidgets('a link from elsewhere opens Settings on its part', (t) async {
     for (final (page, title) in [
       (const ProfilePage(addons: true), 'Back to Sources'),
-      (const ProfilePage(partyProfile: true), 'Back to Account'),
       (const ProfilePage(backup: true), 'Back to Devices & backup'),
       (const ProfilePage(translation: true), 'Back to Reading'),
     ]) {

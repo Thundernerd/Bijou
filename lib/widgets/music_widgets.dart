@@ -13,9 +13,6 @@ import '../data/music/music_downloads.dart';
 import '../data/music/music_player.dart';
 import '../models/music/music_track.dart';
 import '../screens/music/music_detail_pages.dart';
-import '../data/party/rooms.dart';
-import '../data/party/watch_party.dart';
-import '../screens/party/party_music_room.dart' show playInRoom;
 import '../data/music/music_library.dart';
 import '../screens/music/music_ui.dart' show LikeButton, showAddToPlaylist;
 import 'common.dart';
@@ -332,7 +329,6 @@ Future<void> showTrackMenu(BuildContext context, MusicTrack t, Offset at, {VoidC
     ),
     position: RelativeRect.fromLTRB(InterfaceScale.inApp(at).dx, InterfaceScale.inApp(at).dy, InterfaceScale.inApp(at).dx, InterfaceScale.inApp(at).dy),
     items: [
-      if (Rooms.mine.value != null && WatchParty.canControl) _item('room', Icons.groups_rounded, 'Play in my room'),
       _item('next', Icons.playlist_play_rounded, 'Play next'),
       _item('queue', Icons.queue_music_rounded, 'Add to queue'),
       _item('radio', Icons.sensors_rounded, 'Start radio'),
@@ -357,8 +353,6 @@ Future<void> showTrackMenu(BuildContext context, MusicTrack t, Offset at, {VoidC
   switch (choice) {
     case 'select':
       onSelect?.call();
-    case 'room':
-      await playInRoom(context, t);
     case 'next':
       player.addNext(t);
       showToast(context, Text('Playing next: ${t.title}', maxLines: 1, overflow: TextOverflow.ellipsis), icon: Icons.playlist_play_rounded);

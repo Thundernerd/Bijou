@@ -533,7 +533,7 @@ class _DpadRootState extends State<DpadRoot> with TickerProviderStateMixin {
     }
     // Left on a page another page covers, where nothing can take it: the page on top instead.
     // A dialog that closes gives focus back to the page it was opened from, and a choice in it
-    // can have opened a page over that one meanwhile (Library or Message on a Party profile).
+    // can have opened a page over that one meanwhile.
     final top = _pageOnTop(scope);
     if (top != null) {
       scope = top;

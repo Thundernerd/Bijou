@@ -487,7 +487,7 @@ class _PlaylistPicker extends StatelessWidget {
                     _PickRow(
                       leading: PlaylistArt(covers: p.covers, cover: p.cover, size: 46, radius: 9),
                       title: p.name,
-                      subtitle: '${p.tracks.length} ${p.tracks.length == 1 ? 'song' : 'songs'}${p.public ? '' : '  ·  Private'}',
+                      subtitle: '${p.tracks.length} ${p.tracks.length == 1 ? 'song' : 'songs'}',
                       onTap: () => Navigator.pop(context, p.id),
                     ),
                 ],
@@ -549,7 +549,7 @@ class _PlaylistEditorState extends State<_PlaylistEditor> {
   late final _name = TextEditingController(text: widget.existing?.name ?? '');
   late final _desc = TextEditingController(text: widget.existing?.description ?? '');
   late final _cover = TextEditingController(text: widget.existing?.cover ?? '');
-  late bool _public = widget.existing?.public ?? true;
+  late final bool _public = widget.existing?.public ?? true;
 
   @override
   void dispose() {
@@ -603,24 +603,6 @@ class _PlaylistEditorState extends State<_PlaylistEditor> {
         TextField(controller: _desc, maxLines: 3, minLines: 2, maxLength: 300, decoration: _field('Description (optional)')),
         const SizedBox(height: 4),
         TextField(controller: _cover, decoration: _field('Cover picture link (optional)')),
-        const SizedBox(height: 14),
-        Pressable(
-          onTap: () => setState(() => _public = !_public),
-          builder: (context, hovered, _) => Row(children: [
-            Icon(_public ? Icons.public_rounded : Icons.lock_outline_rounded, size: 20, color: VyseColors.textDim),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(_public ? 'Public' : 'Private', style: const TextStyle(fontWeight: FontWeight.w700)),
-                Text(
-                  _public ? 'Shows on your Party profile' : 'Only you see it',
-                  style: TextStyle(fontSize: 12, color: VyseColors.textDim),
-                ),
-              ]),
-            ),
-            Switch(value: _public, activeThumbColor: accentOf(context), onChanged: (v) => setState(() => _public = v)),
-          ]),
-        ),
       ]),
     ),
     actions: [

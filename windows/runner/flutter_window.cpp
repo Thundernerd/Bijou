@@ -22,43 +22,6 @@ namespace {
 constexpr UINT_PTR kShowAnywayTimerId = 0x5651;
 constexpr UINT kShowAnywayAfterMs = 15000;
 
-// A 32-bit icon from straight (not premultiplied) RGBA pixels.
-HICON IconFromRgba(const std::vector<uint8_t>& rgba, int width, int height) {
-  if (width <= 0 || height <= 0 || rgba.size() < static_cast<size_t>(width) * height * 4) return nullptr;
-  BITMAPV5HEADER bi = {};
-  bi.bV5Size = sizeof(bi);
-  bi.bV5Width = width;
-  bi.bV5Height = -height;  // top-down
-  bi.bV5Planes = 1;
-  bi.bV5BitCount = 32;
-  bi.bV5Compression = BI_BITFIELDS;
-  bi.bV5RedMask = 0x00FF0000;
-  bi.bV5GreenMask = 0x0000FF00;
-  bi.bV5BlueMask = 0x000000FF;
-  bi.bV5AlphaMask = 0xFF000000;
-  void* bits = nullptr;
-  HDC dc = GetDC(nullptr);
-  HBITMAP color = CreateDIBSection(dc, reinterpret_cast<BITMAPINFO*>(&bi), DIB_RGB_COLORS, &bits, nullptr, 0);
-  ReleaseDC(nullptr, dc);
-  if (!color || !bits) return nullptr;
-  auto* px = static_cast<uint8_t*>(bits);
-  for (size_t i = 0; i < static_cast<size_t>(width) * height; i++) {
-    px[i * 4 + 0] = rgba[i * 4 + 2];  // B
-    px[i * 4 + 1] = rgba[i * 4 + 1];  // G
-    px[i * 4 + 2] = rgba[i * 4 + 0];  // R
-    px[i * 4 + 3] = rgba[i * 4 + 3];  // A
-  }
-  HBITMAP mask = CreateBitmap(width, height, 1, 1, nullptr);
-  ICONINFO ii = {};
-  ii.fIcon = TRUE;
-  ii.hbmMask = mask;
-  ii.hbmColor = color;
-  HICON icon = CreateIconIndirect(&ii);
-  DeleteObject(color);
-  DeleteObject(mask);
-  return icon;
-}
-
 // Every installed font family, sorted, without the vertical-writing "@" twins.
 int CALLBACK CollectFontFamily(const LOGFONTW* lf, const TEXTMETRICW*, DWORD, LPARAM param) {
   if (lf->lfFaceName[0] != L'@') reinterpret_cast<std::set<std::wstring>*>(param)->insert(lf->lfFaceName);
@@ -266,52 +229,6 @@ bool FlutterWindow::OnCreate() {
         result->Success();
       });
 
-  // Party: flash the taskbar button for a message, and show the unread count on it
-  taskbar_channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
-      flutter_controller_->engine()->messenger(), "vyse/taskbar",
-      &flutter::StandardMethodCodec::GetInstance());
-  taskbar_channel_->SetMethodCallHandler(
-      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
-             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
-        HWND hwnd = GetHandle();
-        if (call.method_name() == "flash") {
-          // orange until the window comes to the front, like Discord
-          if (hwnd && GetForegroundWindow() != hwnd) {
-            FLASHWINFO fi = {};
-            fi.cbSize = sizeof(fi);
-            fi.hwnd = hwnd;
-            fi.dwFlags = FLASHW_TRAY | FLASHW_TIMERNOFG;
-            FlashWindowEx(&fi);
-          }
-          result->Success();
-        } else if (call.method_name() == "badge") {
-          const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
-          if (!args) {
-            SetBadge(nullptr, 0, 0, L"");
-            return result->Success();
-          }
-          auto get = [args](const char* key) -> const flutter::EncodableValue* {
-            auto it = args->find(flutter::EncodableValue(key));
-            return it == args->end() ? nullptr : &it->second;
-          };
-          const auto* w = get("w");
-          const auto* h = get("h");
-          const auto* px = get("rgba");
-          const auto* label = get("label");
-          std::wstring text;
-          if (label) {
-            if (const auto* l = std::get_if<std::string>(label)) text.assign(l->begin(), l->end());
-          }
-          if (w && h && px && std::holds_alternative<int32_t>(*w) && std::holds_alternative<int32_t>(*h) &&
-              std::holds_alternative<std::vector<uint8_t>>(*px)) {
-            SetBadge(&std::get<std::vector<uint8_t>>(*px), std::get<int32_t>(*w), std::get<int32_t>(*h), text);
-          }
-          result->Success();
-        } else {
-          result->NotImplemented();
-        }
-      });
-
   // Game controllers: read once the app turns them on (Settings can turn them off)
   gamepads_ = std::make_unique<Gamepads>(flutter_controller_->engine()->messenger(), GetHandle());
   now_playing_ = std::make_unique<NowPlaying>(flutter_controller_->engine()->messenger(), GetHandle());
@@ -356,29 +273,10 @@ bool FlutterWindow::OnCreate() {
   return true;
 }
 
-void FlutterWindow::SetBadge(const std::vector<uint8_t>* rgba, int width, int height, const std::wstring& label) {
-  HWND hwnd = GetHandle();
-  if (!hwnd) return;
-  ITaskbarList3* taskbar = nullptr;
-  if (FAILED(CoCreateInstance(CLSID_TaskbarList, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&taskbar))) || !taskbar) return;
-  if (SUCCEEDED(taskbar->HrInit())) {
-    HICON icon = rgba ? IconFromRgba(*rgba, width, height) : nullptr;
-    taskbar->SetOverlayIcon(hwnd, icon, icon ? label.c_str() : nullptr);
-    if (badge_icon_) DestroyIcon(badge_icon_);
-    badge_icon_ = icon;
-  }
-  taskbar->Release();
-}
-
 void FlutterWindow::OnDestroy() {
   gamepads_ = nullptr;
   now_playing_ = nullptr;
-  taskbar_channel_ = nullptr;
   fonts_channel_ = nullptr;
-  if (badge_icon_) {
-    DestroyIcon(badge_icon_);
-    badge_icon_ = nullptr;
-  }
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }

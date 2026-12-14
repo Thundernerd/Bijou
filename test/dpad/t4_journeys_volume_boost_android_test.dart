@@ -8,7 +8,6 @@ import 'package:vyse_tv/core/theme.dart';
 import 'package:vyse_tv/data/sources/film_sources/common.dart';
 import 'package:vyse_tv/data/sources/film_sources/film_sources.dart';
 import 'package:vyse_tv/data/sources/film_sources/source_settings.dart';
-import 'package:vyse_tv/screens/party/party_live_player.dart';
 import 'package:vyse_tv/screens/player/player_page.dart';
 import 'package:vyse_tv/screens/player/volume_slider.dart';
 
@@ -120,19 +119,5 @@ void main() {
     expect(find.byIcon(Icons.volume_up_rounded), findsNothing);
     expect(volumes(), everyElement(lessThanOrEqualTo(100)), reason: 'the player plays at full: 100');
     await leave(t);
-
-    // the room's live player: Up on its picture stays at 100% on a TV
-    Bed.videoCalls.clear();
-    await t.pumpWidget(Bed.app(Material(
-      color: Colors.black,
-      child: PartyLivePlayer(url: 'http://files.test/live.m3u8', title: 'Live', onExpand: () {}, full: true),
-    )));
-    await Bed.settle(t, rounds: 4);
-    expect(find.byType(VolumeSlider), findsNothing);
-    await Bed.up(t, times: 3);
-    expect(volumes(), isNotEmpty);
-    expect(volumes(), everyElement(lessThanOrEqualTo(100)), reason: '${volumes()}');
-    await t.pumpWidget(const SizedBox());
-    await Bed.settle(t, rounds: 4);
   }, variant: OnScreens([Screens.tv]));
 }

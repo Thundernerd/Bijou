@@ -1,6 +1,6 @@
 // Discord status (lib/data/discord): the frames, the handshake and SET_ACTIVITY against a stand-in
 // Discord, what each state says, and the sender's manners (only real changes, at most one update
-// every few seconds, reconnecting quietly, the switches, private Parties never shown).
+// every few seconds, reconnecting quietly, the switches).
 // Nothing here talks to the real Discord.
 
 import 'dart:async';
@@ -14,7 +14,6 @@ import 'package:vyse_tv/data/discord/discord_activity.dart';
 import 'package:vyse_tv/data/discord/discord_ipc.dart';
 import 'package:vyse_tv/data/discord/discord_presence.dart';
 import 'package:vyse_tv/data/discord/discord_status.dart';
-import 'package:vyse_tv/data/party/rooms.dart';
 
 // ───────── a stand-in Discord ─────────
 
@@ -144,10 +143,7 @@ class FakePipe implements DiscordPipe {
 
 final t0 = DateTime.utc(2026, 11, 30, 20);
 
-/// [n] people in a room.
-List<RoomMember> people(int n) => [for (var i = 0; i < n; i++) RoomMember(id: 'u$i', username: 'u$i', name: 'U$i')];
-
-NowWatching film({bool paused = false, bool party = false, String? image = 'https://image.tmdb.org/t/p/w500/x.jpg'}) => NowWatching(
+NowWatching film({bool paused = false, String? image = 'https://image.tmdb.org/t/p/w500/x.jpg'}) => NowWatching(
       title: 'Interstellar',
       year: '2014',
       image: image,
@@ -155,7 +151,6 @@ NowWatching film({bool paused = false, bool party = false, String? image = 'http
       position: const Duration(minutes: 72, seconds: 4),
       duration: const Duration(hours: 2, minutes: 49),
       paused: paused,
-      watchParty: party,
       at: t0,
     );
 
@@ -182,11 +177,10 @@ PresenceSnapshot snap({
   NowSong? song,
   NowBook? book,
   NowReading? reading,
-  NowParty? party,
   String section = 'home',
   bool settings = false,
 }) =>
-    PresenceSnapshot(started: t0.subtract(const Duration(minutes: 30)), section: section, inSettings: settings, video: video, channel: channel, song: song, book: book, reading: reading, party: party);
+    PresenceSnapshot(started: t0.subtract(const Duration(minutes: 30)), section: section, inSettings: settings, video: video, channel: channel, song: song, book: book, reading: reading);
 
 /// Every text Discord is sent, for the 2-to-128 rule.
 Iterable<String> texts(Map<String, dynamic> a) sync* {
@@ -475,34 +469,6 @@ void main() {
       expect(jsonEncode(adult), isNot(contains('Secret')));
     });
 
-    test('a public Party: its name, "In the voice call" with Discord\'s (3 of 6)', () {
-      final p = discordParty(PartyRoom(id: 'r1', name: 'Movie Night', limit: 6, members: people(4)), inCall: true, callSize: 3, since: t0);
-      final a = act(snap(party: p));
-      expect(a['details'], 'In a Party · Movie Night');
-      expect(a['state'], 'In the voice call');
-      expect((a['party'] as Map)['size'], [3, 6]);
-      expect((a['party'] as Map)['id'], isNot(contains('r1'))); // (the room's id is never sent)
-      final notInCall = act(snap(party: discordParty(PartyRoom(id: 'r1', name: 'Movie Night', limit: 6, members: people(2)), inCall: false)));
-      expect(notInCall['state'], 'Hanging out');
-      expect((notInCall['party'] as Map)['size'], [2, 6]);
-      // a watch party in it
-      final w = act(snap(video: film(party: true), party: p));
-      expect(w['state'], 'Movie · Watch party');
-      expect((w['party'] as Map)['size'], [3, 6]);
-    });
-
-    test('a private Party never shows: no party, no name, no call, no "Watch party"', () {
-      final room = PartyRoom(id: 'secret', name: 'Our private room', private: true, limit: 6, members: people(2));
-      expect(discordParty(room, inCall: true, callSize: 2, since: t0), isNull);
-      final a = act(snap(video: film(party: true), party: discordParty(room, inCall: true, callSize: 2)));
-      expect(a['state'], 'Movie');
-      expect(a.containsKey('party'), isFalse);
-      final idle = act(snap(party: discordParty(room, inCall: true, callSize: 2), section: 'party'));
-      expect(idle['details'], 'Hanging out in Party');
-      expect(jsonEncode(idle), isNot(contains('private')));
-      expect(jsonEncode(idle), isNot(contains('voice')));
-    });
-
     test('browsing: which part of the app, Playing VyseTV, time since it opened', () {
       expect(act(snap(section: 'home'))['details'], 'Browsing Home');
       expect(act(snap(section: 'tv'))['details'], 'Browsing TV Shows');
@@ -517,7 +483,7 @@ void main() {
       expect(a['assets'], {'large_image': VyseDiscord.icon, 'large_text': 'VyseTV', 'large_url': VyseDiscord.site});
     });
 
-    test('what comes first: a video, then Live TV, then audio, then manga, then the Party, then browsing', () {
+    test('what comes first: a video, then Live TV, then audio, then manga, then browsing', () {
       final c = NowChannel(name: 'BBC One', since: t0, at: t0);
       final s = NowSong(title: 'Song', artist: 'Artist', at: t0);
       final r = NowReading(title: 'One Piece', since: t0);

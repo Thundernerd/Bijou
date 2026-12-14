@@ -16,8 +16,6 @@
 	<string>6.0</string>
 	<key>CFBundleName</key>
 	<string>vyse_tv</string>
-	<key>NSMicrophoneUsageDescription</key>
-	<string>VyseTV uses the microphone for voice chat in Party rooms.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>

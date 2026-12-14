@@ -624,11 +624,6 @@ jobs:
           fi
           printf '%s' "$SERVER_CONFIG" | base64 -d > lib/data/server_config.dart
           grep -q updateListAddresses lib/data/server_config.dart
-      # (the party's voice on an LG TV is Go: packages/vyse_webos/voice)
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: packages/vyse_webos/voice/go.mod
-          cache: false
       - name: LG's Flutter SDK, webOS CLI and NDK
         run: bash tool/webos/setup.sh --accept-lg-ndk-license
       - name: Build
@@ -742,9 +737,6 @@ jobs:
         run: |
           git submodule update --init --depth 1 third_party/whisper.cpp
           bash packages/vyse_whisper/tool/build_apple.sh tvos tvos/Frameworks/VyseWhisper.xcframework
-      # A party's voice call: the WebRTC build flutter_webrtc pins, its Apple TV slices (tvOS 17)
-      - name: Fetch WebRTC for tvOS
-        run: bash tvos/scripts/fetch_webrtc.sh
       - name: Fetch the Flutter engine for tvOS
         run: |
           # (Flutter's own iPhone tools: the Dart compiler for the TV where the engine's cannot run)
@@ -875,8 +867,6 @@ jobs:
         run: |
           git submodule update --init --depth 1 third_party/whisper.cpp
           bash packages/vyse_whisper/tool/build_apple.sh tvos-sim tvos/Frameworks/VyseWhisper.xcframework
-      - name: Fetch WebRTC for tvOS
-        run: bash tvos/scripts/fetch_webrtc.sh
       - name: Fetch the Flutter engine for tvOS
         run: |
           bash tvos/scripts/fetch_engine.sh

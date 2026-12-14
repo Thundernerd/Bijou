@@ -90,20 +90,19 @@ class _PlaylistImportViewState extends State<PlaylistImportView> {
     // a song listed twice is kept once, as in every playlist of yours
     final seen = <String>{};
     final tracks = [for (final t in _tracks) if (seen.add(t.id)) t];
-    final answer = await showDialog<(String, bool)>(
+    final answer = await showDialog<String>(
       context: context,
       builder: (_) => _SaveDialog(name: mine.firstOrNull?.name ?? (p.title.isEmpty ? 'Playlist' : p.title), songs: tracks.length, parts: MusicLibrary.fitRows(tracks).length, before: mine),
     );
     if (answer == null || !mounted) return;
     final ids = MusicLibrary.saveFromYouTube(
       source: _source,
-      name: answer.$1,
+      name: answer,
       tracks: tracks,
       description: p.description,
       cover: p.thumb == null ? null : sizedArt(p.thumb, 600),
-      public: answer.$2,
     );
-    final name = MusicLibrary.playlist(ids.first)?.name ?? answer.$1;
+    final name = MusicLibrary.playlist(ids.first)?.name ?? answer;
     showToast(
       context,
       Text(mine.isEmpty ? 'Saved to your playlists: $name' : 'Updated $name: ${_songs(tracks.length)}', maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -249,8 +248,7 @@ class _Note extends StatelessWidget {
   }
 }
 
-/// The name to keep it under (YouTube's, or your copy's when it was kept before) and who sees it.
-/// Pops the name and whether it is public.
+/// The name to keep it under (YouTube's, or your copy's when it was kept before). Pops the name.
 class _SaveDialog extends StatefulWidget {
   const _SaveDialog({required this.name, required this.songs, required this.parts, required this.before});
   final String name;
@@ -264,7 +262,6 @@ class _SaveDialog extends StatefulWidget {
 
 class _SaveDialogState extends State<_SaveDialog> {
   late final _name = TextEditingController(text: widget.name);
-  late bool _public = widget.before.firstOrNull?.public ?? true;
 
   bool get _update => widget.before.isNotEmpty;
 
@@ -276,7 +273,7 @@ class _SaveDialogState extends State<_SaveDialog> {
 
   void _ok() {
     final name = _name.text.trim();
-    Navigator.pop(context, (name.isEmpty ? widget.name : name, _public));
+    Navigator.pop(context, name.isEmpty ? widget.name : name);
   }
 
   @override
@@ -319,23 +316,6 @@ class _SaveDialogState extends State<_SaveDialog> {
             ].join(' '),
             style: TextStyle(fontSize: 12.5, color: VyseColors.textDim, height: 1.4),
           ),
-          if (!_update) ...[
-            const SizedBox(height: 14),
-            Pressable(
-              onTap: () => setState(() => _public = !_public),
-              builder: (context, hovered, _) => Row(children: [
-                Icon(_public ? Icons.public_rounded : Icons.lock_outline_rounded, size: 20, color: VyseColors.textDim),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(_public ? 'Public' : 'Private', style: const TextStyle(fontWeight: FontWeight.w700)),
-                    Text(_public ? 'Shows on your Party profile' : 'Only you see it', style: TextStyle(fontSize: 12, color: VyseColors.textDim)),
-                  ]),
-                ),
-                Switch(value: _public, activeThumbColor: accentOf(context), onChanged: (v) => setState(() => _public = v)),
-              ]),
-            ),
-          ],
         ]),
       ),
       actions: [

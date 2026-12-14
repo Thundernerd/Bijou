@@ -116,15 +116,6 @@ class AppSettings {
   static final myListGrid = Setting<bool>('list.grid', true);
   static final myListSort = Setting<int>('list.sort', 0);
 
-  // Party: the member list beside the page (wide screens)
-  static final partyMembers = Setting<bool>('party.members', true);
-
-  // Party: sounds for people coming and going and for messages
-  static final partySounds = Setting<bool>('party.sounds', true);
-
-  // Party: people whose messages make no sound or notification (user ids, comma-separated)
-  static final partyMuted = Setting<String>('party.muted', '');
-
   // Anime: adult titles may show (turned on in the filters, after saying you're 18 or older)
   static final animeAdult = Setting<bool>('anime.adult', false);
 
@@ -314,9 +305,6 @@ class AppSettings {
   static final upscaler = Setting<String>('play.upscaler', 'none');
   static final ambientLight = Setting<bool>('play.ambient', false);
 
-  /// Your Party profile shows your library (My List, liked songs, public playlists, artists).
-  static final partyLibrary = Setting<bool>('party.library', true);
-
   /// When the queue runs out, keep going with songs like the last one.
   static final musicAutoplay = Setting<bool>('music.autoplay', true);
 
@@ -400,9 +388,9 @@ class AppSettings {
         subtitleBackground, subtitleFont, subtitleBold, subtitleItalic, subtitleBackColor, subtitleOutline, subtitleOutlineColor,
         subtitleShadow, subtitleShadowColor, subtitleBlur, subtitleSpacing, subtitleTop, subtitleLift, subtitleOnPicture, subtitleAss,
         audioDelayMs, audioPassthrough, audioChannels, hdrOutput, matchRefreshRate, playerEngine, mpvHandOver, tvConverter, videoDecoding, leanMotion, frameTiming, renderer, pictureShape, playSideways, autoPip, preferExternalPlayer, externalPlayerName, volumeLevelling,
-        upscaler, ambientLight, partyLibrary, musicAutoplay, debridProvider, debridOn, syncDebridKeys, addonsAutoUpdate, updateAuto, updateSkipped, addonsRefreshed,
+        upscaler, ambientLight, musicAutoplay, debridProvider, debridOn, syncDebridKeys, addonsAutoUpdate, updateAuto, updateSkipped, addonsRefreshed,
         hideSpoilers, hideCopyAndDownload, disableTorrentDebrid, disableLiveTvSources,
-        torrentMemory, torrentPreload, torrentConnections, torrentUpload, torrentTrackers, publicTrackers, myListGrid, myListSort, partyMembers, partySounds, partyMuted, animeAdult, animeAudio,
+        torrentMemory, torrentPreload, torrentConnections, torrentUpload, torrentTrackers, publicTrackers, myListGrid, myListSort, animeAdult, animeAudio,
         usenetAllowPrivate, usenetSearchUserAgent, usenetDownloadUserAgent, usenetFallback, usenetFallbackMax, usenetHoleFilling, usenetMaxMissing,
         usenetMaxConsecutiveMissing, usenetPrefetch, usenetCacheNzb, usenetFastMkv, usenetFastNzb, usenetPrewarm, usenetProfile, usenetReadAhead, usenetMaxConnections,
         dns, dnsUrl, discord, discordTitles, gamepad, usageCount,
@@ -467,11 +455,11 @@ class AppSettings {
     }
   }
 
-  /// Back to defaults. Kept: the profile (name and avatar), installed addons (they can hold debrid
-  /// keys) and the people you muted, which are yours rather than preferences.
+  /// Back to defaults. Kept: the profile (name and avatar) and installed addons (they can hold
+  /// debrid keys), which are yours rather than preferences.
   static void resetPreferences() {
     for (final s in _all) {
-      if (s == displayName || s == avatarUrl || s == avatarLabel || s == addons || s == partyMuted) continue;
+      if (s == displayName || s == avatarUrl || s == avatarLabel || s == addons) continue;
       s.set(s.fallback);
     }
   }

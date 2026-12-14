@@ -92,7 +92,7 @@ class Media {
     return -(h == 0 ? 1 : h);
   }
 
-  /// What the hand-written copies of a title (My List, progress, a party) add for an addon
+  /// What the hand-written copies of a title (My List, progress) add for an addon
   /// title, so it comes back as one ([Media.fromJson] reads them).
   Map<String, dynamic> get addonFields => {'sid': ?addonId, 'stype': ?addonType};
 

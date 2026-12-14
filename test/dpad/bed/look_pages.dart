@@ -15,7 +15,6 @@ import '../harness.dart';
 import 'phase6_pages.dart';
 import 'phase7_pages.dart';
 import 'phase8_pages.dart';
-import 'phase9_pages.dart';
 
 Future<void> lookAtPhase3(WidgetTester t) async {
   final phone = OnScreens.current.size.width < 640;
@@ -228,46 +227,5 @@ Future<void> lookAtPhase8(WidgetTester t) async {
     await Bed.picture(t, 'phase8/${name}_2');
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(milliseconds: 100));
-  }
-}
-
-Future<void> lookAtPhase9(WidgetTester t) async {
-  addTearDown(signOut);
-  for (final page in phase9Pages.entries) {
-    await page.value(t);
-    await Bed.dpadMode(t);
-    await Bed.settle(t, rounds: 2);
-    final name = page.key.toLowerCase().replaceAll(RegExp('[^a-z0-9]+'), '_');
-    await Bed.picture(t, 'phase9/${name}_1_first_focus');
-    await Bed.down(t);
-    await Bed.right(t);
-    await Bed.picture(t, 'phase9/${name}_2_down_right');
-    await Bed.up(t, times: 2);
-    await Bed.left(t);
-    await Bed.picture(t, 'phase9/${name}_3_up_left');
-    if (page.key == 'Party, a room') {
-      // someone in the room, and the menu OK opens on them
-      final people = find.byWidgetPredicate((w) => w.runtimeType.toString() == '_Tile');
-      if (people.evaluate().length > 1) {
-        await Bed.focus(t, people.at(1));
-        await Bed.picture(t, 'phase9/${name}_4_someone');
-        await Bed.ok(t);
-        await Bed.settle(t, rounds: 4);
-        await Bed.down(t);
-        await Bed.left(t);
-        await Bed.picture(t, 'phase9/${name}_5_their_menu');
-        await Bed.back(t);
-        await Bed.settle(t, rounds: 3);
-      }
-      final bar = find.byWidgetPredicate((w) => w.runtimeType.toString() == '_RoundToggle');
-      if (bar.evaluate().isNotEmpty) {
-        await Bed.focus(t, bar.first);
-        await Bed.right(t);
-        await Bed.picture(t, 'phase9/${name}_6_voice_bar');
-      }
-    }
-    await t.pumpWidget(const SizedBox());
-    await t.pump(const Duration(milliseconds: 100));
-    signOut();
   }
 }

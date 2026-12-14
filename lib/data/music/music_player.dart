@@ -149,11 +149,6 @@ class MusicPlayer extends ChangeNotifier {
   final autoIds = <String>{};
   bool _extending = false;
 
-  /// In someone else's listening party, your controls go here first (true: dealt with), so the
-  /// mini player and the full player act for the room instead of drifting away from it.
-  bool Function(String action, Duration? at)? partyGate;
-  bool _gated(String action, [Duration? at]) => partyGate?.call(action, at) ?? false;
-
   MusicTrack? get current => index >= 0 && index < queue.length ? queue[index] : null;
   bool get hasNext => index < queue.length - 1 || repeat == LoopMode.all;
   List<MusicTrack> get upNext => index < 0 ? const [] : queue.sublist(index + 1);
@@ -163,7 +158,6 @@ class MusicPlayer extends ChangeNotifier {
   /// Replaces the queue with [tracks] and starts at [start].
   Future<void> playQueue(List<MusicTrack> tracks, {int start = 0, bool shuffled = false, Duration? at}) async {
     if (tracks.isEmpty) return;
-    _gated('own');
     _failStreak = 0;
     _ahead.clear();
     autoIds.clear();
@@ -173,16 +167,6 @@ class MusicPlayer extends ChangeNotifier {
     shuffle = shuffled;
     if (shuffled) _shuffleRest(fromStart: true);
     await _playCurrent(resume: at != null && at > Duration.zero ? at : null);
-  }
-
-  /// Plays [t] now, keeping the rest of the queue after it.
-  Future<void> playNow(MusicTrack t) async {
-    if (queue.isEmpty) return playQueue([t]);
-    queue.insert(index + 1, t);
-    _original.add(t);
-    index++;
-    _failStreak = 0;
-    await _playCurrent();
   }
 
   void addNext(MusicTrack t) {
@@ -221,7 +205,7 @@ class MusicPlayer extends ChangeNotifier {
   }
 
   Future<void> jumpTo(int i) async {
-    if (i < 0 || i >= queue.length || _gated('skip')) return;
+    if (i < 0 || i >= queue.length) return;
     index = i;
     _failStreak = 0;
     await _playCurrent();
@@ -229,7 +213,7 @@ class MusicPlayer extends ChangeNotifier {
 
   /// [auto]: the player moving on by itself past a song that wouldn't play (it keeps count).
   Future<void> next({bool auto = false}) async {
-    if (queue.isEmpty || _gated('skip')) return;
+    if (queue.isEmpty) return;
     if (!auto) _failStreak = 0;
     if (index < queue.length - 1) {
       index++;
@@ -242,7 +226,6 @@ class MusicPlayer extends ChangeNotifier {
   }
 
   Future<void> previous() async {
-    if (_gated('skip')) return;
     if (position.value > const Duration(seconds: 3) || index <= 0) {
       await _player.seek(Duration.zero);
       return;
@@ -253,7 +236,7 @@ class MusicPlayer extends ChangeNotifier {
   }
 
   Future<void> toggle() async {
-    if (_gated('toggle') || current == null) return;
+    if (current == null) return;
     if (!playing) {
       AudioFocus.claim(this, pause);
       // paused past the life of its address, or it broke while paused: a fresh one, same second
@@ -272,36 +255,8 @@ class MusicPlayer extends ChangeNotifier {
   }
 
   Future<void> seek(Duration d) async {
-    if (!_gated('seek', d)) await _player.seek(d);
+    await _player.seek(d);
   }
-
-  // The party itself, past the gate.
-
-  /// Opens the room's song on its own.
-  Future<void> partyOpen(MusicTrack t) async {
-    _original = [t];
-    queue = [t];
-    index = 0;
-    _failStreak = 0;
-    await _playCurrent();
-  }
-
-  Future<void> partyPlay() async {
-    AudioFocus.claim(this, pause);
-    if (_addressDead && current != null && !resolving) {
-      _retries = 0;
-      return _playCurrent(resume: position.value, again: true);
-    }
-    _userPaused = false;
-    await _player.play();
-  }
-
-  Future<void> partyPause() {
-    _userPaused = true;
-    return _player.pause();
-  }
-  Future<void> partySeek(Duration d) => _player.seek(d);
-  Future<void> partyRate(double rate) => _player.setRate(rate);
 
   Future<void> setVolume(double v) async {
     volume = v.clamp(0, 100);
@@ -344,7 +299,7 @@ class MusicPlayer extends ChangeNotifier {
   /// Near the end of the queue, with Autoplay on: more songs like the last one.
   Future<void> _extend({bool force = false}) async {
     final last = queue.isEmpty ? null : queue.last;
-    if (last == null || _extending || partyGate != null) return;
+    if (last == null || _extending) return;
     if (!force && (!AppSettings.musicAutoplay.value || repeat != LoopMode.off || index < queue.length - 2)) return;
     _extending = true;
     try {
@@ -363,11 +318,6 @@ class MusicPlayer extends ChangeNotifier {
 
   /// Stops and clears everything (the mini player's close button).
   Future<void> stop() async {
-    if (_gated('stop')) return;
-    await partyStop();
-  }
-
-  Future<void> partyStop() async {
     _generation++;
     _ahead.clear();
     await _player.stop();
@@ -402,7 +352,7 @@ class MusicPlayer extends ChangeNotifier {
       _player.seek(Duration.zero).then((_) => _player.play());
     } else if (hasNext) {
       next();
-    } else if (AppSettings.musicAutoplay.value && partyGate == null) {
+    } else if (AppSettings.musicAutoplay.value) {
       _extend(force: true).then((_) {
         if (index < queue.length - 1) next();
       });

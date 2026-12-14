@@ -8,7 +8,7 @@ import '../../models/music/music_track.dart';
 import '../account/account_sync.dart';
 import 'yt_music.dart';
 
-/// A YouTube Music song as the app's track (what the player, party and lists use).
+/// A YouTube Music song as the app's track (what the player and lists use).
 MusicTrack ytTrack(YtItem i) => MusicTrack.fromJson({
   'id': i.videoId ?? i.id,
   'title': i.title,
@@ -66,7 +66,7 @@ class SavedRef {
   }
 }
 
-/// A playlist you made. Public ones show on your profile in Party.
+/// A playlist you made.
 class MyPlaylist {
   const MyPlaylist({
     required this.id,
@@ -77,7 +77,6 @@ class MyPlaylist {
     this.cover,
     required this.created,
     required this.updated,
-    this.owner,
     this.source,
     this.part = 1,
   });
@@ -89,9 +88,6 @@ class MyPlaylist {
   final String? cover; // a picture link; null: a mosaic of the first songs
   final DateTime created;
   final DateTime updated;
-
-  /// Someone else's (seen on their profile), by name.
-  final String? owner;
 
   /// The YouTube playlist it was saved from (its list id), so saving that playlist again brings
   /// this one up to date instead of making another.
@@ -118,7 +114,6 @@ class MyPlaylist {
     cover: clearCover ? null : (cover ?? this.cover),
     created: created,
     updated: DateTime.now(),
-    owner: owner,
     source: source,
     part: part,
   );
@@ -136,7 +131,7 @@ class MyPlaylist {
     if (source != null && part > 1) 'ytPart': part,
   };
 
-  static MyPlaylist? fromJson(Map<String, dynamic> j, {String? owner}) {
+  static MyPlaylist? fromJson(Map<String, dynamic> j) {
     final id = j['id'];
     if (id is! String || id.isEmpty) return null;
     return MyPlaylist(
@@ -148,7 +143,6 @@ class MyPlaylist {
       tracks: [for (final t in (j['tracks'] as List?) ?? const []) ?_track(t)],
       created: DateTime.fromMillisecondsSinceEpoch((j['c'] as num?)?.toInt() ?? 0),
       updated: DateTime.fromMillisecondsSinceEpoch((j['u'] as num?)?.toInt() ?? 0),
-      owner: owner,
       source: j['yt'] is String && (j['yt'] as String).isNotEmpty ? j['yt'] as String : null,
       part: (j['ytPart'] as num?)?.toInt() ?? 1,
     );
@@ -205,8 +199,7 @@ class _Store {
 }
 
 /// Your music: liked songs, playlists you made, albums and playlists you saved, artists you
-/// follow, and what you played. Synced with your account; public playlists and your likes show
-/// on your Party profile unless you hide your library.
+/// follow, and what you played. Synced with your account.
 class MusicLibrary {
   static final _likes = _Store('music_like');
   static final _playlists = _Store('music_pl');

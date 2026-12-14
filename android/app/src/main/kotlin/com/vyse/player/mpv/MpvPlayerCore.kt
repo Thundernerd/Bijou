@@ -820,7 +820,7 @@ class MpvPlayerCore private constructor(
 
   /** Same semantics as Activity.runOnUiThread, without needing an Activity. */
   // ── VyseTV addition: video in a sub-rectangle of the window ──
-  // Upstream only plays full screen; VyseTV also shows video in watch-party tiles.
+  // Upstream only plays full screen; VyseTV also shows video in a tile (a preview, the mini player).
   // Dart's Video widget reports its bounds (physical px, Flutter view origin),
   // and the whole container (video plane + OSD plane) moves there. Full screen
   // is just the rect that covers the window.

@@ -38,7 +38,7 @@ class MpvPlayerCore: MpvPlayerCoreBase {
   /// VyseTV: between a full-screen switch's "will" and "did" notifications.
   private var isSwitchingFullScreen = false
   /// VyseTV: where the video sits when it is smaller than the window (a
-  /// watch-party tile, the mini player), in points from the content view's top
+  /// preview tile, the mini player), in points from the content view's top
   /// left, as Flutter reports it. Nil while it fills the window. See
   /// `vyseSetVideoRect`.
   var vyseTileRect: CGRect?
@@ -533,7 +533,7 @@ class MpvPlayerCore: MpvPlayerCoreBase {
   }
 }
 
-// MARK: - VyseTV: video in a sub-rectangle of the window (watch-party tiles)
+// MARK: - VyseTV: video in a sub-rectangle of the window (a preview tile, the mini player)
 
 extension MpvPlayerCore {
   /// [rect] is in points, top-left origin (Flutter's), relative to the window's

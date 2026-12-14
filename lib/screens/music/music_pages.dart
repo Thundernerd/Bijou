@@ -41,11 +41,7 @@ Future<void> openYtPlaylist(BuildContext context, String id, {String? title, Str
 
 Future<void> openMyPlaylist(BuildContext context, String id) => Navigator.of(context).push(ShellRoute(child: MyPlaylistPage(id: id)));
 
-/// Someone else's playlist (from their Party profile): play it, or keep a copy.
-Future<void> openOthersPlaylist(BuildContext context, MyPlaylist p) => Navigator.of(context).push(ShellRoute(child: MyPlaylistPage(id: p.id, other: p)));
-
-Future<void> openLikedSongs(BuildContext context, {List<LikedSong>? of, String? owner}) =>
-    Navigator.of(context).push(ShellRoute(child: LikedSongsPage(others: of, owner: owner)));
+Future<void> openLikedSongs(BuildContext context) => Navigator.of(context).push(ShellRoute(child: const LikedSongsPage()));
 
 Future<void> openMusicLibrary(BuildContext context) => Navigator.of(context).push(ShellRoute(child: const MusicLibraryPage()));
 Future<void> openMusicBrowse(BuildContext context, {int tab = 0}) => Navigator.of(context).push(ShellRoute(child: MusicBrowsePage(tab: tab)));
@@ -510,11 +506,8 @@ class _FilterBox extends StatelessWidget {
 // ───────────────────────── your playlists ─────────────────────────
 
 class MyPlaylistPage extends StatefulWidget {
-  const MyPlaylistPage({super.key, required this.id, this.other});
+  const MyPlaylistPage({super.key, required this.id});
   final String id;
-
-  /// Someone else's, read only.
-  final MyPlaylist? other;
 
   @override
   State<MyPlaylistPage> createState() => _MyPlaylistPageState();
@@ -556,12 +549,10 @@ class _MyPlaylistPageState extends State<MyPlaylistPage> {
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: MusicLibrary.playlistsListenable,
     builder: (context, _, _) {
-      final other = widget.other;
-      final p = other ?? MusicLibrary.playlist(widget.id);
+      final p = MusicLibrary.playlist(widget.id);
       if (p == null) {
         return const MusicPageFrame(art: null, slivers: _gone);
       }
-      final mine = other == null;
       final art = p.cover ?? p.covers.firstOrNull;
       final q = _filter.text.trim().toLowerCase();
       final shown = q.isEmpty ? p.tracks : [for (final t in p.tracks) if ('${t.title} ${t.artist} ${t.album}'.toLowerCase().contains(q)) t];
@@ -571,11 +562,10 @@ class _MyPlaylistPageState extends State<MyPlaylistPage> {
           SliverToBoxAdapter(
             child: MusicHero(
               art: PlaylistArt(covers: p.covers, cover: p.cover, radius: 0),
-              kind: mine ? (p.public ? 'Public playlist' : 'Private playlist') : 'Playlist',
+              kind: 'Playlist',
               title: p.name,
               lines: [
                 MetaLine(parts: [
-                  if (!mine && p.owner != null) (p.owner!, null),
                   (songCount(p.tracks.length), null),
                   if (p.seconds > 0) (totalTime(p.seconds), null),
                 ]),
@@ -588,19 +578,8 @@ class _MyPlaylistPageState extends State<MyPlaylistPage> {
                 if (p.tracks.isNotEmpty)
                   RoundAction(icon: Icons.download_for_offline_outlined, tooltip: 'Download playlist for offline', onTap: () => _queueMusicDownload(context, p.tracks)),
                 SelectSongsAction(tracks: p.tracks),
-                if (mine) ...[
-                  RoundAction(icon: Icons.edit_rounded, tooltip: 'Edit', onTap: () => showPlaylistEditor(context, existing: p)),
-                  RoundAction(icon: Icons.delete_outline_rounded, tooltip: 'Delete', onTap: () => _delete(p)),
-                ] else
-                  RoundAction(
-                    icon: Icons.copy_all_rounded,
-                    tooltip: 'Keep a copy',
-                    onTap: () {
-                      final id = MusicLibrary.createPlaylist(p.name, description: p.description, tracks: p.tracks);
-                      showToast(context, Text('Copied to your playlists: ${p.name}', maxLines: 1, overflow: TextOverflow.ellipsis), icon: Icons.playlist_add_check_rounded);
-                      openMyPlaylist(context, id);
-                    },
-                  ),
+                RoundAction(icon: Icons.edit_rounded, tooltip: 'Edit', onTap: () => showPlaylistEditor(context, existing: p)),
+                RoundAction(icon: Icons.delete_outline_rounded, tooltip: 'Delete', onTap: () => _delete(p)),
               ],
             ),
           ),
@@ -630,10 +609,10 @@ class _MyPlaylistPageState extends State<MyPlaylistPage> {
                       track: shown[i],
                       queue: shown,
                       index: i,
-                      onRemove: mine && q.isEmpty ? () => MusicLibrary.removeFromPlaylist(p.id, i) : null,
+                      onRemove: q.isEmpty ? () => MusicLibrary.removeFromPlaylist(p.id, i) : null,
                     ),
                   ),
-                  if (mine && q.isEmpty && !Layout.isPhone(context)) ...[
+                  if (q.isEmpty && !Layout.isPhone(context)) ...[
                     _MoveButton(icon: Icons.keyboard_arrow_up_rounded, onTap: i == 0 ? null : () => MusicLibrary.reorderPlaylist(p.id, i, i - 1)),
                     _MoveButton(icon: Icons.keyboard_arrow_down_rounded, onTap: i == shown.length - 1 ? null : () => MusicLibrary.reorderPlaylist(p.id, i, i + 1)),
                   ],
@@ -670,11 +649,7 @@ class _MoveButton extends StatelessWidget {
 // ───────────────────────── liked songs ─────────────────────────
 
 class LikedSongsPage extends StatefulWidget {
-  const LikedSongsPage({super.key, this.others, this.owner});
-
-  /// Someone else's liked songs (their profile), read only.
-  final List<LikedSong>? others;
-  final String? owner;
+  const LikedSongsPage({super.key});
 
   @override
   State<LikedSongsPage> createState() => _LikedSongsPageState();
@@ -693,7 +668,7 @@ class _LikedSongsPageState extends State<LikedSongsPage> {
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: MusicLibrary.likesListenable,
     builder: (context, _, _) {
-      final likes = widget.others ?? MusicLibrary.likes;
+      final likes = MusicLibrary.likes;
       final tracks = [for (final l in likes) l.track];
       final secs = tracks.fold(0, (s, t) => s + t.durationSeconds);
       return MusicPageFrame(
@@ -703,7 +678,7 @@ class _LikedSongsPageState extends State<LikedSongsPage> {
             child: MusicHero(
               art: const LikedArt(radius: 0),
               kind: 'Playlist',
-              title: widget.owner == null ? 'Liked songs' : '${widget.owner}’s liked songs',
+              title: 'Liked songs',
               lines: [
                 MetaLine(parts: [(songCount(tracks.length), null), if (secs > 0) (totalTime(secs), null)]),
               ],
@@ -713,15 +688,6 @@ class _LikedSongsPageState extends State<LikedSongsPage> {
                 if (tracks.isNotEmpty)
                   RoundAction(icon: Icons.download_for_offline_outlined, tooltip: 'Download liked songs for offline', onTap: () => _queueMusicDownload(context, tracks)),
                 SelectSongsAction(tracks: tracks),
-                if (widget.others != null)
-                  RoundAction(
-                    icon: Icons.copy_all_rounded,
-                    tooltip: 'Keep them as a playlist',
-                    onTap: () {
-                      final id = MusicLibrary.createPlaylist('${widget.owner ?? 'Their'}’s likes', tracks: tracks);
-                      openMyPlaylist(context, id);
-                    },
-                  ),
               ],
             ),
           ),
@@ -898,7 +864,7 @@ class _MyPlaylistTile extends StatelessWidget {
   Widget build(BuildContext context) => _ArtTile(
     art: PlaylistArt(covers: p.covers, cover: p.cover, radius: 0),
     title: p.name,
-    subtitle: '${songCount(p.tracks.length)}${p.public ? '' : '  ·  Private'}',
+    subtitle: songCount(p.tracks.length),
     onTap: () => openMyPlaylist(context, p.id),
     onPlay: p.tracks.isEmpty ? null : () => playTracks(p.tracks),
   );
@@ -955,33 +921,31 @@ class _ArtTile extends StatelessWidget {
   ]);
 }
 
-/// Your playlists as cards (Home, a profile).
+/// Your playlists as cards (Home).
 class MyPlaylistCard extends StatelessWidget {
-  const MyPlaylistCard({super.key, required this.p, this.other = false});
+  const MyPlaylistCard({super.key, required this.p});
   final MyPlaylist p;
-  final bool other;
 
   @override
   Widget build(BuildContext context) => _ArtTile(
     art: PlaylistArt(covers: p.covers, cover: p.cover, radius: 0),
     title: p.name,
     subtitle: songCount(p.tracks.length),
-    onTap: () => other ? openOthersPlaylist(context, p) : openMyPlaylist(context, p.id),
+    onTap: () => openMyPlaylist(context, p.id),
     onPlay: p.tracks.isEmpty ? null : () => playTracks(p.tracks),
   );
 }
 
 class LikedSongsCard extends StatelessWidget {
-  const LikedSongsCard({super.key, required this.likes, this.owner});
+  const LikedSongsCard({super.key, required this.likes});
   final List<LikedSong> likes;
-  final String? owner;
 
   @override
   Widget build(BuildContext context) => _ArtTile(
     art: const LikedArt(radius: 0),
-    title: owner == null ? 'Liked songs' : 'Their liked songs',
+    title: 'Liked songs',
     subtitle: songCount(likes.length),
-    onTap: () => openLikedSongs(context, of: owner == null ? null : likes, owner: owner),
+    onTap: () => openLikedSongs(context),
     onPlay: likes.isEmpty ? null : () => playTracks([for (final l in likes) l.track]),
   );
 }

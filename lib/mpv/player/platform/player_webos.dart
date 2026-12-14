@@ -69,7 +69,7 @@ class PlayerWebos extends PlayerBase with VideoRectSupport {
   PlayerWebos() : this._(slot: 0, audioOnly: false);
 
   /// A sound-only player, for music and audiobooks. Its own slot, so it never takes the
-  /// video's; [secondary] is the second one (a watch party's music beside the app's own).
+  /// video's; [secondary] is the second one (an audiobook beside the music).
   PlayerWebos.audio({bool secondary = false}) : this._(slot: secondary ? 2 : 1, audioOnly: true);
 
   PlayerWebos._({required this.slot, required this.audioOnly})
