@@ -411,6 +411,35 @@ class PlayerController extends ChangeNotifier {
   double? autoOffset; // the delay it set last (the next file may be timed too); null once you set one
   String? autoOffsetFor; // the subtitle (its link) that delay was worked out for
 
+  /// You set the subtitle timing to [seconds] yourself (the sync panel): it is yours from now
+  /// on, and the automatic sync's last delay is forgotten.
+  void subOffsetByHand(double seconds) {
+    autoOffset = null;
+    subOffset = seconds;
+    changed();
+  }
+
+  /// The subtitle timing back to none (another episode, a subtitle gone). Whether it was off.
+  bool clearSubOffset() {
+    if (subOffset == 0) return false;
+    subOffset = 0;
+    changed();
+    return true;
+  }
+
+  /// A new subtitle file, [url], is about to show: a delay the automatic sync worked out for the
+  /// file before belonged to that one, so this one starts from none. A timing you set yourself
+  /// stays. Whether the timing was taken off.
+  bool dropAutoOffsetFor(String url) {
+    final auto = autoOffset;
+    if (autoOffsetFor == url || auto == null || (subOffset - auto).abs() >= .01 || subOffset == 0) return false;
+    SubLog.line('  the ${subOffset}s auto-sync set for the file before is taken off');
+    autoOffset = null;
+    subOffset = 0;
+    changed();
+    return true;
+  }
+
   /// Puts the sound on the language wanted ([audioWanted], or Settings > Playback > Audio
   /// language) once a load's tracks are known, when the video has it and isn't on it already.
   void audioByLanguage(List<pz.AudioTrack> audio) {

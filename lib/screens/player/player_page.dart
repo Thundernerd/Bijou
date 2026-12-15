@@ -2175,10 +2175,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     if (!mounted || id != _c.loadId || _c.activeSubTrack != null) return;
     // gone from where it came from: Settings' default, at no delay
     _c.subsChosen = false;
-    if (_c.subOffset != 0) {
-      setState(() => _c.subOffset = 0);
-      _applySubDelay();
-    }
+    if (_c.clearSubOffset()) _applySubDelay();
     _loadSubtitles(id, _c.subtitleTracks);
   }
 
@@ -2248,12 +2245,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
       // used to keep it, and a file auto-sync then couldn't time sat that far off, out of sight,
       // until the player was opened again (the user's Android TV, 2026-12-11, both engines). A
       // timing you set yourself stays.
-      if (_c.autoOffsetFor != track.url && _c.autoOffset != null && (_c.subOffset - _c.autoOffset!).abs() < .01 && _c.subOffset != 0) {
-        SubLog.line('  the ${_c.subOffset}s auto-sync set for the file before is taken off');
-        _c.autoOffset = null;
-        if (mounted) setState(() => _c.subOffset = 0);
-        _applySubDelay();
-      }
+      if (_c.dropAutoOffsetFor(track.url)) _applySubDelay();
       _c.subPath = path;
       _c.subRetried = null;
       _c.subLooks = 0;
@@ -4101,9 +4093,8 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                         offset: _c.subOffset,
                         onOffset: (v) {
                           // yours from now on: the automatic sync stops for this file
-                          _c.autoOffset = null;
                           _autoSyncStop();
-                          setState(() => _c.subOffset = v);
+                          _c.subOffsetByHand(v);
                           _applySubDelay();
                         },
                         onClose: () => setState(() => _sync = false),
