@@ -33,7 +33,6 @@ import '../../data/playback/stream_proxy.dart';
 import '../../mpv/mpv.dart' as pz;
 import '../../mpv/support/relay_log.dart';
 import '../../data/playback/watch_progress.dart';
-import '../../data/trackers/tracker_hub.dart';
 import '../../data/subtitles/auto_sync.dart';
 import '../../data/subtitles/mkv_subtitle_index.dart';
 import '../../data/subtitles/sound_listener.dart';
@@ -777,11 +776,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     _checkTimer?.cancel();
     unawaited(_display.restore());
     _scanTimer?.cancel();
-    _c.saveProgress(closing: true);
-    if (widget.server case final s?) unawaited(s.close()); // lets it save its place
-    TrackerHub.playerClosed(_c); // (the controller tells the trackers: see PlayerController.track)
-    _c.torrentTimer?.cancel();
-    if (_c.torrent != null) unawaited(Torrents.release(_c.torrent!)); // stop downloading it
+    _c.leave(); // (your place saved, the trackers told, a torrent let go)
     _hide?.cancel();
     _noteTimer?.cancel();
     _c.stream.dispose();
@@ -2071,14 +2066,8 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
       showToast(context, const Text("That's the latest episode", style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)), icon: Icons.check_rounded);
       return;
     }
-    _c.saveProgress();
-    _c.finishedOnMoving();
-    _switch('Loading E$n', () {
-      _c.ep = PlayerEpisode(season: 0, number: n, name: t.names[n]);
-      _c.upNext = null;
-      _episodes = false;
-      _c.subOffset = 0;
-    });
+    _c.moveTo(PlayerEpisode(season: 0, number: n, name: t.names[n]), finished: true);
+    _switch('Loading E$n', () => _episodes = false);
     _poke();
     _c.queue.pressNext();
     _loadAndPlay();
@@ -3413,14 +3402,8 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
   /// card, which is when "Autoplay the best source" chooses the source; an episode picked in
   /// the list stays with the source you have.
   void _goTo(EpisodeInfo e, {bool next = false}) {
-    _c.saveProgress();
-    if (next) _c.finishedOnMoving();
-    _switch('Loading ${SeasonLayouts.label(widget.media, e.season, e.number)}', () {
-      _c.ep = e.toPlayer();
-      _c.upNext = null;
-      _episodes = false;
-      _c.subOffset = 0;
-    });
+    _c.moveTo(e.toPlayer(), finished: next);
+    _switch('Loading ${SeasonLayouts.label(widget.media, e.season, e.number)}', () => _episodes = false);
     _c.scheduleUpNext();
     _poke();
     _c.queue.pressNext(next);

@@ -874,6 +874,29 @@ class PlayerController extends ChangeNotifier {
     if (anime != null) TrackerHub.animeEpisodeFinished(anime.anime, ep.number);
   }
 
+  /// Moves on from this episode to [to] (Next, Previous, the Up next card, the episodes list):
+  /// where you are in this one is saved, and with [finished] (moving on from its credits) it
+  /// counts as watched ([finishedOnMoving]). The Up next card goes, and [to] starts at no
+  /// subtitle delay. Loading it is the next thing: see [startLoad].
+  void moveTo(PlayerEpisode to, {bool finished = false}) {
+    saveProgress();
+    if (finished) finishedOnMoving();
+    ep = to;
+    upNext = null;
+    subOffset = 0;
+    changed();
+  }
+
+  /// The player is closing: your place is saved (after the page has gone, see [saveProgress]),
+  /// the trackers hear it stopped, and a torrent playing stops downloading.
+  void leave() {
+    saveProgress(closing: true);
+    if (server case final s?) unawaited(s.close()); // lets it save its place
+    TrackerHub.playerClosed(this); // (see [track])
+    torrentTimer?.cancel();
+    if (torrent case final t?) unawaited(Torrents.release(t)); // stop downloading it
+  }
+
   /// Lets go of the engine. The page calls it from its own dispose, where it let go of it before.
   @override
   void dispose() {
