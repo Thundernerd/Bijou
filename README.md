@@ -8,14 +8,9 @@
   <a href="LICENSE"><img alt="Licence: GPL-3.0" src="https://img.shields.io/badge/licence-GPL--3.0-ffa53a"></a>
 </p>
 
-> Bijou is a fork of [VyseTV](https://vysetv.cc/) that keeps only debrid streaming for movies, TV and anime.
-> It is not affiliated with VyseTV. Its downloads, Discord and account server are not for Bijou, so please
-> don't ask the VyseTV author for help with it. The rest of this README is VyseTV's and describes
-> the upstream app.
+Bijou is a fork of [VyseTV](https://vysetv.cc/) that keeps only debrid and torrent streaming for movies, TV and anime: no books, music, radio, live TV, media servers or built-in film sources. It is not affiliated with VyseTV, so please don't ask the VyseTV author for help with it.
 
-<p align="center"><img src="branding/screenshots/home.webp" alt="VyseTV's home screen" width="100%"></p>
-
-This is the source code of VyseTV, a free app for Windows, Android, macOS, Linux and iOS. If you only want to use it, you don't need anything from this page: get the app from [vysetv.cc](https://vysetv.cc/) or the [downloads page](https://gitlab.com/ayman707-ux/vysetvdownloads/-/releases/permalink/latest). The rest of this file is for people who want to know what is inside, build it themselves, or change it.
+Bijou is a free app for Windows, Android, macOS, Linux and iOS. To use it, get it from [Download](#download). The rest of this file is for people who want to know what is inside, build it themselves, or change it.
 
 ## Contents
 
@@ -44,28 +39,28 @@ This is the source code of VyseTV, a free app for Windows, Android, macOS, Linux
 
 ## Download
 
-The builds live in their own project so that this one can stay source only. These links always point at the newest version.
+These links always point at the newest version.
 
 | Platform | File | Notes |
 | --- | --- | --- |
-| **Windows** 10 and 11 | [Installer](https://gitlab.com/ayman707-ux/vysetvdownloads/-/releases/permalink/latest/downloads/VyseTV-Setup.exe) | Recommended. Installs for your user, no administrator prompt. |
-| | [Portable zip](https://gitlab.com/ayman707-ux/vysetvdownloads/-/releases/permalink/latest/downloads/VyseTV-Windows.zip) | Unzip anywhere and run `vyse_tv.exe`. |
-| **Android** phones and tablets | [APK](https://gitlab.com/ayman707-ux/vysetvdownloads/-/releases/permalink/latest/downloads/VyseTV-Android-arm64.apk) | The one for almost every device. |
-| | [APK, older 32-bit devices](https://gitlab.com/ayman707-ux/vysetvdownloads/-/releases/permalink/latest/downloads/VyseTV-Android-armv7.apk) | Only if the first one won't install. |
-| | [APK, x86-64](https://gitlab.com/ayman707-ux/vysetvdownloads/-/releases/permalink/latest/downloads/VyseTV-Android-x86_64.apk) | Emulators and a few tablets. |
-| **macOS** 14 or later | [Disk image](https://gitlab.com/ayman707-ux/vysetvdownloads/-/releases/permalink/latest/downloads/VyseTV-macos.dmg) | One file for Intel and Apple silicon. |
-| **Linux** | [AppImage, x86-64](https://gitlab.com/ayman707-ux/vysetvdownloads/-/releases/permalink/latest/downloads/VyseTV-x86_64.AppImage) | Most PCs. |
-| | [AppImage, ARM64](https://gitlab.com/ayman707-ux/vysetvdownloads/-/releases/permalink/latest/downloads/VyseTV-aarch64.AppImage) | ARM boards and laptops. |
-| **iOS** 15.5 or later | [IPA](https://gitlab.com/ayman707-ux/vysetvdownloads/-/releases/permalink/latest/downloads/VyseTV-unsigned.ipa) | Unsigned, for sideloading. |
+| **Windows** 10 and 11 | [Installer](https://github.com/Thundernerd/Bijou/releases/latest/download/Bijou-Windows-Setup.exe) | Recommended. Installs for your user, no administrator prompt. |
+| | [Portable zip](https://github.com/Thundernerd/Bijou/releases/latest/download/Bijou-Windows.zip) | Unzip anywhere and run `vyse_tv.exe`. |
+| **Android** phones and tablets | [APK](https://github.com/Thundernerd/Bijou/releases/latest/download/Bijou-Android-arm64.apk) | The one for almost every device. |
+| | [APK, older 32-bit devices](https://github.com/Thundernerd/Bijou/releases/latest/download/Bijou-Android-armv7.apk) | Only if the first one won't install. |
+| | [APK, x86-64](https://github.com/Thundernerd/Bijou/releases/latest/download/Bijou-Android-x86_64.apk) | Emulators and a few tablets. |
+| **macOS** 14 or later | [Disk image](https://github.com/Thundernerd/Bijou/releases/latest/download/Bijou-macOS.dmg) | One file for Intel and Apple silicon. |
+| **Linux** | [AppImage, x86-64](https://github.com/Thundernerd/Bijou/releases/latest/download/Bijou-x86_64.AppImage) | Most PCs. |
+| | [AppImage, ARM64](https://github.com/Thundernerd/Bijou/releases/latest/download/Bijou-aarch64.AppImage) | ARM boards and laptops. |
+| **iOS** 15.5 or later | [IPA](https://github.com/Thundernerd/Bijou/releases/latest/download/Bijou-iOS-unsigned.ipa) | Unsigned, for sideloading. |
 
-Every version, with checksums, is on the [releases page](https://gitlab.com/ayman707-ux/vysetvdownloads/-/releases).
+Every version is on the [releases page](https://github.com/Thundernerd/Bijou/releases). Once installed, Bijou updates itself (see [Updates](#updates)).
 
 The first time you open it:
 
 - **Windows.** A "Windows protected your PC" box may come up: choose **More info**, then **Run anyway**. It appears because the installer isn't signed with a paid certificate.
-- **Android.** Your browser or file manager asks once for permission to install apps. Allow it and continue.
-- **macOS.** Open the disk image and drag VyseTV to Applications. If macOS says it can't check the app, right-click VyseTV, choose **Open**, then **Open** again.
-- **Linux.** Make the file executable, then run it: `chmod +x VyseTV-*.AppImage && ./VyseTV-*.AppImage`. If nothing happens, install FUSE (`libfuse2`) or start it with `--appimage-extract-and-run`.
+- **Android.** Your browser or file manager asks once for permission to install apps. Allow it and continue. If you had a build of VyseTV or an early Bijou build, uninstall it first: Android refuses an app signed with a different key.
+- **macOS.** Open the disk image and drag Bijou to Applications. If macOS says it can't check the app, right-click Bijou, choose **Open**, then **Open** again.
+- **Linux.** Make the file executable, then run it: `chmod +x Bijou-*.AppImage && ./Bijou-*.AppImage`. If nothing happens, install FUSE (`libfuse2`) or start it with `--appimage-extract-and-run`.
 - **iOS.** The file is unsigned, so it needs a sideloading tool such as AltStore, SideStore or Sideloadly.
 
 ## What it does
@@ -77,13 +72,11 @@ The catalogue comes from TMDB. Home opens with a spotlight, then what's popular 
 - **Search** finds movies, shows and people. You can also paste a stream link or a magnet into it and it plays.
 - **My List** keeps what you want to watch. **History** keeps what you did watch and where you stopped.
 - **Continue watching** picks a film or episode up at the second you left it.
-- Sign in and your list, your progress and your settings follow you from one device to the next.
+- Sign in to your own account server and your list, your progress and your settings follow you from one device to the next.
 
-<p align="center"><img src="branding/screenshots/discover.webp" alt="The Discover page: a wall of posters with filters" width="100%"></p>
 
 ### The player
 
-<p align="center"><img src="branding/screenshots/player.webp" alt="The player, with chapter marks on the seek bar and format badges above it" width="100%"></p>
 
 The player is built on mpv. It is the part of the app the most work went into, and it is meant for the files other players stutter on.
 
@@ -136,7 +129,7 @@ The app checks for a new version when it starts and offers it once per start.
 - **macOS:** opens the new disk image.
 - **iOS:** opens the download link.
 
-The list of versions is signed. A copy of the app only believes a list that carries a valid signature from the release key, and it checks every download against the SHA-256 the list gives. More under [Making a release](#making-a-release).
+The list of versions is published with each [GitHub release](https://github.com/Thundernerd/Bijou/releases) and is signed. A copy of the app only believes a list that carries a valid signature from the release key, and it checks every download against the SHA-256 the list gives. More under [Making a release](#making-a-release).
 
 ### Using a remote or a controller
 
@@ -158,7 +151,7 @@ The whole app works with the arrow keys, Enter and Escape, so a keyboard, a remo
 | Linux | A recent desktop distribution | AppImages for x86-64 and ARM64 |
 | iOS | 15.5 | Unsigned IPA |
 
-Windows and Android are the two I build on my own PC and use every day, so they are the most tested. The macOS, iOS and Linux builds compile, package and are published with every release, but they have had far less use so far. If one of them misbehaves for you, tell me on Discord or open an issue. That is how they get better.
+Every platform is built and published by GitHub Actions with each release. macOS is the one tested most so far; if another misbehaves for you, [open an issue](https://github.com/Thundernerd/Bijou/issues).
 
 Two things worth knowing about Linux: on Wayland the video is its own surface under the interface, and on X11 (or when a compositor refuses that surface) the app falls back to drawing the video into a texture.
 
@@ -168,9 +161,9 @@ Two things worth knowing about Linux: on Wayland the video is its own surface un
 - **Tracker sign-ins** (AniList, Simkl, Trakt) stay on the device that signed in.
 - **Links, files and magnets you paste** don't reach history or the trackers.
 
-What the account server does hold, if you make an account: your email (for signing in and resetting a password), your profile, your list and your progress.
+What the account server does hold, if you make an account: your email (for signing in and resetting a password), your profile, your list and your progress. Bijou has no server of its own: each device uses the one you choose, normally your own.
 
-**The usage count.** So its author knows how many devices use it, an official build tells its server it is open: when it starts, and every quarter of an hour while it is in front. It sends three things: a random number made on the device for this alone, the kind of device ("windows", "android-tv"...) and the app's version. No account, no name, nothing you watch, read or search. The server keeps a hash of the number with the first and the last day it was seen, and does not keep the address it came from. **Settings > About > Count this device** turns it off. A build of your own, with no server set, sends nothing (`lib/data/usage/usage_count.dart`, and `usage.pb.js` on the server side).
+**The usage count.** The app tells the account server you chose that it is open: when it starts, and every quarter of an hour while it is in front. It sends three things: a random number made on the device for this alone, the kind of device ("windows", "android-tv"...) and the app's version. No account, no name, nothing you watch or search. Nothing is sent when no server is set. **Settings > About > Count this device** turns it off (`lib/data/usage/usage_count.dart`).
 
 ## Building from source
 
@@ -187,24 +180,24 @@ What the account server does hold, if you make an account: your email (for signi
 ### Get the code
 
 ```bash
-git clone https://gitlab.com/ayman707-ux/vysetv.git
+git clone https://github.com/Thundernerd/Bijou.git
 ```
 
 ```bash
-cd vysetv
+cd Bijou
 ```
 
 ```bash
 flutter pub get
 ```
 
-Then give the build its server settings. The official builds' server is not in this repository, so this step is required, even if you leave the file as it comes:
+Then give the build its server settings. This step is required, even if you leave the file as it comes:
 
 ```bash
 cp lib/data/server_config.example.dart lib/data/server_config.dart
 ```
 
-With the example's empty values the app asks for an account server on its first start (or goes on without accounts) and never checks for updates. Everything else works. See [The server side](#the-server-side).
+With the example, the app asks for an account server on its first start (or goes on without accounts) and checks this repository's GitHub releases for updates. See [The server side](#the-server-side).
 
 The repository carries the torrent engine's binaries for every platform under `packages/torrserver_flutter/binaries`, so the clone is close to 300 MB.
 
@@ -212,7 +205,7 @@ The repository carries the torrent engine's binaries for every platform under `p
 
 Nothing has to be set up for a first build.
 
-- **TMDB.** A key is built in. Anyone can use their own instead in Settings > Addons > TMDB key (a v3 API key or a v4 API Read Access Token from themoviedb.org); it stays in that device's keychain, and VyseTV's key takes over if TMDB stops accepting it. To change the built-in one: `--dart-define=TMDB_API_KEY=yourkey` on any `flutter build` or `flutter run` line.
+- **TMDB.** A key is built in. Anyone can use their own instead in Settings > Addons > TMDB key (a v3 API key or a v4 API Read Access Token from themoviedb.org); it stays in that device's keychain, and the built-in key takes over if TMDB stops accepting it. To change the built-in one: `--dart-define=TMDB_API_KEY=yourkey` on any `flutter build` or `flutter run` line.
 - **Trackers.** The client ids are in `lib/data/trackers/tracker_keys.dart`, with a note above each on how to register your own. They are client ids only. None of the sign-ins needs a secret, and none belongs in that file.
 
 ### Windows
@@ -247,7 +240,7 @@ flutter build apk --release --split-per-abi
 
 Three APKs come out under `build/app/outputs/flutter-apk`: arm64-v8a, armeabi-v7a and x86_64.
 
-Release builds are signed with the debug keystore of the machine that builds them. A build you make can't be installed over an official one, and the other way round, because Android refuses an update signed with a different key. Uninstall first, or change the application id.
+Without `android/key.properties`, release builds are signed with the debug keystore of the machine that builds them. A build you make can't be installed over a published one, and the other way round, because Android refuses an update signed with a different key. Uninstall first, or change the application id.
 
 ### Linux
 
@@ -295,25 +288,23 @@ Before either build, the torrent engine has to be unpacked from `packages/torrse
 
 ### The workflow file
 
-`.github/workflows/build.yml` builds every platform and was written for GitHub Actions. Nothing runs it on GitLab. It stays in the repository because it is the most exact description there is of how each platform is built, checked and packaged.
+`.github/workflows/build.yml` builds every platform on GitHub Actions: by hand from the Actions tab, or all of them for a release (see [Making a release](#making-a-release)). It is also the most exact description there is of how each platform is built, checked and packaged.
 
 ## The server side
 
-Accounts run on [PocketBase](https://pocketbase.io/).
+Accounts run on [PocketBase](https://pocketbase.io/). The server code is VyseTV's [vyseserver](https://gitlab.com/ayman707-ux/vyseserver) repository: the PocketBase hooks and migrations and the admin page.
 
-Its code has its own repository, [vyseserver](https://gitlab.com/ayman707-ux/vyseserver): the PocketBase hooks and migrations and the admin page.
+Bijou doesn't come with a server. It asks for one on its first start, so each person points it at a server of their own; **Settings > Account > Server** changes it later, which signs every profile on that device out. A build can also bring an address of its own: put it in `lib/data/server_config.dart`, the file you made from the example next to it, and that build uses it without asking. Git ignores that file, so your address stays on your machine.
 
-What is not published anywhere is the official server itself: not its address, not its keys, not its data. A build made from this source starts without a server and asks for one on its first start, so anyone can point it at a server of their own; **Settings > Account > Server** changes it later, which signs every profile on that device out. A build can also bring an address of its own: put it in `lib/data/server_config.dart`, the file you made from the example next to it, and that build uses it without asking. Git ignores that file, so your address stays on your machine too.
-
-Everything except your account works without that server: browsing, playing, sources, downloads and trackers.
+Everything except your account works without a server: browsing, playing, sources, downloads and trackers.
 
 ## If you fork it
 
 You're welcome to. Three things to change first, so your build stands on its own:
 
-1. **The account server.** You need your own. The official one is not in the source and is not there for other builds to use: it is one small machine, paid for out of my pocket. Everything needed to run one is in the [vyseserver](https://gitlab.com/ayman707-ux/vyseserver) repository. Set `accountServer` in `lib/data/server_config.dart`, or leave it empty and let each device pick its own server on its first start.
-2. **The update check.** Set `updateListAddresses` in the same file to where your own list is published, and replace the public key in `lib/data/updates/update_signature.dart` with the public half of your own ECDSA P-256 key. `scripts/make_update.py` writes and signs the list. Left empty, the app never looks for an update.
-3. **The name and the icon.** The code is GPL. The name VyseTV and the helmet are how people recognise the official builds, so give your fork its own.
+1. **The update check.** Set `updateListAddresses` in `lib/data/server_config.example.dart` to where your own list is published, and replace the public key in `lib/data/updates/update_signature.dart` with the public half of your own ECDSA P-256 key. Otherwise your builds would offer Bijou's releases as updates.
+2. **The signing keys.** Your own `UPDATE_SIGNING_KEY` and Android keystore, as described under [Making a release](#making-a-release).
+3. **The name and the icon.** The code is GPL, but give your fork its own name and icon, as Bijou did for VyseTV.
 
 ## How the code is laid out
 
@@ -355,7 +346,7 @@ android/libass/        the subtitle renderer for the Android fallback player
 ios/, macos/           the Apple players (Runner/MpvPlayer)
 scripts/               release helpers
 assets/                fonts, shaders, sounds, logos
-branding/              the mark and the screenshots on this page
+branding/              the icon and other artwork
 ```
 
 Notes for anyone reading the code:
@@ -402,14 +393,15 @@ Keep a copy of both keys outside GitHub: a secret can't be read back. If you los
 
 ## Help, bugs and ideas
 
-The [Discord server](https://discord.gg/4y9bnav8hx) is the fastest way to reach me and the other people using the app. Bugs and requests can also go in this project's issues. For a bug, say which platform, which version (Settings, About) and what you were playing from: a built-in source, an addon, a torrent or a debrid link. Most problems turn out to depend on that.
+Bugs and requests go in [this project's issues](https://github.com/Thundernerd/Bijou/issues). For a bug, say which platform, which version (Settings, About) and what you were playing from: an addon, a torrent or a debrid link. Most problems turn out to depend on that.
 
-Merge requests are welcome. Small and focused ones get looked at soonest.
+Pull requests are welcome. Small and focused ones get looked at soonest.
 
 ## Credits
 
-VyseTV stands on a lot of other people's work.
+Bijou stands on a lot of other people's work.
 
+- **[VyseTV](https://vysetv.cc/)** (GPL-3.0), by Aymanx06: Bijou is a fork of it, and almost everything here is its work. The rest of this list is VyseTV's own credits.
 - **[Plezy](https://github.com/edde746/plezy)** (GPL-3.0), by edde746. VyseTV's player and the base of its TV remote navigation are adapted from Plezy: the Dart player in `lib/mpv`, the native players for every platform, and the files in `lib/dpad` that say they come from upstream. Comments in the code call it "upstream". VyseTV is not affiliated with Plezy and doesn't use its name or logo.
 - **[flutter-plezy](https://github.com/edde746/flutter-plezy)**, the patched Flutter engine for Windows, and **[mpv-build](https://github.com/edde746/mpv-build)**, the libmpv builds the players link against.
 - **[mpv](https://mpv.io/)**, **FFmpeg** and **libass**, which do the actual playing.
@@ -421,21 +413,20 @@ VyseTV stands on a lot of other people's work.
 - **[TMDB](https://www.themoviedb.org/)**: the catalogue. This product uses the TMDB API but is not endorsed or certified by TMDB.
 - **[AniList](https://anilist.co/)**: the anime catalogue and lists.
 - **TheIntroDB**: intro and segment timings.
-- **ESPN's public scoreboard**: fixtures and scores.
 - **[PocketBase](https://pocketbase.io/)**: the account server.
 - **Flutter**, and every package in `pubspec.yaml`.
 
-If something of yours is in here and isn't credited properly, tell me and I'll fix it.
+If something of yours is in here and isn't credited properly, open an issue and it will be fixed.
 
 ## Disclaimer
 
-VyseTV is a player and a browser. It doesn't host, store or distribute any video, books or streams. What it plays comes from sources on the internet, and from the addons and playlists you add yourself. What you open with it, and whether that is allowed where you live, is up to you.
+Bijou is a player and a browser. It doesn't host, store or distribute any video or streams. What it plays comes from sources on the internet, and from the addons and playlists you add yourself. What you open with it, and whether that is allowed where you live, is up to you.
 
 ## Licence
 
-VyseTV is free software, released under the GNU General Public License, version 3. The full text is in [LICENSE](LICENSE).
+Bijou, like VyseTV, is free software, released under the GNU General Public License, version 3. The full text is in [LICENSE](LICENSE).
 
-Copyright (C) 2026 the VyseTV authors.
+Copyright (C) 2026 the VyseTV authors and the Bijou contributors.
 
 This program is distributed in the hope that it will be useful, but without any warranty; without even the implied warranty of merchantability or fitness for a particular purpose. See the licence for details.
 
