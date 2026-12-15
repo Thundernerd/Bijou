@@ -216,9 +216,6 @@ class AppSettings {
   static final subtitleLanguage = Setting<String>('subs.lang', 'English');
   // A downloaded subtitle lined up with the video's own subtitles, when it has some
   static final autoSyncSubtitles = Setting<bool>('subs.autoSync', true);
-  // ...and also by the words spoken in the film (Whisper, on this device, after its model is
-  // downloaded): Settings > Subtitles > Timing. This device only, as the model is.
-  static final subtitleSyncAi = Setting<bool>('device.subs.syncAi', false);
   // Timings the automatic sync found by listening, per video and subtitle file (sync_memory.dart)
   static final subtitleSyncMemory = Setting<String>('device.subs.syncMemory', '{}');
   // (on a TV, read from across the room, they start larger; a size the user chose is kept)
@@ -349,7 +346,7 @@ class AppSettings {
         homeCards, homeCardSize, homeHero, homeCategories, homeLogos, homeNames, homeAddonRows, homePluginRows, franchise, preferSeasonGroups, seasonLayouts, unreleased,
         addons, userSourcesOnly, showAdultHomeCatalogs, autoNext, autoplayBest, autoplayOrder, autoplayRest, hideCamStreams, autoSourceSwap, reportedBadStreams, autoSubtitles, avoidSoftwareAv1, seekSeconds, skipButtonsOff, p2pStreaming, trackAniList, trackRewatches, simklScrobble, simklList, simklHistory,
         traktScrobble, traktList, traktHistory,
-        subtitleLanguage, autoSyncSubtitles, subtitleSyncAi, subtitleSyncMemory, subtitleSize, subtitleColor,
+        subtitleLanguage, autoSyncSubtitles, subtitleSyncMemory, subtitleSize, subtitleColor,
         subtitleBackground, subtitleFont, subtitleBold, subtitleItalic, subtitleBackColor, subtitleOutline, subtitleOutlineColor,
         subtitleShadow, subtitleShadowColor, subtitleBlur, subtitleSpacing, subtitleTop, subtitleLift, subtitleOnPicture, subtitleAss,
         audioDelayMs, audioPassthrough, audioChannels, hdrOutput, matchRefreshRate, playerEngine, mpvHandOver, tvConverter, videoDecoding, leanMotion, frameTiming, renderer, pictureShape, playSideways, autoPip, preferExternalPlayer, externalPlayerName, volumeLevelling,

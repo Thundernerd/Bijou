@@ -15,7 +15,6 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'auto_sync.dart';
-import 'word_sync.dart' show HeardWords;
 
 /// Whether listening would take from the film itself: a picture [lines] tall on a TV.
 ///
@@ -31,12 +30,9 @@ bool tooHeavyToHear({required int lines, required bool tv}) => tv && lines > 110
 /// A stretch of the film's sound, heard: where it starts (film seconds) and, 100 times a second,
 /// whether someone speaks there (1) or not.
 class Heard {
-  const Heard(this.start, this.speech, {this.words});
+  const Heard(this.start, this.speech);
   final double start;
   final Uint8List speech;
-
-  /// The words spoken in it, when Whisper listened too (word_sync.dart).
-  final HeardWords? words;
   double get end => start + speech.length / 100;
 }
 

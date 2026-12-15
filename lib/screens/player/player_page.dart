@@ -44,8 +44,6 @@ import '../../data/subtitles/sound_sync.dart';
 import '../../data/subtitles/subtitle_style.dart';
 import '../../data/subtitles/subtitles.dart' as sub;
 import '../../data/subtitles/sync_memory.dart';
-import '../../data/subtitles/whisper_sync.dart';
-import '../../data/subtitles/word_sync.dart';
 import '../../data/catalog/season_layouts.dart';
 import '../../data/catalog/imdb_numbers.dart';
 import '../../data/catalog/meta_addons.dart';
@@ -552,7 +550,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
   bool _earAtWork = false; // a stretch of the film's sound is being fetched and heard right now
   String? _earGaveWayFor; // the video whose listening was stopped because the film had to load
   final _ear = SoundListener(); // hears stretches of its sound (sound_listener.dart)
-  Future<WhisperEngine?>? _whisper; // the words spoken, when that is on (whisper_sync.dart)
   Timer? _checkTimer; // the next look ahead, after a fit found by listening
   String _syncBy = ''; // what the fit followed was found by, for the menu
   int _syncPlaces = 0; // stretches of the film that agree with it
@@ -825,7 +822,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     _tapSkipTimer?.cancel();
     _ear.stop();
     _checkTimer?.cancel();
-    unawaited(_whisper?.then((w) => w?.close()));
     unawaited(_display.restore());
     _scanTimer?.cancel();
     _saveProgress(closing: true);
@@ -3478,47 +3474,18 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     final (:url, :headers, :offset) = (url: ear.url, headers: ear.headers, offset: ear.offset);
     final spots = listenAt(lines, _duration.value.inMilliseconds / 1000, _position.value.inMilliseconds / 1000);
     SubLog.line('AUTO-SYNC by ear: listening at ${spots.map((s) => '${s.round()}s').join(', ')}${ear.lighter == null ? '' : ' (to the ${ear.lighter} version)'}');
-    var whisper = await _whisperEngine();
-    if (run != _syncRun || !mounted) return;
-    var foreign = 0; // stretches heard in a language no file here is in (a dub)
-    final cues = [for (final c in _cues) (c.start, c.end, c.text)];
-    final bridges = <String, List<(double, double, String)>?>{}; // fetched once, by link
     final heard = <Heard>[];
     try {
       for (var k = 0; k < spots.length; k++) {
-        _syncSay('Listening to the dialogue${whisper == null ? '' : ' and its words'} (${k + 1} of ${spots.length})…');
+        _syncSay('Listening to the dialogue (${k + 1} of ${spots.length})…');
         _earAtWork = true;
-        final h = await _ear.hear(url, headers, spots[k] - offset, whisper: whisper);
+        final h = await _ear.hear(url, headers, spots[k] - offset);
         _earAtWork = false;
         if (_earGaveWayFor == media.uri) return;
         if (run != _syncRun || !mounted || _syncMap != null) return;
-        SubLog.line('  heard ${spots[k].round()}s: ${h == null ? 'nothing' : '${(h.speech.where((x) => x == 1).length / h.speech.length * 100).round()}% speech'}'
-            '${h?.words == null ? '' : ', ${h!.words!.words.length} words (${h.words!.language})'}');
-        if (h != null) heard.add(Heard(spots[k], h.speech, words: h.words == null ? null : _filmWords(h.words!, offset)));
-        // a dub with no file in its language, here or to time through: Whisper has nothing to
-        // add (and works hard on it), so the rest is heard for speech only
-        final spoken = h?.words?.language ?? '';
-        if (whisper != null && spoken.length >= 2) {
-          final l = spoken.substring(0, 2);
-          final here = _subtitleTracks.any((t) => !t.translated && t.lang.toLowerCase().startsWith(l)) || (_activeSubTrack?.lang.toLowerCase().startsWith(l) ?? false);
-          if (!here && ++foreign >= 2) {
-            SubLog.line('  the sound is in $spoken, and no subtitle file is: listening for speech only');
-            whisper = null;
-          }
-        }
+        SubLog.line('  heard ${spots[k].round()}s: ${h == null ? 'nothing' : '${(h.speech.where((x) => x == 1).length / h.speech.length * 100).round()}% speech'}');
+        if (h != null) heard.add(Heard(spots[k], h.speech));
         if (heard.length < 2 || (k != 1 && k != spots.length - 1)) continue;
-        // the words first (to the tenth of a second, and music does them no harm), then speech
-        final said = [for (final x in heard) ?x.words];
-        if (said.length >= 2) {
-          final w = await fitToWordsInBackground(said, cues);
-          if (run != _syncRun || !mounted) return;
-          SubLog.line('AUTO-SYNC by the words: ${w.kind.name}: ${w.why}');
-          if (w.kind == AutoSyncKind.fits) return _follow(w.map!, by: 'the words spoken', places: said.length, listened: true);
-          // a file in another language than the film's: through one in the film's language
-          final bridged = await _syncThroughBridge(run, said, cues, bridges);
-          if (run != _syncRun || !mounted) return;
-          if (bridged != null) return _follow(bridged.map, by: bridged.by, places: said.length, listened: true);
-        }
         final v = await fitToSpeechInBackground(heard, lines);
         if (run != _syncRun || !mounted) return;
         SubLog.line('AUTO-SYNC by ear: ${v.kind.name}: ${v.why}');
@@ -3527,23 +3494,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
       if (run == _syncRun && mounted && _syncMap == null) {
         if (heard.isNotEmpty && await _tryOtherFiles(run, heard)) return;
         if (run != _syncRun || !mounted) return;
-        // (a source may serve a dub: Whisper says what language the sound is in)
-        final heardIn = <String, int>{};
-        for (final x in heard) {
-          final l = x.words?.language ?? '';
-          if (l.length >= 2) heardIn[l] = (heardIn[l] ?? 0) + 1;
-        }
-        final sound = heardIn.isEmpty ? null : (heardIn.entries.toList()..sort((a, b) => b.value.compareTo(a.value))).first.key;
-        final mine = _activeSubTrack?.lang ?? '';
-        final dub = sound != null && mine.length >= 2 && sound.substring(0, 2) != mine.substring(0, 2).toLowerCase();
-        _syncSay(
-          heard.isEmpty
-              ? "Couldn't get the film's sound to listen to. Sync now to try again"
-              : dub
-              ? "No clear match: this stream's sound is in ${sub.languageName(sound)}, so a ${_activeSubTrack!.language} file timed for the original may not fit. Try another source"
-              : 'No clear match with the dialogue. Try another file',
-          done: true,
-        );
+        _syncSay(heard.isEmpty ? "Couldn't get the film's sound to listen to. Sync now to try again" : 'No clear match with the dialogue. Try another file', done: true);
       }
     } finally {
       _earAtWork = false;
@@ -3582,7 +3533,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     final active = _activeSubTrack;
     if (active == null) return false;
     final others = _subtitleTracks.where((t) => t.lang == active.lang && t.url != active.url && !t.translated && !_cameWithVideo(t)).take(5).toList();
-    final said = [for (final x in heard) ?x.words];
     for (var i = 0; i < others.length; i++) {
       final t = others[i];
       _syncSay('No clear match for this file. Trying another ${active.language} file (${i + 1} of ${others.length})…');
@@ -3595,12 +3545,8 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
       if (run != _syncRun || !mounted) return true;
       if (cues.length < 50) continue;
       final lines = [for (final c in cues) (c.start, c.end, c.text)];
-      var v = said.length >= 2 ? await fitToWordsInBackground(said, lines) : const AutoSyncVerdict(AutoSyncKind.unclear);
-      var by = 'the words spoken';
-      if (v.kind != AutoSyncKind.fits) {
-        v = await fitToSpeechInBackground(heard, spokenLines(lines));
-        by = 'the dialogue';
-      }
+      final v = await fitToSpeechInBackground(heard, spokenLines(lines));
+      const by = 'the dialogue';
       if (run != _syncRun || !mounted) return true;
       SubLog.line('AUTO-SYNC another file (${t.provider} ${t.release}): ${v.kind.name}: ${v.why}');
       if (v.kind != AutoSyncKind.fits) continue;
@@ -3615,48 +3561,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
       return true;
     }
     return false;
-  }
-
-  /// The file in use, in another language than the film's (or one its words don't fit), timed
-  /// through a file in the film's language (word_sync.dart's fitThroughBridge): up to three of
-  /// the language Whisper heard most are tried, each fetched once ([fetched]).
-  Future<({SyncMap map, String by})?> _syncThroughBridge(
-    int run,
-    List<HeardWords> said,
-    List<(double, double, String)> cues,
-    Map<String, List<(double, double, String)>?> fetched,
-  ) async {
-    final count = <String, int>{};
-    for (final w in said) {
-      if (w.language.length >= 2) count[w.language] = (count[w.language] ?? 0) + 1;
-    }
-    if (count.isEmpty) return null;
-    final spoken = (count.entries.toList()..sort((a, b) => b.value.compareTo(a.value))).first.key;
-    final active = _activeSubTrack;
-    final bridges = _subtitleTracks
-        .where((t) => t.url != active?.url && !t.translated && !_cameWithVideo(t) && t.lang.toLowerCase().startsWith(spoken.substring(0, 2)))
-        .take(3)
-        .toList();
-    for (var i = 0; i < bridges.length; i++) {
-      final t = bridges[i];
-      final file = '${RegExp('^[AEIOU]').hasMatch(t.language) ? 'an' : 'a'} ${t.language} file';
-      _syncSay('Timing it through $file (${i + 1} of ${bridges.length})…');
-      if (!fetched.containsKey(t.url)) {
-        try {
-          fetched[t.url] = [for (final c in parseCues(_subCache[t.url] ??= await sub.fetchSubtitleContent(t))) (c.start, c.end, c.text)];
-        } catch (_) {
-          fetched[t.url] = null;
-        }
-      }
-      if (run != _syncRun || !mounted) return null;
-      final bridge = fetched[t.url];
-      if (bridge == null || bridge.length < 50) continue;
-      final v = await fitThroughBridgeInBackground(said, bridge, cues);
-      if (run != _syncRun || !mounted) return null;
-      SubLog.line('AUTO-SYNC through ${t.language} (${t.provider} ${t.release}): ${v.kind.name}: ${v.why}');
-      if (v.kind == AutoSyncKind.fits) return (map: v.map!, by: 'the words spoken, through $file');
-    }
-    return null;
   }
 
   /// What is listened to: the smallest version of the stream there is. The sound is the same in
@@ -3680,21 +3584,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     }
     return (url: media.uri, headers: media.headers ?? const <String, String>{}, offset: _offset, tall: StreamVariant.linesOf(qualityLabel(_videoW, _videoH)), lighter: null);
   }
-
-  /// Whisper, loaded once for this player when sync by the words spoken is on and its model is
-  /// here (Settings > Subtitles > Timing); null otherwise.
-  Future<WhisperEngine?> _whisperEngine() async {
-    if (!AppSettings.subtitleSyncAi.value || !whisperOffered) return null;
-    return _whisper ??= () async {
-      final path = await WhisperModels.instance.find();
-      return path == null ? null : WhisperEngine.open(path, WhisperModel.forDevice);
-    }();
-  }
-
-  /// [w]'s times on the film's clock: a stream opened part way along counts from there.
-  static HeardWords _filmWords(HeardWords w, double offset) => offset == 0
-      ? w
-      : HeardWords(w.start + offset, w.end + offset, [for (final x in w.words) SpokenWord(x.start + offset, x.end + offset, x.text, x.sure)], language: w.language);
 
   /// A line of the video's own track, as it shows (hidden). Every 8 lines once there are enough
   /// (every 40 after a couple of hundred), a look at where the file fits, away from the screen's
@@ -3784,15 +3673,14 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     if (at == null) return _checkLater(run, const Duration(minutes: 5));
     final ear = await _earSource(media);
     if (run != _syncRun || !mounted || tooHeavyToHear(lines: ear.tall, tv: PlatformDetector.isTV())) return;
-    final whisper = await _whisperEngine();
     _earAtWork = true;
-    final h = await _ear.hear(ear.url, ear.headers, at - ear.offset, length: 30, whisper: whisper);
+    final h = await _ear.hear(ear.url, ear.headers, at - ear.offset, length: 30);
     _earAtWork = false;
     if (run != _syncRun || !mounted || _syncMap == null || _earGaveWayFor == media.uri) return;
     if (h == null) return _checkLater(run, const Duration(minutes: 5));
-    final heard = Heard(at, h.speech, words: h.words == null ? null : _filmWords(h.words!, ear.offset));
+    final heard = Heard(at, h.speech);
     final cues = [for (final c in _cues) (c.start, c.end, c.text)];
-    final local = heard.words != null ? checkWords(heard.words!, cues, m) ?? checkSpeech(heard, spokenLines(cues), m) : checkSpeech(heard, spokenLines(cues), m);
+    final local = checkSpeech(heard, spokenLines(cues), m);
     final (speed, expected) = m.partAt(at);
     SubLog.line('AUTO-SYNC ahead at ${at.round()}s: ${local == null ? 'unclear' : 'shift ${local.toStringAsFixed(2)}s, the map has ${expected.toStringAsFixed(2)}s'}');
     if (local == null) return _checkLater(run, const Duration(minutes: 4));
