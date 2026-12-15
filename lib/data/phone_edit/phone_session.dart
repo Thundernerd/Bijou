@@ -5,7 +5,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
-import '../account/account.dart' show accountServer;
+import '../account/account_server.dart';
 import '../app_settings.dart';
 import '../net.dart';
 import '../subtitles/subtitle_style.dart';
@@ -41,7 +41,7 @@ enum PhoneLink {
 /// The server side is `pb_hooks/phone_edit.pb.js` in the account server's repository.
 class PhoneSession {
   PhoneSession({String? server, http.Client? client, Random? random})
-    : server = server ?? accountServer,
+    : server = server ?? AccountServer.address.value,
       _client = client ?? netClient,
       _random = random ?? Random.secure();
 
@@ -53,7 +53,7 @@ class PhoneSession {
   static PhoneSession create() => testFactory?.call() ?? PhoneSession();
 
   /// Whether this build has a server to go through.
-  static bool get available => testFactory != null || accountServer.isNotEmpty;
+  static bool get available => testFactory != null || AccountServer.address.value.isNotEmpty;
 
   final String server;
   final http.Client _client;

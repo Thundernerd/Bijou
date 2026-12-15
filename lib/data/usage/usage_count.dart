@@ -11,7 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/platform/platform_detector.dart';
 import '../../core/platform/tizen_tv.dart';
 import '../../core/platform/webos.dart';
-import '../account/account.dart' show accountServer;
+import '../account/account_server.dart';
 import '../app_settings.dart';
 import '../net.dart';
 
@@ -43,7 +43,7 @@ abstract final class UsageCount {
   @visibleForTesting
   static String? debugVersion;
 
-  static String get _server => debugServer ?? accountServer;
+  static String get _server => debugServer ?? AccountServer.address.value;
 
   /// Whether there is a server to tell (the Settings row shows only then).
   static bool get available => _server.isNotEmpty;

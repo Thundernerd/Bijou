@@ -10,7 +10,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
-import '../../account/account.dart' show accountServer;
+import '../../account/account_server.dart';
 import '../../net.dart';
 import 'plugin_types.dart';
 
@@ -121,7 +121,7 @@ abstract final class PluginIndex {
   @visibleForTesting
   static Directory? debugDir;
 
-  static String get _url => debugUrl ?? '$accountServer/plugins/index.json';
+  static String get _url => debugUrl ?? '${AccountServer.address.value}/plugins/index.json';
 
   static PluginIndexData? _memory;
   static DateTime? _fetched;
