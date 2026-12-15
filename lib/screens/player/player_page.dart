@@ -372,7 +372,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
   Segment? _segNow; // the skippable segment playing right now
   final _segDismissed = <Segment>{};
   SeekThumbTrack? _thumbs;
-  DateTime _savedAt = DateTime.fromMillisecondsSinceEpoch(0);
   bool _sourcesOverlay = false; // the sources list over the video ("Choose another source")
   List<PlayerChapter> _chapters = const []; // the file's chapters, for the rail
   Timer? _scanTimer;
@@ -549,9 +548,9 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
       ..add(_c.player.streams.playing.listen((v) {
         if (_pipOk) unawaited(pz.Pip.setAutoReady(v && !widget.mini, width: _c.videoW > 0 ? _c.videoW : 16, height: _c.videoH > 0 ? _c.videoH : 9));
         if (mounted) setState(() => _c.playing = v);
-        if (!v) _saveProgress();
-        if (v) _track(playing: true);
-        if (v) _discord();
+        if (!v) _c.saveProgress();
+        if (v) _c.track(playing: true);
+        if (v) _c.discord();
       }))
       ..add(_c.player.streams.buffering.listen((v) {
         if (!mounted) return;
@@ -579,7 +578,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
           if (!landed && DateTime.now().difference(_c.seekAt) < const Duration(seconds: 15)) return;
           _c.seekTarget = null;
           _c.position.value = p; // land the bar right away
-          _discord(); // (Discord's bar too)
+          _c.discord(); // (Discord's bar too)
         }
         final secs = p.inMilliseconds / 1000;
         _autoSync?.position(secs);
@@ -590,10 +589,10 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
         if ((p - _c.position.value).abs() >= const Duration(milliseconds: 200)) _c.position.value = p;
         _checkUpNext(p);
         _checkSegment(p);
-        if (DateTime.now().difference(_savedAt) > const Duration(seconds: 10)) _saveProgress();
+        if (DateTime.now().difference(_c.savedAt) > const Duration(seconds: 10)) _c.saveProgress();
         if (!_c.started && !_c.buffering && p > Duration.zero && mounted) {
           setState(() => _c.started = true);
-          _discord();
+          _c.discord();
           _showWarning();
           // (Where it played from, for picking it up again)
           final pick = _c.pick;
@@ -778,9 +777,9 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     _checkTimer?.cancel();
     unawaited(_display.restore());
     _scanTimer?.cancel();
-    _saveProgress(closing: true);
+    _c.saveProgress(closing: true);
     if (widget.server case final s?) unawaited(s.close()); // lets it save its place
-    TrackerHub.playerClosed(this);
+    TrackerHub.playerClosed(_c); // (the controller tells the trackers: see PlayerController.track)
     _c.torrentTimer?.cancel();
     if (_c.torrent != null) unawaited(Torrents.release(_c.torrent!)); // stop downloading it
     _hide?.cancel();
@@ -810,8 +809,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     AudioFocus.release(this);
     // (the engine goes with the controller, and its bar's notifiers)
     _c.removeListener(_controllerChanged);
-    _c.dispose();
-    DiscordStatus.video.hide(this);
+    _c.dispose(); // (and takes its Discord status off)
     super.dispose();
   }
 
@@ -2288,7 +2286,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
       showToast(context, const Text("That's the latest episode", style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)), icon: Icons.check_rounded);
       return;
     }
-    _saveProgress();
+    _c.saveProgress();
     _finishedOnMoving();
     _switch('Loading E$n', () {
       _c.ep = PlayerEpisode(season: 0, number: n, name: t.names[n]);
@@ -3813,7 +3811,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
   /// card, which is when "Autoplay the best source" chooses the source; an episode picked in
   /// the list stays with the source you have.
   void _goTo(EpisodeInfo e, {bool next = false}) {
-    _saveProgress();
+    _c.saveProgress();
     if (next) _finishedOnMoving();
     _switch('Loading ${SeasonLayouts.label(widget.media, e.season, e.number)}', () {
       _c.ep = e.toPlayer();
@@ -3910,7 +3908,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     if (go == null || _locked || pz.Pip.active.value) return;
     if (_fullscreen) unawaited(_toggleFullscreen());
     setState(() => _panel = _sync = _episodes = _sourcesOverlay = false);
-    _saveProgress();
+    _c.saveProgress();
     go();
   }
 
@@ -4011,93 +4009,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
   void _onFocusChange() {
     final typing = FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<EditableText>() != null;
     if (typing != _typing && mounted) setState(() => _typing = typing);
-  }
-
-  /// For the home page's Continue watching row.
-  /// Simkl follows what's playing here: start, pause and stop, as they happen.
-  void _track({bool? playing}) {
-    if (widget.server != null) return; // it keeps its own place
-    final d = _c.duration.value;
-    if (!_c.started || d <= Duration.zero) return;
-    final ep = _c.ep;
-    TrackerHub.playback(
-      this,
-      MediaRef.playing(widget.media, anime: widget.anime?.anime, season: ep?.season, episode: ep?.number),
-      playing: playing ?? _c.playing,
-      position: _c.position.value,
-      duration: d,
-    );
-  }
-
-  /// Your Discord status, on a computer: what's on, which episode, where, and whether it's
-  /// paused (data/discord). Told on play and pause, a landed seek, and with every save.
-  void _discord() {
-    if (!DiscordStatus.here || !mounted || !_c.started) return;
-    final m = widget.media, ep = _c.ep, server = widget.server != null;
-    final at = ep == null ? null : SeasonLayouts.shown(m, ep.season, ep.number);
-    // (from outside the catalogue, only TMDB's pictures and no page are shown)
-    final tmdbPoster = !(m.posterPath ?? 'http').startsWith('http');
-    DiscordStatus.video.show(
-      this,
-      NowWatching(
-        title: m.title,
-        year: m.year,
-        image: server && !tmdbPoster ? null : discordImage(m.poster('w500')),
-        link: server || !m.tmdbKnown && !m.anime ? null : m.tmdbUrl,
-        show: m.isTv && ep != null,
-        anime: m.anime || widget.anime != null,
-        // AniList's 18+ mark; an anime played without its details only when adult titles were never allowed
-        adult: widget.anime?.anime.isAdult ?? (m.anime && AppSettings.animeAdult.value),
-        season: at?.$1,
-        episode: at?.$2,
-        episodeName: ep?.name,
-        position: _c.position.value,
-        duration: _c.duration.value,
-        paused: !_c.playing,
-        at: DateTime.now(),
-      ),
-    );
-  }
-
-  void _saveProgress({bool closing = false}) {
-    _discord();
-    if (!_c.started || _c.sources.isEmpty) return;
-    final d = _c.duration.value;
-    if (d <= Duration.zero) return;
-    final server = widget.server;
-    if (server != null) {
-      server.progress(_c.position.value, d, paused: !_c.playing);
-      _savedAt = DateTime.now();
-      return;
-    }
-    final ep = _c.ep;
-    // A closing player can be unmounted while Continue watching is still in the tree.
-    final media = widget.media, position = _c.position.value, subtitle = _c.subMemo;
-    final delay = subtitle == null ? 0.0 : _c.subOffset;
-    void record() => WatchProgress.record(
-      media,
-      position: position,
-      duration: d,
-      season: ep?.season,
-      episode: ep?.number,
-      episodeName: ep?.name,
-      subtitle: subtitle,
-      subDelay: delay,
-    );
-    if (closing) {
-      scheduleMicrotask(record);
-    } else {
-      record();
-    }
-    _savedAt = DateTime.now();
-    // an anime episode (or film) watched to VyseTV's "finished" point: AniList
-    // hear about it
-    final anime = widget.anime;
-    final n = ep?.number ?? (anime?.anime.isMovie == true ? 1 : null);
-    if (anime != null && n != null && _c.position.value.inMilliseconds >= d.inMilliseconds * WatchProgress.finishedAt) {
-      TrackerHub.animeEpisodeFinished(anime.anime, n);
-    }
-    _track();
   }
 
   void _togglePause() {

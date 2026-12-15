@@ -16,7 +16,12 @@ import '../../data/sources/debrid/debrid.dart';
 import '../../data/sources/regions.dart';
 import '../../data/sources/sources.dart';
 import '../../data/sources/torrents.dart';
+import '../../data/catalog/season_layouts.dart';
 import '../../data/catalog/tmdb.dart' hide Video;
+import '../../data/discord/discord_status.dart';
+import '../../data/playback/watch_progress.dart';
+import '../../data/trackers/media_ref.dart';
+import '../../data/trackers/tracker_hub.dart';
 import '../../data/subtitles/subtitles.dart' as sub;
 import '../../mpv/mpv.dart' as pz;
 import 'player_page.dart' show PlayerEpisode;
@@ -657,11 +662,105 @@ class PlayerController extends ChangeNotifier {
   static String secs(Duration d) => '${(d.inMilliseconds / 1000).toStringAsFixed(2)}s';
 
 
+  // ── progress: Continue watching and History, the trackers, Discord ──
+
+  /// When progress was last saved: the position saves again every 10 seconds of playing.
+  DateTime savedAt = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// For the home page's Continue watching row.
+  /// Simkl follows what's playing here: start, pause and stop, as they happen.
+  void track({bool? playing}) {
+    if (server != null) return; // it keeps its own place
+    final d = duration.value;
+    if (!started || d <= Duration.zero) return;
+    final ep = this.ep;
+    TrackerHub.playback(
+      this,
+      MediaRef.playing(media, anime: anime?.anime, season: ep?.season, episode: ep?.number),
+      playing: playing ?? this.playing,
+      position: position.value,
+      duration: d,
+    );
+  }
+
+  /// Your Discord status, on a computer: what's on, which episode, where, and whether it's
+  /// paused (data/discord). Told on play and pause, a landed seek, and with every save.
+  void discord() {
+    if (!DiscordStatus.here || _disposed || !started) return;
+    final m = media, ep = this.ep, server = this.server != null;
+    final at = ep == null ? null : SeasonLayouts.shown(m, ep.season, ep.number);
+    // (from outside the catalogue, only TMDB's pictures and no page are shown)
+    final tmdbPoster = !(m.posterPath ?? 'http').startsWith('http');
+    DiscordStatus.video.show(
+      this,
+      NowWatching(
+        title: m.title,
+        year: m.year,
+        image: server && !tmdbPoster ? null : discordImage(m.poster('w500')),
+        link: server || !m.tmdbKnown && !m.anime ? null : m.tmdbUrl,
+        show: m.isTv && ep != null,
+        anime: m.anime || anime != null,
+        // AniList's 18+ mark; an anime played without its details only when adult titles were never allowed
+        adult: anime?.anime.isAdult ?? (m.anime && AppSettings.animeAdult.value),
+        season: at?.$1,
+        episode: at?.$2,
+        episodeName: ep?.name,
+        position: position.value,
+        duration: duration.value,
+        paused: !playing,
+        at: DateTime.now(),
+      ),
+    );
+  }
+
+  void saveProgress({bool closing = false}) {
+    discord();
+    if (!started || sources.isEmpty) return;
+    final d = duration.value;
+    if (d <= Duration.zero) return;
+    final server = this.server;
+    if (server != null) {
+      server.progress(this.position.value, d, paused: !playing);
+      savedAt = DateTime.now();
+      return;
+    }
+    final ep = this.ep;
+    // A closing player can be unmounted while Continue watching is still in the tree.
+    final media = this.media, position = this.position.value, subtitle = subMemo;
+    final delay = subtitle == null ? 0.0 : subOffset;
+    void record() => WatchProgress.record(
+      media,
+      position: position,
+      duration: d,
+      season: ep?.season,
+      episode: ep?.number,
+      episodeName: ep?.name,
+      subtitle: subtitle,
+      subDelay: delay,
+    );
+    if (closing) {
+      scheduleMicrotask(record);
+    } else {
+      record();
+    }
+    savedAt = DateTime.now();
+    // an anime episode (or film) watched to VyseTV's "finished" point: AniList
+    // hear about it
+    final anime = this.anime;
+    final n = ep?.number ?? (anime?.anime.isMovie == true ? 1 : null);
+    if (anime != null && n != null && this.position.value.inMilliseconds >= d.inMilliseconds * WatchProgress.finishedAt) {
+      TrackerHub.animeEpisodeFinished(anime.anime, n);
+    }
+    track();
+  }
+
+
   /// Lets go of the engine. The page calls it from its own dispose, where it let go of it before.
   @override
   void dispose() {
     _disposed = true;
     player.dispose();
+    DiscordStatus.video.hide(this);
     position.dispose();
     duration.dispose();
     buffered.dispose();
