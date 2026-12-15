@@ -154,7 +154,7 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
       if (raw.isEmpty) {
         final manual = await _promptPathDialog(
           title: 'Paste Backup JSON',
-          subtitle: 'Clipboard is empty. Paste VyseTV backup JSON below:',
+          subtitle: 'Clipboard is empty. Paste Bijou backup JSON below:',
           initialValue: '',
           confirmLabel: 'Inspect',
           multiline: true,
@@ -176,7 +176,7 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
     final initial = _folderPath.isNotEmpty ? '$_folderPath$sep' : '';
     final path = await _promptPathDialog(
       title: 'Import Backup File',
-      subtitle: 'Enter the full path to a VyseTV .json backup file:',
+      subtitle: 'Enter the full path to a Bijou .json backup file:',
       initialValue: initial,
       confirmLabel: 'Open',
     );
@@ -478,11 +478,11 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
               ),
             ),
             if (_loadingFiles)
-              const _BackupRow(title: 'Looking for backups…', subtitle: 'In the VyseTV Backups and Downloads folders.')
+              const _BackupRow(title: 'Looking for backups…', subtitle: 'In the Bijou Backups and Downloads folders.')
             else if (_files.isEmpty)
               _BackupRow(
                 title: 'No backups on this device yet',
-                subtitle: 'Press Save Backup above, or put a VyseTV .json backup in $_folderPath.',
+                subtitle: 'Press Save Backup above, or put a Bijou .json backup in $_folderPath.',
                 trailing: _BackupButton(
                   label: 'Refresh',
                   icon: Icons.refresh_rounded,

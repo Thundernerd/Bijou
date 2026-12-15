@@ -1,11 +1,11 @@
 {
-    "name": "VyseTV",
-    "short_name": "VyseTV",
+    "name": "Bijou",
+    "short_name": "Bijou",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#07080f",
     "theme_color": "#07080f",
-    "description": "VyseTV - movie and show discovery",
+    "description": "Bijou - movie and show discovery",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

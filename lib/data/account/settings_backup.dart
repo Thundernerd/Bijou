@@ -181,11 +181,11 @@ class VyseBackupDocument {
       throw const FormatException('Backup root must be a JSON object.');
     }
     if (decoded['format'] != formatId) {
-      throw const FormatException('This file is not a VyseTV settings backup.');
+      throw const FormatException('This file is not a Bijou settings backup.');
     }
     final version = (decoded['version'] as num?)?.toInt();
     if (version == null || version < 1 || version > currentVersion) {
-      throw FormatException('Unsupported VyseTV backup version ($version).');
+      throw FormatException('Unsupported Bijou backup version ($version).');
     }
 
     final categories = <String, Map<String, Map<String, Map<String, dynamic>>>>{};
@@ -237,7 +237,7 @@ class VyseBackupDocument {
 
     return VyseBackupDocument(
       exportedAtMs: (decoded['exportedAtMs'] as num?)?.toInt() ?? 0,
-      deviceName: '${decoded['deviceName'] ?? 'VyseTV Device'}',
+      deviceName: '${decoded['deviceName'] ?? 'Bijou Device'}',
       platform: '${decoded['platform'] ?? 'unknown'}',
       profileName: '${decoded['profileName'] ?? 'Default'}',
       profileId: '${decoded['profileId'] ?? 'default'}',
@@ -474,7 +474,7 @@ class BackupWebBridge {
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>VyseTV Backup & Restore</title>
+<title>Bijou Backup & Restore</title>
 <style>
   body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background:#0b0c12; color:#eef1f8; margin:0; padding:24px 16px; }
   .card { max-width:520px; margin:0 auto; background:#151824; border:1px solid #262b3d; border-radius:16px; padding:22px; }
@@ -490,11 +490,11 @@ class BackupWebBridge {
 </head>
 <body>
 <div class="card">
-  <h1>VyseTV Backup &amp; Restore</h1>
+  <h1>Bijou Backup &amp; Restore</h1>
   <p>Connected to <strong>$safeDevice</strong> (profile: $safeProfile). Selected backup holds ${p.totalItems} items across ${p.availableScopes.length} sections${p.containsCredentials ? ' (includes API keys)' : ''}.</p>
   <a class="btn primary" href="/download?t=$safeToken">Download Backup (.json)</a>
   <hr/>
-  <p style="margin-bottom:6px"><strong>Restore onto $safeDevice</strong> — upload a <code>.json</code> VyseTV backup file from this phone or PC. You will review it on the device before anything is applied.</p>
+  <p style="margin-bottom:6px"><strong>Restore onto $safeDevice</strong> — upload a <code>.json</code> Bijou backup file from this phone or PC. You will review it on the device before anything is applied.</p>
   <input id="fileInput" type="file" accept=".json,application/json"/>
   <button class="btn secondary" onclick="uploadBackup()">Send Backup File to Device</button>
   <div id="status"></div>
@@ -562,7 +562,7 @@ class VyseBackupService {
     }
 
     if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
-      final d = await make(getDownloadsDirectory, sub: 'VyseTV${Platform.pathSeparator}Backups');
+      final d = await make(getDownloadsDirectory, sub: 'Bijou${Platform.pathSeparator}Backups');
       if (d != null) return d;
     }
     if (Platform.isAndroid) {
@@ -633,7 +633,7 @@ class VyseBackupService {
 
     return VyseBackupDocument(
       exportedAtMs: DateTime.now().millisecondsSinceEpoch,
-      deviceName: id.deviceName.isNotEmpty ? id.deviceName : 'VyseTV Device',
+      deviceName: id.deviceName.isNotEmpty ? id.deviceName : 'Bijou Device',
       platform: id.platform != 'unknown' ? id.platform : Platform.operatingSystem,
       profileName: profileName,
       profileId: node.currentProfileId,

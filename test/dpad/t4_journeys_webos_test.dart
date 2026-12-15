@@ -152,14 +152,14 @@ void main() {
   testWidgets('Back at Home asks before the app closes, and Back again stays', (t) async {
     await Bed.pumpShell(t);
     await Bed.down(t);
-    for (var i = 0; i < 4 && find.text('Leave VyseTV?').evaluate().isEmpty; i++) {
+    for (var i = 0; i < 4 && find.text('Leave Bijou?').evaluate().isEmpty; i++) {
       await Bed.back(t);
     }
-    expect(find.text('Leave VyseTV?'), findsOneWidget);
+    expect(find.text('Leave Bijou?'), findsOneWidget);
     expect(Bed.focused(), contains('Stay'), reason: 'Enter gives the safe answer');
     await Bed.back(t);
     await Bed.settle(t);
-    expect(find.text('Leave VyseTV?'), findsNothing);
+    expect(find.text('Leave Bijou?'), findsNothing);
   }, variant: tv);
 
   testWidgets("the player is the TV's own: no mpv, no Media3, and its subtitle lines are drawn by the app", (t) async {

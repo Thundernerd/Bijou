@@ -47,7 +47,7 @@ void main() {
 
     test('hides the built-in knaben source while unwrapping vyse://plugin links', () async {
       expect(normalizeRepoUrl('vyse://plugin?repo=https%3A%2F%2Fexample.com%2Frepo.json'), 'https://example.com/repo.json');
-      expect(normalizeRepoUrl('vysetv://plugin?url=https://github.com/user/my-repo'), 'https://raw.githubusercontent.com/user/my-repo/HEAD/repo.json');
+      expect(normalizeRepoUrl('bijou://plugin?url=https://github.com/user/my-repo'), 'https://raw.githubusercontent.com/user/my-repo/HEAD/repo.json');
 
 
       Addons.list.value = [

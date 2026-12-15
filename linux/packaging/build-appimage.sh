@@ -42,7 +42,7 @@ for file in vyse_tv vysetv.sh; do
         exit 1
     fi
 done
-for file in com.vyse.vyse_tv.desktop vysetv.png; do
+for file in net.tnrd.bijou.desktop vysetv.png; do
     if [[ ! -f "$SCRIPT_DIR/$file" ]]; then
         echo "Error: $file not found in $SCRIPT_DIR" >&2
         exit 1
@@ -85,7 +85,7 @@ fi
 
 # appimagetool reads the one .desktop file at the AppDir root and expects the
 # icon its Icon= names beside it; .DirIcon is what file managers show.
-cp "$SCRIPT_DIR/com.vyse.vyse_tv.desktop" "$APPDIR/"
+cp "$SCRIPT_DIR/net.tnrd.bijou.desktop" "$APPDIR/"
 ICON_DIR="$APPDIR/usr/share/icons/hicolor/256x256/apps"
 mkdir -p "$ICON_DIR"
 cp "$SCRIPT_DIR/vysetv.png" "$ICON_DIR/vysetv.png"

@@ -42,6 +42,6 @@
 		<true/>
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>VyseTV syncs with your other devices on your local network.</string>
+	<string>Bijou syncs with your other devices on your local network.</string>
 </dict>
 </plist>

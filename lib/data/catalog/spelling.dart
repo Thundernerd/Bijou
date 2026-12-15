@@ -35,7 +35,7 @@ abstract final class Spelling {
   /// How long each service is given (they answer in about half a second).
   static const wait = Duration(milliseconds: 2500);
 
-  static const _agent = {'User-Agent': 'VyseTV (search spelling)', 'Accept': 'application/json'};
+  static const _agent = {'User-Agent': 'Bijou (search spelling)', 'Accept': 'application/json'};
 
   static final _known = <String, Future<List<String>>>{};
 

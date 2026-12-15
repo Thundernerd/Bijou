@@ -354,7 +354,7 @@ class RepoGone extends FormatException {
 String normalizeRepoUrl(String input) {
   var u = input.trim();
   final parsed = Uri.tryParse(u);
-  if (parsed != null && (parsed.scheme == 'vyse' || parsed.scheme == 'vysetv') && parsed.host == 'plugin') {
+  if (parsed != null && (parsed.scheme == 'bijou' || parsed.scheme == 'vyse' || parsed.scheme == 'vysetv') && parsed.host == 'plugin') {
     final target = (parsed.queryParameters['repo'] ?? parsed.queryParameters['url'] ?? '').trim();
     if (target.isNotEmpty) u = target;
   }

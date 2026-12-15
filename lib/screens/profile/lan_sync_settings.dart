@@ -497,7 +497,7 @@ class _LanSyncSettingsViewState extends State<LanSyncSettingsView> {
   Future<void> _joinWithToken() async {
     final parsed = LanPairingToken.parse(_tokenCtrl.text);
     if (parsed == null) {
-      setState(() => _feedback = 'Invalid pairing link. Paste a vysetv://bubble?... invite.');
+      setState(() => _feedback = 'Invalid pairing link. Paste a bijou://bubble?... invite.');
       return;
     }
     setState(() {
@@ -555,7 +555,7 @@ class _LanSyncSettingsViewState extends State<LanSyncSettingsView> {
             _LanSection(
               title: 'LAN Bubble Sync',
               subtitle:
-                  'Keeps what you watch, your lists and your settings the same on every VyseTV at home, with no server. A device away from home works as usual and catches up when it is back.',
+                  'Keeps what you watch, your lists and your settings the same on every Bijou at home, with no server. A device away from home works as usual and catches up when it is back.',
               children: [
                 _LanRow(
                   title: 'Sync over the home network',
@@ -728,7 +728,7 @@ class _LanSyncSettingsViewState extends State<LanSyncSettingsView> {
                     ),
                 ],
                 _LanRow(
-                  title: _showManualLink ? 'An invite link' : 'Have a vysetv://bubble link?',
+                  title: _showManualLink ? 'An invite link' : 'Have a bijou://bubble link?',
                   subtitle: _showManualLink
                       ? 'Only needed where finding devices and QR codes cannot work.'
                       : 'Paste one here to join that bubble.',
@@ -748,7 +748,7 @@ class _LanSyncSettingsViewState extends State<LanSyncSettingsView> {
                           child: TextField(
                             controller: _tokenCtrl,
                             autocorrect: false,
-                            decoration: _lanField('vysetv://bubble?… invite link'),
+                            decoration: _lanField('bijou://bubble?… invite link'),
                           ),
                         ),
                         _LanButton(
@@ -789,7 +789,7 @@ class _LanSyncSettingsViewState extends State<LanSyncSettingsView> {
                 if (peers.isEmpty)
                   const _LanRow(
                     title: 'None found yet',
-                    subtitle: 'Open VyseTV on another device in the bubble on the same Wi-Fi, or add its address below.',
+                    subtitle: 'Open Bijou on another device in the bubble on the same Wi-Fi, or add its address below.',
                   )
                 else
                   for (final p in peers)
@@ -915,7 +915,7 @@ class _PinAndQrShareDialog extends StatelessWidget {
                     const Text('Pair Another Device', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
                     const SizedBox(height: 8),
                     Text(
-                      'Scan the QR with your phone camera to join in one tap, or enter this code inside VyseTV:',
+                      'Scan the QR with your phone camera to join in one tap, or enter this code inside Bijou:',
                       style: TextStyle(fontSize: 13.5, color: VyseColors.textDim, height: 1.4),
                     ),
                     const SizedBox(height: 14),
@@ -1103,7 +1103,7 @@ class _QrScannerDialogState extends State<_QrScannerDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Scan VyseTV QR Code', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+            const Text('Scan Bijou QR Code', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
             const SizedBox(height: 6),
             Text(
               'Point your camera at "Code & QR" on a paired PC/phone or "Phone QR" on a TV.',

@@ -355,12 +355,12 @@ void main() {
         'large_text': 'Interstellar (2014)',
         'large_url': 'https://www.themoviedb.org/movie/157336',
         'small_image': 'https://vysetv.cc/assets/icon-512.png',
-        'small_text': 'VyseTV',
+        'small_text': 'Bijou',
         'small_url': 'https://vysetv.cc',
       });
       expect(a['buttons'], [
-        {'label': 'Get VyseTV', 'url': 'https://vysetv.cc'},
-        {'label': 'Join the VyseTV Discord', 'url': VyseDiscord.invite},
+        {'label': 'Get Bijou', 'url': 'https://vysetv.cc'},
+        {'label': 'Join the Bijou Discord', 'url': VyseDiscord.invite},
       ]);
       for (final b in (a['buttons'] as List).cast<Map<String, dynamic>>()) {
         expect((b['label'] as String).length, inInclusiveRange(1, 32));
@@ -410,7 +410,7 @@ void main() {
       expect(act(snap(video: film(paused: true)), titles: false)['state'], 'Paused');
     });
 
-    test('browsing: which part of the app, Playing VyseTV, time since it opened', () {
+    test('browsing: which part of the app, Playing Bijou, time since it opened', () {
       expect(act(snap(section: 'home'))['details'], 'Browsing Home');
       expect(act(snap(section: 'tv'))['details'], 'Browsing TV Shows');
       expect(act(snap(section: 'search'))['details'], 'Searching');
@@ -420,7 +420,7 @@ void main() {
       expect(a['status_display_type'], 0);
       expect(a.containsKey('state'), isFalse);
       expect(a['timestamps'], {'start': t0.subtract(const Duration(minutes: 30)).millisecondsSinceEpoch});
-      expect(a['assets'], {'large_image': VyseDiscord.icon, 'large_text': 'VyseTV', 'large_url': VyseDiscord.site});
+      expect(a['assets'], {'large_image': VyseDiscord.icon, 'large_text': 'Bijou', 'large_url': VyseDiscord.site});
     });
 
     test('what comes first: a video, then browsing', () {

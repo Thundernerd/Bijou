@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/data/sources/plugins/js_plugins.dart';
 import 'package:vyse_tv/data/sources/plugins/plugin_index.dart';
 
-const _base = 'https://raw.githubusercontent.com/WizardOfXerox/VyseTV-Extensions/main/';
+const _base = 'https://raw.githubusercontent.com/WizardOfXerox/Bijou-Extensions/main/';
 
 void main() {
   test('the index keeps video catalogs in mixed repositories', () {
@@ -50,7 +50,7 @@ void main() {
   });
 
   final dir = Platform.environment['VYSE_EXT_DIR'];
-  test('VyseTV-Extensions: every bundle reads', () {
+  test('Bijou-Extensions: every bundle reads', () {
     for (final (file, want) in const [('manifest.json', 8), ('sfw.json', 5)]) {
       final r = parseRepoFile(File('$dir${Platform.pathSeparator}$file').readAsStringSync(), '$_base$file');
       // ignore: avoid_print

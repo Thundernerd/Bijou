@@ -11,7 +11,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/data/sources/plugins/js_plugins.dart';
 
-const _base = 'https://raw.githubusercontent.com/WizardOfXerox/VyseTV-Extensions/main/';
+const _base = 'https://raw.githubusercontent.com/WizardOfXerox/Bijou-Extensions/main/';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized(); // (the engine reads its helpers from the app's assets)

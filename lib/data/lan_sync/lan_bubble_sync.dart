@@ -133,7 +133,7 @@ class LanBubbleNode {
   Map<String, dynamic>? _localStatus;
 
   final identity = ValueNotifier<LanDeviceIdentity>(
-    const LanDeviceIdentity(deviceId: '', deviceName: 'VyseTV Device', platform: 'unknown'),
+    const LanDeviceIdentity(deviceId: '', deviceName: 'Bijou Device', platform: 'unknown'),
   );
   final config = ValueNotifier<LanBubbleConfig>(const LanBubbleConfig());
   final peers = ValueNotifier<List<LanPeerInfo>>(const []);
@@ -220,7 +220,7 @@ class LanBubbleNode {
       }
     } catch (_) {}
     final platform = kIsWeb ? 'web' : Platform.operatingSystem;
-    final host = kIsWeb ? 'VyseTV' : (Platform.localHostname.trim().isNotEmpty ? Platform.localHostname.trim() : 'VyseTV $platform');
+    final host = kIsWeb ? 'Bijou' : (Platform.localHostname.trim().isNotEmpty ? Platform.localHostname.trim() : 'Bijou $platform');
     return LanDeviceIdentity(
       deviceId: LanSyncCrypto.generateDeviceId(),
       deviceName: host,
@@ -426,7 +426,7 @@ class LanBubbleNode {
         }
       }
     }
-    throw const FormatException('Unrecognized VyseTV QR code');
+    throw const FormatException('Unrecognized Bijou QR code');
   }
 
   /// Opens a short-lived 6-digit PIN window so a nearby TV or phone can join without typing links.
@@ -775,7 +775,7 @@ class LanBubbleNode {
       }
       if (sockets.isEmpty) return;
       _udp = sockets;
-      sockets.listen(_onDatagram, debugLabel: 'VyseTV LAN Bubble');
+      sockets.listen(_onDatagram, debugLabel: 'Bijou LAN Bubble');
       _broadcastBeacon();
       _beaconTimer = Timer.periodic(const Duration(seconds: 5), (_) => _broadcastBeacon());
     } catch (e, st) {
@@ -834,14 +834,14 @@ class LanBubbleNode {
       if (port <= 0 || port > 65535) return;
       final host = d.address.address;
       final now = DateTime.now().millisecondsSinceEpoch;
-      final peerName = '${raw['n'] ?? 'VyseTV Device'}'.trim();
+      final peerName = '${raw['n'] ?? 'Bijou Device'}'.trim();
       final peerPlatform = '${raw['p'] ?? 'unknown'}'.trim();
 
       if (raw['m'] == 'pair') {
         _upsertUnpairedDevice(
           UnpairedLanDevice(
             deviceId: peerId,
-            deviceName: peerName.isEmpty ? 'VyseTV Device' : peerName,
+            deviceName: peerName.isEmpty ? 'Bijou Device' : peerName,
             platform: peerPlatform,
             host: host,
             port: port,
@@ -860,7 +860,7 @@ class LanBubbleNode {
           NearbyBubbleBeacon(
             bubbleId: bubbleId,
             deviceId: peerId,
-            deviceName: peerName.isEmpty ? 'VyseTV Peer' : peerName,
+            deviceName: peerName.isEmpty ? 'Bijou Peer' : peerName,
             platform: peerPlatform,
             host: host,
             port: port,
@@ -878,7 +878,7 @@ class LanBubbleNode {
       final statusMap = raw['st'] is Map ? Map<String, dynamic>.from(raw['st'] as Map) : null;
       final info = LanPeerInfo(
         deviceId: peerId,
-        deviceName: peerName.isEmpty ? 'VyseTV Peer' : peerName,
+        deviceName: peerName.isEmpty ? 'Bijou Peer' : peerName,
         platform: peerPlatform,
         host: host,
         port: port,
@@ -1149,7 +1149,7 @@ class LanBubbleNode {
       return;
     }
     final senderId = '${raw['senderDeviceId'] ?? ''}'.trim();
-    final senderName = '${raw['senderDeviceName'] ?? 'VyseTV Device'}'.trim();
+    final senderName = '${raw['senderDeviceName'] ?? 'Bijou Device'}'.trim();
     final senderPlatform = '${raw['senderPlatform'] ?? 'unknown'}'.trim();
     final confirmCode = '${raw['confirmCode'] ?? ''}'.trim();
     final token = LanPairingToken.parse('${raw['token'] ?? ''}');
@@ -1166,7 +1166,7 @@ class LanBubbleNode {
     final senderHost = req.connectionInfo?.remoteAddress.address ?? '';
     pendingPairOffer.value = PendingBubbleOffer(
       senderDeviceId: senderId,
-      senderDeviceName: senderName.isEmpty ? 'VyseTV Device' : senderName,
+      senderDeviceName: senderName.isEmpty ? 'Bijou Device' : senderName,
       senderPlatform: senderPlatform,
       senderHost: senderHost,
       confirmCode: confirmCode,
@@ -1246,7 +1246,7 @@ class LanBubbleNode {
           _pairPageHtml(
             deviceName: identity.value.deviceName,
             code: cleanCode,
-            error: 'Paste the full vysetv://bubble?... invite link copied from VyseTV.',
+            error: 'Paste the full bijou://bubble?... invite link copied from Bijou.',
           ),
         );
         return;
@@ -1277,7 +1277,7 @@ class LanBubbleNode {
           bubbleId: cfg.bubbleId,
           pin: '',
           inviteUri: '',
-          error: 'No active QR invite is open on ${identity.value.deviceName}. Re-open "Code & QR" in VyseTV.',
+          error: 'No active QR invite is open on ${identity.value.deviceName}. Re-open "Code & QR" in Bijou.',
         ),
       );
       return;
@@ -1292,7 +1292,7 @@ class LanBubbleNode {
           bubbleId: cfg.bubbleId,
           pin: '',
           inviteUri: '',
-          error: 'Invalid or expired invite code. Scan the QR code shown inside VyseTV again.',
+          error: 'Invalid or expired invite code. Scan the QR code shown inside Bijou again.',
         ),
       );
       return;
@@ -1327,23 +1327,23 @@ class LanBubbleNode {
     if (error != null) {
       return '<!doctype html><html><head><meta charset="utf-8">'
           '<meta name="viewport" content="width=device-width,initial-scale=1">'
-          '<title>Join $safeName · VyseTV</title></head>'
+          '<title>Join $safeName · Bijou</title></head>'
           '<body style="margin:0;background:#0b0b0e;color:#f4f4f6;font-family:system-ui,-apple-system,sans-serif;padding:24px">'
           '<div style="max-width:440px;margin:24px auto;background:#15161c;border:1px solid #262833;border-radius:16px;padding:22px">'
-          '<h1 style="margin:0 0 10px;font-size:20px">VyseTV Bubble Invite</h1>'
+          '<h1 style="margin:0 0 10px;font-size:20px">Bijou Bubble Invite</h1>'
           '<p style="color:#ff6b6b;font-weight:600;margin:0">${esc.convert(error)}</p>'
           '</div></body></html>';
     }
     return '<!doctype html><html><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
-        '<title>Join $safeName · VyseTV</title></head>'
+        '<title>Join $safeName · Bijou</title></head>'
         '<body style="margin:0;background:#0b0b0e;color:#f4f4f6;font-family:system-ui,-apple-system,sans-serif;padding:24px">'
         '<div style="max-width:440px;margin:24px auto;background:#15161c;border:1px solid #262833;border-radius:16px;padding:22px">'
         '<h1 style="margin:0 0 8px;font-size:20px">Join $safeName\'s Bubble</h1>'
-        '<p style="margin:0 0 16px;color:#9ea3b0;font-size:14px">Tap below to open VyseTV on this phone and join Household Bubble <b>$safeBubble</b> automatically.</p>'
-        '<a href="$safeUri" style="display:block;text-align:center;text-decoration:none;width:100%;box-sizing:border-box;padding:14px 16px;border-radius:999px;background:#e50914;color:#fff;font-size:16px;font-weight:700;margin-bottom:12px">Open in VyseTV &amp; Join</a>'
+        '<p style="margin:0 0 16px;color:#9ea3b0;font-size:14px">Tap below to open Bijou on this phone and join Household Bubble <b>$safeBubble</b> automatically.</p>'
+        '<a href="$safeUri" style="display:block;text-align:center;text-decoration:none;width:100%;box-sizing:border-box;padding:14px 16px;border-radius:999px;background:#e50914;color:#fff;font-size:16px;font-weight:700;margin-bottom:12px">Open in Bijou &amp; Join</a>'
         '<button type="button" onclick="copyInvite()" style="width:100%;padding:12px 16px;border-radius:999px;border:1px solid #333746;background:#1e2029;color:#f4f4f6;font-size:14px;font-weight:600;cursor:pointer">Copy Invite Link</button>'
-        '<p id="copied" style="display:none;color:#4ade80;font-size:13px;margin:8px 0 0">Copied! Open VyseTV → Profile → LAN Bubble → Paste Link if needed.</p>'
+        '<p id="copied" style="display:none;color:#4ade80;font-size:13px;margin:8px 0 0">Copied! Open Bijou → Profile → LAN Bubble → Paste Link if needed.</p>'
         '<div style="margin-top:16px;padding-top:14px;border-top:1px solid #262833;font-size:12.5px;color:#9ea3b0">'
         '<div>6-Digit Code: <b style="color:#fff;letter-spacing:2px">$safePin</b></div>'
         '<div style="margin-top:4px">Host: <code style="color:#d4d7e0">$safeEp</code></div>'
@@ -1377,19 +1377,19 @@ class LanBubbleNode {
             '<label style="display:block;font-size:13px;color:#aaa;margin-bottom:6px">TV 6-digit code</label>'
             '<input name="c" value="$safeCode" inputmode="numeric" required '
             'style="width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:1px solid #333;background:#111;color:#fff;font-size:18px;letter-spacing:3px;margin-bottom:14px" />'
-            '<label style="display:block;font-size:13px;color:#aaa;margin-bottom:6px">Paste VyseTV invite link (copied on this phone)</label>'
-            '<textarea name="token" rows="3" placeholder="vysetv://bubble?id=..." required '
+            '<label style="display:block;font-size:13px;color:#aaa;margin-bottom:6px">Paste Bijou invite link (copied on this phone)</label>'
+            '<textarea name="token" rows="3" placeholder="bijou://bubble?id=..." required '
             'style="width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:1px solid #333;background:#111;color:#fff;font-size:14px;margin-bottom:16px"></textarea>'
             '<button type="submit" '
             'style="width:100%;padding:14px;border:none;border-radius:999px;background:#e50914;color:#fff;font-size:16px;font-weight:700">Pair $safeName</button>'
             '</form>';
     return '<!doctype html><html><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
-        '<title>Pair $safeName · VyseTV</title></head>'
+        '<title>Pair $safeName · Bijou</title></head>'
         '<body style="margin:0;background:#0b0b0e;color:#f4f4f6;font-family:system-ui,-apple-system,sans-serif;padding:24px">'
         '<div style="max-width:440px;margin:24px auto;background:#15161c;border:1px solid #262833;border-radius:16px;padding:22px">'
         '<h1 style="margin:0 0 8px;font-size:20px">Add $safeName to Bubble</h1>'
-        '<p style="margin:0 0 18px;color:#9ea3b0;font-size:14px">Copy your bubble invite inside VyseTV on this phone, paste it below, and tap Pair — no typing on your TV remote.</p>'
+        '<p style="margin:0 0 18px;color:#9ea3b0;font-size:14px">Copy your bubble invite inside Bijou on this phone, paste it below, and tap Pair — no typing on your TV remote.</p>'
         '$safeErr$body</div></body></html>';
   }
 
@@ -1519,7 +1519,7 @@ class LanBubbleNode {
       _upsertPeer(
         LanPeerInfo(
           deviceId: senderId,
-          deviceName: '${payload['deviceName'] ?? 'VyseTV Peer'}',
+          deviceName: '${payload['deviceName'] ?? 'Bijou Peer'}',
           platform: '${payload['platform'] ?? 'unknown'}',
           host: remoteHost,
           port: fromPort,

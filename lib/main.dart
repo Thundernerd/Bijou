@@ -231,7 +231,7 @@ Future<void> _prepare() async {
   if (isDesktopNative) {
     await windowManager.ensureInitialized();
     final options = WindowOptions(
-      title: 'VyseTV',
+      title: 'Bijou',
       size: const Size(1440, 900),
       minimumSize: const Size(400, 640),
       center: true,
@@ -255,9 +255,9 @@ void _tellOfRepair() {
   final repair = ComputerPrefs.repair;
   if (repair == null) return;
   final what = switch (repair.kind) {
-    PrefsRepairKind.salvaged => "VyseTV's settings file was damaged. What could be read from it was kept.",
-    PrefsRepairKind.fromCopy => "VyseTV's settings file was damaged. An earlier copy of it was put back.",
-    PrefsRepairKind.startedNew => "VyseTV's settings file was damaged and couldn't be read, so VyseTV started as new.",
+    PrefsRepairKind.salvaged => "Bijou's settings file was damaged. What could be read from it was kept.",
+    PrefsRepairKind.fromCopy => "Bijou's settings file was damaged. An earlier copy of it was put back.",
+    PrefsRepairKind.startedNew => "Bijou's settings file was damaged and couldn't be read, so Bijou started as new.",
   };
   var tries = 0;
   Timer.periodic(const Duration(seconds: 3), (t) {
@@ -292,7 +292,7 @@ class VyseApp extends StatelessWidget {
           builder: (light, dark) => ListenableBuilder(
             listenable: Listenable.merge([AppSettings.themeId, AppSettings.themeMode, AppSettings.themeStyle]),
             builder: (context, _) => MaterialApp(
-              title: 'VyseTV',
+              title: 'Bijou',
               navigatorKey: rootNavigatorKey,
               // (which page is on top: the window bar for pages without their own, WindowBarLayer)
               navigatorObservers: [WindowBarLayer.pages],

@@ -158,7 +158,7 @@ void main() {
       }
     });
 
-    test('repo.json: one stream plugin in VyseTV\'s own format', () {
+    test('repo.json: one stream plugin in Bijou\'s own format', () {
       final text = read('repo-json/repo.json');
       expect(isPluginRepo(jsonDecode(text)), isTrue);
       final r = parseRepoFile(text, _url('repo-json/repo.json'));

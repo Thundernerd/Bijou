@@ -1,6 +1,6 @@
 # Scraper plugins
 
-A plugin is **one JavaScript file** that finds playable streams for a film or an episode. VyseTV
+A plugin is **one JavaScript file** that finds playable streams for a film or an episode. Bijou
 downloads it from a *repository* (a `repo.json` on any web host, for example a GitHub raw link), runs it in a
 sandbox and asks it for streams with your other addons. The app ships no plugins.
 
@@ -140,7 +140,7 @@ players use for their community scrapers.
 Each scraper whose `enabled` isn't `false` becomes a plugin (its `filename` is relative to the manifest). A scraper is a
 CommonJS script: it sets `module.exports.getStreams` (or a global `getStreams`) to
 `getStreams(tmdbId, mediaType, season, episode)` (`mediaType` is `movie` or `tv`; season and episode are left out for a
-film) and answers `[{ name, title, url, quality, size, headers }]`. VyseTV runs it on the scraper-list adapter
+film) and answers `[{ name, title, url, quality, size, headers }]`. Bijou runs it on the scraper-list adapter
 (`assets/plugins/scraper_runtime.js`, after the Vega runtime): `fetch`, `require` for `cheerio`,
 `cheerio-without-node-native`, `react-native-cheerio`, `axios` and `crypto-js` (the real libraries), `URL`, `atob`,
 `setTimeout`/`clearTimeout`, `SCRAPER_ID` and `SCRAPER_SETTINGS` (empty). Its `name` shows as the server, its `title`
@@ -158,7 +158,7 @@ in the same sandbox and with the same limits as other plugins. Providers that ne
 
 ## Plugins that list titles
 
-Some plugins also list titles to browse, the way a Stremio metadata addon does. VyseTV shows them like one
+Some plugins also list titles to browse, the way a Stremio metadata addon does. Bijou shows them like one
 ([`plugin_catalogs.dart`](plugin_catalogs.dart)): their catalogs are rows on Home, catalogs on Discover and a search,
 their titles open on their own pages (details, seasons, episodes), and they play from the same plugin, asked for
 their own ids. Which plugins' catalogs show is picked per repository in Settings → Addons → *Catalogs to browse*: a
@@ -171,7 +171,7 @@ by `pl:<repository key>:<plugin id>:<its own id>`.
   season's episodes from `getEpisodes` or its `directLinks`). A title's own id is its page's link, an episode's
   `<link>|<season>|<episode>`.
 * **Scraper lists**: an entry that names `catalogs` (`[{ id, name, type, extra }]`, `type` `movie`, or `tv` for shows;
-  `extra` may name `search` and `genre` with its `options`) lists titles with its script's `getCatalog(args)`. VyseTV
+  `extra` may name `search` and `genre` with its `options`) lists titles with its script's `getCatalog(args)`. Bijou
   asks it both ways scripts are written: Stremio's (`{ type, id, extra: { search, skip, genre } }`, answered
   `{ metas: [...] }`) and the paged one (`{ catalogId, type, pageToken }`, answered `{ items: [...], nextPageToken }`).
   An entry whose `resources` name `meta` gives a title's details with `getMeta({ id, type })` (answered `{ meta }`, with

@@ -24,7 +24,7 @@ abstract final class StartLog {
 
   /// Writes [what] down, with the time.
   static void note(String what) {
-    debugPrint('VyseTV start: $what');
+    debugPrint('Bijou start: $what');
     if (!_kept) return;
     try {
       final file = _file ??= File(path);

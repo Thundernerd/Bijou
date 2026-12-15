@@ -492,7 +492,7 @@ class PlaybackReport {
 
   /// The whole report as text, to paste into a message.
   String get text => [
-    'VyseTV playback report',
+    'Bijou playback report',
     if (title.isNotEmpty) title,
     for (final s in [...stream, ...card]) ...['', s.title.toUpperCase(), for (final f in s.facts) '${f.label}: ${f.value}'],
   ].join('\n');

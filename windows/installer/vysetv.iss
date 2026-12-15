@@ -36,29 +36,29 @@
 
 [Setup]
 #ifdef Trial
-AppId={{F2A91D3C-0B77-4C1E-9D55-3A6E8B14C7D2}
-AppName=VyseTV-Trial
-DefaultDirName={autopf}\VyseTV-Trial
+AppId={{6738F321-8169-4843-B53B-13BCA5E167C1}
+AppName=Bijou-Trial
+DefaultDirName={autopf}\Bijou-Trial
 OutputBaseFilename=VyseTV-Trial-Setup
 Compression=lzma2/fast
 #else
 ; Never change this: it is how Windows knows a newer installer is the same app.
-AppId={{7C1E5B0A-3D4F-4E86-9B2A-51F0C8D2A6E3}
-AppName=VyseTV
-AppVerName=VyseTV {#AppVersion}
-DefaultDirName={autopf}\VyseTV
-DefaultGroupName=VyseTV
+AppId={{C0CEA08E-E351-4557-BB92-8BC602CA6C03}
+AppName=Bijou
+AppVerName=Bijou {#AppVersion}
+DefaultDirName={autopf}\Bijou
+DefaultGroupName=Bijou
 SetupIconFile=..\runner\resources\app_icon.ico
 UninstallDisplayIcon={app}\vyse_tv.exe
-UninstallDisplayName=VyseTV
+UninstallDisplayName=Bijou
 OutputBaseFilename=VyseTV-Setup
 Compression=lzma2/max
 #endif
 AppVersion={#AppVersion}
-AppPublisher=VyseTV
+AppPublisher=Bijou
 AppSupportURL=https://discord.gg/4y9bnav8hx
 VersionInfoVersion={#AppVersion}
-VersionInfoDescription=VyseTV Setup
+VersionInfoDescription=Bijou Setup
 DisableProgramGroupPage=yes
 DisableDirPage=auto
 PrivilegesRequired=lowest
@@ -94,8 +94,8 @@ Source: "{#Source}\*"; DestDir: "{app}"; Excludes: "*.lib,*.exp,*.pdb,*.ilk,\vys
 #ifndef Trial
 [Icons]
 ; The same id the app gives Windows for its notifications, so they carry its name and icon.
-Name: "{autoprograms}\VyseTV"; Filename: "{app}\vyse_tv.exe"; AppUserModelID: "Vyse.VyseTV"
-Name: "{autodesktop}\VyseTV"; Filename: "{app}\vyse_tv.exe"; AppUserModelID: "Vyse.VyseTV"; Tasks: desktopicon
+Name: "{autoprograms}\Bijou"; Filename: "{app}\vyse_tv.exe"; AppUserModelID: "Tnrd.Bijou"
+Name: "{autodesktop}\Bijou"; Filename: "{app}\vyse_tv.exe"; AppUserModelID: "Tnrd.Bijou"; Tasks: desktopicon
 #endif
 
 [Run]
@@ -103,7 +103,7 @@ Name: "{autodesktop}\VyseTV"; Filename: "{app}\vyse_tv.exe"; AppUserModelID: "Vy
 Filename: "{cmd}"; Parameters: "/c echo relaunched> ""{app}\relaunched.txt"""; Flags: runhidden; Check: RelaunchAsked
 #else
 ; Installed by hand: the usual "Launch VyseTV" box on the last page.
-Filename: "{app}\vyse_tv.exe"; Description: "{cm:LaunchProgram,VyseTV}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\vyse_tv.exe"; Description: "{cm:LaunchProgram,Bijou}"; Flags: nowait postinstall skipifsilent
 ; Run by VyseTV to update itself: start it again when the files are in place.
 Filename: "{app}\vyse_tv.exe"; Flags: nowait; Check: RelaunchAsked
 #endif
@@ -164,7 +164,7 @@ begin
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM {#Running}', '', SW_HIDE, ewWaitUntilTerminated, Code);
   if WaitForAppFiles(16) then
     Exit;
-  Result := 'VyseTV''s files are in use by another program, so nothing was changed. Close it and run the update again.';
+  Result := 'Bijou''s files are in use by another program, so nothing was changed. Close it and run the update again.';
   if RelaunchAsked then
 #ifdef Trial
     SaveStringToFile(ExpandConstant('{app}\old-copy-started-again.txt'), 'yes', False);

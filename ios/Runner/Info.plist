@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>VyseTV</string>
+	<string>Bijou</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -15,7 +15,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>vyse_tv</string>
+	<string>Bijou</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
@@ -76,15 +76,15 @@
 		<true/>
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>VyseTV syncs with your other devices on your local network.</string>
+	<string>Bijou syncs with your other devices on your local network.</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
 			<key>CFBundleURLName</key>
-			<string>com.vyse.vyse_tv</string>
+			<string>net.tnrd.bijou</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>vysetv</string>
+				<string>bijou</string>
 			</array>
 		</dict>
 	</array>

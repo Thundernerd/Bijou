@@ -33,7 +33,7 @@ class LanDeviceIdentity {
     if (id.isEmpty) return null;
     return LanDeviceIdentity(
       deviceId: id,
-      deviceName: '${j['name'] ?? 'VyseTV Device'}'.trim(),
+      deviceName: '${j['name'] ?? 'Bijou Device'}'.trim(),
       platform: '${j['platform'] ?? 'unknown'}'.trim(),
     );
   }
@@ -422,7 +422,7 @@ class LanPairingToken {
   final String? deviceName;
 
   String encode() => Uri(
-    scheme: 'vysetv',
+    scheme: 'bijou',
     host: 'bubble',
     queryParameters: {
       'id': bubbleId,
@@ -454,7 +454,7 @@ class LanPairingToken {
       }
     }
     final uri = Uri.tryParse(s);
-    if (uri == null || uri.scheme != 'vysetv' || uri.host != 'bubble') return null;
+    if (uri == null || uri.scheme != 'bijou' || uri.host != 'bubble') return null;
     final id = (uri.queryParameters['id'] ?? '').trim();
     final k = (uri.queryParameters['k'] ?? '').trim();
     if (id.isEmpty || !LanSyncCrypto.isValidSecretHex(k)) return null;

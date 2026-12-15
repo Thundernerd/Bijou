@@ -1277,7 +1277,7 @@ class _Opens extends StatelessWidget {
     final where = notice
         ? 'A message from the addon, not a source'
         : StremioLink.parse(link) != null
-        ? 'Opens in VyseTV'
+        ? 'Opens in Bijou'
         : (youTube && !LinuxTv.isTv && !AppleTv.isTv ? 'Opens on YouTube' : (tv ? 'Opens on your phone (QR code)' : 'Opens in your browser'));
     return Row(
       mainAxisSize: MainAxisSize.min,

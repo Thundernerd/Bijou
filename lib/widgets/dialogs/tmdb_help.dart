@@ -33,7 +33,7 @@ Future<void> _onTrouble(TmdbTrouble trouble) async {
     case TmdbTrouble.dnsOn:
       _toastUp = DateTime.now().add(const Duration(milliseconds: 4700));
       _toast(
-        const Text("Couldn't reach TMDB, so VyseTV now looks names up with Cloudflare 1.1.1.1 (Settings > Playback > Network)"),
+        const Text("Couldn't reach TMDB, so Bijou now looks names up with Cloudflare 1.1.1.1 (Settings > Playback > Network)"),
         icon: Icons.dns_rounded,
         onTap: () {
           final nav = rootNavigatorKey.currentState;
@@ -96,8 +96,8 @@ Future<void> _showDnsOn(BuildContext context) => showDialog<void>(
     content: SizedBox(
       width: 400,
       child: Text(
-        "TMDB, where VyseTV looks up films and shows, didn't answer through your network's DNS, so VyseTV "
-        'turned on Encrypted DNS with Cloudflare 1.1.1.1. It finds TMDB and the other sites VyseTV uses privately, '
+        "TMDB, where Bijou looks up films and shows, didn't answer through your network's DNS, so Bijou "
+        'turned on Encrypted DNS with Cloudflare 1.1.1.1. It finds TMDB and the other sites Bijou uses privately, '
         "and your network's DNS still answers for its own devices.\n\n"
         'You can change it any time in Settings > Playback > Network.',
         style: TextStyle(color: VyseColors.textDim, height: 1.5),
@@ -209,8 +209,8 @@ class _TmdbKeyHelpState extends State<TmdbKeyHelp> {
     final tv = tvLook;
     final dim = TextStyle(color: VyseColors.textDim, height: 1.45, fontSize: tv ? 15 : 14);
     final why = widget.refused
-        ? "VyseTV finds films and shows on TMDB (themoviedb.org), and TMDB has stopped taking VyseTV's own key. A free key of your own fixes that."
-        : 'VyseTV finds films and shows on TMDB (themoviedb.org), and your network isn\'t letting it through'
+        ? "Bijou finds films and shows on TMDB (themoviedb.org), and TMDB has stopped taking Bijou's own key. A free key of your own fixes that."
+        : 'Bijou finds films and shows on TMDB (themoviedb.org), and your network isn\'t letting it through'
               '${TmdbReach.switchedDns || EncryptedDns.on ? ', even with Encrypted DNS on' : ''}. A free TMDB key of your own often gets through.';
     const how = 'Sign in at themoviedb.org, open Settings > API, and copy your API key or your API Read Access Token.';
 
@@ -287,7 +287,7 @@ class _TmdbKeyHelpState extends State<TmdbKeyHelp> {
         const SizedBox(width: 10),
         Expanded(
           child: Text(
-            widget.refused ? "TMDB isn't taking VyseTV's key" : "Still can't reach TMDB",
+            widget.refused ? "TMDB isn't taking Bijou's key" : "Still can't reach TMDB",
             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
           ),
         ),

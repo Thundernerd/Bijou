@@ -247,7 +247,7 @@ class _WhoIsWatchingPageState extends State<WhoIsWatchingPage> {
                                     valueListenable: Profiles.ask,
                                     builder: (context, ask, _) => PillButton(
                                       icon: ask ? Icons.check_box_rounded : Icons.check_box_outline_blank_rounded,
-                                      label: 'Ask when VyseTV opens',
+                                      label: 'Ask when Bijou opens',
                                       onTap: () => Profiles.setAsk(!ask),
                                     ),
                                   ),
@@ -454,7 +454,7 @@ class _ProfileDialogState extends State<_ProfileDialog> {
           Text(
             [
               'Its Continue watching, lists, history, settings and sign-ins go with it. This can\'t be undone.',
-              if (inUse && other != null) 'You\'re watching as ${p.name} now, so VyseTV switches to ${other.name} first.',
+              if (inUse && other != null) 'You\'re watching as ${p.name} now, so Bijou switches to ${other.name} first.',
             ].join('\n\n'),
             style: TextStyle(color: VyseColors.textDim, height: 1.4),
           ),

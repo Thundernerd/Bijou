@@ -44,7 +44,7 @@ const movedTabs = {
   'Subtitles': ('Playback', 'Subtitles'),
   'LAN Sync': ('Devices & backup', 'LAN Sync'),
   'Backup & Restore': ('Devices & backup', 'Backup & Restore'),
-  'About': ('About', 'About VyseTV'),
+  'About': ('About', 'About Bijou'),
   'Danger Zone': ('About', 'Danger zone'),
 };
 

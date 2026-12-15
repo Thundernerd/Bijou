@@ -5,10 +5,10 @@
 // 'flutter create' template.
 
 // The application's name. By default this is also the title of the Flutter window.
-PRODUCT_NAME = VyseTV
+PRODUCT_NAME = Bijou
 
 // The application's bundle identifier
-PRODUCT_BUNDLE_IDENTIFIER = com.vyse.vyseTv
+PRODUCT_BUNDLE_IDENTIFIER = net.tnrd.bijou
 
 // The copyright displayed in application information
-PRODUCT_COPYRIGHT = Copyright © 2026 com.vyse. All rights reserved.
+PRODUCT_COPYRIGHT = Copyright © 2026 net.tnrd. All rights reserved.

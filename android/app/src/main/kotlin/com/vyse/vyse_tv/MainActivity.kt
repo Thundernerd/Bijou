@@ -92,7 +92,7 @@ class MainActivity : FlutterActivity() {
     if (intent?.action != Intent.ACTION_VIEW) return null
     val uri = intent.data ?: return null
     val scheme = uri.scheme?.lowercase() ?: return null
-    return if (scheme == "vysetv") uri.toString() else null
+    return if (scheme == "bijou") uri.toString() else null
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
