@@ -322,21 +322,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
       : widget.media.isAddon
       ? HomeFeed.instance.logo(widget.media)
       : Tmdb.logo(widget.media).catchError((Object _) => null);
-  late final EpisodeStore? _store = widget.server != null
-      ? widget.server!.episodes
-      : widget.episode == null || !widget.media.isTv
-      ? null
-      : (widget.anime != null ? AnimeEpisodeStore(widget.anime!.anime) : EpisodeStore(widget.media));
   bool _episodes = false;
-  EpisodeInfo? _upNext;
-  EpisodeInfo? _nextInfo; // looked up when an episode starts
-  bool _upNextDismissed = false; // put away over the credits
-  bool _endDismissed = false; // put away once the episode ended
-  bool _atEnd = false; // the episode has played to its end (the engine said so)
-  bool _upNextAtEnd = false; // the card on show is the one for the end, not the credits'
-
-  /// Whether the next episode plays by itself once this one ends.
-  bool get _autoNext => AppSettings.autoNext.value && _sleepMinutes != -1;
 
   // ── player (lib/mpv); the video is a native surface behind Flutter ──
   // The engine, and what it is doing with the video, are the controller's (player_controller.dart);
@@ -368,9 +354,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
   Timer? _warningTimer;
 
   // ── sources & subtitles ──
-  List<Segment> _segments = const []; // intro / recap / credits / preview from TheIntroDB
-  Segment? _segNow; // the skippable segment playing right now
-  final _segDismissed = <Segment>{};
   SeekThumbTrack? _thumbs;
   bool _sourcesOverlay = false; // the sources list over the video ("Choose another source")
   List<PlayerChapter> _chapters = const []; // the file's chapters, for the rail
@@ -423,9 +406,9 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
   /// up. Otherwise it brings the controls up.
   void _okOnPicture() {
     if (_openMenu == null && !_locked) {
-      final next = _upNext;
+      final next = _c.upNext;
       if (next != null) return _goTo(next, next: true);
-      if (_segNow != null) return _skipSegment();
+      if (_c.segNow != null) return _skipSegment();
     }
     _enterControls();
   }
@@ -465,7 +448,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
   Timer? _noteTimer;
   String? _note; // brief line under the spinner after a switch
 
-
   // ── Player extras: picture, sleep timer, display, other players (More tab) ──
   late final _effects = pz.PictureEffects(_c.player);
   late final _display = pz.DisplayMatch(_c.player);
@@ -484,7 +466,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
 
   /// The phone was turned from the player: it is let go of when the player closes, or shrinks.
   bool _turned = false;
-  int? _sleepMinutes; // null: off; -1: at the end of this episode
   DateTime? _sleepAt;
   Timer? _sleepTimer;
   bool _pipOk = false;
@@ -543,7 +524,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     SubLog.line('==== player opened: ${widget.media.title}${widget.media.isTv ? ' (show)' : ''}');
     if (SubLog.enabled) unawaited(_c.player.setLogLevel('info').catchError((Object _) {}));
     _poke();
-    _scheduleUpNext();
+    _c.scheduleUpNext();
     _subs
       ..add(_c.player.streams.playing.listen((v) {
         if (_pipOk) unawaited(pz.Pip.setAutoReady(v && !widget.mini, width: _c.videoW > 0 ? _c.videoW : 16, height: _c.videoH > 0 ? _c.videoH : 9));
@@ -587,8 +568,8 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
         // mpv reports the position every frame; the bar only needs a few updates a second,
         // and each update rebuilds it
         if ((p - _c.position.value).abs() >= const Duration(milliseconds: 200)) _c.position.value = p;
-        _checkUpNext(p);
-        _checkSegment(p);
+        _c.checkUpNext(p);
+        _c.checkSegment(p);
         if (DateTime.now().difference(_c.savedAt) > const Duration(seconds: 10)) _c.saveProgress();
         if (!_c.started && !_c.buffering && p > Duration.zero && mounted) {
           setState(() => _c.started = true);
@@ -604,10 +585,10 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
       }))
       ..add(_c.player.videoSize.listen(_onVideoSize))
       ..add(_c.player.streams.completed.listen((done) {
-        if (done && _sleepMinutes == -1) _sleepNow();
+        if (done && _c.sleepMinutes == -1) _sleepNow();
         // (the position stops moving at the end: the card for the end is looked for here)
-        _atEnd = done;
-        if (done) _checkUpNext(_c.position.value);
+        _c.atEnd = done;
+        if (done) _c.checkUpNext(_c.position.value);
       }))
       ..add(_c.player.streams.buffer.listen((b) => _c.buffered.value = b + _c.offsetDur))
       ..add(_c.player.streams.tracks.listen((t) {
@@ -713,8 +694,8 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     });
     // Opened from a plain Play button: fill in the episode's name and length.
     final ep = _c.ep;
-    if (_store != null && ep != null && ep.name == null) {
-      _store.seasonOf(ep).then((eps) {
+    if (_c.store != null && ep != null && ep.name == null) {
+      _c.store!.seasonOf(ep).then((eps) {
         final hit = eps.where((x) => x.season == ep.season && x.number == ep.number).firstOrNull;
         if (mounted && hit != null && _c.ep == ep) setState(() => _c.ep = hit.toPlayer());
       }, onError: (Object _) {});
@@ -1435,7 +1416,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
   void _setSleep(int minutes) {
     _sleepTimer?.cancel();
     setState(() {
-      _sleepMinutes = minutes == 0 ? null : minutes;
+      _c.sleepMinutes = minutes == 0 ? null : minutes;
       _sleepAt = minutes > 0 ? DateTime.now().add(Duration(minutes: minutes)) : null;
     });
     if (minutes > 0) _sleepTimer = Timer(Duration(minutes: minutes), _sleepNow);
@@ -1445,9 +1426,9 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     _sleepTimer?.cancel();
     if (!mounted) return;
     setState(() {
-      _sleepMinutes = null;
+      _c.sleepMinutes = null;
       _sleepAt = null;
-      _upNext = null;
+      _c.upNext = null;
     });
     _c.player.pause();
     showToast(context, const Text('Sleep timer: paused', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)), icon: Icons.bedtime_rounded);
@@ -1455,7 +1436,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
 
   String get _sleepTitle {
     final at = _sleepAt;
-    if (_sleepMinutes == -1) return 'Pauses when this episode ends';
+    if (_c.sleepMinutes == -1) return 'Pauses when this episode ends';
     if (at != null) return 'Pauses at ${TimeOfDay.fromDateTime(at).format(context)}';
     return 'Pause playback after';
   }
@@ -1710,9 +1691,9 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
       _c.loadNote = null;
       _c.sources = [];
       _c.source = 0;
-      _segments = const [];
-      _segNow = null;
-      _segDismissed.clear();
+      _c.segments = const [];
+      _c.segNow = null;
+      _c.segDismissed.clear();
       _chapters = const [];
       _c.buffered.value = Duration.zero;
       _c.subtitleTracks = [];
@@ -1830,7 +1811,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
         SubLog.line(spot == null ? 'ANIME on TMDB: episode $n not found' : 'ANIME on TMDB: episode $n is $spot');
         if (spot == null || !mounted || id != _c.loadId) return;
         unawaited(fetchSegments(tmdbId: spot.tmdbId, season: spot.season, episode: spot.episode).then((s) {
-          if (mounted && id == _c.loadId) setState(() => _segments = s);
+          if (mounted && id == _c.loadId) setState(() => _c.segments = s);
         }));
         final (s, e) = await _siteNumbersOf(spot);
         final l = await sub.fetchSubtitlesFor(spot.tmdbId, tv: !spot.movie, season: s, episode: e);
@@ -1990,7 +1971,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     _switch('Switching to ${p.stream.addon.name}', () {});
     _loadAndPlay();
   }
-
 
   void _useBest(List<AddonPick> found) {
     _c.pick = found.first;
@@ -2248,7 +2228,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     }
     if (widget.anime == null && widget.media.tmdbKnown && !widget.media.isAddon && (!widget.media.isTv || ep != null)) {
       fetchSegments(tmdbId: widget.media.id, season: ep?.season, episode: ep?.number).then((s) {
-        if (mounted && id == _c.loadId) setState(() => _segments = s);
+        if (mounted && id == _c.loadId) setState(() => _c.segments = s);
       });
     }
     setState(() {
@@ -2287,10 +2267,10 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
       return;
     }
     _c.saveProgress();
-    _finishedOnMoving();
+    _c.finishedOnMoving();
     _switch('Loading E$n', () {
       _c.ep = PlayerEpisode(season: 0, number: n, name: t.names[n]);
-      _upNext = null;
+      _c.upNext = null;
       _episodes = false;
       _c.subOffset = 0;
     });
@@ -3725,7 +3705,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
   }
 
   void _toggleEpisodes() {
-    if (_store == null) return;
+    if (_c.store == null) return;
     setState(() {
       _panel = false;
       _sync = false;
@@ -3733,41 +3713,12 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     });
   }
 
-  /// Finds the next episode ahead of time; the card itself waits for the end of this one.
-  void _scheduleUpNext() {
-    _nextInfo = null;
-    _upNextDismissed = false;
-    _endDismissed = false;
-    _atEnd = false;
-    final store = _store, ep = _c.ep;
-    if (store == null || ep == null) return;
-    store.after(ep).then((next) {
-      if (mounted && _c.ep == ep && next != null && !next.upcoming) _nextInfo = next;
-    }, onError: (Object _) {});
-  }
-
-  /// The card shows for the last stretch of the episode, where the credits usually roll:
-  /// 4% of its length, kept between 30 and 90 seconds. Seeking back before that hides it.
-  /// Which skippable part is playing. Show credits hand over to the up-next card instead.
-  void _checkSegment(Duration p) {
-    final d = _c.duration.value;
-    if (d <= Duration.zero) return;
-    Segment? now;
-    for (final s in _segments) {
-      if (_segDismissed.contains(s) || !s.covers(p, d) || !skipOffered(s.kind)) continue;
-      if (s.kind == SegmentKind.credits && widget.media.isTv && _nextInfo != null) continue;
-      now = s;
-      break;
-    }
-    if (now != _segNow && mounted) setState(() => _segNow = now);
-  }
-
   void _skipSegment() {
-    final s = _segNow;
+    final s = _c.segNow;
     if (s == null) return;
     setState(() {
-      _segDismissed.add(s);
-      _segNow = null;
+      _c.segDismissed.add(s);
+      _c.segNow = null;
     });
     final end = s.end;
     if (end == null || end >= _c.duration.value - const Duration(seconds: 2)) {
@@ -3778,79 +3729,27 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     _seek(end);
   }
 
-  /// The next episode is offered in two places. Over the credits, as their skip button, unless
-  /// that button is off (Settings > Playback > Skip buttons): then the credits play with nothing
-  /// over them. And once the episode has ended: with Auto next episode on, the card counts down
-  /// there and plays it. It never counts down before the end: the credits, and any scene after
-  /// them, are the episode's too.
-  void _checkUpNext(Duration p) {
-    final next = _nextInfo, d = _c.duration.value;
-    if (next == null || d <= Duration.zero || _c.seekTarget != null) return;
-    final ended = _atEnd || p >= d - const Duration(seconds: 1);
-    // TheIntroDB's credits start when it has one; otherwise the last 4% (30-90s)
-    final credits = _segments.where((s) => s.kind == SegmentKind.credits && s.start > d * .5).lastOrNull;
-    final lead = Duration(milliseconds: (d.inMilliseconds * .04).round().clamp(30000, 90000));
-    final inCredits = skipOffered(SegmentKind.credits) && (credits != null ? p >= credits.start : p >= d - lead);
-    final show = ended && _autoNext ? !_endDismissed : inCredits && !_upNextDismissed;
-    if (!ended && !inCredits) {
-      // back before the credits: offered again when they come round
-      _upNextDismissed = false;
-      _endDismissed = false;
-    }
-    final card = show ? next : null;
-    final atEnd = show && ended && _autoNext;
-    if (!identical(card, _upNext) || atEnd != _upNextAtEnd) {
-      setState(() {
-        _upNext = card;
-        _upNextAtEnd = atEnd;
-      });
-    }
-  }
-
   /// Switches to episode [e]. [next]: it was asked for with the Next button or the Up next
   /// card, which is when "Autoplay the best source" chooses the source; an episode picked in
   /// the list stays with the source you have.
   void _goTo(EpisodeInfo e, {bool next = false}) {
     _c.saveProgress();
-    if (next) _finishedOnMoving();
+    if (next) _c.finishedOnMoving();
     _switch('Loading ${SeasonLayouts.label(widget.media, e.season, e.number)}', () {
       _c.ep = e.toPlayer();
-      _upNext = null;
+      _c.upNext = null;
       _episodes = false;
       _c.subOffset = 0;
     });
-    _scheduleUpNext();
+    _c.scheduleUpNext();
     _poke();
     _c.nextPressed = next;
     _loadAndPlay();
   }
 
-  /// Moving on to the next episode from this one's credits (the Up next card, OK on the
-  /// picture, Next): this one counts as watched, as if it had played to the end. It used to be
-  /// saved where it was, short of the 95% that counts as finished, so it stayed unwatched and
-  /// Continue watching kept it (a tester's Android TV, 2026-12-10). Skipped before its credits,
-  /// it is left as it is. Trakt and Simkl hear from the playback itself (it counts from 80%);
-  /// AniList hears here, since it is only told at the finish.
-  void _finishedOnMoving() {
-    final ep = _c.ep, d = _c.duration.value, p = _c.position.value;
-    if (ep == null || !_c.started || d <= Duration.zero) return;
-    final lead = Duration(milliseconds: (d.inMilliseconds * .04).round().clamp(30000, 90000));
-    final credits = _segments.where((s) => s.kind == SegmentKind.credits && s.start > d * .5).lastOrNull;
-    final inCredits = _upNext != null || p >= (credits?.start ?? d - lead) || p.inMilliseconds >= d.inMilliseconds * WatchProgress.finishedAt;
-    if (!inCredits) return;
-    final server = widget.server;
-    if (server != null) {
-      server.progress(d, d, paused: true); // (it keeps its own place)
-      return;
-    }
-    WatchProgress.markEpisodes(widget.media, [(season: ep.season, number: ep.number, name: ep.name, runtime: ep.runtime)], watched: true);
-    final anime = widget.anime;
-    if (anime != null) TrackerHub.animeEpisodeFinished(anime.anime, ep.number);
-  }
-
   Future<void> _playNext() async {
-    if (widget.anime != null && _store == null) return _animeNext();
-    final store = _store, ep = _c.ep;
+    if (widget.anime != null && _c.store == null) return _animeNext();
+    final store = _c.store, ep = _c.ep;
     if (store == null || ep == null) return;
     final next = await store.after(ep).catchError((Object _) => null);
     if (!mounted) return;
@@ -3864,7 +3763,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
   /// The episode before this one (Previous episode, P): from a season's first episode, the last
   /// of the season before.
   Future<void> _playPrevious() async {
-    final store = _store, ep = _c.ep;
+    final store = _c.store, ep = _c.ep;
     if (store == null || ep == null) return;
     final prev = await store.before(ep).catchError((Object _) => null);
     if (!mounted) return;
@@ -3915,7 +3814,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
   /// Minimized: the picture in a small window, with play/pause, back to full size and close on
   /// it. Where the window sits, and dragging it, are the floating layer's.
   Widget _miniView() {
-    final next = _upNext;
+    final next = _c.upNext;
     return Material(
       color: Colors.transparent,
       child: _MiniWindow(
@@ -3934,7 +3833,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
             : _MiniNext(
                 key: ValueKey('${next.season}/${next.number}'),
                 label: SeasonLayouts.label(widget.media, next.season, next.number),
-                auto: _upNextAtEnd,
+                auto: _c.upNextAtEnd,
                 onPlay: () => _goTo(next, next: true),
               ),
       ),
@@ -4124,7 +4023,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
         if (!_c.notMpv && !pz.Upscaler.chosen(AppSettings.upscaler.value).isOff) pz.Upscaler.chosen(AppSettings.upscaler.value).label,
         if (_shape != PictureShape.fit) _shape.label,
         if (_zoom != 100) '$_zoom%',
-        if (_sleepMinutes != null) 'Sleep',
+        if (_c.sleepMinutes != null) 'Sleep',
       ].join(' · '),
     _Tab.info => _report.value?.title ?? '',
   };
@@ -4389,7 +4288,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                             duration: _c.duration,
                             buffered: _c.buffered,
                             chapters: _chapters,
-                            marks: _segments,
+                            marks: _c.segments,
                             thumbs: _thumbs,
                             onSeek: _seek,
                             seekSeconds: AppSettings.seekSeconds.value,
@@ -4402,9 +4301,9 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                                 onSpeed: () => _openPanel(_Tab.speed),
                                 speedActive: _speed != 1.0,
                                 onSettings: _openPanel,
-                                onEpisodes: _store == null ? null : _toggleEpisodes,
-                                onNext: _store == null && widget.anime == null ? null : _playNext,
-                                onPrevious: _store == null ? null : _playPrevious,
+                                onEpisodes: _c.store == null ? null : _toggleEpisodes,
+                                onNext: _c.store == null && widget.anime == null ? null : _playNext,
+                                onPrevious: _c.store == null ? null : _playPrevious,
                                 shapeLabel: _shape == PictureShape.fit ? null : _shape.label,
                                 onShape: () {
                                   _setShape(_shape.next, note: true);
@@ -4423,9 +4322,9 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                               onSources: () => _openPanel(_Tab.sources),
                               onSettings: _openPanel,
                               onInfo: () => _openPanel(_Tab.info),
-                              onEpisodes: _store == null ? null : _toggleEpisodes,
-                              onNext: _store == null && widget.anime == null ? null : _playNext,
-                              onPrevious: _store == null ? null : _playPrevious,
+                              onEpisodes: _c.store == null ? null : _toggleEpisodes,
+                              onNext: _c.store == null && widget.anime == null ? null : _playNext,
+                              onPrevious: _c.store == null ? null : _playPrevious,
                             )
                           else
                             PlayerDock(
@@ -4448,9 +4347,9 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                                 onSpeed: () => _openPanel(_Tab.speed),
                                 onSources: () => _openPanel(_Tab.sources),
                                 onSettings: _openPanel,
-                                onEpisodes: _store == null ? null : _toggleEpisodes,
-                                onNext: _store == null && widget.anime == null ? null : _playNext,
-                                onPrevious: _store == null ? null : _playPrevious,
+                                onEpisodes: _c.store == null ? null : _toggleEpisodes,
+                                onNext: _c.store == null && widget.anime == null ? null : _playNext,
+                                onPrevious: _c.store == null ? null : _playPrevious,
                                 onAspectRatio: () {
                                   _setShape(_shape.next, note: true);
                                   _poke();
@@ -4526,7 +4425,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                     ),
                   ),
                 ),
-                if (_store != null && _c.ep != null)
+                if (_c.store != null && _c.ep != null)
                   AnimatedPositioned(
                     duration: const Duration(milliseconds: 340),
                     curve: Curves.easeOutCubic,
@@ -4546,7 +4445,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                             child: DpadRegion(
                               node: _episodesRegion,
                               child: EpisodesPanel(
-                                store: _store,
+                                store: _c.store!,
                                 current: _c.ep!,
                                 onPick: _goTo,
                                 onPrevious: _playPrevious,
@@ -4570,11 +4469,11 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                       opacity: a,
                       child: SlideTransition(position: Tween(begin: const Offset(.15, 0), end: Offset.zero).animate(a), child: child),
                     ),
-                    child: _segNow == null || _upNext != null || _sync || _episodes || _locked || _panel
+                    child: _c.segNow == null || _c.upNext != null || _sync || _episodes || _locked || _panel
                         ? const SizedBox.shrink()
                         : _SkipButton(
-                            key: ValueKey(_segNow),
-                            segment: _segNow!,
+                            key: ValueKey(_c.segNow),
+                            segment: _c.segNow!,
                             position: _c.position,
                             duration: _c.duration,
                             compact: phone,
@@ -4596,26 +4495,26 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                       opacity: a,
                       child: SlideTransition(position: Tween(begin: const Offset(.12, 0), end: Offset.zero).animate(a), child: child),
                     ),
-                    child: _upNext == null || _sync || _episodes || _locked
+                    child: _c.upNext == null || _sync || _episodes || _locked
                         ? const SizedBox.shrink()
                         : UpNextCard(
-                            key: ValueKey('${_upNext!.season}/${_upNext!.number}'),
-                            episode: _upNext!,
-                            auto: _upNextAtEnd,
+                            key: ValueKey('${_c.upNext!.season}/${_c.upNext!.number}'),
+                            episode: _c.upNext!,
+                            auto: _c.upNextAtEnd,
                             compact: phone,
                             countdown: upNextWait,
                             onPlay: () {
-                              final next = _upNext;
+                              final next = _c.upNext;
                               if (next != null) _goTo(next, next: true);
                             },
                             onDismiss: () => setState(() {
-                              if (_upNextAtEnd) {
-                                _endDismissed = true;
+                              if (_c.upNextAtEnd) {
+                                _c.endDismissed = true;
                               } else {
-                                _upNextDismissed = true;
+                                _c.upNextDismissed = true;
                               }
-                              _upNext = null;
-                              _upNextAtEnd = false;
+                              _c.upNext = null;
+                              _c.upNextAtEnd = false;
                             }),
                           ),
                   ),
@@ -4905,7 +4804,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
         ('SLEEP TIMER', [
           MenuChoice<int>(
             title: _sleepTitle,
-            value: _sleepMinutes ?? 0,
+            value: _c.sleepMinutes ?? 0,
             options: const [(0, 'Off'), (15, '15m'), (30, '30m'), (60, '1h'), (90, '1½h'), (-1, 'Episode')],
             onChanged: _setSleep,
           ),

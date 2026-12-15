@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import '../../core/logs/sub_log.dart';
 import '../../data/app_settings.dart';
 import '../../data/anime/anilist.dart' show AnimeTarget;
+import '../../data/playback/intro_db.dart';
 import '../../data/playback/outside_play.dart';
 import '../../data/playback/player_engine.dart';
 import '../../data/playback/stream_proxy.dart';
@@ -24,6 +25,7 @@ import '../../data/trackers/media_ref.dart';
 import '../../data/trackers/tracker_hub.dart';
 import '../../data/subtitles/subtitles.dart' as sub;
 import '../../mpv/mpv.dart' as pz;
+import 'player_episodes.dart';
 import 'player_page.dart' show PlayerEpisode;
 import 'subtitle_sync_panel.dart' show SyncCue;
 
@@ -46,7 +48,11 @@ class PlayerController extends ChangeNotifier {
     this.anime,
     this.pick,
     this.server,
-  }) : ep = episode;
+  }) : ep = episode,
+       _opened = episode;
+
+  /// The episode the player was opened on: whether it plays a show's episodes ([store]).
+  final PlayerEpisode? _opened;
 
   /// What it plays: see [PlayerPage] for each of these.
   final Media media;
@@ -113,7 +119,6 @@ class PlayerController extends ChangeNotifier {
 
   /// The picture's size, once the engine says (0 until then).
   int videoW = 0, videoH = 0;
-
 
   // ── what plays, and from where ──
 
@@ -387,7 +392,6 @@ class PlayerController extends ChangeNotifier {
 
   Duration get offsetDur => Duration(milliseconds: (offset * 1000).round());
 
-
   // ── tracks: the sound, and the subtitles (the menus' lists and what is on) ──
 
   List<pz.AudioTrack> audioTracks = const [];
@@ -427,7 +431,6 @@ class PlayerController extends ChangeNotifier {
   Timer? subCheckTimer;
   double? autoOffset; // the delay it set last (the next file may be timed too); null once you set one
   String? autoOffsetFor; // the subtitle (its link) that delay was worked out for
-
 
   /// Puts the sound on the language wanted ([audioWanted], or Settings > Playback > Audio
   /// language) once a load's tracks are known, when the video has it and isn't on it already.
@@ -661,7 +664,6 @@ class PlayerController extends ChangeNotifier {
 
   static String secs(Duration d) => '${(d.inMilliseconds / 1000).toStringAsFixed(2)}s';
 
-
   // ── progress: Continue watching and History, the trackers, Discord ──
 
   /// When progress was last saved: the position saves again every 10 seconds of playing.
@@ -754,6 +756,115 @@ class PlayerController extends ChangeNotifier {
     track();
   }
 
+  // ── the next episode, and the parts to skip ──
+
+  /// A show's episodes (or the outside player's), for Next, Previous, the episodes list and the
+  /// Up next card. Null for a film.
+  late final EpisodeStore? store = server != null
+      ? server!.episodes
+      : _opened == null || !media.isTv
+      ? null
+      : (anime != null ? AnimeEpisodeStore(anime!.anime) : EpisodeStore(media));
+
+  EpisodeInfo? upNext;
+  EpisodeInfo? nextInfo; // looked up when an episode starts
+  bool upNextDismissed = false; // put away over the credits
+  bool endDismissed = false; // put away once the episode ended
+  bool atEnd = false; // the episode has played to its end (the engine said so)
+  bool upNextAtEnd = false; // the card on show is the one for the end, not the credits'
+  List<Segment> segments = const []; // intro / recap / credits / preview from TheIntroDB
+  Segment? segNow; // the skippable segment playing right now
+  final segDismissed = <Segment>{};
+
+  /// The sleep timer (the page runs it): -1 pauses at the end of this episode, so the next
+  /// one doesn't play by itself.
+  int? sleepMinutes; // null: off
+
+  /// Whether the next episode plays by itself once this one ends.
+  bool get autoNext => AppSettings.autoNext.value && sleepMinutes != -1;
+
+  /// Finds the next episode ahead of time; the card itself waits for the end of this one.
+  void scheduleUpNext() {
+    nextInfo = null;
+    upNextDismissed = false;
+    endDismissed = false;
+    atEnd = false;
+    final store = this.store, ep = this.ep;
+    if (store == null || ep == null) return;
+    store.after(ep).then((next) {
+      if (!_disposed && this.ep == ep && next != null && !next.upcoming) nextInfo = next;
+    }, onError: (Object _) {});
+  }
+
+  /// The card shows for the last stretch of the episode, where the credits usually roll:
+  /// 4% of its length, kept between 30 and 90 seconds. Seeking back before that hides it.
+  /// Which skippable part is playing. Show credits hand over to the up-next card instead.
+  void checkSegment(Duration p) {
+    final d = duration.value;
+    if (d <= Duration.zero) return;
+    Segment? now;
+    for (final s in segments) {
+      if (segDismissed.contains(s) || !s.covers(p, d) || !skipOffered(s.kind)) continue;
+      if (s.kind == SegmentKind.credits && media.isTv && nextInfo != null) continue;
+      now = s;
+      break;
+    }
+    if (now != segNow && !_disposed) {
+      segNow = now;
+      changed();
+    }
+  }
+
+  /// The next episode is offered in two places. Over the credits, as their skip button, unless
+  /// that button is off (Settings > Playback > Skip buttons): then the credits play with nothing
+  /// over them. And once the episode has ended: with Auto next episode on, the card counts down
+  /// there and plays it. It never counts down before the end: the credits, and any scene after
+  /// them, are the episode's too.
+  void checkUpNext(Duration p) {
+    final next = nextInfo, d = duration.value;
+    if (next == null || d <= Duration.zero || seekTarget != null) return;
+    final ended = this.atEnd || p >= d - const Duration(seconds: 1);
+    // TheIntroDB's credits start when it has one; otherwise the last 4% (30-90s)
+    final credits = segments.where((s) => s.kind == SegmentKind.credits && s.start > d * .5).lastOrNull;
+    final lead = Duration(milliseconds: (d.inMilliseconds * .04).round().clamp(30000, 90000));
+    final inCredits = skipOffered(SegmentKind.credits) && (credits != null ? p >= credits.start : p >= d - lead);
+    final show = ended && autoNext ? !endDismissed : inCredits && !upNextDismissed;
+    if (!ended && !inCredits) {
+      // back before the credits: offered again when they come round
+      upNextDismissed = false;
+      endDismissed = false;
+    }
+    final card = show ? next : null;
+    final atEnd = show && ended && autoNext;
+    if (!identical(card, upNext) || atEnd != upNextAtEnd) {
+      upNext = card;
+      upNextAtEnd = atEnd;
+      changed();
+    }
+  }
+
+  /// Moving on to the next episode from this one's credits (the Up next card, OK on the
+  /// picture, Next): this one counts as watched, as if it had played to the end. It used to be
+  /// saved where it was, short of the 95% that counts as finished, so it stayed unwatched and
+  /// Continue watching kept it (a tester's Android TV, 2026-12-10). Skipped before its credits,
+  /// it is left as it is. Trakt and Simkl hear from the playback itself (it counts from 80%);
+  /// AniList hears here, since it is only told at the finish.
+  void finishedOnMoving() {
+    final ep = this.ep, d = duration.value, p = position.value;
+    if (ep == null || !started || d <= Duration.zero) return;
+    final lead = Duration(milliseconds: (d.inMilliseconds * .04).round().clamp(30000, 90000));
+    final credits = segments.where((s) => s.kind == SegmentKind.credits && s.start > d * .5).lastOrNull;
+    final inCredits = upNext != null || p >= (credits?.start ?? d - lead) || p.inMilliseconds >= d.inMilliseconds * WatchProgress.finishedAt;
+    if (!inCredits) return;
+    final server = this.server;
+    if (server != null) {
+      server.progress(d, d, paused: true); // (it keeps its own place)
+      return;
+    }
+    WatchProgress.markEpisodes(media, [(season: ep.season, number: ep.number, name: ep.name, runtime: ep.runtime)], watched: true);
+    final anime = this.anime;
+    if (anime != null) TrackerHub.animeEpisodeFinished(anime.anime, ep.number);
+  }
 
   /// Lets go of the engine. The page calls it from its own dispose, where it let go of it before.
   @override
