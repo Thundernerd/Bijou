@@ -5,7 +5,9 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../catalog/meta_addons.dart';
+import '../account/account_sync.dart' show SyncSource;
 import '../catalog/tmdb.dart';
+import '../profiles/profile_stores.dart';
 
 /// One episode to mark watched or unwatched: its season and number (anime: season 0, numbered
 /// straight through), and its name and length in minutes when known.
@@ -169,6 +171,22 @@ class WatchProgress {
     entries.value = const [];
     await initialize();
   }
+
+  /// Watch history as a profile's own store (data/profiles/profile_stores.dart).
+  static final store = ProfileStore(
+    name: 'progress',
+    keys: const {_key},
+    load: initialize,
+    reload: reload,
+    sync: SyncSource(
+      kind: 'progress',
+      snapshot: syncSnapshot,
+      apply: syncApply,
+      changes: entries,
+      timeOf: (d) => (d['u'] as num?)?.toInt(),
+      merge: syncMerge,
+    ),
+  );
 
   static WatchEntry? _tryParse(Map<String, dynamic> j) {
     try {

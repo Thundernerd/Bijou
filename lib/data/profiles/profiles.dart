@@ -8,9 +8,12 @@
 // and the tracker updates still waiting to go out. Only one profile's data is in place at a
 // time; the others' wait in files of their own (profiles/<id>.json).
 //
+// Which data that is, each store declares itself (data/profiles/profile_stores.dart); Profiles
+// sets aside and puts back whatever the stores registered there say is a profile's own.
+//
 // Changing profile happens while VyseTV runs ([swapTo], then the app reloads each of those parts:
 // screens/profiles/profile_switch.dart). Everything else is the device's and shared by every
-// profile: Downloads, this device's own settings (device.*), debrid,
+// profile: Downloads, this device's own settings, debrid,
 // caches and the update checks.
 
 import 'dart:async';
@@ -21,9 +24,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../app_settings.dart';
-import '../trackers/token_store.dart';
-import '../trackers/tracker.dart';
+import 'profile_stores.dart';
 
 class Profile {
   const Profile({required this.id, required this.name, this.color = 0});
@@ -69,18 +70,15 @@ abstract final class Profiles {
   /// Whether "Who's watching?" opens as the app starts.
   static bool get askNow => list.value.length > 1 && ask.value;
 
-  /// Whether saved key [k] is a profile's own (swapped with it) rather than the device's.
+  /// Whether saved key [k] is a profile's own (swapped with it) rather than the device's: one
+  /// a registered store says is ([ProfileStores.owns]).
   @visibleForTesting
-  static bool mine(String k) {
-    if (k.startsWith('vyse.profiles.') || k.startsWith('device.')) return false;
-    return AppSettings.keys.contains(k) ||
-        k == 'watch.progress' ||
-        k == 'watch.upNext' ||
-        k == 'mylist.items' ||
-        k == 'vyse.auth' ||
-        k.startsWith('sync.known.') ||
-        k.startsWith('trackers.');
-  }
+  static bool mine(String k) => ProfileStores.owns(k);
+
+  /// Never put in place from a profile's file: the profiles themselves, and what the files
+  /// 1.0.8 set aside with everything in them hold of the device's (saved under 'device.'). About
+  /// what those old files hold, not a setting's scope, which each setting declares.
+  static bool _never(String k) => k.startsWith('vyse.profiles.') || k.startsWith('device.');
 
   /// First thing as VyseTV starts: reads the profiles (and finishes a switch 1.0.8 left for
   /// its next start).
@@ -157,7 +155,7 @@ abstract final class Profiles {
         prefsOut[k] = _value(prefs.get(k));
       }
     }
-    await _write(p.id, {'prefs': prefsOut, 'tokens': const {}, 'outbox': null});
+    await _write(p.id, {'prefs': prefsOut, for (final a in ProfileStores.aside) a.name: null});
     list.value = [...l, p];
     await _save();
     return p;
@@ -184,8 +182,8 @@ abstract final class Profiles {
   }
 
   /// Sets the data of the profile in use aside and puts [id]'s in its place, while the app
-  /// runs. The caller has every part of the app read its data again
-  /// (screens/profiles/profile_switch.dart).
+  /// runs, and has every registered store read it again ([ProfileStores.reloadAll]). The caller
+  /// stops what plays and pauses syncing around it (screens/profiles/profile_switch.dart).
   static Future<void> swapTo(String id) async {
     final from = active.value;
     if (from == null || id == from || !list.value.any((p) => p.id == id)) return;
@@ -193,13 +191,14 @@ abstract final class Profiles {
     await _swap(prefs, from: from, to: id);
     active.value = id;
     await _save();
+    await ProfileStores.reloadAll();
   }
 
   /// Signs every profile out of its VyseTV account (this device moved to another account
   /// server), and forgets what each one knew of its account's data. The profile in use has
   /// its sign-in cleared by the caller; only what it knew is taken off here.
   static Future<void> forgetSignIns() async {
-    bool account(String k) => k == 'vyse.auth' || k.startsWith('sync.known.');
+    const account = ProfileStores.ownsSignIn;
     final prefs = await SharedPreferences.getInstance();
     for (final k in prefs.getKeys().where(account).toList()) {
       await prefs.remove(k);
@@ -244,8 +243,6 @@ abstract final class Profiles {
 
   static Object? _value(Object? v) => v is List ? [for (final x in v) '$x'] : v;
 
-  static Future<File> _outbox() async => File('${(await _support()).path}${Platform.pathSeparator}tracker_outbox.json');
-
   static Future<void> _put(SharedPreferences prefs, String k, Object? v) async {
     if (v is bool) {
       await prefs.setBool(k, v);
@@ -267,14 +264,10 @@ abstract final class Profiles {
     for (final k in prefs.getKeys()) {
       if (mine(k)) keep[k] = _value(prefs.get(k));
     }
-    final tokens = <String, Object?>{};
-    for (final id in TrackerId.values) {
-      final t = await TokenStore.read(id);
-      if (t != null) tokens[id.name] = t.toJson();
-    }
-    final outbox = await _outbox();
-    final pending = await outbox.exists() ? await outbox.readAsString() : null;
-    await _write(from, {'prefs': keep, 'tokens': tokens, 'outbox': pending});
+    // and what the stores keep outside the saved keys (the trackers' sign-ins and updates)
+    final aside = ProfileStores.aside.toList();
+    final kept = <String, Object?>{for (final a in aside) a.name: await a.take()};
+    await _write(from, {'prefs': keep, ...kept});
 
     // [to]'s, in place
     final f = await _file(to);
@@ -285,24 +278,12 @@ abstract final class Profiles {
     final p = (theirs['prefs'] as Map?) ?? const {};
     for (final e in p.entries) {
       final k = '${e.key}';
-      if (k.startsWith('vyse.profiles.') || k.startsWith('device.')) continue;
+      if (_never(k)) continue;
       // (what is the device's comes back only where it is missing: 1.0.8 swapped everything)
       if (mine(k) || !prefs.containsKey(k)) await _put(prefs, k, e.value);
     }
-    final t = (theirs['tokens'] as Map?) ?? const {};
-    for (final id in TrackerId.values) {
-      final j = t[id.name];
-      if (j is Map) {
-        await TokenStore.write(id, TrackerToken.fromJson(Map<String, dynamic>.from(j)));
-      } else {
-        await TokenStore.delete(id);
-      }
-    }
-    final o = theirs['outbox'];
-    if (o is String) {
-      await outbox.writeAsString(o, flush: true);
-    } else if (await outbox.exists()) {
-      await outbox.delete();
+    for (final a in aside) {
+      await a.put(theirs[a.name]);
     }
   }
 }

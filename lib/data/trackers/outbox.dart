@@ -85,10 +85,27 @@ class Outbox {
     await load();
   }
 
+  static Future<File> _where() async => File('${(await getApplicationSupportDirectory()).path}${Platform.pathSeparator}tracker_outbox.json');
+
+  /// The file as it is now (null: there is none), to set aside with a profile.
+  static Future<String?> takeFile() async {
+    final f = await _where();
+    return await f.exists() ? await f.readAsString() : null;
+  }
+
+  /// Puts a profile's file in place ([saved] null: it had none). [reload] reads it.
+  static Future<void> putFile(Object? saved) async {
+    final f = await _where();
+    if (saved is String) {
+      await f.writeAsString(saved, flush: true);
+    } else if (await f.exists()) {
+      await f.delete();
+    }
+  }
+
   static Future<void> load() async {
     try {
-      final dir = await getApplicationSupportDirectory();
-      final f = _file = File('${dir.path}${Platform.pathSeparator}tracker_outbox.json');
+      final f = _file = await _where();
       if (!await f.exists()) return;
       final list = json.decode(await f.readAsString()) as List;
       final cutoff = DateTime.now().subtract(_keep);

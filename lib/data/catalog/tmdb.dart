@@ -3,7 +3,9 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../account/account_sync.dart' show SyncSource;
 import '../net.dart' show decodeJsonBytes;
+import '../profiles/profile_stores.dart';
 import '../sources/addons.dart' show Addons;
 import 'meta_addons.dart';
 import 'season_layouts.dart';
@@ -675,6 +677,21 @@ class MyList {
     _set(const [], persist: false);
     await initialize();
   }
+
+  /// My List as a profile's own store (data/profiles/profile_stores.dart).
+  static final store = ProfileStore(
+    name: 'mylist',
+    keys: const {_key},
+    load: initialize,
+    reload: reload,
+    sync: SyncSource(
+      kind: 'mylist',
+      snapshot: syncSnapshot,
+      apply: syncApply,
+      changes: items,
+      timeOf: (d) => (d['a'] as num?)?.toInt(),
+    ),
+  );
 
   static Map<String, dynamic> _toJson(SavedTitle s) => {
     'm': {

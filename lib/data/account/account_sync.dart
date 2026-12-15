@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:pocketbase/pocketbase.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../profiles/profile_stores.dart';
 import 'account.dart';
 
 /// One kind of data the account keeps in step with this device.
@@ -143,9 +144,17 @@ class AccountSync {
 
   // ── what's known to be on the account, per user ──
 
+  /// Saved per account user (`sync.known.<user id>`). Never change it: what is saved under it
+  /// would be taken for items removed here.
+  static const _knownPrefix = 'sync.known.';
+
+  /// What is known to be on the account, as a profile's own store
+  /// (data/profiles/profile_stores.dart): it belongs to the account the profile is signed in with.
+  static final store = ProfileStore(name: 'accountKnown', prefixes: const {_knownPrefix}, signIn: true);
+
   static Map<String, Map<String, _Known>> _loadKnown(String user) {
     try {
-      final raw = _prefs?.getString('sync.known.$user');
+      final raw = _prefs?.getString('$_knownPrefix$user');
       if (raw == null) return {};
       return {
         for (final k in (json.decode(raw) as Map<String, dynamic>).entries)
@@ -163,7 +172,7 @@ class AccountSync {
     _saveKnownTimer?.cancel();
     _saveKnownTimer = Timer(const Duration(milliseconds: 500), () {
       _prefs?.setString(
-        'sync.known.$user',
+        '$_knownPrefix$user',
         json.encode({for (final k in _known.entries) k.key: {for (final e in k.value.entries) e.key: e.value.toJson()}}),
       );
     });

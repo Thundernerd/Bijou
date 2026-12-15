@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'core/accent.dart';
-import 'data/account/account.dart';
 import 'data/account/account_sync.dart';
 import 'data/lan_sync/lan_bubble_sync.dart';
 import 'data/sources/addons.dart' show Addons;
@@ -10,13 +9,9 @@ import 'data/discord/discord_presence.dart' show DiscordPresence;
 import 'data/usage/usage_count.dart';
 import 'data/app_settings.dart';
 import 'data/net.dart' show EncryptedDns;
-import 'data/catalog/tmdb.dart' show MyList;
 import 'data/catalog/tmdb_key.dart' show TmdbKey;
 import 'data/downloads/downloads.dart';
 import 'data/sources/torrents.dart' show Torrents;
-import 'data/sources/debrid/debrid.dart' show Debrid;
-import 'data/playback/watch_progress.dart';
-import 'data/trackers/tracker_hub.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -46,10 +41,11 @@ import 'core/platform/webos.dart';
 import 'core/platform/tizen_tv.dart';
 import 'core/platform/tv_secrets.dart';
 import 'core/platform/webos_window.dart';
-import 'screens/home/up_next.dart' show UpNext;
 import 'screens/shell/intro_screen.dart';
 import 'screens/shell/shell.dart' show WindowBarLayer;
+import 'data/profiles/profile_stores.dart';
 import 'data/profiles/profiles.dart';
+import 'app_stores.dart';
 import 'widgets/common.dart' show showToast;
 import 'widgets/section_chrome.dart' show NetImage;
 
@@ -111,6 +107,8 @@ Future<void> _prepare() async {
   // Apple TV: the plugins Flutter's tool does not register there, and the rest of what an
   // Apple TV needs first (core/platform/apple_tv.dart)
   AppleTv.install();
+  // every store of saved data (app_stores.dart), known before a profile's is put in place
+  registerAppStores();
   // the profile picked last time is put in place before anything reads its data
   await Profiles.prepare();
   // Android TV and Google TV: known before anything is drawn, so the app opens in D-pad mode
@@ -133,7 +131,7 @@ Future<void> _prepare() async {
     });
     AppLifecycleListener(onResume: _hideSystemBars); // registers itself for the app's lifetime
   }
-  await StartLog.step('the settings', AppSettings.initialize);
+  await StartLog.step('the settings', () => ProfileStores.load(StoreLoad.first));
   // 90/120 Hz screens on an Android phone: Settings > Appearance > Smooth motion
   _safely(SmoothMotion.start);
   // Settings > Playback > Network > Encrypted DNS: with a server chosen, every HttpClient made
@@ -155,53 +153,22 @@ Future<void> _prepare() async {
   // (One that fails leaves its own part empty or off; the app still opens.)
   await Future.wait([
     for (final step in <Future<Object?>>[
-    WatchProgress.initialize(),
-    UpNext.initialize(), // Continue watching's next episodes, as last found
-    MyList.initialize(),
-    Debrid.initialize(),
-    TmdbKey.initialize(), // (your own TMDB key, from the keychain: TMDB is asked with it)
-    Account.initialize(),
+      // the stores' (Continue watching and its next episodes, My List, the debrid keys, the
+      // account's session: app_stores.dart)
+      ...ProfileStores.loading(StoreLoad.withFirstFrame),
+      TmdbKey.initialize(), // (your own TMDB key, from the keychain: TMDB is asked with it)
     ])
       step.then<void>((_) {}, onError: _startFailed),
   ]);
   // A part that fails as it starts stays off, and the app opens all the same.
   // this device, in the count of devices that use VyseTV (Settings > About turns it off)
   _safely(UsageCount.start);
-  final syncSources = <SyncSource>[
-    SyncSource(
-      kind: 'progress',
-      snapshot: WatchProgress.syncSnapshot,
-      apply: WatchProgress.syncApply,
-      changes: WatchProgress.entries,
-      timeOf: (d) => (d['u'] as num?)?.toInt(),
-      merge: WatchProgress.syncMerge,
-    ),
-    SyncSource(
-      kind: 'mylist',
-      snapshot: MyList.syncSnapshot,
-      apply: MyList.syncApply,
-      changes: MyList.items,
-      timeOf: (d) => (d['a'] as num?)?.toInt(),
-    ),
-    SyncSource(
-      kind: 'settings',
-      snapshot: AppSettings.syncSnapshot,
-      apply: AppSettings.syncApply,
-      changes: AppSettings.anySynced,
-      remoteWinsFirst: true,
-    ),
-    SyncSource(
-      kind: 'debrid_keys',
-      snapshot: Debrid.syncSnapshot,
-      apply: Debrid.syncApply,
-      changes: Debrid.syncRevision,
-      timeOf: (d) => (d['u'] as num?)?.toInt(),
-    ),
-  ];
-  await AccountSync.initialize(syncSources).then<void>((_) {}, onError: _startFailed);
-  unawaited(LanBubbleSync.initialize(syncSources));
-  // Trakt, Simkl, AniList: sign-ins on this device, and updates still waiting to go out
-  unawaited(TrackerHub.initialize());
+  // every store that syncs (app_stores.dart)
+  await AccountSync.initialize(ProfileStores.syncSources).then<void>((_) {}, onError: _startFailed);
+  unawaited(LanBubbleSync.initialize(ProfileStores.syncSources));
+  // the stores loaded once syncing has started: Trakt, Simkl, AniList (sign-ins on this device,
+  // and updates still waiting to go out)
+  unawaited(ProfileStores.load(StoreLoad.afterSync));
 
   // Full-screen backdrops are ~15 MB each at 1440p. With Flutter's default 100 MB cache, flipping
   // in and out of the spotlight evicted and re-decoded them (and the posters) mid-animation,
