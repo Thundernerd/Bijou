@@ -322,7 +322,7 @@ lib/
     account/             the account server client and what it keeps in step
     catalog/             TMDB and its genres
     sources/             a playable stream and where to ask for one: Stremio addons,
-                         JavaScript plugins, torrents, Knaben, the debrid providers
+                         JavaScript plugins, torrents, the debrid providers
     playback/            watch progress, intro timings, the local relay, audio focus
     subtitles/           finding, decoding and styling subtitles
     anime/  downloads/

@@ -3622,16 +3622,6 @@ class _AddonsTabState extends State<_AddonsTab> {
           ),
         ],
       ),
-      _Section(
-        title: 'Sources mode',
-        children: [
-          _Row(
-            title: 'Use your own sources only',
-            subtitle: 'Hides the built-in torrent search so only repositories and addons you add are used (supports repo.json, manifest.json, and vyse://plugin?repo=… links)',
-            trailing: _Toggle(AppSettings.userSourcesOnly),
-          ),
-        ],
-      ),
       const _TmdbKeySection(),
       _Section(
         title: 'Content visibility',
