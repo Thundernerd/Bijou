@@ -14,6 +14,8 @@ import 'package:flutter/material.dart';
 import '../../../core/layout.dart';
 import '../../../core/theme.dart';
 import '../../../data/app_settings.dart';
+import '../../../data/settings_catalogue.dart';
+import 'catalogue_rows.dart';
 import 'settings_kit.dart';
 import 'tmdb_key_section.dart';
 import 'addon_catalogs.dart';
@@ -174,11 +176,7 @@ class _AddonsTabState extends State<AddonsTab> {
               ? null
               : 'Home rows and sources follow this order. Torrent results play with P2P streaming (Playback) or your debrid service (Debrid).',
           children: [
-            SettingsRow(
-              title: 'Auto-update addons & repos on launch',
-              subtitle: 'Checks installed addon manifests and plugin repositories once a day automatically',
-              trailing: SettingsToggle(AppSettings.addonsAutoUpdate),
-            ),
+            CatalogueRow(SettingsCatalogue.addonsAutoUpdate),
             if (list.any((a) => !a.builtIn))
               SettingsRow(
                 title: 'Addon health & updates',

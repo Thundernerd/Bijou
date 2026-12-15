@@ -459,29 +459,37 @@ class _PartBack extends StatelessWidget {
 
 /// A pick from a list that is too long for a row of segments (a quality, a language).
 class SettingsDropdown<T> extends StatelessWidget {
-  const SettingsDropdown({super.key, required this.setting, required this.options, required this.label});
-  final Setting<T> setting;
+  const SettingsDropdown({super.key, required Setting<T> this.setting, required this.options, required this.label}) : value = null, onChanged = null;
+
+  /// For a value that isn't one [Setting] as it is (the settings catalogue's entries).
+  const SettingsDropdown.of({super.key, required T this.value, required ValueChanged<T> this.onChanged, required this.options, required this.label}) : setting = null;
+  final Setting<T>? setting;
+  final T? value;
+  final ValueChanged<T>? onChanged;
   final List<T> options;
   final String Function(T) label;
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder<T>(
-    valueListenable: setting,
-    builder: (context, value, _) => PopupMenuButton<T>(
-      tooltip: '',
-      color: VyseColors.surfaceHi,
-      initialValue: value,
-      onSelected: setting.set,
-      itemBuilder: (_) => [for (final o in options) PopupMenuItem(value: o, height: 38, child: Text(label(o)))],
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(16, 10, 10, 10),
-        decoration: BoxDecoration(color: VyseColors.ink.withValues(alpha: .07), borderRadius: BorderRadius.circular(10)),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Text(label(value), style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
-          const SizedBox(width: 6),
-          Icon(Icons.expand_more_rounded, size: 18, color: VyseColors.textDim),
-        ]),
-      ),
+  Widget build(BuildContext context) {
+    final s = setting;
+    if (s == null) return _menu(value as T, onChanged!);
+    return ValueListenableBuilder<T>(valueListenable: s, builder: (context, value, _) => _menu(value, s.set));
+  }
+
+  Widget _menu(T value, ValueChanged<T> onSelected) => PopupMenuButton<T>(
+    tooltip: '',
+    color: VyseColors.surfaceHi,
+    initialValue: value,
+    onSelected: onSelected,
+    itemBuilder: (_) => [for (final o in options) PopupMenuItem(value: o, height: 38, child: Text(label(o)))],
+    child: Container(
+      padding: const EdgeInsets.fromLTRB(16, 10, 10, 10),
+      decoration: BoxDecoration(color: VyseColors.ink.withValues(alpha: .07), borderRadius: BorderRadius.circular(10)),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Text(label(value), style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
+        const SizedBox(width: 6),
+        Icon(Icons.expand_more_rounded, size: 18, color: VyseColors.textDim),
+      ]),
     ),
   );
 }

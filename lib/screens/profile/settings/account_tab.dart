@@ -21,6 +21,8 @@ import '../avatar_picker.dart';
 import '../../../data/profiles/profiles.dart';
 import '../../profiles/profiles_page.dart' show openProfiles;
 import '../profile_avatar.dart';
+import '../../../data/settings_catalogue.dart';
+import 'catalogue_rows.dart';
 import 'settings_kit.dart';
 
 class AccountTab extends StatelessWidget {
@@ -272,37 +274,21 @@ class _ConnectedServices extends StatelessWidget {
                   trailing: SettingsSmallButton(label: 'Import', onTap: () => importFromTracker(context, id)),
                 ),
               if (s.connected && id == TrackerId.anilist)
-                SettingsRow(
-                  title: 'Update ${id.label} progress',
-                  subtitle: 'Anime episodes you finish here count there',
-                  trailing: SettingsToggle(AppSettings.trackAniList),
-                ),
+                CatalogueRow(SettingsCatalogue.trackAniList),
               if (s.connected && id == TrackerId.simkl) ...[
-                SettingsRow(title: 'Scrobble what I watch', subtitle: 'Films, shows and anime, as you play them', trailing: SettingsToggle(AppSettings.simklScrobble)),
-                SettingsRow(title: 'Sync My List', subtitle: 'Adding here puts it on your Simkl plan to watch', trailing: SettingsToggle(AppSettings.simklList)),
-                SettingsRow(
-                  title: 'History removals reach Simkl',
-                  subtitle: 'Removing a title from History here also clears its watch history on Simkl',
-                  trailing: SettingsToggle(AppSettings.simklHistory),
-                ),
+                CatalogueRow(SettingsCatalogue.simklScrobble),
+                CatalogueRow(SettingsCatalogue.simklList),
+                CatalogueRow(SettingsCatalogue.simklHistory),
               ],
               if (s.connected && id == TrackerId.trakt) ...[
-                SettingsRow(title: 'Scrobble what I watch', subtitle: 'Films, shows and anime, as you play them', trailing: SettingsToggle(AppSettings.traktScrobble)),
-                SettingsRow(title: 'Sync My List', subtitle: 'Adding here puts it on your Trakt watchlist', trailing: SettingsToggle(AppSettings.traktList)),
-                SettingsRow(
-                  title: 'History removals reach Trakt',
-                  subtitle: 'Removing a title from History here also removes the plays Bijou sent to Trakt',
-                  trailing: SettingsToggle(AppSettings.traktHistory),
-                ),
+                CatalogueRow(SettingsCatalogue.traktScrobble),
+                CatalogueRow(SettingsCatalogue.traktList),
+                CatalogueRow(SettingsCatalogue.traktHistory),
               ],
             ],
           ],
           if (anime)
-            SettingsRow(
-              title: 'Count rewatches',
-              subtitle: 'Finishing episode 1 of something you completed starts a rewatch there',
-              trailing: SettingsToggle(AppSettings.trackRewatches),
-            ),
+            CatalogueRow(SettingsCatalogue.trackRewatches),
         ],
       );
     },
