@@ -869,7 +869,7 @@ class _RailBrand extends StatelessWidget {
   Widget build(BuildContext context) => SizedBox(
         height: 44,
         child: Row(children: [
-          SizedBox(width: Layout.railCollapsed, child: Center(child: VyseMark(size: _mark))),
+          SizedBox(width: Layout.railCollapsed, child: Center(child: BijouMark(size: _mark))),
           Expanded(
             child: AnimatedOpacity(
               opacity: open ? 1 : 0,

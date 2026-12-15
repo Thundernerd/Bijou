@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../core/layout.dart';
 import '../../core/theme.dart';
@@ -193,7 +192,7 @@ class _WhoIsWatchingPageState extends State<WhoIsWatchingPage> {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          SvgPicture.asset('assets/brand/vyse_helm.svg', width: phone ? 36 : (tv ? 42 : 46), height: phone ? 36 : (tv ? 42 : 46)),
+                          BijouMark(size: phone ? 36 : (tv ? 42 : 46)),
                           SizedBox(height: phone ? 18 : (tv ? 14 : 26)),
                           Text(
                             _manage ? 'Manage profiles' : "Who's watching?",

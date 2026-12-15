@@ -103,6 +103,17 @@ void main() {
     expect(Bed.focusInView(), isTrue);
   }, variant: screen);
 
+  testWidgets('the intro shows Bijou and opens the shell automatically', (t) async {
+    await t.pumpWidget(Bed.app(const IntroScreen()));
+    await t.pump(const Duration(milliseconds: 900));
+    await t.pump(const Duration(milliseconds: 1000));
+    expect(t.widgetList<Text>(find.byType(Text)).map((text) => text.data).join(), 'Bijou');
+    await t.pump(const Duration(milliseconds: 600));
+    await Bed.settle(t, rounds: 6);
+    expect(find.byType(IntroScreen), findsNothing);
+    expect(find.byType(AppShell), findsOneWidget);
+  }, variant: screen);
+
   testWidgets('the intro: OK skips it, as a tap does', (t) async {
     await t.pumpWidget(Bed.app(const IntroScreen()));
     await t.pump(const Duration(milliseconds: 300));
