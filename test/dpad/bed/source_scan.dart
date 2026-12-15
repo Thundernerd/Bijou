@@ -70,6 +70,7 @@ const _phases = <(String, int)>[
   ('lib/screens/profile/avatar_picker.dart', 8),
   ('lib/screens/profile/phone_edit_dialog.dart', 8),
   ('lib/screens/profile/recent_playbacks.dart', 8),
+  ('lib/screens/profile/plugin_index_page.dart', 8), // Settings > Addons > Find plugins
   ('lib/screens/profiles/', 8), // Who's watching? (profiles, 2026-12-04)
   // from WizardOfXerox's fork (2026-12-09): LAN sync and backup as Settings is
   ('lib/screens/profile/lan_sync_settings.dart', 8),
