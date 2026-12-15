@@ -45,8 +45,8 @@ These links always point at the newest version.
 | --- | --- | --- |
 | **Windows** 10 and 11 | [Installer](https://github.com/Thundernerd/Bijou/releases/latest/download/Bijou-Windows-Setup.exe) | Recommended. Installs for your user, no administrator prompt. |
 | | [Portable zip](https://github.com/Thundernerd/Bijou/releases/latest/download/Bijou-Windows.zip) | Unzip anywhere and run `vyse_tv.exe`. |
-| **Android** phones and tablets | [APK](https://github.com/Thundernerd/Bijou/releases/latest/download/Bijou-Android-arm64.apk) | The one for almost every device. |
-| | [APK, older 32-bit devices](https://github.com/Thundernerd/Bijou/releases/latest/download/Bijou-Android-armv7.apk) | Only if the first one won't install. |
+| **Android** phones and tablets | [APK](https://github.com/Thundernerd/Bijou/releases/latest/download/Bijou-Android-arm64.apk) | The one for almost every device. Downloader code **9658494**. |
+| | [APK, older 32-bit devices](https://github.com/Thundernerd/Bijou/releases/latest/download/Bijou-Android-armv7.apk) | Only if the first one won't install. Downloader code **7952187**. |
 | | [APK, x86-64](https://github.com/Thundernerd/Bijou/releases/latest/download/Bijou-Android-x86_64.apk) | Emulators and a few tablets. |
 | **macOS** 14 or later | [Disk image](https://github.com/Thundernerd/Bijou/releases/latest/download/Bijou-macOS.dmg) | Apple silicon Macs only. |
 | **Linux** | [AppImage, x86-64](https://github.com/Thundernerd/Bijou/releases/latest/download/Bijou-x86_64.AppImage) | Most PCs. |
@@ -59,6 +59,7 @@ The first time you open it:
 
 - **Windows.** A "Windows protected your PC" box may come up: choose **More info**, then **Run anyway**. It appears because the installer isn't signed with a paid certificate.
 - **Android.** Your browser or file manager asks once for permission to install apps. Allow it and continue. If you had a build of VyseTV or an early Bijou build, uninstall it first: Android refuses an app signed with a different key.
+- **Android TV and Fire TV.** Install Downloader from the TV's app store, type the code (**9658494**) and press **Go**. If the TV says the app can't be installed, use the 32-bit code (**7952187**). The codes lead to the newest release, so they don't change between versions.
 - **macOS.** Open the disk image and drag Bijou to Applications. If macOS says it can't check the app, right-click Bijou, choose **Open**, then **Open** again.
 - **Linux.** Make the file executable, then run it: `chmod +x Bijou-*.AppImage && ./Bijou-*.AppImage`. If nothing happens, install FUSE (`libfuse2`) or start it with `--appimage-extract-and-run`.
 - **iOS.** The file is unsigned, so it needs a sideloading tool such as AltStore, SideStore or Sideloadly.
