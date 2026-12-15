@@ -175,11 +175,14 @@ class SourceQueue {
   // ── seeding ──
 
   /// Another source picked by hand (the Sources overlay): the next episodes follow it, not the
-  /// best. The ones below it line up when it loads ([load]).
+  /// best. The ones below it line up when it loads ([load]). It starts a fresh fallback run: the
+  /// tries so far and the episode's swap look-up are forgotten.
   void handPick(AddonPick p) {
     _current = p;
     _chosen = false;
     _rest = const [];
+    _tries = 0;
+    _fetchedFor = null;
   }
 
   /// Next was pressed (or not) for the episode about to load: [takeNextPress] tells that load.

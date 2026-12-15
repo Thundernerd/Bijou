@@ -161,6 +161,20 @@ void main() {
     });
   });
 
+  test('regression: a pick by hand after four fallbacks can still fall back', () async {
+    AppSettings.autoSourceSwap.set(true);
+    final list = [for (var i = 0; i < 6; i++) _s('1080p', tag: '$i')];
+    final q = SourceQueue(pick: SourceQueue.pickFrom(list, list.first, _film));
+    await q.load(null, null, live: () => true);
+    for (var i = 0; i < SourceQueue.maxTries; i++) {
+      expect(q.next(), isNotNull);
+    }
+    final again = [_s('720p', tag: 'a'), _s('720p', tag: 'b')];
+    q.handPick(SourceQueue.pickFrom(again, again.first, _film));
+    await q.load(null, null, live: () => true);
+    expect(q.next()?.stream, again.last);
+  });
+
   group('the next episode (Brook, made up)', () {
     late FakeHttp net;
     setUpAll(() => HttpOverrides.global = net = FakeHttp(fakeAddons));
