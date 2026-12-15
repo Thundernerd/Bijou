@@ -5,6 +5,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../anime/anime_page.dart';
@@ -30,6 +31,7 @@ import '../../data/catalog/tmdb.dart';
 import '../../dpad/dpad_traversal.dart';
 import '../../dpad/focus_chrome.dart' show FocusRingTarget;
 import '../../widgets/common.dart';
+import 'details_providers.dart';
 import 'episode_explorer.dart';
 import '../../widgets/hero_carousel.dart' show backdropSize, screenDecodeWidth;
 import '../../widgets/media_rows.dart';
@@ -44,34 +46,20 @@ part 'anime_details_page.dart';
 
 /// Title details: dimmed backdrop, info up top (a big centred poster on phones), then tabs for
 /// seasons, cast, trailers, more like this and details. Renders instantly from the [Media] we already have.
-class DetailsPage extends StatefulWidget {
+class DetailsPage extends ConsumerStatefulWidget {
   const DetailsPage({super.key, required this.media, this.heroTag});
   final Media media;
   final String? heroTag;
 
   @override
-  State<DetailsPage> createState() => _DetailsPageState();
+  ConsumerState<DetailsPage> createState() => _DetailsPageState();
 }
 
-class _DetailsPageState extends State<DetailsPage> {
+/// What is fetched for the page (its details, a film's franchise) is in details_providers.dart;
+/// what the page keeps for itself while it is open (the tab showing, the scroll, the size
+/// measured) stays here.
+class _DetailsPageState extends ConsumerState<DetailsPage> {
   final _scroll = ScrollController();
-  late Future<MediaDetails> _details = _load();
-
-  /// A film's whole series (Settings > Appearance > Complete franchise), once it is worked out:
-  /// its Franchise tab. Null: none, or not yet.
-  Franchise? _franchise;
-
-  Future<MediaDetails> _load() {
-    final f = HomeFeed.instance.details(widget.media);
-    _layout = SeasonLayouts.choice(widget.media);
-    f.then((d) {
-      if (!AppSettings.franchise.value) return;
-      Franchises.of(d).then((x) {
-        if (mounted && x != null) setState(() => _franchise = x);
-      }, onError: (Object _) {});
-    }, onError: (Object _) {});
-    return f;
-  }
 
   /// Which section tab is open below the header (null = the first one).
   String? _section;
@@ -81,27 +69,9 @@ class _DetailsPageState extends State<DetailsPage> {
   double? _blockH;
 
   @override
-  void initState() {
-    super.initState();
-    SeasonLayouts.changed.addListener(_relaid);
-  }
-
-  @override
   void dispose() {
-    SeasonLayouts.changed.removeListener(_relaid);
     _scroll.dispose();
     super.dispose();
-  }
-
-  /// What the episodes' split was picked by when the details were asked for.
-  late String _layout;
-
-  /// Another split was picked: the details again, with its seasons.
-  void _relaid() {
-    if (!mounted || !widget.media.isTv || _layout == SeasonLayouts.choice(widget.media)) return;
-    setState(() {
-      _details = _load();
-    });
   }
 
   void _back() => Navigator.of(context).maybePop();
@@ -120,6 +90,15 @@ class _DetailsPageState extends State<DetailsPage> {
     final phone = Layout.isPhone(context);
     final inset = Layout.inset(context);
     final right = phone ? 16.0 : 40.0;
+    final details = ref.watch(detailsProvider(widget.media));
+    // (fetched again, for a retry or another split of the seasons: what was there stays until
+    // the new one is in; an error shows no details, only the error)
+    final d = details.hasError ? null : details.value;
+    final current = d?.media ?? widget.media;
+    // (Settings > Appearance > Complete franchise; a collection's own page lists its films
+    // already. Watched here, not in _sections: that runs in a LayoutBuilder, as the page is laid
+    // out, after build.)
+    final franchise = d != null && AppSettings.franchise.value && d.parts.isEmpty && !d.media.isTv ? ref.watch(franchiseProvider(widget.media)).value : null;
 
     return Focus(
       autofocus: true,
@@ -131,82 +110,75 @@ class _DetailsPageState extends State<DetailsPage> {
         },
         child: ColoredBox(
           color: VyseColors.bg,
-          child: FutureBuilder<MediaDetails>(
-            future: _details,
-            builder: (context, snap) {
-              final d = snap.data;
-              final current = d?.media ?? widget.media;
-              return Stack(
-                children: [
-                  Positioned.fill(
-                    child: _Backdrop(media: current, scroll: _scroll),
-                  ),
-                  PageScrollbar(
-                    controller: _scroll,
-                    child: LayoutBuilder(
-                      builder: (context, _) {
-                        final top = Layout.topChrome(context) + (phone ? 10 : 22);
-                        final bottom = phone ? 100 + MediaQuery.paddingOf(context).bottom : 32.0;
-                        final block = Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Padding(
-                              padding: EdgeInsets.only(left: inset, right: right),
-                              child: _Header(media: current, details: d, heroTag: widget.heroTag),
-                            ),
-                            SizedBox(height: phone ? 28 : 34),
-                            if (snap.hasError)
-                              _LoadError(onRetry: () => setState(() => _details = _load()))
-                            else if (d == null)
-                              const _CastSkeleton()
-                            else
-                              ..._sections(context, d),
-                          ],
-                        );
-                        // Room left on the first screen once the back link and the block are placed.
-                        final free = MediaQuery.sizeOf(context).height - top - bottom - 48 - (_blockH ?? 0);
-                        return ListView(
-                          controller: _scroll,
-                          padding: EdgeInsets.only(top: top, bottom: bottom),
-                          children: [
-                            Padding(
-                              padding: EdgeInsets.only(left: inset - 8),
-                              child: Align(
-                                alignment: Alignment.centerLeft,
-                                child: _BackButton(onTap: _back),
-                              ),
-                            ),
-                            if (phone) ...[
-                              const SizedBox(height: 8),
-                              block,
-                            ] else ...[
-                              AnimatedContainer(
-                                duration: const Duration(milliseconds: 380),
-                                curve: Curves.easeOutCubic,
-                                height: _blockH == null ? MediaQuery.sizeOf(context).height * .2 : free.clamp(24.0, double.infinity),
-                              ),
-                              _MeasureSize(
-                                onChange: (size) {
-                                  if (mounted && size.height != _blockH) setState(() => _blockH = size.height);
-                                },
-                                child: block,
-                              ),
-                            ],
-                          ],
-                        );
-                      },
-                    ),
-                  ),
-                ],
-              );
-            },
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: _Backdrop(media: current, scroll: _scroll),
+              ),
+              PageScrollbar(
+                controller: _scroll,
+                child: LayoutBuilder(
+                  builder: (context, _) {
+                    final top = Layout.topChrome(context) + (phone ? 10 : 22);
+                    final bottom = phone ? 100 + MediaQuery.paddingOf(context).bottom : 32.0;
+                    final block = Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Padding(
+                          padding: EdgeInsets.only(left: inset, right: right),
+                          child: _Header(media: current, details: d, heroTag: widget.heroTag),
+                        ),
+                        SizedBox(height: phone ? 28 : 34),
+                        if (details.hasError)
+                          _LoadError(onRetry: () => ref.invalidate(detailsProvider(widget.media)))
+                        else if (d == null)
+                          const _CastSkeleton()
+                        else
+                          ..._sections(context, d, franchise),
+                      ],
+                    );
+                    // Room left on the first screen once the back link and the block are placed.
+                    final free = MediaQuery.sizeOf(context).height - top - bottom - 48 - (_blockH ?? 0);
+                    return ListView(
+                      controller: _scroll,
+                      padding: EdgeInsets.only(top: top, bottom: bottom),
+                      children: [
+                        Padding(
+                          padding: EdgeInsets.only(left: inset - 8),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: _BackButton(onTap: _back),
+                          ),
+                        ),
+                        if (phone) ...[
+                          const SizedBox(height: 8),
+                          block,
+                        ] else ...[
+                          AnimatedContainer(
+                            duration: const Duration(milliseconds: 380),
+                            curve: Curves.easeOutCubic,
+                            height: _blockH == null ? MediaQuery.sizeOf(context).height * .2 : free.clamp(24.0, double.infinity),
+                          ),
+                          _MeasureSize(
+                            onChange: (size) {
+                              if (mounted && size.height != _blockH) setState(() => _blockH = size.height);
+                            },
+                            child: block,
+                          ),
+                        ],
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ],
           ),
         ),
       ),
     );
   }
 
-  List<Widget> _sections(BuildContext context, MediaDetails d) {
+  List<Widget> _sections(BuildContext context, MediaDetails d, Franchise? franchise) {
     final ff = Layout.of(context);
     // (the TV look: TV Material 3's cards, with their titles under them, 20 dp apart)
     final tv = tvLook;
@@ -221,8 +193,6 @@ class _DetailsPageState extends State<DetailsPage> {
     final inset = Layout.inset(context);
     final right = ff == FormFactor.phone ? 16.0 : 40.0;
     String count(int n, String one) => '$n ${n == 1 ? one : '${one}s'}';
-    // (Settings > Appearance > Complete franchise; a collection's own page lists its films already)
-    final franchise = AppSettings.franchise.value && d.parts.isEmpty && !d.media.isTv ? _franchise : null;
 
     final tabs = <(String, Widget)>[
       // a collection (TMDB Collections and the like): its films, each opening a page of its own
