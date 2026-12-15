@@ -261,38 +261,49 @@ jobs:
 
   # macos-26-intel: GitHub's Apple-chip Macs (macos-26) were too short to start a job at all
   # (2026-11-19, cancelled twice after 15 minutes); the Intel ones carry the same macOS 26 and
-  # Xcode 26, and an Intel Mac builds the universal app just the same.
+  # Xcode 26, and an Intel Mac builds the Apple silicon app just the same (it cannot start it).
   # macOS 26: the player uses APIs from the Xcode 26 SDK
   # (CALayer.preferredDynamicRange), the same runner upstream builds on.
-  # One app that runs on both Intel and Apple silicon Macs (a universal build),
-  # in a disk image you drag to Applications. It is not signed with an Apple
-  # developer certificate: the first time, right-click the app and choose Open.
+  # An app for Apple silicon Macs only (Bijou has no Intel Mac users; a universal build compiled
+  # everything twice and took about twice as long), in a disk image you drag to Applications.
+  # It is not signed with an Apple developer certificate: the first time, right-click the app
+  # and choose Open.
   macos:
-    name: macOS (Intel + Apple silicon)
+    name: macOS (Apple silicon)
     needs: plan
     if: ${{ needs.plan.outputs.macos == 'true' }}
     runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v4
+      # No cache for the Flutter SDK here: on macOS it is 2.2 GB, saving it took longer than
+      # downloading it, and with one copy per branch it pushed the repository past GitHub's 10 GB
+      # of caches, so it was evicted before the next run could use it. The pub packages are small
+      # and are kept below.
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
-          cache: true
+          cache: false
+      - uses: actions/cache@v4
+        with:
+          path: ~/.pub-cache
+          key: pub-macos-${{ hashFiles('pubspec.lock') }}
+          restore-keys: pub-macos-
       - run: flutter config --enable-swift-package-manager
+      # Release builds for Apple silicon only (Flutter's own setting: ARCHS=arm64 for the app, its
+      # plugins and the Dart compile), instead of a universal app
+      - run: flutter config --enable-macos-arm64-only
       # The pod bundles packages/torrserver_flutter/macos/bin/torrserver. Its own
       # install script makes that file too, but CocoaPods does not promise to run
-      # it for a plugin, so it is made here first: the two builds in binaries/
-      # joined into one that runs on Intel and Apple silicon Macs.
+      # it for a plugin, so it is made here first: the Apple silicon build in binaries/.
       - name: Prepare the torrent engine
         run: |
           B=packages/torrserver_flutter/binaries
           D=packages/torrserver_flutter/macos/bin
-          if [ -f "$B/torrserver-darwin-arm64.tar.gz" ] && [ -f "$B/torrserver-darwin-amd64.tar.gz" ]; then
+          if [ -f "$B/torrserver-darwin-arm64.tar.gz" ]; then
             mkdir -p "$D/parts"
             tar -xzf "$B/torrserver-darwin-arm64.tar.gz" -C "$D/parts"
-            tar -xzf "$B/torrserver-darwin-amd64.tar.gz" -C "$D/parts"
-            lipo -create "$D/parts/torrserver-darwin-arm64" "$D/parts/torrserver-darwin-amd64" -output "$D/torrserver"
+            mv "$D/parts/torrserver-darwin-arm64" "$D/torrserver"
             rm -rf "$D/parts"
             chmod 755 "$D/torrserver"
             codesign --force --sign - "$D/torrserver"
@@ -316,6 +327,14 @@ jobs:
           fi
           grep -q updateListAddresses lib/data/server_config.dart
       - run: flutter pub get
+      # Swift Package Manager's shared clones (mpv-build and the plugins' packages), kept between
+      # runs; they change with the pinned mpv-build revision (the Xcode project) and the plugins
+      # (pubspec.lock)
+      - uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/org.swift.swiftpm
+          key: swiftpm-macos-${{ hashFiles('macos/Runner.xcodeproj/project.pbxproj', 'pubspec.lock') }}
+          restore-keys: swiftpm-macos-
       # flutter build passes -skipPackageUpdates, so MPVKit has to be fetched first.
       - name: Resolve Swift packages (MPVKit)
         run: |
@@ -325,7 +344,10 @@ jobs:
       # The app itself is started and asked (lib/core/selftest.dart, VYSE_SELFTEST=start), as
       # built, in its sandbox: the program, its libraries and the Flutter engine load and its Dart
       # runs. The app reports and quits.
+      # Only on an Apple silicon runner: the Intel one cannot start an Apple silicon app (Rosetta
+      # only goes the other way), so on macos-26-intel this check is skipped.
       - name: Check the app starts
+        if: ${{ runner.arch == 'ARM64' }}
         run: |
           APP=build/macos/Build/Products/Release/Bijou.app
           set +e
@@ -348,27 +370,29 @@ jobs:
           else
             echo "::warning::The torrent engine is not inside the app (it would be fetched on first use)."
           fi
-      # The app itself has to hold both kinds of code, or it only starts on one
-      # kind of Mac. Anything inside it built for one kind only is listed.
-      - name: Check it runs on Intel and Apple silicon
+      # Everything inside the app has to hold Apple silicon code, or it does not start (or that
+      # part fails). The main program missing it stops the build; anything else is listed.
+      - name: Check it runs on Apple silicon
         run: |
           APP=build/macos/Build/Products/Release/Bijou.app
           MAIN="$APP/Contents/MacOS/Bijou"
           archs=$(lipo -archs "$MAIN")
           echo "Bijou: $archs"
-          case "$archs" in *x86_64*arm64*|*arm64*x86_64*) ;; *) echo "::error::The app is built for '$archs' only, not for both Intel and Apple silicon."; exit 1 ;; esac
+          case " $archs " in *" arm64 "*) ;; *) echo "::error::The app is built for '$archs', not for Apple silicon."; exit 1 ;; esac
           find "$APP/Contents" -type f \( -name '*.dylib' -o -perm +111 \) | while read -r f; do
             a=$(lipo -archs "$f" 2>/dev/null) || continue
-            case "$a" in *x86_64*arm64*|*arm64*x86_64*) ;; *) echo "::warning::Built for '$a' only: ${f#"$APP"/}" ;; esac
+            case " $a " in *" arm64 "*) ;; *) echo "::warning::No Apple silicon code ('$a' only): ${f#"$APP"/}" ;; esac
           done
       # upload-artifact breaks the symlinks and executable bits inside an .app,
       # so it travels inside a disk image (upstream's packaging).
+      # ULFO (LZFSE) rather than ULMO (LZMA): a somewhat larger image, made in a fraction of the
+      # time (LZMA took about three and a half minutes on the Intel runner)
       - name: Make the disk image
         run: |
           mkdir -p dmg-staging
           cp -R build/macos/Build/Products/Release/Bijou.app dmg-staging/
           ln -s /Applications dmg-staging/Applications
-          hdiutil create -format ULMO -srcfolder dmg-staging -volname "Bijou" VyseTV-macos.dmg
+          hdiutil create -format ULFO -srcfolder dmg-staging -volname "Bijou" VyseTV-macos.dmg
       - uses: actions/upload-artifact@v4
         with:
           name: vysetv-macos
