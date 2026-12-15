@@ -4,7 +4,6 @@ project(vyse_native)
 option(DOVI_ENABLE_LIBDOVI "Link real libdovi" ON)
 set(DOVI_LIBDOVI_PREBUILT_ROOT "" CACHE PATH "Path to prebuilt libdovi")
 set(MPV_FFMPEG_ROOT "" CACHE PATH "Path to libmpv's FFmpeg headers and shared libraries")
-set(LLAMA_CPP_ROOT "" CACHE PATH "Path to vendored llama.cpp source tree")
 
 add_library(dovi_bridge SHARED dovi_bridge.cpp)
 
@@ -57,35 +56,3 @@ target_link_libraries(media3ext
     swscale
     android
     log)
-
-# (Gradle passes Windows paths: backslashes would be read as escapes in the paths built from them)
-foreach(root LLAMA_CPP_ROOT WHISPER_CPP_ROOT)
-    if(${root})
-        file(TO_CMAKE_PATH "${${root}}" ${root})
-    endif()
-endforeach()
-
-# Whisper uses ggml on all ABIs. Keep the existing library name for Dart.
-if(WHISPER_CPP_ROOT AND EXISTS "${WHISPER_CPP_ROOT}/src/whisper.cpp" AND LLAMA_CPP_ROOT AND EXISTS "${LLAMA_CPP_ROOT}/ggml/CMakeLists.txt")
-    set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
-    set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
-    set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
-    set(GGML_LLAMAFILE OFF CACHE BOOL "" FORCE)
-    add_subdirectory("${LLAMA_CPP_ROOT}/ggml" ggml_build EXCLUDE_FROM_ALL)
-
-    add_library(vysetv_llama SHARED
-        vysetv_whisper.cpp
-        "${WHISPER_CPP_ROOT}/src/whisper.cpp"
-        "${WHISPER_CPP_ROOT}/src/aneforge/whisper-aneforge.cpp")
-    target_compile_features(vysetv_llama PRIVATE cxx_std_17)
-    target_include_directories(vysetv_llama PRIVATE
-        "${WHISPER_CPP_ROOT}/include"
-        "${WHISPER_CPP_ROOT}/src"
-        "${LLAMA_CPP_ROOT}/ggml/include")
-    target_compile_definitions(vysetv_llama PRIVATE WHISPER_VERSION="1.9.6")
-    target_link_options(vysetv_llama PRIVATE "-Wl,-z,max-page-size=16384")
-    target_link_libraries(vysetv_llama
-        ggml
-        android
-        log)
-endif()

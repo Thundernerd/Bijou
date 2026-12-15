@@ -48,7 +48,7 @@ These links always point at the newest version.
 | **Android** phones and tablets | [APK](https://github.com/Thundernerd/Bijou/releases/latest/download/Bijou-Android-arm64.apk) | The one for almost every device. |
 | | [APK, older 32-bit devices](https://github.com/Thundernerd/Bijou/releases/latest/download/Bijou-Android-armv7.apk) | Only if the first one won't install. |
 | | [APK, x86-64](https://github.com/Thundernerd/Bijou/releases/latest/download/Bijou-Android-x86_64.apk) | Emulators and a few tablets. |
-| **macOS** 14 or later | [Disk image](https://github.com/Thundernerd/Bijou/releases/latest/download/Bijou-macOS.dmg) | One file for Intel and Apple silicon. |
+| **macOS** 14 or later | [Disk image](https://github.com/Thundernerd/Bijou/releases/latest/download/Bijou-macOS.dmg) | Apple silicon Macs only. |
 | **Linux** | [AppImage, x86-64](https://github.com/Thundernerd/Bijou/releases/latest/download/Bijou-x86_64.AppImage) | Most PCs. |
 | | [AppImage, ARM64](https://github.com/Thundernerd/Bijou/releases/latest/download/Bijou-aarch64.AppImage) | ARM boards and laptops. |
 | **iOS** 15.5 or later | [IPA](https://github.com/Thundernerd/Bijou/releases/latest/download/Bijou-iOS-unsigned.ipa) | Unsigned, for sideloading. |
@@ -147,7 +147,7 @@ The whole app works with the arrow keys, Enter and Escape, so a keyboard, a remo
 | --- | --- | --- |
 | Windows | 10, x64 | Installer and portable zip |
 | Android | 7.1 (API 25) | APKs for arm64, armv7 and x86-64 |
-| macOS | 14 | One disk image for Intel and Apple silicon |
+| macOS | 14 | One disk image for Apple silicon Macs |
 | Linux | A recent desktop distribution | AppImages for x86-64 and ARM64 |
 | iOS | 15.5 | Unsigned IPA |
 

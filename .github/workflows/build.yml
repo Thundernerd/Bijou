@@ -191,31 +191,21 @@ jobs:
             echo "Every library resolves."
           fi
 
-      # whisper.cpp (speech to words, for automatic subtitle sync): the bridge's functions exported
-      # by lib/libvysetv_llama.so, where the app's Dart looks (lib/data/subtitles/whisper_sync.dart);
-      # then the app itself, started on a virtual screen and asked (lib/core/selftest.dart,
-      # VYSE_SELFTEST=whisper): the functions found, whisper.cpp's empty test model loaded and
-      # listening to two seconds of silence. The app reports and quits.
-      - name: Check whisper.cpp is in the app
+      # The app itself, started on a virtual screen and asked (lib/core/selftest.dart,
+      # VYSE_SELFTEST=start): the program, its libraries and the Flutter engine load and its Dart
+      # runs. The app reports and quits.
+      - name: Check the app starts
         run: |
           B=build/linux/${{ matrix.arch }}/release/bundle
-          L="$B/lib/libvysetv_llama.so"
-          [ -f "$L" ] || { echo "::error::no lib/libvysetv_llama.so in the bundle"; exit 1; }
-          syms="$(readelf -W --dyn-syms "$L")"
-          for s in vysetv_whisper_open vysetv_whisper_close vysetv_whisper_abort vysetv_whisper_transcribe vysetv_whisper_free vysetv_vad_probs; do
-            grep -q -E "FUNC +GLOBAL +DEFAULT +[0-9]+ $s\$" <<< "$syms" || { echo "::error::$s is not exported by lib/libvysetv_llama.so"; exit 1; }
-          done
-          echo "lib/libvysetv_llama.so exports the bridge's six functions"
           sudo apt-get install -y --no-install-recommends xvfb xauth libgl1-mesa-dri libegl-mesa0 > /dev/null
           set +e
-          VYSE_SELFTEST=whisper VYSE_SELFTEST_MODEL="$PWD/third_party/whisper.cpp/models/for-tests-ggml-tiny.bin" \
-            timeout 300 xvfb-run -a "$B/vysetv.sh" > whisper-selftest.log 2>&1
+          VYSE_SELFTEST=start timeout 300 xvfb-run -a "$B/vysetv.sh" > selftest.log 2>&1
           status=$?
           set -e
-          grep '^VYSE_SELFTEST' whisper-selftest.log || true
-          if [ "$status" != 0 ] || ! grep -q '^VYSE_SELFTEST passed' whisper-selftest.log; then
-            echo "::error::the app's whisper.cpp check failed (exit $status); the last of its output:"
-            tail -n 60 whisper-selftest.log
+          grep '^VYSE_SELFTEST' selftest.log || true
+          if [ "$status" != 0 ] || ! grep -q '^VYSE_SELFTEST passed' selftest.log; then
+            echo "::error::the app did not start (exit $status); the last of its output:"
+            tail -n 60 selftest.log
             exit 1
           fi
 
@@ -271,38 +261,49 @@ jobs:
 
   # macos-26-intel: GitHub's Apple-chip Macs (macos-26) were too short to start a job at all
   # (2026-11-19, cancelled twice after 15 minutes); the Intel ones carry the same macOS 26 and
-  # Xcode 26, and an Intel Mac builds the universal app just the same.
+  # Xcode 26, and an Intel Mac builds the Apple silicon app just the same (it cannot start it).
   # macOS 26: the player uses APIs from the Xcode 26 SDK
   # (CALayer.preferredDynamicRange), the same runner upstream builds on.
-  # One app that runs on both Intel and Apple silicon Macs (a universal build),
-  # in a disk image you drag to Applications. It is not signed with an Apple
-  # developer certificate: the first time, right-click the app and choose Open.
+  # An app for Apple silicon Macs only (Bijou has no Intel Mac users; a universal build compiled
+  # everything twice and took about twice as long), in a disk image you drag to Applications.
+  # It is not signed with an Apple developer certificate: the first time, right-click the app
+  # and choose Open.
   macos:
-    name: macOS (Intel + Apple silicon)
+    name: macOS (Apple silicon)
     needs: plan
     if: ${{ needs.plan.outputs.macos == 'true' }}
     runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v4
+      # No cache for the Flutter SDK here: on macOS it is 2.2 GB, saving it took longer than
+      # downloading it, and with one copy per branch it pushed the repository past GitHub's 10 GB
+      # of caches, so it was evicted before the next run could use it. The pub packages are small
+      # and are kept below.
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
-          cache: true
+          cache: false
+      - uses: actions/cache@v4
+        with:
+          path: ~/.pub-cache
+          key: pub-macos-${{ hashFiles('pubspec.lock') }}
+          restore-keys: pub-macos-
       - run: flutter config --enable-swift-package-manager
+      # Release builds for Apple silicon only (Flutter's own setting: ARCHS=arm64 for the app, its
+      # plugins and the Dart compile), instead of a universal app
+      - run: flutter config --enable-macos-arm64-only
       # The pod bundles packages/torrserver_flutter/macos/bin/torrserver. Its own
       # install script makes that file too, but CocoaPods does not promise to run
-      # it for a plugin, so it is made here first: the two builds in binaries/
-      # joined into one that runs on Intel and Apple silicon Macs.
+      # it for a plugin, so it is made here first: the Apple silicon build in binaries/.
       - name: Prepare the torrent engine
         run: |
           B=packages/torrserver_flutter/binaries
           D=packages/torrserver_flutter/macos/bin
-          if [ -f "$B/torrserver-darwin-arm64.tar.gz" ] && [ -f "$B/torrserver-darwin-amd64.tar.gz" ]; then
+          if [ -f "$B/torrserver-darwin-arm64.tar.gz" ]; then
             mkdir -p "$D/parts"
             tar -xzf "$B/torrserver-darwin-arm64.tar.gz" -C "$D/parts"
-            tar -xzf "$B/torrserver-darwin-amd64.tar.gz" -C "$D/parts"
-            lipo -create "$D/parts/torrserver-darwin-arm64" "$D/parts/torrserver-darwin-amd64" -output "$D/torrserver"
+            mv "$D/parts/torrserver-darwin-arm64" "$D/torrserver"
             rm -rf "$D/parts"
             chmod 755 "$D/torrserver"
             codesign --force --sign - "$D/torrserver"
@@ -310,13 +311,6 @@ jobs:
           else
             echo "::warning::No macOS engine archives in $B: the pod's own download is the fallback."
           fi
-      # whisper.cpp (speech to words, for automatic subtitle sync): only its submodule (llama.cpp
-      # is not built for Apple), built for Intel and Apple silicon into the vyse_whisper pod's
-      # library before CocoaPods first looks at the pods (packages/vyse_whisper)
-      - name: Build whisper.cpp
-        run: |
-          git submodule update --init --depth 1 third_party/whisper.cpp
-          bash packages/vyse_whisper/tool/build_apple.sh macos packages/vyse_whisper/darwin/VyseWhisper.xcframework
       # The server settings (the account server, the update addresses): the SERVER_CONFIG secret
       # (lib/data/server_config.dart in base64) when there is one, else the repository's
       # server_config.example.dart (no built-in account server, each device picks its own;
@@ -333,73 +327,72 @@ jobs:
           fi
           grep -q updateListAddresses lib/data/server_config.dart
       - run: flutter pub get
+      # Swift Package Manager's shared clones (mpv-build and the plugins' packages), kept between
+      # runs; they change with the pinned mpv-build revision (the Xcode project) and the plugins
+      # (pubspec.lock)
+      - uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/org.swift.swiftpm
+          key: swiftpm-macos-${{ hashFiles('macos/Runner.xcodeproj/project.pbxproj', 'pubspec.lock') }}
+          restore-keys: swiftpm-macos-
       # flutter build passes -skipPackageUpdates, so MPVKit has to be fetched first.
       - name: Resolve Swift packages (MPVKit)
         run: |
           flutter build macos --config-only --release
           xcodebuild -resolvePackageDependencies -workspace macos/Runner.xcworkspace -scheme Runner
       - run: flutter build macos --release
-      # whisper.cpp where the app's Dart looks for it: the six functions of its bridge exported by
-      # vyse_whisper.framework, which the app loads at start (packages/vyse_whisper/tool/check_app.sh);
-      # then the app itself is started and asked (lib/core/selftest.dart, VYSE_SELFTEST=whisper):
-      # as built (in its sandbox), then a copy without the sandbox, so it can read whisper.cpp's
-      # empty test model and listen with it (whisper.cpp's code runs, not just its names)
-      - name: Check whisper.cpp is in the app
+      # The app itself is started and asked (lib/core/selftest.dart, VYSE_SELFTEST=start), as
+      # built, in its sandbox: the program, its libraries and the Flutter engine load and its Dart
+      # runs. The app reports and quits.
+      # Only on an Apple silicon runner: the Intel one cannot start an Apple silicon app (Rosetta
+      # only goes the other way), so on macos-26-intel this check is skipped.
+      - name: Check the app starts
+        if: ${{ runner.arch == 'ARM64' }}
         run: |
-          APP=build/macos/Build/Products/Release/VyseTV.app
-          bash packages/vyse_whisper/tool/check_app.sh "$APP"
-          selftest() {
-            local app="$1" log="$2"; shift 2
-            set +e
-            # (five minutes at most: a check that hangs fails)
-            env VYSE_SELFTEST=whisper "$@" perl -e 'alarm shift; exec @ARGV' 300 "$app/Contents/MacOS/VyseTV" > "$log" 2>&1
-            local status=$?
-            set -e
-            grep '^VYSE_SELFTEST' "$log" || true
-            if [ "$status" != 0 ] || ! grep -q '^VYSE_SELFTEST passed' "$log"; then
-              echo "::error::the app's whisper.cpp check failed (exit $status); the last of its output:"
-              tail -n 60 "$log"
-              return 1
-            fi
-          }
-          mkdir -p build/selftest
-          selftest "$APP" build/selftest/whisper.log
-          rm -rf build/selftest/VyseTV.app
-          cp -R "$APP" build/selftest/
-          codesign --force --sign - build/selftest/VyseTV.app
-          selftest build/selftest/VyseTV.app build/selftest/whisper-model.log \
-            VYSE_SELFTEST_MODEL="$PWD/third_party/whisper.cpp/models/for-tests-ggml-tiny.bin"
-          rm -rf build/selftest/VyseTV.app
+          APP=build/macos/Build/Products/Release/Bijou.app
+          set +e
+          # (five minutes at most: a check that hangs fails)
+          env VYSE_SELFTEST=start perl -e 'alarm shift; exec @ARGV' 300 "$APP/Contents/MacOS/Bijou" > selftest.log 2>&1
+          status=$?
+          set -e
+          grep '^VYSE_SELFTEST' selftest.log || true
+          if [ "$status" != 0 ] || ! grep -q '^VYSE_SELFTEST passed' selftest.log; then
+            echo "::error::the app did not start (exit $status); the last of its output:"
+            tail -n 60 selftest.log
+            exit 1
+          fi
       - name: Check the torrent engine
         run: |
-          E=$(find build/macos/Build/Products/Release/VyseTV.app -name torrserver -type f -size +1000k | head -1)
+          E=$(find build/macos/Build/Products/Release/Bijou.app -name torrserver -type f -size +1000k | head -1)
           if [ -n "$E" ]; then
             echo "Torrent engine bundled: $E"
             lipo -info "$E"
           else
             echo "::warning::The torrent engine is not inside the app (it would be fetched on first use)."
           fi
-      # The app itself has to hold both kinds of code, or it only starts on one
-      # kind of Mac. Anything inside it built for one kind only is listed.
-      - name: Check it runs on Intel and Apple silicon
+      # Everything inside the app has to hold Apple silicon code, or it does not start (or that
+      # part fails). The main program missing it stops the build; anything else is listed.
+      - name: Check it runs on Apple silicon
         run: |
-          APP=build/macos/Build/Products/Release/VyseTV.app
-          MAIN="$APP/Contents/MacOS/VyseTV"
+          APP=build/macos/Build/Products/Release/Bijou.app
+          MAIN="$APP/Contents/MacOS/Bijou"
           archs=$(lipo -archs "$MAIN")
-          echo "VyseTV: $archs"
-          case "$archs" in *x86_64*arm64*|*arm64*x86_64*) ;; *) echo "::error::The app is built for '$archs' only, not for both Intel and Apple silicon."; exit 1 ;; esac
+          echo "Bijou: $archs"
+          case " $archs " in *" arm64 "*) ;; *) echo "::error::The app is built for '$archs', not for Apple silicon."; exit 1 ;; esac
           find "$APP/Contents" -type f \( -name '*.dylib' -o -perm +111 \) | while read -r f; do
             a=$(lipo -archs "$f" 2>/dev/null) || continue
-            case "$a" in *x86_64*arm64*|*arm64*x86_64*) ;; *) echo "::warning::Built for '$a' only: ${f#"$APP"/}" ;; esac
+            case " $a " in *" arm64 "*) ;; *) echo "::warning::No Apple silicon code ('$a' only): ${f#"$APP"/}" ;; esac
           done
       # upload-artifact breaks the symlinks and executable bits inside an .app,
       # so it travels inside a disk image (upstream's packaging).
+      # ULFO (LZFSE) rather than ULMO (LZMA): a somewhat larger image, made in a fraction of the
+      # time (LZMA took about three and a half minutes on the Intel runner)
       - name: Make the disk image
         run: |
           mkdir -p dmg-staging
-          cp -R build/macos/Build/Products/Release/VyseTV.app dmg-staging/
+          cp -R build/macos/Build/Products/Release/Bijou.app dmg-staging/
           ln -s /Applications dmg-staging/Applications
-          hdiutil create -format ULMO -srcfolder dmg-staging -volname "VyseTV" VyseTV-macos.dmg
+          hdiutil create -format ULFO -srcfolder dmg-staging -volname "Bijou" VyseTV-macos.dmg
       - uses: actions/upload-artifact@v4
         with:
           name: vysetv-macos
@@ -430,12 +423,6 @@ jobs:
           unzip -q packages/vyse_usenet/binaries/vyse-usenet-ios-arm64.xcframework.zip -d packages/vyse_usenet/ios/
           plutil -p packages/vyse_usenet/ios/VyseUsenet-ios.xcframework/Info.plist | grep -E 'LibraryIdentifier|SupportedPlatform'
           nm -gU packages/vyse_usenet/ios/VyseUsenet-ios.xcframework/ios-arm64/libvyse_usenet.a 2>/dev/null | grep -E ' T _(TorrServer|VyseUsenet)Start$' | sort -u
-      # whisper.cpp (speech to words, for automatic subtitle sync): only its submodule, built into
-      # the vyse_whisper pod's library before CocoaPods first looks at the pods (packages/vyse_whisper)
-      - name: Build whisper.cpp
-        run: |
-          git submodule update --init --depth 1 third_party/whisper.cpp
-          bash packages/vyse_whisper/tool/build_apple.sh ios packages/vyse_whisper/darwin/VyseWhisper.xcframework
       # The server settings (the account server, the update addresses): the SERVER_CONFIG secret
       # (lib/data/server_config.dart in base64) when there is one, else the repository's
       # server_config.example.dart (no built-in account server, each device picks its own;
@@ -460,10 +447,6 @@ jobs:
       # One Go runtime in the whole app, holding both engines (two crashed 1.0.4 at launch)
       - name: Check the engines
         run: bash packages/vyse_usenet/tool/one_go_runtime.sh build/ios/iphoneos/Runner.app
-      # whisper.cpp where the app's Dart looks for it: the six functions of its bridge exported by
-      # vyse_whisper.framework, which the app loads at start (nothing here can start an iPhone build)
-      - name: Check whisper.cpp is in the app
-        run: bash packages/vyse_whisper/tool/check_app.sh build/ios/iphoneos/Runner.app
       - name: Package an unsigned .ipa
         run: |
           mkdir -p Payload
@@ -536,31 +519,6 @@ jobs:
             echo "keyPassword=${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}"
           } > android/key.properties
       - run: flutter build apk --release --split-per-abi
-      # whisper.cpp (speech to words, for automatic subtitle sync): the bridge's functions exported
-      # by libvysetv_llama.so, where the app's Dart looks (lib/data/subtitles/whisper_sync.dart).
-      # 64-bit ARM phones must have it; an APK that carries the library must export them all.
-      - name: Check whisper.cpp is in the app
-        run: |
-          bad=0
-          for apk in build/app/outputs/flutter-apk/app-*-release.apk; do
-            abi="$(basename "$apk" | sed -E 's/^app-(.*)-release\.apk$/\1/')"
-            rm -f /tmp/llama.so
-            if ! unzip -p "$apk" "lib/$abi/libvysetv_llama.so" > /tmp/llama.so 2>/dev/null || [ ! -s /tmp/llama.so ]; then
-              if [ "$abi" = arm64-v8a ]; then echo "::error::$abi: no libvysetv_llama.so"; bad=1; else echo "::warning::$abi: no libvysetv_llama.so (no Whisper there)"; fi
-              continue
-            fi
-            syms="$(readelf -W --dyn-syms /tmp/llama.so)"
-            missing=""
-            for s in vysetv_whisper_open vysetv_whisper_close vysetv_whisper_abort vysetv_whisper_transcribe vysetv_whisper_free vysetv_vad_probs; do
-              grep -q -E "FUNC +GLOBAL +DEFAULT +[0-9]+ $s\$" <<< "$syms" || missing="$missing $s"
-            done
-            if [ -n "$missing" ]; then
-              echo "::error::$abi: libvysetv_llama.so lacks$missing"; bad=1
-            else
-              echo "$abi: libvysetv_llama.so exports the bridge's six functions ($(( $(stat -c%s /tmp/llama.so) / 1048576 )) MB)"
-            fi
-          done
-          exit "$bad"
       - uses: actions/upload-artifact@v4
         with:
           name: vysetv-android
@@ -772,12 +730,6 @@ jobs:
           unzip -q packages/vyse_usenet/binaries/vyse-usenet-tvos-arm64.xcframework.zip -d tvos/Frameworks
           plutil -p tvos/Frameworks/VyseUsenet-tvos.xcframework/Info.plist | grep -E 'LibraryIdentifier|SupportedPlatform'
           nm -gU tvos/Frameworks/VyseUsenet-tvos.xcframework/tvos-arm64/libvyse_usenet.a 2>/dev/null | grep -E ' T _(TorrServer|VyseUsenet)Start$' | sort -u
-      # whisper.cpp (speech to words, for automatic subtitle sync): only its submodule, built into
-      # the library the project links into the app's program (packages/vyse_whisper)
-      - name: Build whisper.cpp
-        run: |
-          git submodule update --init --depth 1 third_party/whisper.cpp
-          bash packages/vyse_whisper/tool/build_apple.sh tvos tvos/Frameworks/VyseWhisper.xcframework
       - name: Fetch the Flutter engine for tvOS
         run: |
           # (Flutter's own iPhone tools: the Dart compiler for the TV where the engine's cannot run)
@@ -837,9 +789,6 @@ jobs:
           otool -L "$APP/Runner" | head -n 30
           # one Go runtime in the whole app, holding both engines
           bash packages/vyse_usenet/tool/one_go_runtime.sh "$APP"
-          # whisper.cpp where the app's Dart looks for it: the six functions of its bridge exported
-          # by the app's own program (the start test asks the app itself, on the simulator)
-          bash packages/vyse_whisper/tool/check_app.sh "$APP"
       - name: Package an unsigned .ipa
         run: |
           rm -rf Payload && mkdir -p Payload
@@ -904,10 +853,6 @@ jobs:
           rm -rf tvos/Frameworks && mkdir -p tvos/Frameworks
           unzip -q build/engine-sim/VyseUsenet-tvos-simulator.xcframework.zip -d tvos/Frameworks
           plutil -p tvos/Frameworks/VyseUsenet-tvos.xcframework/Info.plist | grep -E 'LibraryIdentifier|SupportedPlatform'
-      - name: Build whisper.cpp for the simulator
-        run: |
-          git submodule update --init --depth 1 third_party/whisper.cpp
-          bash packages/vyse_whisper/tool/build_apple.sh tvos-sim tvos/Frameworks/VyseWhisper.xcframework
       - name: Fetch the Flutter engine for tvOS
         run: |
           bash tvos/scripts/fetch_engine.sh
@@ -942,7 +887,6 @@ jobs:
           APP=build/tvos-sim-derived/Build/Products/Debug-appletvsimulator/Runner.app
           ls -la "$APP" "$APP/Frameworks"
           bash packages/vyse_usenet/tool/one_go_runtime.sh "$APP"
-          bash packages/vyse_whisper/tool/check_app.sh "$APP"
       # A simulated Apple TV of the newest tvOS this Mac has (fetched if it has none)
       - name: Start a simulated Apple TV
         run: |
@@ -1021,31 +965,6 @@ jobs:
             echo "VyseTV started on the simulated Apple TV and was still running after 90 s."
           else
             echo "::error::VyseTV did not stay up on the simulated Apple TV (see the output above and the crash reports)."
-            exit 1
-          fi
-      # whisper.cpp, asked of the app itself (lib/core/selftest.dart): its bridge's functions found
-      # the way the app's Dart looks for them, then whisper.cpp's empty test model (put in the app's
-      # own folder) loaded and listening to two seconds of silence. The app reports and quits.
-      - name: Ask the app for whisper.cpp
-        run: |
-          APP=build/tvos-sim-derived/Build/Products/Debug-appletvsimulator/Runner.app
-          OUT="$PWD/build/tvos-start"
-          BUNDLE="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")"
-          xcrun simctl terminate "$UDID" "$BUNDLE" 2>/dev/null || true
-          DATA="$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)"
-          mkdir -p "$DATA/tmp"
-          cp third_party/whisper.cpp/models/for-tests-ggml-tiny.bin "$DATA/tmp/whisper-test.bin"
-          SIMCTL_CHILD_VYSE_SELFTEST=whisper SIMCTL_CHILD_VYSE_SELFTEST_MODEL="$DATA/tmp/whisper-test.bin" \
-            xcrun simctl launch --stdout="$OUT/selftest.log" --stderr="$OUT/selftest-stderr.log" "$UDID" "$BUNDLE"
-          # (five minutes at most)
-          for _ in $(seq 1 150); do
-            grep -q -E '^VYSE_SELFTEST (passed|failed)' "$OUT/selftest.log" 2>/dev/null && break
-            sleep 2
-          done
-          grep '^VYSE_SELFTEST' "$OUT/selftest.log" || true
-          if ! grep -q '^VYSE_SELFTEST passed' "$OUT/selftest.log" 2>/dev/null; then
-            echo "::error::the app's whisper.cpp check did not pass on the simulated Apple TV; the last of its output:"
-            tail -n 80 "$OUT/selftest.log" "$OUT/selftest-stderr.log" 2>/dev/null || true
             exit 1
           fi
       - uses: actions/upload-artifact@v4

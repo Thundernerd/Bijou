@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/account/account_sync.dart';
-import '../../data/subtitles/whisper_sync.dart' show WhisperModel, WhisperModels, whisperOffered;
 import '../../data/sources/addons.dart';
 import '../../data/sources/plugins/js_plugins.dart' show PluginEntry, PluginLog, PluginRepoInfo, PluginRepos;
 import '../../data/sources/plugins/plugin_catalogs.dart' show PluginCatalogs;
@@ -630,67 +629,6 @@ class _Row extends StatelessWidget {
         if (below != null) ...[const SizedBox(height: 14), below!],
       ],
     ),
-  );
-}
-
-/// Settings > Subtitles > Timing: sync by the words spoken (Whisper, on this device). On
-/// downloads the speech model once (its progress under the title); off removes it.
-class _SyncByWordsRow extends StatefulWidget {
-  const _SyncByWordsRow();
-
-  @override
-  State<_SyncByWordsRow> createState() => _SyncByWordsRowState();
-}
-
-class _SyncByWordsRowState extends State<_SyncByWordsRow> {
-  final _models = WhisperModels.instance;
-
-  @override
-  void initState() {
-    super.initState();
-    // (a model that went missing turns it off: there is nothing to listen with)
-    unawaited(_models.find().then((path) {
-      if (path == null && _models.progress.value == null && AppSettings.subtitleSyncAi.value) AppSettings.subtitleSyncAi.set(false);
-    }));
-  }
-
-  Future<void> _set(bool on) async {
-    if (!on) {
-      _models.cancel();
-      AppSettings.subtitleSyncAi.set(false);
-      await _models.delete();
-      return;
-    }
-    AppSettings.subtitleSyncAi.set(true);
-    if (!await _models.download()) AppSettings.subtitleSyncAi.set(false);
-  }
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([AppSettings.subtitleSyncAi, _models.progress, _models.status, _models.ready]),
-    builder: (context, _) {
-      final model = WhisperModel.forDevice;
-      final busy = _models.progress.value != null;
-      final note = _models.status.value ??
-          (_models.ready.value != null
-              ? 'Speech model on this device (${model.size}). Turn off to remove it'
-              : 'Hears the words spoken and matches them to the lines: exact, even under music. Downloads a ${model.size} speech model once; it runs on this device');
-      return _Row(
-        title: 'Recognise the words spoken',
-        subtitle: busy ? null : note,
-        subtitleWidget: busy
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(note, style: TextStyle(fontSize: 12.5, color: VyseColors.textDim)),
-                  const SizedBox(height: 6),
-                  LinearProgressIndicator(value: _models.progress.value, minHeight: 3),
-                ],
-              )
-            : null,
-        trailing: _Switch(value: AppSettings.subtitleSyncAi.value, onChanged: (v) => unawaited(_set(v))),
-      );
-    },
   );
 }
 
@@ -2876,7 +2814,6 @@ class _SubtitlesTab extends StatelessWidget {
             subtitle: "Lines downloaded subtitles up with the video's own, or with the voices in it",
             trailing: _Toggle(AppSettings.autoSyncSubtitles),
           ),
-          if (whisperOffered) const _SyncByWordsRow(),
         ],
       ),
       _Section(
