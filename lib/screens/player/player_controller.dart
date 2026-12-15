@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import '../../core/logs/sub_log.dart';
 import '../../data/app_settings.dart';
 import '../../data/anime/anilist.dart' show AnimeTarget;
 import '../../data/playback/outside_play.dart';
@@ -15,8 +17,10 @@ import '../../data/sources/regions.dart';
 import '../../data/sources/sources.dart';
 import '../../data/sources/torrents.dart';
 import '../../data/catalog/tmdb.dart' hide Video;
+import '../../data/subtitles/subtitles.dart' as sub;
 import '../../mpv/mpv.dart' as pz;
 import 'player_page.dart' show PlayerEpisode;
+import 'subtitle_sync_panel.dart' show SyncCue;
 
 /// What a player is doing, kept apart from how it is drawn: the engine and the video it has
 /// open (how far in, how long, whether it is playing or loading, what went wrong). The page
@@ -377,6 +381,280 @@ class PlayerController extends ChangeNotifier {
   bool get reopening => reopens > 0;
 
   Duration get offsetDur => Duration(milliseconds: (offset * 1000).round());
+
+
+  // ── tracks: the sound, and the subtitles (the menus' lists and what is on) ──
+
+  List<pz.AudioTrack> audioTracks = const [];
+  pz.AudioTrack? audioNow;
+
+  /// The sound picked in the Audio menu while watching, by its name; it comes before Settings >
+  /// Playback > Audio language for the rest of this sitting.
+  String? audioWanted;
+  int audioSetFor = -1; // the load whose sound was already put on the language wanted
+
+  List<sub.SubtitleTrack> subtitleTracks = [];
+  List<sub.SubtitleTrack> builtIn = const []; // inside the video file, and files in the torrent
+  String? embeddedSid; // a track inside the video file is showing (mpv's id for it)
+  bool subsChosen = false; // picked by hand: built-in tracks arriving later don't take over
+  sub.SubtitleTrack? activeSubTrack;
+  sub.SubtitleTrack? secondarySubTrack;
+  String? secondarySubPath;
+  String? subPath; // the subtitle in use, as a file mpv loads with every open
+  double subOffset = 0; // seconds added to subtitle times
+  String subtitle =AppSettings.subtitlesEnabled ? AppSettings.subtitleLanguage.value : 'Off';
+  List<SyncCue> cues = const []; // lines of the subtitle in use, for the sync panel
+  bool subsLoading = true;
+  List<sub.SubtitleTrack> addonSubs = const []; // your subtitle addons' files for this video
+  List<sub.SubtitleTrack> siteSubs = const []; // anime: the subtitle sites', by the episode's place on TMDB
+  int? siteSubsFor; // the load they were asked for (once each)
+  final subFailed = <String>{}; // subtitle links that wouldn't load for this video
+  final subCache = <String, String>{};
+
+  /// The subtitle you had when you left this film or episode, to put back (WatchEntry.subtitle).
+  Map<String, dynamic>? restoreSub;
+
+  int subsPicked = -1; // the load whose subtitle was picked automatically
+  int subSeq = 0; // the newest pick; an older one that finishes late is dropped
+  String? subRetried; // the subtitle file Media3 was handed a second time (never a third)
+  int subLooks = 0; // times Media3 was looked at again for the file just picked, while it reloaded
+  (String, String)? rePick; // a built-in subtitle to find again after Media3 handed over to mpv
+  Timer? subCheckTimer;
+  double? autoOffset; // the delay it set last (the next file may be timed too); null once you set one
+  String? autoOffsetFor; // the subtitle (its link) that delay was worked out for
+
+
+  /// Puts the sound on the language wanted ([audioWanted], or Settings > Playback > Audio
+  /// language) once a load's tracks are known, when the video has it and isn't on it already.
+  void audioByLanguage(List<pz.AudioTrack> audio) {
+    final want = audioWanted ?? AppSettings.audioLanguage.value;
+    if (want.isEmpty || audio.length < 2 || audioSetFor == openSeq) return;
+    final seq = openSeq;
+    final match = audio.where((t) => audioName(t) == want).firstOrNull ??
+        audio.where((t) => (t.title ?? '').toLowerCase().contains(want.toLowerCase())).firstOrNull;
+    if (match == null) return;
+    audioSetFor = seq;
+    // (after the track the file starts on is reported, so the change isn't undone by it)
+    Timer(const Duration(milliseconds: 250), () {
+      if (_disposed || seq != openSeq || audioNow?.id == match.id) return;
+      unawaited(player.selectAudioTrack(match).catchError((Object _) {}));
+    });
+  }
+
+  String audioName(pz.AudioTrack t) {
+    final lang = t.language;
+    if (lang != null && lang.isNotEmpty && lang != 'und') return sub.languageName(lang);
+    final title = t.title;
+    if (title != null && title.isNotEmpty) return title;
+    return 'Track ${t.id}';
+  }
+
+  String audioInfo(pz.AudioTrack t, {required bool single}) {
+    final ch = t.channels;
+    return [
+      if (t.title != null && t.title!.isNotEmpty && t.title != audioName(t)) t.title!,
+      switch (ch) { 1 => 'Mono', 2 => 'Stereo', 6 => '5.1', 8 => '7.1', null => null, _ => '$ch channels' },
+      if (t.codec != null && t.codec!.isNotEmpty) t.codec!.toUpperCase(),
+      if (single) 'the only audio on this server',
+    ].whereType<String>().join(' · ');
+  }
+
+  /// A subtitle track inside the video file, as the list names it: `mpv-sid:3` (mpv's number
+  /// for it), `exo-sid:3_0` (Media3's) or `lgs-sid:tv:0` (an LG TV's). All three are as long:
+  /// what follows the first eight characters is the engine's own id.
+  static bool isBuiltIn(String url) => url.startsWith('mpv-sid:') || url.startsWith('exo-sid:') || url.startsWith('lgs-sid:');
+
+  /// It came with the video: a track inside its file, or a subtitle file in its torrent. Made for
+  /// this very video, so it is in time as it is and the automatic sync never touches it.
+  static bool cameWithVideo(sub.SubtitleTrack? t) => t != null && (t.provider == 'Built in' || isBuiltIn(t.url));
+
+  String get sidPrefix => tvPlayer ? 'lgs-sid:' : (media3 ? 'exo-sid:' : 'mpv-sid:');
+
+  /// The subtitle file the video engine is handed, as it was downloaded. [second]: the second
+  /// subtitle of two, kept in a file of its own.
+  Future<String> writeSub(sub.SubtitleTrack track, String content, {bool second = false}) async {
+    final dir = Directory('${Directory.systemTemp.path}${Platform.pathSeparator}vyse_subs');
+    await dir.create(recursive: true);
+    final ext = content.trimLeft().startsWith('WEBVTT') ? 'vtt' : (content.contains('[Script Info]') ? 'ass' : 'srt');
+    final lang = track.lang.split('-').first.toLowerCase().replaceAll(RegExp('[^a-z]'), '');
+    final file = File('${dir.path}${Platform.pathSeparator}${track.url.hashCode.toUnsigned(32)}${lang.length >= 2 && lang.length <= 3 ? '.$lang' : ''}${second ? '.2' : ''}.$ext');
+    await file.writeAsString(content);
+    return file.path;
+  }
+
+  /// A subtitle file of ours, the way Media3 is handed one.
+  pz.SubtitleTrack subFile(String path) => pz.SubtitleTrack.uri(
+    Uri.file(path).toString(),
+    title: activeSubTrack?.language,
+    language: RegExp(r'\.([a-z]{2,3})\.\w+$').firstMatch(path)?[1],
+    isDefault: true,
+  );
+
+  /// [tracks] with the playing link's own subtitle files first (made
+  /// for that very stream), in place of any other link's.
+  List<sub.SubtitleTrack> withStreamSubs(List<sub.SubtitleTrack> tracks) {
+    final own = sources.isEmpty || source >= sources.length ? const <sub.SubtitleTrack>[] : sources[source].subtitles;
+    final rest = tracks.where((t) => !sub.fromStream(t));
+    if (own.isEmpty && rest.length == tracks.length) return tracks;
+    return [...own, ...rest];
+  }
+
+  /// What to remember with your progress: the subtitle on, "off" if you turned them off, or null
+  /// when nothing was chosen (Settings decides next time).
+  Map<String, dynamic>? get subMemo {
+    final t = activeSubTrack;
+    if (t != null) {
+      return {
+        'id': t.id,
+        'provider': t.provider,
+        'lang': t.lang,
+        'language': t.language,
+        'release': t.release,
+        'url': t.url,
+        'format': t.format,
+        if (t.translated) 'translated': true,
+        // the timing is the automatic sync's, not yours (see _loadAndPlay)
+        if (autoOffset != null && autoOffset == subOffset) 'autoSync': true,
+      };
+    }
+    return subsChosen ? const {'off': true} : null;
+  }
+
+  /// What mpv has for subtitles, written to the log; and if the file you picked isn't the one
+  /// selected (a reload can leave another track on, or none), it's put back.
+  Future<void> checkSubs(String why, {bool retried = false}) async {
+    if (notMpv) return checkSubsMedia3(why);
+    final mpv = player;
+    final path = subPath;
+    String norm(String x) => x.replaceAll('\\', '/').toLowerCase();
+    try {
+      Future<String> get(String name) async => (await mpv.getProperty(name)) ?? '';
+      final n = int.tryParse(await get('track-list/count')) ?? 0;
+      final rows = <String>[];
+      String? ours;
+      var oursOn = false;
+      for (var i = 0; i < n; i++) {
+        if (await get('track-list/$i/type') != 'sub') continue;
+        final id = await get('track-list/$i/id');
+        final ext = await get('track-list/$i/external') == 'yes';
+        final file = await get('track-list/$i/external-filename');
+        final on = await get('track-list/$i/selected') == 'yes';
+        final lang = await get('track-list/$i/lang');
+        final codec = await get('track-list/$i/codec');
+        final def = await get('track-list/$i/default') == 'yes';
+        rows.add('#$id${on ? '(on)' : ''} ${ext ? 'file ${file.split(RegExp(r'[\\/]')).last}' : 'in-stream${def ? ' default' : ''}'} $lang $codec');
+        if (path != null && ext && norm(file) == norm(path)) {
+          ours = id;
+          if (on) oursOn = true;
+        }
+      }
+      SubLog.line('CHECK ($why): sid=${await get('sid')} sub-delay=${await get('sub-delay')} visible=${await get('sub-visibility')} '
+          'offset=${offset} yours=$subOffset · ${rows.isEmpty ? 'no subtitle tracks' : rows.join(' | ')}');
+      if (embeddedSid != null) {
+        if (await get('sid') != embeddedSid) {
+          SubLog.line('  FIX: built-in #$embeddedSid was not on, selecting it');
+          await mpv.setProperty('sid', embeddedSid!);
+        }
+        return;
+      }
+      if (path == null) return;
+      if (ours == null) {
+        // mpv may still be loading it with the video: look again before adding a second copy
+        if (!retried) {
+          subCheckTimer?.cancel();
+          subCheckTimer = Timer(const Duration(milliseconds: 1500), () => checkSubs('look again', retried: true));
+          return;
+        }
+        SubLog.line('  FIX: your subtitle file was not loaded, adding it again');
+        await mpv.command(['sub-add', path, 'select']);
+      } else if (!oursOn) {
+        SubLog.line('  FIX: your subtitle file was loaded but not on, selecting #$ours');
+        await mpv.setProperty('sid', ours);
+      }
+    } catch (e) {
+      SubLog.line('CHECK ($why) failed: $e');
+    }
+  }
+
+  /// The same check on a Media3 player, through what it reports itself: the track that should
+  /// be on is on, and with subtitles off nothing is (Media3 turns a file's default track on by
+  /// itself).
+  Future<void> checkSubsMedia3(String why) async {
+    try {
+      final tracks = player.state.tracks.subtitle;
+      final on = player.state.track.subtitle;
+      final onId = on == null || on.id == 'no' ? null : on.id;
+      SubLog.line('CHECK ($why, ${tvPlayer ? 'the TV' : 'Media3'}${player.mpvCore ? ' on mpv' : ''}): on=${onId ?? '-'} yours=${embeddedSid ?? subPath?.split(Platform.pathSeparator).last ?? '-'} '
+          '· ${tracks.isEmpty ? 'no subtitle tracks' : tracks.map((t) => '#${t.id}${t.isExternal ? ' file' : ''} ${t.language ?? ''}').join(' | ')}');
+      final sid = embeddedSid;
+      if (sid != null) {
+        final t = tracks.where((x) => x.id == sid).firstOrNull;
+        if (t != null && onId != sid) await player.selectSubtitleTrack(t);
+        return;
+      }
+      final path = subPath;
+      if (path == null) {
+        if (onId != null && activeSubTrack == null) await player.selectSubtitleTrack(pz.SubtitleTrack.off);
+        return;
+      }
+      if (tracks.isEmpty && player.state.tracks.audio.isEmpty) return; // nothing is loaded yet
+      final uri = Uri.file(path).toString();
+      final name = path.split(Platform.pathSeparator).last;
+      final ours = tracks.where((x) => x.isExternal && (x.uri == uri || (x.uri ?? '').endsWith(name))).firstOrNull;
+      if (ours != null) {
+        // (an earlier file can still be attached, and Media3 may have put that one on)
+        if (ours.id != onId) await player.selectSubtitleTrack(ours);
+      } else if (why == 'after pick' || (buffering && subLooks < 8)) {
+        // Media3 is preparing the video again with the file, and still lists the tracks from
+        // before: look once that has had time, and again while the video is still loading (a TV
+        // reloading slowly isn't a file that failed: handing it over again then started yet
+        // another reload). (Handing it over again now, as this did, spent the one retry before
+        // there was anything to retry.)
+        subLooks++;
+        subCheckTimer?.cancel();
+        subCheckTimer = Timer(const Duration(milliseconds: 2500), () => checkSubs('look again'));
+      } else if (subRetried != path) {
+        subRetried = path;
+        SubLog.line('  FIX: your subtitle file was not loaded, handing it over again');
+        await player.addSubtitleFile(Uri.file(path).toString(), title: activeSubTrack?.language, language: activeSubTrack?.lang);
+      }
+    } catch (e) {
+      SubLog.line('CHECK ($why) failed: $e');
+    }
+  }
+
+  /// Removes subtitle files mpv still holds from earlier picks (and second copies of [keep]).
+  Future<void> dropOtherSubs(String keep) async {
+    final mpv = player;
+    String norm(String x) => x.replaceAll('\\', '/').toLowerCase();
+    try {
+      Future<String> get(String name) async => (await mpv.getProperty(name)) ?? '';
+      final n = int.tryParse(await get('track-list/count')) ?? 0;
+      final drop = <String>[];
+      var kept = false;
+      final keepSec = secondarySubPath == null ? null : norm(secondarySubPath!);
+      for (var i = 0; i < n; i++) {
+        if (await get('track-list/$i/type') != 'sub' || await get('track-list/$i/external') != 'yes') continue;
+        final id = await get('track-list/$i/id');
+        final fileNorm = norm(await get('track-list/$i/external-filename'));
+        final mine = fileNorm == norm(keep) || (keepSec != null && fileNorm == keepSec);
+        final on = await get('track-list/$i/selected') == 'yes';
+        if (mine && (!kept || on) && !drop.contains(id)) {
+          kept = true;
+          continue;
+        }
+        drop.add(id);
+      }
+      for (final id in drop) {
+        await mpv.command(['sub-remove', id]);
+      }
+      if (drop.isNotEmpty) SubLog.line('  removed old subtitle tracks ${drop.map((d) => '#$d').join(', ')}');
+    } catch (e) {
+      SubLog.line('  removing old tracks failed: $e');
+    }
+  }
+
+  static String secs(Duration d) => '${(d.inMilliseconds / 1000).toStringAsFixed(2)}s';
 
 
   /// Lets go of the engine. The page calls it from its own dispose, where it let go of it before.
