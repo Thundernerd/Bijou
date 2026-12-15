@@ -102,6 +102,8 @@ void main() {
               '#EXT-X-STREAM-INF:BANDWIDTH=3000000,RESOLUTION=1280x720\nv720.m3u8\n');
         case '/film/v2160.m3u8' || '/film/v1080.m3u8' || '/film/v720.m3u8':
           res.write(_media(fmp4: true));
+        case '/dash/film.mpd': // (an fMP4 playlist, as the relay makes of a DASH manifest)
+          res.write(_media(fmp4: true));
         case '/ts/film.m3u8':
           res.write(_media(fmp4: false));
         default:
@@ -264,6 +266,27 @@ void main() {
       expect(l.media.uri, contains('from=30.000'));
       expect(l.media.start, isNull, reason: 'the trimmed playlist begins right there');
       expect(l.offset, const Duration(seconds: 30));
+    });
+
+    test('a plain file picked after a trimmed fMP4 one: opened whole, from the film\'s start', () async {
+      final src = StreamSource(
+        url: '$base/dash/film.mpd',
+        server: 'test',
+        quality: '',
+        referrer: '',
+        userAgent: '',
+        hls: false,
+        qualities: [(label: '1080p', url: '$base/dash/film.mpd'), (label: '720p', url: 'http://files.test/film-720.mp4')],
+      );
+      await host.opener.open(src, at: const Duration(seconds: 40));
+      expect(host.loads.last.offset, const Duration(seconds: 36));
+      host.position = const Duration(seconds: 40);
+      await host.opener.pickQuality(1);
+      final l = host.loads.last;
+      expect(l.media.uri, 'http://files.test/film-720.mp4');
+      expect(l.media.start, const Duration(seconds: 40));
+      expect(l.offset, Duration.zero, reason: 'the bar would run 36 s ahead');
+      expect(host.opener.fileStart, 0);
     });
 
     test('a picture brought back: MPEG-TS opened again where it is; fMP4 trimmed there', () async {

@@ -430,10 +430,10 @@ class StreamOpener {
     if (p.direct) {
       // another file of the same episode: open it where we are
       host.hold(at);
+      // (the file is whole: it begins at the film's start, whatever a trimmed playlist did)
+      _offset = 0;
       await host.prepare();
-      // (as it always was: the file is whole, but a trimmed playlist's start, if one was
-      // playing, is kept, and the start asked for is in the file's time; see the report)
-      await _load(pz.Media(_playUrl, headers: src.headers, start: at + _offsetDur), play: host.playing);
+      await _load(pz.Media(_playUrl, headers: src.headers, start: at), play: host.playing);
       return;
     }
     final url = _playUrl;
