@@ -29,6 +29,7 @@ import '../../data/playback/playback_failure.dart';
 import '../../data/playback/playback_report.dart';
 import '../../data/playback/player_engine.dart';
 import '../../data/sources/sources.dart';
+import '../../data/sources/source_queue.dart';
 import '../../data/playback/stream_proxy.dart';
 import '../../mpv/mpv.dart' as pz;
 import '../../mpv/support/relay_log.dart';
@@ -122,11 +123,6 @@ Future<void> openAnimePlayer(BuildContext context, Anime a, {int episode = 1, in
     again: again ? LastSource.of(a.media) : null,
   );
 }
-
-/// "Autoplay the best source" is on and there are addons to ask: the Next episode button plays
-/// the best match by your autoplay order. It never starts anything by itself, and opening a
-/// title always shows its sources.
-bool get _playsBest => AppSettings.autoplayBest.value && Addons.streamAddons.isNotEmpty;
 
 typedef _Tab = MenuTab;
 
@@ -1657,8 +1653,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     final id = ++_c.loadId;
     _externalLaunched = false;
     final ep = _c.ep;
-    final viaNext = _c.nextPressed; // only this load: an episode picked in the list isn't "next"
-    _c.nextPressed = false;
+    final viaNext = _c.queue.takeNextPress(); // only this load: an episode picked in the list isn't "next"
     final saved = widget.server != null ? null : WatchProgress.find(widget.media);
     _c.resumeAt = _c.resumeOverride ??
         (saved != null && saved.season == ep?.season && saved.episode == ep?.number && saved.fraction < WatchProgress.finishedAt ? saved.position : null);
@@ -1959,20 +1954,14 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     final now = _c.pick?.stream;
     if (now != null && p.stream.sameAs(now)) return;
     _c.resumeOverride = _c.position.value > const Duration(seconds: 5) ? _c.position.value : null;
-    _c.pick = p;
     // picked by hand: the next episodes follow this one, not the best
-    _c.bestPicked = false;
-    _c.bestRest = const [];
+    _c.queue.handPick(p);
     _switch('Switching to ${p.stream.addon.name}', () {});
     _loadAndPlay();
   }
 
-  void _useBest(List<AddonPick> found) {
-    _c.pick = found.first;
-    _c.bestRest = found.sublist(1);
-    _c.bestPicked = true;
-    _c.bestTries = 0;
-    final s = found.first.stream;
+  /// The best source was chosen for you (by Next): says which.
+  void _sayBest(AddonStream s) {
     showToast(
       context,
       Text(
@@ -1985,29 +1974,16 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     );
   }
 
-  /// The best source didn't play: the next one down your order, a few times over. [like]: the
-  /// quality to keep to ('1080p'), the ones of that size first, then the nearest sizes, each in
-  /// your order.
+  /// What's playing didn't play: the next one down the line ([SourceQueue.next]), a few times
+  /// over. [like]: the quality to keep to ('1080p').
   bool _nextBest(int id, {String? like}) {
     if (!mounted || id != _c.loadId) return false;
-    if ((!_c.autoBest && !AppSettings.autoSourceSwap.value) || _c.bestRest.isEmpty || _c.bestTries >= 4) return false;
-    final candidates = [for (final p in _c.bestRest) if (!ReportedBadStreams.isBad(p.stream)) p];
-    if (candidates.isEmpty) {
-      _c.bestRest = const [];
-      return false;
-    }
-    if (like != null && like.isNotEmpty) {
-      int rank(String q) => const {'4K': 5, '1440p': 4, '1080p': 3, '720p': 2, '480p': 1}[q] ?? 0;
-      final want = rank(like);
-      if (want > 0) {
-        final order = {for (var i = 0; i < candidates.length; i++) candidates[i]: i};
-        int away(AddonPick p) => p.stream.qualityRank == 0 ? 9 : (p.stream.qualityRank - want).abs();
-        candidates.sort((a, b) => away(a) != away(b) ? away(a).compareTo(away(b)) : order[a]!.compareTo(order[b]!));
-      }
-    }
-    _c.bestTries++;
-    _c.pick = candidates.first;
-    _c.bestRest = candidates.sublist(1);
+    return _tryInstead(id, _c.queue.next(like: like));
+  }
+
+  /// Plays [next], lined up by the queue in place of what didn't play. False without one.
+  bool _tryInstead(int id, AddonPick? next) {
+    if (next == null) return false;
     setState(() {
       _c.error = null;
       _c.loadingSources = true;
@@ -2040,20 +2016,13 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
       );
     }
 
-    final pick = _c.pick;
-    if (pick != null) {
+    if (_c.pick != null) {
       if (_c.torrent != null) return false;
-      // a stream picked from the list: the others for this episode, looked up once
-      final ep = _c.ep, key = '${ep?.season}/${ep?.number}';
-      if (_c.bestRest.isEmpty && _c.swapFetchedFor != key) {
-        _c.swapFetchedFor = key;
-        final found = await _c.findBest(ep, like: pick);
-        if (!mounted || id != _c.loadId) return false;
-        bool same(AddonStream a, AddonStream b) => a.url == b.url && a.infoHash == b.infoHash && a.fileIdx == b.fileIdx && a.addon.id == b.addon.id;
-        _c.bestRest = [for (final p in found) if (!same(p.stream, pick.stream)) p];
-      }
+      final ep = _c.ep;
+      final next = await _c.queue.swap(ep?.season, ep?.number, like: like, live: () => mounted && id == _c.loadId);
+      if (!mounted || id != _c.loadId) return false;
       final at = _c.position.value;
-      if (!_nextBest(id, like: like)) return false;
+      if (!_tryInstead(id, next)) return false;
       _c.resumeOverride = stalled && at > const Duration(seconds: 5) ? at : null;
       say();
       return true;
@@ -2063,11 +2032,9 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
 
   void _reportBadCurrentSource() {
     final id = _c.loadId;
-    final currentPick = _c.pick;
-    if (currentPick != null) {
-      ReportedBadStreams.report(currentPick.stream);
+    if (_c.pick != null) {
       _c.resumeOverride = _c.position.value > const Duration(seconds: 5) ? _c.position.value : null;
-      if (_nextBest(id)) {
+      if (_tryInstead(id, _c.queue.markBad())) {
         showToast(context, const Text('Flagged bad source · switching to next…', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)), icon: Icons.flag_rounded);
         return;
       }
@@ -2110,33 +2077,22 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
   /// never chosen for you. When nothing has the episode, its sources screen opens.
   Future<void> _loadPicked(int id, {bool viaNext = false}) async {
     final ep = _c.ep;
-    var pick = _c.pick!;
-    final t = pick.target;
-    if (ep != null && (t.episode != ep.number || (!t.anime && t.season != ep.season))) {
-      AddonPick? next;
-      if (viaNext && _playsBest) {
+    var finding = false;
+    final load = await _c.queue.load(
+      ep?.season,
+      ep?.number,
+      viaNext: viaNext,
+      live: () => mounted && id == _c.loadId,
+      findingBest: () {
+        finding = true;
         setState(() => _c.loadNote = 'Finding the best source…');
-        final found = await _c.findBest(ep, like: pick);
-        if (!mounted || id != _c.loadId) return;
-        _c.loadNote = null;
-        if (found.isNotEmpty) {
-          _useBest(found);
-          next = found.first;
-        }
-      }
-      if (next == null) {
-        next = await Addons.follow(pick, ep.season, ep.number);
-        if (!mounted || id != _c.loadId) return;
-        // following what you picked: there's no "next best" lined up behind it
-        _c.bestPicked = false;
-        _c.bestRest = const [];
-      }
-      if (next == null) return _toSources(ep);
-      pick = _c.pick = next;
-    } else if (!_c.bestPicked && pick.rest.isNotEmpty) {
-      _c.bestRest = [for (final s in pick.rest) AddonPick(s, t)];
-      _c.bestTries = 0;
-    }
+      },
+    );
+    if (!mounted || id != _c.loadId) return;
+    if (finding) _c.loadNote = null;
+    if (load == SourceLoad.none) return _toSources(ep);
+    final pick = _c.pick!;
+    if (load == SourceLoad.best) _sayBest(pick.stream);
     // a torrent from the last episode stops downloading
     final was = _c.torrent;
     if (was != null && was != pick.stream.infoHash) {
@@ -2270,7 +2226,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
       _c.subOffset = 0;
     });
     _poke();
-    _c.nextPressed = true;
+    _c.queue.pressNext();
     _loadAndPlay();
   }
 
@@ -3738,7 +3694,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     });
     _c.scheduleUpNext();
     _poke();
-    _c.nextPressed = next;
+    _c.queue.pressNext(next);
     _loadAndPlay();
   }
 

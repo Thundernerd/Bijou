@@ -17,6 +17,7 @@ import '../../core/lean.dart';
 import '../../data/anime/anilist.dart';
 import '../../data/app_settings.dart';
 import '../../data/sources/addons.dart';
+import '../../data/sources/source_queue.dart';
 import '../../data/sources/debrid/debrid.dart' show Debrid;
 import '../../data/sources/badges.dart';
 import '../../data/sources/last_source.dart';
@@ -366,15 +367,12 @@ class _SourcesPageState extends State<SourcesPage> {
   }
 
   bool _passes(AddonStream s) =>
-      (!AppSettings.hideCamStreams.value || !s.isCam) &&
-      (!AppSettings.disableTorrentDebrid.value || !s.torrent) &&
+      SourceQueue.listed(s) &&
       (_quality == null || _bucket(s) == _quality) &&
       (_language == null || s.languages.contains(_language)) &&
       (_source == null || s.source == _source) &&
       (_size == null || _size!.has(s)) &&
       (_kind == null || _kind!.has(s));
-
-  static int _best(AddonStream a, AddonStream b) => Addons.byBest(a, b);
 
   /// The list's order, by [_key]: a stream on the list keeps its place as more come in (addons and
   /// plugins answer one after another), so the one about to be picked never moves, nor does the
@@ -427,15 +425,9 @@ class _SourcesPageState extends State<SourcesPage> {
       case _Sort.smallest:
         l.sort((a, b) => (a.size ?? 1 << 62).compareTo(b.size ?? 1 << 62));
       case _Sort.quality:
-        l.sort(_best);
+        l.sort(SourceQueue.byBest);
     }
-    // links that open elsewhere (a page, a YouTube video) come after everything that plays;
-    // reported-bad streams sort to the bottom of playable results
-    return [
-      ...l.where((s) => s.playable && !ReportedBadStreams.isBad(s)),
-      ...l.where((s) => s.playable && ReportedBadStreams.isBad(s)),
-      ...l.where((s) => !s.playable),
-    ];
+    return SourceQueue.badLast(l);
   }
 
   bool get _loading => _results.values.any((r) => r.loading);
@@ -462,13 +454,8 @@ class _SourcesPageState extends State<SourcesPage> {
     if (p2p && !await allowP2p(context)) return;
     if (!mounted) return;
     _picked = true;
-    final shown = _shown;
-    final idx = shown.indexOf(s);
-    final rest = [
-      for (final alt in idx >= 0 ? shown.skip(idx + 1) : const <AddonStream>[])
-        if (alt.playable && (!alt.torrent || Debrid.active || AppSettings.p2pStreaming.value) && !ReportedBadStreams.isBad(alt)) alt,
-    ];
-    final pick = AddonPick(s, t, rest: rest);
+    // the ones below it line up behind it, should it not play
+    final pick = SourceQueue.pickFrom(_shown, s, t);
     if (widget.overlay) return widget.onPick?.call(pick);
     Navigator.of(context).push(_fade(PlayerPage(media: _m, episode: _ep, runtime: widget.runtime, anime: widget.anime, pick: pick)));
   }
@@ -624,8 +611,7 @@ class _SourcesPageState extends State<SourcesPage> {
     final listW = math.min(720.0, size.width * .52);
     final list = _shown;
     // "Play best" is what autoplay would pick: your autoplay order when you've set one
-    final playable = [for (final s in list) if (s.playable) s];
-    final best = AutoplayOrder.arrange(playable).firstOrNull ?? (playable.isEmpty ? null : ([...playable]..sort(_best)).first);
+    final best = SourceQueue.bestOf(list);
     return Stack(
       children: [
         // the art fills the right of the window and fades into the page behind the list

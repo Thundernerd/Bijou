@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/data/catalog/meta_addons.dart';
 import 'package:vyse_tv/data/catalog/tmdb.dart';
 import 'package:vyse_tv/data/sources/addons.dart';
+import 'package:vyse_tv/data/sources/source_queue.dart';
 
 import 'bed/fake_addons.dart';
 import 'bed/fake_net.dart';
@@ -190,7 +191,7 @@ void main() {
     expect((file.playable, file.subtitles.single.url, file.filename, file.sizeBytes), (true, 'https://subs.test/brook.en.srt', 'Brook.Film.1080p.WEB-DL.mkv', 1234567890));
     expect((yt.playable, yt.external), (false, 'https://www.youtube.com/watch?v=brookyt1'));
     expect((page.playable, page.external), (false, 'https://watch.test/film'));
-    expect(AutoplayOrder.arrange(got), [file], reason: 'links are never played by themselves');
+    expect(SourceQueue.rank(got), [file], reason: 'links are never played by themselves');
     expect(yt.rank < file.rank, isTrue);
   });
 

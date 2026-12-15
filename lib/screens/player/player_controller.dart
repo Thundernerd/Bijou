@@ -13,8 +13,7 @@ import '../../data/playback/player_engine.dart';
 import '../../data/playback/stream_proxy.dart';
 import '../../data/sources/addons.dart';
 import '../../data/sources/badges.dart';
-import '../../data/sources/debrid/debrid.dart';
-import '../../data/sources/regions.dart';
+import '../../data/sources/source_queue.dart';
 import '../../data/sources/sources.dart';
 import '../../data/sources/torrents.dart';
 import '../../data/catalog/season_layouts.dart';
@@ -46,10 +45,12 @@ class PlayerController extends ChangeNotifier {
     required this.media,
     PlayerEpisode? episode,
     this.anime,
-    this.pick,
+    AddonPick? pick,
     this.server,
   }) : ep = episode,
-       _opened = episode;
+       _opened = episode {
+    queue = SourceQueue(pick: pick, ownLanguage: () => ownLanguage);
+  }
 
   /// The episode the player was opened on: whether it plays a show's episodes ([store]).
   final PlayerEpisode? _opened;
@@ -127,8 +128,9 @@ class PlayerController extends ChangeNotifier {
   PlayerEpisode? ep;
 
   /// Playing a source picked from your addons: it plays as it is (no server search), and the
-  /// next episode comes from the same addon, the same release when it can.
-  AddonPick? pick;
+  /// next episode comes from the same addon, the same release when it can. Picked by hand, or
+  /// chosen for you ([queue]).
+  AddonPick? get pick => queue.current;
 
   /// The title's own language, as TMDB writes it ('en'): the sources' country tags and the
   /// servers in your language (Settings > Playback) go by it.
@@ -171,19 +173,13 @@ class PlayerController extends ChangeNotifier {
   DateTime seekAt = DateTime.now();
   int seekSeq = 0;
 
-  // ── "Autoplay the best source" (Settings → Playback) ──
-  // It never plays anything by itself. You pick the first source; the Next episode button (the
-  // Up next card too) then plays the best match for the next one, by your autoplay order.
+  // ── the addon source playing, and the ones lined up behind it ──
+  // "Autoplay the best source" (Settings → Playback) never plays anything by itself. You pick
+  // the first source; the Next episode button (the Up next card too) then plays the best match
+  // for the next one, by your autoplay order. The queue decides which, and what plays next when
+  // one doesn't.
 
-  bool bestPicked = false; // what's playing was chosen for you (by Next), not picked by hand
-  List<AddonPick> bestRest = const []; // the next best ones, should it not play
-  int bestTries = 0;
-
-  /// Next was pressed for the episode about to load. The page's `_loadAndPlay` takes it and
-  /// clears it.
-  bool nextPressed = false;
-
-  String? swapFetchedFor; // the episode whose other streams were looked up for a swap
+  late final SourceQueue queue;
 
   /// What's playing, for the Sources menu: your own server, or the picked addon.
   ({String name, String? note})? get playingFrom => switch ((server, pick?.stream)) {
@@ -310,43 +306,6 @@ class PlayerController extends ChangeNotifier {
     return u != null && (u.scheme == 'http' || u.scheme == 'https') && u.path.toLowerCase().endsWith('.mpd');
   }
 
-  /// Your addons' streams for [ep] in the order to try them: your autoplay order from Settings,
-  /// or best first without one ([Addons.best]). Without the ones that would have to ask first:
-  /// a torrent goes through your debrid service, or peer to peer once you've allowed that.
-  /// Among equals, [like]'s release.
-  Future<List<AddonPick>> findBest(PlayerEpisode? ep, {AddonPick? like}) async {
-    try {
-      final t = like != null
-          ? await Addons.episodeOf(like.target, ep?.season, ep?.number)
-          : await Addons.target(media, season: ep?.season, episode: ep?.number, anime: anime?.anime);
-      final p2p = !AppSettings.disableTorrentDebrid.value && AppSettings.p2pStreaming.value;
-      final list = await Addons.best(t, where: (s) => !s.torrent || (!AppSettings.disableTorrentDebrid.value && (Debrid.active || p2p)));
-      final group = like?.stream.bingeGroup;
-      if (group != null && list.isNotEmpty) {
-        final same = list.takeWhile((s) => s.rank == list.first.rank).where((s) => s.bingeGroup == group).firstOrNull;
-        if (same != null) {
-          list
-            ..remove(same)
-            ..insert(0, same);
-        }
-      }
-      // Settings > Playback > Audio language, servers in it first: the streams that say they're
-      // in it lead, each in the order above (for a title not in that language already)
-      final want = AppSettings.audioLanguage.value;
-      if (want.isNotEmpty && AppSettings.audioServers.value && !sameLanguage(ownLanguage, want)) {
-        final inIt = [for (final s in list) if (s.languages.any((l) => sameLanguage(l, want))) s];
-        if (inIt.isNotEmpty && inIt.length < list.length) {
-          list
-            ..removeWhere(inIt.contains)
-            ..insertAll(0, inIt);
-        }
-      }
-      return [for (final s in list) AddonPick(s, t)];
-    } catch (_) {
-      return const [];
-    }
-  }
-
   /// The quality to keep to when swapping: the picture's own size once it showed, else what the
   /// source said.
   String get swapQuality {
@@ -381,8 +340,6 @@ class PlayerController extends ChangeNotifier {
       }
     });
   }
-
-  bool get autoBest => bestPicked && AppSettings.autoplayBest.value;
 
   /// Media3 seeks every kind of HLS stream itself, so nothing is trimmed or reopened for it
   /// (until it hands a video to mpv: the page's `_handedToMpv`). An LG TV's player does too.

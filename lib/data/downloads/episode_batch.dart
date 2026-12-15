@@ -3,6 +3,7 @@ import '../catalog/season_layouts.dart';
 import '../catalog/tmdb.dart';
 import '../sources/addons.dart';
 import '../sources/debrid/debrid.dart';
+import '../sources/source_queue.dart';
 import '../sources/torrents.dart';
 import 'downloads.dart';
 
@@ -21,7 +22,7 @@ Future<DownloadRequest?> resolveEpisodeDownload(
     if (show.tmdbKnown) 'lookup': {'tmdb': show.id, 'tv': true, 'season': target.imdbSeason ?? season, 'episode': target.imdbEpisode ?? episode},
   };
   final allowP2p = AppSettings.p2pStreaming.value && Torrents.supported;
-  final candidates = await Addons.best(
+  final candidates = await SourceQueue.best(
     target,
     where: (s) => s.playable && (!s.torrent || Debrid.active || allowP2p),
   );
