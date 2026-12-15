@@ -47,10 +47,15 @@ class PlayerController extends ChangeNotifier {
     this.anime,
     AddonPick? pick,
     this.server,
+    pz.Player? player,
   }) : ep = episode,
-       _opened = episode {
+       _opened = episode,
+       _engine = player {
     queue = SourceQueue(pick: pick, ownLanguage: () => ownLanguage);
   }
+
+  /// The engine handed in (a test's fake); null: [player] makes the real one.
+  final pz.Player? _engine;
 
   /// The episode the player was opened on: whether it plays a show's episodes ([store]).
   final PlayerEpisode? _opened;
@@ -81,8 +86,8 @@ class PlayerController extends ChangeNotifier {
   // ── the engine (lib/mpv); the video is a native surface behind Flutter ──
 
   /// On an Android TV the engine is Media3 unless Settings says mpv (PlayerEngine). Made the
-  /// first time it is asked for, as the page's own was.
-  late final player = pz.Player(useExoPlayer: PlayerEngine.forFullScreen && fullScreen);
+  /// first time it is asked for, as the page's own was, unless one was handed in.
+  late final pz.Player player = _engine ?? pz.Player(useExoPlayer: PlayerEngine.forFullScreen && fullScreen);
 
   /// This player is a Media3 one. Subtitles, seeking and the picture go through what both of its
   /// cores understand (Media3, and the mpv it hands a video to when it can't play it), never
