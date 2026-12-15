@@ -362,12 +362,14 @@ Notes for anyone reading the code:
 Bijou's releases are made by GitHub Actions from a tag:
 
 1. Bump `version:` in `pubspec.yaml`, both parts. The part after `+` becomes Android's version code, and Android refuses a lower one.
-2. Commit it to `mine`, then tag and push. The tag's message becomes the release notes, shown in the app's update box:
+2. Commit it to `mine`, then tag and push:
 
    ```sh
-   git tag -a v1.2.0 -m "What changed"
+   git tag -a v1.2.0 -m "Bijou 1.2.0"
    git push github v1.2.0
    ```
+
+   The release notes, shown in the app's update box and on the GitHub release, are written from the pull requests merged since the last release (`scripts/release_notes.py`). They are grouped by the type in each title: New (`feat`), Fixes (`fix`), Faster (`perf`) and Behind the scenes (the rest). Version bumps are left out. A tag message that says more than "Bijou 1.2.0" goes above the list, as an introduction. To see the notes before tagging, tag locally and run `python3 scripts/release_notes.py v1.2.0`.
 
 3. The Build workflow builds Linux (x64 and arm64), macOS, iOS (unsigned), Android and Windows, then its release job puts them on a GitHub release with a signed `latest.json`. Installed copies find it at `https://github.com/Thundernerd/Bijou/releases/latest/download/latest.json` (`updateListAddresses` in `lib/data/server_config.example.dart`).
 
