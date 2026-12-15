@@ -418,6 +418,8 @@ FakeReply? fakeAddons(String method, Uri uri) {
   }
   if (uri.host == 'brook.test') {
     if (p == '/manifest.json') return FakeReply.json(brookManifest);
+    final show = RegExp(r'^/stream/series/tt3000001:(\d+):(\d+)\.json$').firstMatch(p);
+    if (show != null) return FakeReply.json({'streams': brookShowStreams(int.parse(show[1]!), int.parse(show[2]!))});
     if (p.startsWith('/stream/')) {
       return FakeReply.json({
         'streams': [
@@ -447,4 +449,18 @@ FakeReply? fakeAddons(String method, Uri uri) {
     });
   }
   return null;
+}
+
+/// Brook's streams for an episode of a made-up show, `tt3000001` (asked for only by the source
+/// queue's tests): two 1080p releases and a 720p one, each its own binge group, as an addon
+/// sends one release of a season after another.
+List<Map<String, Object?>> brookShowStreams(int season, int episode) {
+  final code = 'S${'$season'.padLeft(2, '0')}E${'$episode'.padLeft(2, '0')}';
+  Map<String, Object?> one(String group, String quality, String release) => {
+    'url': 'https://files.test/ferry.$code.$group.mkv',
+    'name': 'Brook\n$quality',
+    'description': 'Ferry.Lights.$code.$quality.$release',
+    'behaviorHints': {'bingeGroup': 'brook-$group'},
+  };
+  return [one('web', '1080p', 'WEB-DL'), one('bluray', '1080p', 'BluRay'), one('small', '720p', 'WEB-DL')];
 }
