@@ -63,7 +63,7 @@ void main() {
     await Bed.settle(t);
     final title = find.text('Lighter interface');
     expect(title, findsOneWidget);
-    final row = find.ancestor(of: title, matching: find.byWidgetPredicate((w) => w.runtimeType.toString() == '_Row'));
+    final row = find.ancestor(of: title, matching: find.byWidgetPredicate((w) => w.runtimeType.toString() == 'SettingsRow'));
     final toggle = find.descendant(of: row.first, matching: find.byType(Pressable));
     expect(toggle, findsOneWidget);
     await pressOn(t, toggle);
@@ -79,7 +79,7 @@ void main() {
     await Bed.settle(t);
     final title = find.text('Show frame timing');
     expect(title, findsOneWidget);
-    final row = find.ancestor(of: title, matching: find.byWidgetPredicate((w) => w.runtimeType.toString() == '_Row'));
+    final row = find.ancestor(of: title, matching: find.byWidgetPredicate((w) => w.runtimeType.toString() == 'SettingsRow'));
     final toggle = find.descendant(of: row.first, matching: find.byType(Pressable));
     expect(find.byType(PerformanceOverlay), findsNothing);
     try {
@@ -101,7 +101,7 @@ void main() {
     Lean.decide();
     await openSettings(t, 'Appearance', part: 'Interface');
     await Bed.settle(t);
-    final row = find.ancestor(of: find.text('Renderer'), matching: find.byWidgetPredicate((w) => w.runtimeType.toString() == '_Row'));
+    final row = find.ancestor(of: find.text('Renderer'), matching: find.byWidgetPredicate((w) => w.runtimeType.toString() == 'SettingsRow'));
     expect(row, findsOneWidget);
     for (final label in ['Automatic', 'Skia', 'Impeller']) {
       expect(find.descendant(of: row, matching: find.text(label)), findsOneWidget);

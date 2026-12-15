@@ -58,8 +58,6 @@ import '../../widgets/trackers/tracker_signin.dart';
 import '../../widgets/service_logos.dart';
 import '../../dpad/dpad_traversal.dart';
 import '../../dpad/gamepad.dart' show Gamepad;
-import '../../dpad/dpad_root.dart' show DpadBackScope, backBindings;
-import '../../dpad/input_mode_tracker.dart' show InputMode, InputModeTracker;
 import '../../widgets/common.dart';
 import '../../widgets/voice_search.dart';
 import '../../widgets/page_scrollbar.dart';
@@ -71,13 +69,13 @@ import '../../data/profiles/profiles.dart';
 import '../profiles/profiles_page.dart' show openProfiles;
 import 'backup_settings.dart';
 import 'lan_sync_settings.dart';
+import 'profile_avatar.dart';
+import 'settings/settings_kit.dart';
 
-
-Color get _card => VyseColors.surface;
-const _danger = Color(0xFFF26B6B);
+export 'profile_avatar.dart' show ProfileAvatar;
 
 /// Settings' tabs: seven (2026-12-11, the user: Settings "feel overwhelming, its cluttered"; it
-/// had fifteen). Each opens to a short list of parts (_Parts); every setting is still there.
+/// had fifteen). Each opens to a short list of parts (SettingsParts); every setting is still there.
 enum _Tab {
   account('Account', 'Signing in, your profiles and sync.', Icons.person_outline_rounded),
   appearance('Appearance', 'How Bijou looks: the style, Home, title pages, the player and the navbar.', Icons.palette_outlined),
@@ -159,22 +157,22 @@ class _ProfilePageState extends State<ProfilePage> {
           Text(_tab.blurb, style: TextStyle(fontSize: 13, color: VyseColors.textDim)),
           const SizedBox(height: 26),
           switch (_tab) {
-            _Tab.account => _Parts(tab: 'Account', open: _askedOf(_Tab.account), parts: [
-                _Part('Profile and sign-in', 'Your name and avatar, profiles, signing in, Discord and connected services', Icons.person_outline_rounded, (_) => const _AccountTab()),
+            _Tab.account => SettingsParts(tab: 'Account', open: _askedOf(_Tab.account), parts: [
+                SettingsPart('Profile and sign-in', 'Your name and avatar, profiles, signing in, Discord and connected services', Icons.person_outline_rounded, (_) => const _AccountTab()),
               ]),
             _Tab.appearance => _AppearanceTab(open: _askedOf(_Tab.appearance)),
             _Tab.playback => _PlaybackTab(open: _askedOf(_Tab.playback)),
-            _Tab.sources => _Parts(tab: 'Sources', open: _askedOf(_Tab.sources), parts: [
-                _Part('Addons', 'Stremio addons and plugins for catalogs, sources and subtitles. Synced with your account', Icons.extension_outlined, (_) => const _AddonsTab()),
-                _Part('Debrid', 'Stream torrents from a debrid service instead of peer to peer. Saved on this device', Icons.cloud_download_outlined, (_) => const _DebridTab()),
+            _Tab.sources => SettingsParts(tab: 'Sources', open: _askedOf(_Tab.sources), parts: [
+                SettingsPart('Addons', 'Stremio addons and plugins for catalogs, sources and subtitles. Synced with your account', Icons.extension_outlined, (_) => const _AddonsTab()),
+                SettingsPart('Debrid', 'Stream torrents from a debrid service instead of peer to peer. Saved on this device', Icons.cloud_download_outlined, (_) => const _DebridTab()),
               ]),
-            _Tab.devices => _Parts(tab: 'Devices & backup', open: _askedOf(_Tab.devices), parts: [
-                _Part('LAN Sync', 'Watch history, lists and settings in step across your home network, no cloud', Icons.devices_rounded, (_) => const LanSyncSettingsView()),
-                _Part('Backup & Restore', 'Your settings, libraries and addons to a file, the clipboard or a browser, and back', Icons.settings_backup_restore_rounded, (_) => const BackupSettingsView()),
+            _Tab.devices => SettingsParts(tab: 'Devices & backup', open: _askedOf(_Tab.devices), parts: [
+                SettingsPart('LAN Sync', 'Watch history, lists and settings in step across your home network, no cloud', Icons.devices_rounded, (_) => const LanSyncSettingsView()),
+                SettingsPart('Backup & Restore', 'Your settings, libraries and addons to a file, the clipboard or a browser, and back', Icons.settings_backup_restore_rounded, (_) => const BackupSettingsView()),
               ]),
-            _Tab.about => _Parts(tab: 'About', open: _askedOf(_Tab.about), parts: [
-                _Part('About Bijou', 'Its version, updates and where to find us', Icons.info_outline_rounded, (_) => const _AboutTab()),
-                _Part('Danger zone', "Resets that can't be undone", Icons.warning_amber_rounded, (_) => const _DangerTab()),
+            _Tab.about => SettingsParts(tab: 'About', open: _askedOf(_Tab.about), parts: [
+                SettingsPart('About Bijou', 'Its version, updates and where to find us', Icons.info_outline_rounded, (_) => const _AboutTab()),
+                SettingsPart('Danger zone', "Resets that can't be undone", Icons.warning_amber_rounded, (_) => const _DangerTab()),
               ]),
           },
         ],
@@ -345,14 +343,14 @@ class _Header extends StatelessWidget {
         children: [
           // On a TV: change everything here from a phone instead of with the remote.
           if (PlatformDetector.isTV() && PhoneSession.available)
-            _SmallButton(label: 'Edit on your phone', icon: Icons.qr_code_2_rounded, onTap: () => showPhoneEditDialog(context)),
+            SettingsSmallButton(label: 'Edit on your phone', icon: Icons.qr_code_2_rounded, onTap: () => showPhoneEditDialog(context)),
           if (Account.user.value == null && !Account.hasServer)
-            _SmallButton(label: 'Connect a server', icon: Icons.dns_rounded, onTap: () => showServerSheet(context))
+            SettingsSmallButton(label: 'Connect a server', icon: Icons.dns_rounded, onTap: () => showServerSheet(context))
           else if (Account.user.value == null) ...[
-            _SmallButton(label: 'Create account', onTap: () => showAccountSheet(context, register: true)),
-            _SmallButton(label: 'Sign in', onTap: () => showAccountSheet(context), primary: true),
+            SettingsSmallButton(label: 'Create account', onTap: () => showAccountSheet(context, register: true)),
+            SettingsSmallButton(label: 'Sign in', onTap: () => showAccountSheet(context), primary: true),
           ] else
-            _SmallButton(label: 'Sign out', icon: Icons.logout_rounded, onTap: Account.signOut),
+            SettingsSmallButton(label: 'Sign out', icon: Icons.logout_rounded, onTap: Account.signOut),
         ],
       ),
     );
@@ -382,95 +380,6 @@ class _Header extends StatelessWidget {
       ],
     );
   }
-}
-
-/// The chosen character, or the default gradient avatar.
-class ProfileAvatar extends StatelessWidget {
-  const ProfileAvatar({super.key, required this.size});
-  final double size;
-
-  @override
-  Widget build(BuildContext context) => ValueListenableBuilder(
-    valueListenable: AppSettings.avatarUrl,
-    builder: (context, url, _) {
-      final fallback = Container(
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: LinearGradient(colors: [VyseColors.violet, VyseColors.accentHot]),
-        ),
-        child: Icon(Icons.person_rounded, size: size * .6, color: Colors.white),
-      );
-      return SizedBox.square(
-        dimension: size,
-        child: url == null
-            ? fallback
-            : ClipOval(
-                child: CachedNetworkImage(
-                  imageUrl: url,
-                  fit: BoxFit.cover,
-                  alignment: Alignment.topCenter,
-                  fadeInDuration: const Duration(milliseconds: 200),
-                  errorWidget: (_, _, _) => fallback,
-                ),
-              ),
-      );
-    },
-  );
-}
-
-// ───────────────────────── Building blocks ─────────────────────────
-
-class _SmallButton extends StatelessWidget {
-  const _SmallButton({required this.label, required this.onTap, this.icon, this.primary = false, this.danger = false});
-  final String label;
-  final IconData? icon;
-  final VoidCallback onTap;
-  final bool primary;
-  final bool danger;
-
-  // the main one filled; the rest outlined (TV) or tonal (phone and PC)
-  // VyseTV's own look (Settings > Appearance > Style); Material 3's, or the TV look's, in _m3
-  @override
-  Widget build(BuildContext context) => classicLook ? _vyse(context) : _m3(context);
-
-  Widget _m3(BuildContext context) => tvLook
-      ? primary
-          ? TvButton(icon: icon, label: label, onTap: onTap)
-          : TvButton.outlined(icon: icon, label: label, onTap: onTap)
-      : M3Button(icon: icon, label: label, onTap: onTap, danger: danger, kind: primary ? M3Kind.filled : M3Kind.tonal);
-
-  Widget _vyse(BuildContext context) => Pressable(
-    onTap: onTap,
-    builder: (context, hovered, pressed) {
-      final fg = primary ? VyseColors.onPill : (danger ? _danger : VyseColors.text);
-      return AnimatedScale(
-        scale: pressed ? .95 : 1,
-        duration: const Duration(milliseconds: 120),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
-          padding: EdgeInsets.fromLTRB(icon == null ? 18 : 14, 11, 18, 11),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(10),
-            color: primary
-                ? VyseColors.pill(hovered, rest: const Color(0xFFF1F1F5), lit: Colors.white)
-                : danger
-                ? _danger.withValues(alpha: hovered ? .2 : .1)
-                : VyseColors.ink.withValues(alpha: hovered ? .14 : .07),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (icon != null) ...[Icon(icon, size: 16, color: fg), const SizedBox(width: 7)],
-              Text(
-                label,
-                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: fg),
-              ),
-            ],
-          ),
-        ),
-      );
-    },
-  );
 }
 
 /// Settings category in the left column: icon + label, a lit bar and tint when selected.
@@ -551,423 +460,6 @@ class _SideItem extends StatelessWidget {
   }
 }
 
-/// Titled group of rows on a flat card.
-class _Section extends StatelessWidget {
-  const _Section({required this.title, required this.children, this.subtitle});
-  final String title;
-  final String? subtitle;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 34),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(title,
-            style: tvLook
-                ? Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600)
-                : const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: -.4)),
-        if (subtitle != null) ...[const SizedBox(height: 5), Text(subtitle!, style: TextStyle(fontSize: 13, color: VyseColors.textDim))],
-        const SizedBox(height: 14),
-        Container(
-          decoration: BoxDecoration(
-            color: _card,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: VyseColors.stroke),
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 22),
-          child: Column(
-            children: [
-              for (var i = 0; i < children.length; i++) ...[if (i > 0) Divider(height: 1, thickness: 1, color: VyseColors.stroke), children[i]],
-            ],
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
-/// Title + description on the left, a control on the right (or below, for wide controls).
-class _Row extends StatelessWidget {
-  const _Row({required this.title, this.subtitle, this.subtitleWidget, this.trailing, this.below, this.leading});
-  final String title;
-
-  /// A logo or icon before the title (connected services).
-  final Widget? leading;
-  final String? subtitle;
-
-  /// Shown instead of [subtitle] when set (e.g. live status).
-  final Widget? subtitleWidget;
-  final Widget? trailing;
-  final Widget? below;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 18),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            if (leading != null) ...[leading!, const SizedBox(width: 14)],
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-                  if (subtitleWidget != null || subtitle != null) ...[
-                    const SizedBox(height: 4),
-                    subtitleWidget ?? Text(subtitle!, style: TextStyle(fontSize: 13, color: VyseColors.textDim, height: 1.35)),
-                  ],
-                ],
-              ),
-            ),
-            if (trailing != null) ...[const SizedBox(width: 16), trailing!],
-          ],
-        ),
-        if (below != null) ...[const SizedBox(height: 14), below!],
-      ],
-    ),
-  );
-}
-
-class _Toggle extends StatelessWidget {
-  const _Toggle(this.setting);
-  final Setting<bool> setting;
-
-  @override
-  Widget build(BuildContext context) => ValueListenableBuilder(
-    valueListenable: setting,
-    builder: (context, on, _) => _Switch(value: on, onChanged: setting.set),
-  );
-}
-
-class _Switch extends StatelessWidget {
-  const _Switch({required this.value, required this.onChanged});
-  final bool value;
-  final ValueChanged<bool> onChanged;
-
-  // VyseTV's own look (Settings > Appearance > Style); Material 3's, or the TV look's, in _m3
-  @override
-  Widget build(BuildContext context) => classicLook ? _vyse(context) : _m3(context);
-
-  Widget _m3(BuildContext context) => M3Switch(value: value, onChanged: onChanged);
-
-  Widget _vyse(BuildContext context) {
-    final on = value;
-    return Pressable(
-      onTap: () => onChanged(!on),
-      builder: (context, hovered, _) => AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        curve: Curves.easeOutCubic,
-        width: 50,
-        height: 28,
-        padding: const EdgeInsets.all(3),
-        alignment: on ? Alignment.centerRight : Alignment.centerLeft,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(14),
-          color: on ? VyseColors.accent : VyseColors.ink.withValues(alpha: hovered ? .2 : .12),
-        ),
-        child: Container(
-          width: 22,
-          height: 22,
-          decoration: BoxDecoration(color: on ? VyseColors.onAccent : Colors.white, shape: BoxShape.circle),
-        ),
-      ),
-    );
-  }
-}
-
-/// Row of options in a dark tray, the selected one lifted.
-class _Segmented<T> extends StatelessWidget {
-  const _Segmented({required this.setting, required this.options, required this.label});
-  final Setting<T> setting;
-  final List<T> options;
-  final String Function(T) label;
-
-  @override
-  Widget build(BuildContext context) => ValueListenableBuilder<T>(
-    valueListenable: setting,
-    builder: (context, value, _) => _Choice<T>(value: value, options: options, label: label, onChanged: setting.set),
-  );
-}
-
-class _Choice<T> extends StatelessWidget {
-  const _Choice({required this.value, required this.options, required this.label, required this.onChanged});
-  final T value;
-  final List<T> options;
-  final String Function(T) label;
-  final ValueChanged<T> onChanged;
-
-  // VyseTV's own look (Settings > Appearance > Style); Material 3's, or the TV look's, in _m3
-  @override
-  Widget build(BuildContext context) => classicLook ? _vyse(context) : _m3(context);
-
-  Widget _m3(BuildContext context) => M3Segments<T>(value: value, options: options, label: label, onChanged: onChanged);
-
-  Widget _vyse(BuildContext context) => Container(
-    padding: const EdgeInsets.all(4),
-    decoration: BoxDecoration(color: VyseColors.ink.withValues(alpha: .05), borderRadius: BorderRadius.circular(10)),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (final o in options)
-          Pressable(
-            onTap: () => onChanged(o),
-            builder: (context, hovered, _) => AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(7),
-                color: o == value ? VyseColors.ink.withValues(alpha: .16) : VyseColors.ink.withValues(alpha: hovered ? .06 : 0),
-              ),
-              child: Text(
-                label(o),
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: o == value ? VyseColors.text : VyseColors.textDim),
-              ),
-            ),
-          ),
-      ],
-    ),
-  );
-}
-
-/// One part of a long tab (Settings > Playback, Appearance): a row in the tab's list that opens
-/// its settings on their own.
-class _Part {
-  const _Part(this.title, this.blurb, this.icon, this.build);
-  final String title;
-  final String blurb;
-  final IconData icon;
-  final Widget Function(BuildContext context) build;
-}
-
-/// A tab as a short list of parts you open one at a time, instead of every setting in one long
-/// page. An open part has a Back link above it; Back (Escape, a remote's Back, a controller's B)
-/// closes it and puts focus back on its row.
-class _Parts extends StatefulWidget {
-  const _Parts({required this.tab, required this.parts, this.open});
-
-  /// The tab's name, for "Back to …".
-  final String tab;
-  final List<_Part> parts;
-
-  /// A part to open, asked for from outside ([n] changes with each ask); no part: the list.
-  final ({String? part, int n})? open;
-
-  @override
-  State<_Parts> createState() => _PartsState();
-}
-
-class _PartsState extends State<_Parts> {
-  late String? _open = widget.open?.part;
-
-  @override
-  void didUpdateWidget(_Parts old) {
-    super.didUpdateWidget(old);
-    final ask = widget.open;
-    if (ask == null || ask.n == old.open?.n) return;
-    final part = ask.part;
-    // (its tab picked again: back to the list, the ring staying on the tab)
-    part == null ? _close(refocus: false) : _show(part);
-  }
-  final _rows = <String, FocusNode>{};
-  final _back = FocusNode(debugLabel: 'Settings part: back');
-  final _inside = FocusNode(debugLabel: 'Settings part: its settings', canRequestFocus: false, skipTraversal: true);
-
-  FocusNode _row(String title) => _rows.putIfAbsent(title, () => FocusNode(debugLabel: 'Settings part: $title'));
-
-  @override
-  void dispose() {
-    for (final n in _rows.values) {
-      n.dispose();
-    }
-    _back.dispose();
-    _inside.dispose();
-    super.dispose();
-  }
-
-  bool get _dpad => InputModeTracker.currentMode == InputMode.keyboard;
-
-  /// Opened with a remote: the ring goes onto the part's first setting (Up from it is Back).
-  /// Once the part is built, and again a moment later should it have been put elsewhere.
-  void _show(String title) {
-    setState(() => _open = title);
-    if (!_dpad) return;
-    void land() {
-      if (!mounted || _open != title) return;
-      final f = FocusManager.instance.primaryFocus;
-      if (f != null && f != _back && _inside.hasFocus) return; // (already on one of its settings)
-      if (!_back.canRequestFocus) return;
-      _back.requestFocus();
-      _back.focusInDirection(TraversalDirection.down);
-    }
-
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      land();
-      Timer(const Duration(milliseconds: 80), land);
-    });
-  }
-
-  void _close({bool refocus = true}) {
-    final was = _open;
-    if (was == null) return;
-    setState(() => _open = null);
-    if (!_dpad || !refocus) return;
-    // (once the list is back; and again a moment later, should the ring have been put
-    // somewhere else as the part's controls went)
-    void land() {
-      final n = _row(was);
-      if (mounted && !n.hasFocus && n.canRequestFocus) n.requestFocus();
-    }
-
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      land();
-      Timer(const Duration(milliseconds: 80), land);
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final part = widget.parts.where((p) => p.title == _open).firstOrNull;
-    if (part == null) {
-      return Container(
-        margin: const EdgeInsets.only(bottom: 34),
-        decoration: BoxDecoration(color: _card, borderRadius: BorderRadius.circular(14), border: Border.all(color: VyseColors.stroke)),
-        child: DpadRail(
-          axis: Axis.vertical,
-          child: Column(children: [
-            for (var i = 0; i < widget.parts.length; i++) ...[
-              if (i > 0) Divider(height: 1, thickness: 1, color: VyseColors.stroke),
-              _PartRow(part: widget.parts[i], focusNode: _row(widget.parts[i].title), onTap: () => _show(widget.parts[i].title)),
-            ],
-          ]),
-        ),
-      );
-    }
-    return DpadBackScope(
-      onBack: () {
-        if (_open == null) return false;
-        _close();
-        return true;
-      },
-      child: CallbackShortcuts(
-        bindings: backBindings(_close), // Escape, a remote's Back, a controller's B
-        child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Transform.translate(offset: const Offset(-8, 0), child: _PartBack(label: 'Back to ${widget.tab}', focusNode: _back, onTap: _close)),
-          const SizedBox(height: 10),
-          Row(children: [
-            Icon(part.icon, size: 22, color: VyseColors.accent),
-            const SizedBox(width: 10),
-            Text(part.title,
-                style: tvLook
-                    ? Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)
-                    : const TextStyle(fontSize: 21, fontWeight: FontWeight.w800, letterSpacing: -.4)),
-          ]),
-          const SizedBox(height: 4),
-          Text(part.blurb, style: TextStyle(fontSize: 13, color: VyseColors.textDim)),
-          const SizedBox(height: 20),
-            Focus(focusNode: _inside, child: part.build(context)),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _PartRow extends StatelessWidget {
-  const _PartRow({required this.part, required this.focusNode, required this.onTap});
-  final _Part part;
-  final FocusNode focusNode;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Pressable(
-    onTap: onTap,
-    focusNode: focusNode,
-    focusRadius: 12,
-    builder: (context, hovered, _) => AnimatedContainer(
-      duration: const Duration(milliseconds: 160),
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-      decoration: BoxDecoration(
-        color: hovered ? VyseColors.ink.withValues(alpha: .05) : Colors.transparent,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(children: [
-        Icon(part.icon, size: 22, color: hovered ? VyseColors.accent : VyseColors.textDim),
-        const SizedBox(width: 16),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(part.title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 3),
-            Text(part.blurb, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: VyseColors.textDim, height: 1.3)),
-          ]),
-        ),
-        const SizedBox(width: 10),
-        Icon(Icons.chevron_right_rounded, color: VyseColors.textFaint),
-      ]),
-    ),
-  );
-}
-
-/// "Back to Playback": a back link that can be given focus (the part's first stop for a remote).
-class _PartBack extends StatelessWidget {
-  const _PartBack({required this.label, required this.focusNode, required this.onTap});
-  final String label;
-  final FocusNode focusNode;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Pressable(
-    onTap: onTap,
-    focusNode: focusNode,
-    focusRadius: 8,
-    builder: (context, hovered, _) => AnimatedContainer(
-      duration: const Duration(milliseconds: 150),
-      padding: const EdgeInsets.fromLTRB(6, 5, 12, 5),
-      decoration: BoxDecoration(borderRadius: BorderRadius.circular(8), color: hovered ? VyseColors.ink.withValues(alpha: .1) : Colors.transparent),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon(Icons.chevron_left_rounded, size: 20, color: hovered ? VyseColors.text : VyseColors.textDim),
-        Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: hovered ? VyseColors.text : VyseColors.textDim)),
-      ]),
-    ),
-  );
-}
-
-/// A pick from a list that is too long for a row of segments (a quality, a language).
-class _Dropdown<T> extends StatelessWidget {
-  const _Dropdown({required this.setting, required this.options, required this.label});
-  final Setting<T> setting;
-  final List<T> options;
-  final String Function(T) label;
-
-  @override
-  Widget build(BuildContext context) => ValueListenableBuilder<T>(
-    valueListenable: setting,
-    builder: (context, value, _) => PopupMenuButton<T>(
-      tooltip: '',
-      color: VyseColors.surfaceHi,
-      initialValue: value,
-      onSelected: setting.set,
-      itemBuilder: (_) => [for (final o in options) PopupMenuItem(value: o, height: 38, child: Text(label(o)))],
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(16, 10, 10, 10),
-        decoration: BoxDecoration(color: VyseColors.ink.withValues(alpha: .07), borderRadius: BorderRadius.circular(10)),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Text(label(value), style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
-          const SizedBox(width: 6),
-          Icon(Icons.expand_more_rounded, size: 18, color: VyseColors.textDim),
-        ]),
-      ),
-    ),
-  );
-}
-
-// ───────────────────────── Tabs ─────────────────────────
-
 class _AccountTab extends StatelessWidget {
   const _AccountTab();
 
@@ -1002,12 +494,12 @@ class _AccountTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Column(
     children: [
-      _Section(
+      SettingsSection(
         title: 'Profile',
         children: [
           ValueListenableBuilder(
             valueListenable: AppSettings.avatarLabel,
-            builder: (context, label, _) => _Row(
+            builder: (context, label, _) => SettingsRow(
               title: 'Avatar',
               subtitle: label ?? 'Default',
               trailing: Row(
@@ -1015,28 +507,28 @@ class _AccountTab extends StatelessWidget {
                 children: [
                   const ProfileAvatar(size: 44),
                   const SizedBox(width: 12),
-                  _SmallButton(label: 'Change avatar', onTap: () => showAvatarPicker(context)),
+                  SettingsSmallButton(label: 'Change avatar', onTap: () => showAvatarPicker(context)),
                 ],
               ),
             ),
           ),
           ValueListenableBuilder(
             valueListenable: AppSettings.displayName,
-            builder: (context, name, _) => _Row(
+            builder: (context, name, _) => SettingsRow(
               title: 'Display name',
               subtitle: name,
-              trailing: _SmallButton(label: 'Rename', onTap: () => _rename(context)),
+              trailing: SettingsSmallButton(label: 'Rename', onTap: () => _rename(context)),
             ),
           ),
           // Who's watching? (profiles/profiles_page.dart)
           ValueListenableBuilder<List<Profile>>(
             valueListenable: Profiles.list,
-            builder: (context, list, _) => _Row(
+            builder: (context, list, _) => SettingsRow(
               title: 'Profiles',
               subtitle: list.isEmpty
                   ? 'Up to ${Profiles.most} people, each with their own Continue watching, lists, settings and Trakt, Simkl and AniList'
                   : 'Watching as ${Profiles.current?.name ?? 'you'} · ${list.length} of ${Profiles.most} profiles',
-              trailing: _SmallButton(label: list.isEmpty ? 'Add a profile' : 'Switch', onTap: () => openProfiles(context)),
+              trailing: SettingsSmallButton(label: list.isEmpty ? 'Add a profile' : 'Switch', onTap: () => openProfiles(context)),
             ),
           ),
         ],
@@ -1046,7 +538,7 @@ class _AccountTab extends StatelessWidget {
         builder: (context, _) {
           final u = Account.user.value;
           final server = AccountServer.address.value;
-          return _Section(
+          return SettingsSection(
             title: 'Account',
             subtitle: server.isEmpty
                 ? 'Connect an account server to keep My List and history on all your devices.'
@@ -1054,26 +546,26 @@ class _AccountTab extends StatelessWidget {
                     ? 'Sign in to keep My List and history on all your devices.'
                     : 'Your profile follows this account to every device.',
             children: [
-              _Row(
+              SettingsRow(
                 title: 'Server',
                 subtitle: server.isEmpty ? 'None · everything stays on this device' : server,
-                trailing: _SmallButton(label: server.isEmpty ? 'Connect' : 'Change', onTap: () => showServerSheet(context)),
+                trailing: SettingsSmallButton(label: server.isEmpty ? 'Connect' : 'Change', onTap: () => showServerSheet(context)),
               ),
             if (server.isNotEmpty && u == null)
-              _Row(
+              SettingsRow(
                 title: 'Not signed in',
                 subtitle: 'Everything is saved on this device for now.',
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    _SmallButton(label: 'Create account', onTap: () => showAccountSheet(context, register: true)),
+                    SettingsSmallButton(label: 'Create account', onTap: () => showAccountSheet(context, register: true)),
                     const SizedBox(width: 8),
-                    _SmallButton(label: 'Sign in', primary: true, onTap: () => showAccountSheet(context)),
+                    SettingsSmallButton(label: 'Sign in', primary: true, onTap: () => showAccountSheet(context)),
                   ],
                 ),
               )
             else if (u != null)
-              _Row(
+              SettingsRow(
                 title: '@${u.username}',
                 subtitleWidget: ValueListenableBuilder<String>(
                   valueListenable: AccountSync.status,
@@ -1081,7 +573,7 @@ class _AccountTab extends StatelessWidget {
                       Text(s.isEmpty ? u.email : '${u.email}  ·  $s', style: TextStyle(fontSize: 12.5, color: VyseColors.textDim)),
                 ),
                 subtitle: u.email,
-                trailing: _SmallButton(label: 'Sign out', icon: Icons.logout_rounded, onTap: Account.signOut),
+                trailing: SettingsSmallButton(label: 'Sign out', icon: Icons.logout_rounded, onTap: Account.signOut),
               ),
             ],
           );
@@ -1092,15 +584,15 @@ class _AccountTab extends StatelessWidget {
         builder: (context, _) {
           final u = Account.user.value;
           if (u == null && !Account.hasServer) return const SizedBox.shrink();
-          return _Section(
+          return SettingsSection(
           title: 'Password',
           children: [
-            _Row(
+            SettingsRow(
               title: 'Change password',
               subtitle: u == null ? 'Sign in to change your password.' : 'Your other devices get signed out when you change it.',
               trailing: u == null
-                  ? _SmallButton(label: 'Sign in', onTap: () => showAccountSheet(context))
-                  : _SmallButton(label: 'Change', onTap: () => showAccountSheet(context, changePassword: true)),
+                  ? SettingsSmallButton(label: 'Sign in', onTap: () => showAccountSheet(context))
+                  : SettingsSmallButton(label: 'Change', onTap: () => showAccountSheet(context, changePassword: true)),
             ),
           ],
           );
@@ -1120,12 +612,12 @@ class _DiscordSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<bool>(
     valueListenable: AppSettings.discord,
-    builder: (context, on, _) => _Section(
+    builder: (context, on, _) => SettingsSection(
       title: 'Discord',
       subtitle: 'Your Discord status shows what you watch and listen to here while the Discord app is open on this computer. '
           'Saved on this device.',
       children: [
-        _Row(
+        SettingsRow(
           title: 'Show on Discord',
           subtitleWidget: ValueListenableBuilder<bool>(
             valueListenable: DiscordPresence.connected,
@@ -1134,13 +626,13 @@ class _DiscordSection extends StatelessWidget {
               style: TextStyle(fontSize: 13, color: VyseColors.textDim, height: 1.35),
             ),
           ),
-          trailing: _Toggle(AppSettings.discord),
+          trailing: SettingsToggle(AppSettings.discord),
         ),
         if (on)
-          _Row(
+          SettingsRow(
             title: 'Show titles',
             subtitle: 'Names and posters of films and shows. Off: only "Watching a movie" and the like',
-            trailing: _Toggle(AppSettings.discordTitles),
+            trailing: SettingsToggle(AppSettings.discordTitles),
           ),
       ],
     ),
@@ -1179,13 +671,13 @@ class _ConnectedServices extends StatelessWidget {
     valueListenable: TrackerHub.states,
     builder: (context, states, _) {
       final anime = states[TrackerId.anilist]?.connected ?? false;
-      return _Section(
+      return SettingsSection(
         title: 'Connected services',
         subtitle: 'What you watch in Bijou keeps your lists there up to date. Signing in stays on this device.',
         children: [
           for (final id in TrackerId.values) ...[
             if (states[id] case final s?) ...[
-              _Row(
+              SettingsRow(
                 leading: ServiceLogo(switch (id) {
                   TrackerId.anilist => Service.anilist,
                   TrackerId.simkl => Service.simkl,
@@ -1196,57 +688,57 @@ class _ConnectedServices extends StatelessWidget {
                 trailing: !s.configured
                     ? null
                     : !s.connected
-                    ? _SmallButton(label: 'Connect', onTap: () => connectTracker(context, id))
+                    ? SettingsSmallButton(label: 'Connect', onTap: () => connectTracker(context, id))
                     : Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           if (s.reconnect || s.expiresSoon) ...[
-                            _SmallButton(label: 'Reconnect', primary: true, onTap: () => connectTracker(context, id)),
+                            SettingsSmallButton(label: 'Reconnect', primary: true, onTap: () => connectTracker(context, id)),
                             const SizedBox(width: 8),
                           ],
-                          _SmallButton(label: 'Disconnect', onTap: () => TrackerHub.disconnect(id)),
+                          SettingsSmallButton(label: 'Disconnect', onTap: () => TrackerHub.disconnect(id)),
                         ],
                       ),
               ),
               if (s.connected && !s.reconnect)
-                _Row(
+                SettingsRow(
                   title: 'Import from ${id.label}',
                   subtitle: id == TrackerId.simkl
                       ? 'Plan to watch, watching and on hold into My List; every film and episode you watched ticked in History'
                       : 'Your watchlist into My List, what you watched into History',
-                  trailing: _SmallButton(label: 'Import', onTap: () => importFromTracker(context, id)),
+                  trailing: SettingsSmallButton(label: 'Import', onTap: () => importFromTracker(context, id)),
                 ),
               if (s.connected && id == TrackerId.anilist)
-                _Row(
+                SettingsRow(
                   title: 'Update ${id.label} progress',
                   subtitle: 'Anime episodes you finish here count there',
-                  trailing: _Toggle(AppSettings.trackAniList),
+                  trailing: SettingsToggle(AppSettings.trackAniList),
                 ),
               if (s.connected && id == TrackerId.simkl) ...[
-                _Row(title: 'Scrobble what I watch', subtitle: 'Films, shows and anime, as you play them', trailing: _Toggle(AppSettings.simklScrobble)),
-                _Row(title: 'Sync My List', subtitle: 'Adding here puts it on your Simkl plan to watch', trailing: _Toggle(AppSettings.simklList)),
-                _Row(
+                SettingsRow(title: 'Scrobble what I watch', subtitle: 'Films, shows and anime, as you play them', trailing: SettingsToggle(AppSettings.simklScrobble)),
+                SettingsRow(title: 'Sync My List', subtitle: 'Adding here puts it on your Simkl plan to watch', trailing: SettingsToggle(AppSettings.simklList)),
+                SettingsRow(
                   title: 'History removals reach Simkl',
                   subtitle: 'Removing a title from History here also clears its watch history on Simkl',
-                  trailing: _Toggle(AppSettings.simklHistory),
+                  trailing: SettingsToggle(AppSettings.simklHistory),
                 ),
               ],
               if (s.connected && id == TrackerId.trakt) ...[
-                _Row(title: 'Scrobble what I watch', subtitle: 'Films, shows and anime, as you play them', trailing: _Toggle(AppSettings.traktScrobble)),
-                _Row(title: 'Sync My List', subtitle: 'Adding here puts it on your Trakt watchlist', trailing: _Toggle(AppSettings.traktList)),
-                _Row(
+                SettingsRow(title: 'Scrobble what I watch', subtitle: 'Films, shows and anime, as you play them', trailing: SettingsToggle(AppSettings.traktScrobble)),
+                SettingsRow(title: 'Sync My List', subtitle: 'Adding here puts it on your Trakt watchlist', trailing: SettingsToggle(AppSettings.traktList)),
+                SettingsRow(
                   title: 'History removals reach Trakt',
                   subtitle: 'Removing a title from History here also removes the plays Bijou sent to Trakt',
-                  trailing: _Toggle(AppSettings.traktHistory),
+                  trailing: SettingsToggle(AppSettings.traktHistory),
                 ),
               ],
             ],
           ],
           if (anime)
-            _Row(
+            SettingsRow(
               title: 'Count rewatches',
               subtitle: 'Finishing episode 1 of something you completed starts a rewatch there',
-              trailing: _Toggle(AppSettings.trackRewatches),
+              trailing: SettingsToggle(AppSettings.trackRewatches),
             ),
         ],
       );
@@ -1259,23 +751,23 @@ class _AppearanceTab extends StatelessWidget {
   final ({String? part, int n})? open;
 
   @override
-  Widget build(BuildContext context) => _Parts(
+  Widget build(BuildContext context) => SettingsParts(
     tab: 'Appearance',
     open: open,
     parts: [
-      _Part('Look', 'Style, light or dark, interface size and the theme', Icons.palette_outlined, (context) => Column(
+      SettingsPart('Look', 'Style, light or dark, interface size and the theme', Icons.palette_outlined, (context) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-            _Section(title: 'Look', children: [
+            SettingsSection(title: 'Look', children: [
               // VyseTV's own (navy, the theme glowing behind) or Solid (the theme colours everything)
               ValueListenableBuilder<String>(
                 valueListenable: AppSettings.themeStyle,
-                builder: (context, style, _) => _Row(
+                builder: (context, style, _) => SettingsRow(
                   title: 'Style',
                   subtitle: style == 'solid'
                       ? "Solid: the whole app in your theme's colours, no glow"
                       : 'Bijou: deep navy, your theme in the accents and glowing behind the pages',
-                  below: _Segmented<String>(
+                  below: SettingsSegmented<String>(
                     setting: AppSettings.themeStyle,
                     options: const ['glow', 'solid'],
                     label: (s) => s == 'solid' ? 'Solid' : 'Bijou',
@@ -1284,10 +776,10 @@ class _AppearanceTab extends StatelessWidget {
               ),
               // light or dark (a TV is always dark)
               if (!PlatformDetector.isTV())
-                _Row(
+                SettingsRow(
                   title: 'Light or dark',
                   subtitle: 'Dark by default. System follows your device',
-                  below: _Segmented<String>(
+                  below: SettingsSegmented<String>(
                     setting: AppSettings.themeMode,
                     options: const ['dark', 'light', 'system'],
                     label: (m) => switch (m) {
@@ -1299,10 +791,10 @@ class _AppearanceTab extends StatelessWidget {
                 ),
               const _ScaleRow(),
               if (SmoothMotion.offered)
-                _Row(
+                SettingsRow(
                   title: 'Smooth motion',
                   subtitle: "Draws Bijou at your screen's fastest refresh rate (90 or 120 Hz) when it has one. Uses a little more battery",
-                  trailing: _Toggle(AppSettings.smoothMotion),
+                  trailing: SettingsToggle(AppSettings.smoothMotion),
                 ),
             ]),
             Padding(
@@ -1331,29 +823,29 @@ class _AppearanceTab extends StatelessWidget {
             ),
         ],
       )),
-      _Part('Home', 'Cards, rows, the hero, and titles not out yet', Icons.home_outlined, (context) => const Column(
+      SettingsPart('Home', 'Cards, rows, the hero, and titles not out yet', Icons.home_outlined, (context) => const Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [_HomeLookSection(), _UnreleasedSection()],
       )),
-      _Part('Title pages', 'What a film or show page shows', Icons.movie_outlined, (context) => const _TitlePagesSection()),
-      _Part('Player', 'What shows over the video', Icons.smart_display_outlined, (context) => _Section(
+      SettingsPart('Title pages', 'What a film or show page shows', Icons.movie_outlined, (context) => const _TitlePagesSection()),
+      SettingsPart('Player', 'What shows over the video', Icons.smart_display_outlined, (context) => SettingsSection(
         title: 'Player',
         children: [
-          _Row(
+          SettingsRow(
             title: 'Content warning',
             subtitle: "For a few seconds when a film or an episode starts: its age rating and what's in it "
                 '(violence, language, nudity, drugs), top left',
-            trailing: _Toggle(AppSettings.contentWarning),
+            trailing: SettingsToggle(AppSettings.contentWarning),
           ),
           if (_handheld) const _SidewaysRow(),
         ],
       )),
       if (PlatformDetector.isTV())
-        _Part('Interface', 'Animations, frame timing and the renderer on this TV', Icons.tv_rounded, (context) => _Section(
+        SettingsPart('Interface', 'Animations, frame timing and the renderer on this TV', Icons.tv_rounded, (context) => SettingsSection(
           title: 'Interface',
           children: [const _LeanRow(), const _FrameTimingRow(), if (defaultTargetPlatform == TargetPlatform.android) const _RendererRow()],
         )),
-      _Part('Navigation', 'The tabs in the navigation bar and their order', Icons.view_sidebar_outlined, (context) => const _Navigation()),
+      SettingsPart('Navigation', 'The tabs in the navigation bar and their order', Icons.view_sidebar_outlined, (context) => const _Navigation()),
     ],
   );
 }
@@ -1367,15 +859,15 @@ class _UnreleasedSection extends StatelessWidget {
     valueListenable: AppSettings.unreleased,
     builder: (context, _, _) {
       final mode = Unreleased.mode;
-      return _Section(
+      return SettingsSection(
         title: 'Not out yet',
         children: [
-          _Row(
+          SettingsRow(
             title: 'Unreleased titles',
             subtitle: mode.blurb,
             below: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
-              child: _Choice<UnreleasedMode>(
+              child: SettingsChoice<UnreleasedMode>(
                 value: mode,
                 options: UnreleasedMode.values,
                 label: (m) => m.label,
@@ -1394,18 +886,18 @@ class _TitlePagesSection extends StatelessWidget {
   const _TitlePagesSection();
 
   @override
-  Widget build(BuildContext context) => _Section(
+  Widget build(BuildContext context) => SettingsSection(
     title: 'Title pages',
     children: [
-      _Row(
+      SettingsRow(
         title: 'Complete franchise',
         subtitle: "A film's page lists every film of its series, numbered in release order, in a Franchise tab",
-        trailing: _Toggle(AppSettings.franchise),
+        trailing: SettingsToggle(AppSettings.franchise),
       ),
-      _Row(
+      SettingsRow(
         title: 'Prefer "Seasons" order',
         subtitle: "Splits a show's episodes by its Seasons group on TMDB when it has one. Off: TMDB's default. Any show can be set by itself, over its episode list",
-        trailing: _Toggle(AppSettings.preferSeasonGroups),
+        trailing: SettingsToggle(AppSettings.preferSeasonGroups),
       ),
     ],
   );
@@ -1419,14 +911,14 @@ class _ControllersSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<String?>(
     valueListenable: Gamepad.instance.connected,
-    builder: (context, name, _) => _Section(
+    builder: (context, name, _) => SettingsSection(
       title: 'Controllers',
       children: [
-        _Row(
+        SettingsRow(
           title: 'Game controllers',
           subtitle: '${name != null ? '$name connected. ' : ''}A or Cross selects, B or Circle goes back, X or Square opens the menu, '
               'Y or Start plays and pauses, the bumpers skip episodes and the triggers seek',
-          trailing: _Toggle(AppSettings.gamepad),
+          trailing: SettingsToggle(AppSettings.gamepad),
         ),
       ],
     ),
@@ -1443,16 +935,16 @@ class _HomeLookSection extends StatelessWidget {
     listenable: HomeLook.changes,
     builder: (context, _) {
       final cards = HomeLook.cards;
-      return _Section(
+      return SettingsSection(
         title: 'Home',
         subtitle: 'How Home lays out its rows of films and shows.',
         children: [
-          _Row(
+          SettingsRow(
             title: 'Cards',
             subtitle: cards.blurb,
             below: SingleChildScrollView(
               scrollDirection: Axis.horizontal, // four options don't fit a phone's width
-              child: _Choice<HomeCards>(
+              child: SettingsChoice<HomeCards>(
                 value: cards,
                 options: HomeCards.values,
                 label: (c) => c.label,
@@ -1460,12 +952,12 @@ class _HomeLookSection extends StatelessWidget {
               ),
             ),
           ),
-          _Row(
+          SettingsRow(
             title: 'Card size',
             subtitle: 'Larger reads better from across the room; smaller fits more on the screen',
             below: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
-              child: _Choice<HomeCardSize>(
+              child: SettingsChoice<HomeCardSize>(
                 value: HomeLook.size,
                 options: HomeCardSize.values,
                 label: (s) => s.label,
@@ -1473,43 +965,43 @@ class _HomeLookSection extends StatelessWidget {
               ),
             ),
           ),
-          _Row(
+          SettingsRow(
             title: 'Hero carousel',
             subtitle: 'The big slideshow of featured titles at the top. Off: Home is only rows',
-            trailing: _Toggle(AppSettings.homeHero),
+            trailing: SettingsToggle(AppSettings.homeHero),
           ),
-          _Row(
+          SettingsRow(
             title: 'Genre and collection cards',
             subtitle: "Explore genres, and each addon's More from cards. Off: they're still in Discover",
-            trailing: _Toggle(AppSettings.homeCategories),
+            trailing: SettingsToggle(AppSettings.homeCategories),
           ),
           // (each shows once there is something of its kind with rows on Home)
           if (Addons.list.value.any((a) => !a.builtIn && !a.plugins && a.catalogs.isNotEmpty))
-            _Row(
+            SettingsRow(
               title: 'Addon rows',
               subtitle: "Your Stremio addons' catalogs as rows on Home. Off: Home leaves them out; they're still in Discover",
-              trailing: _Toggle(AppSettings.homeAddonRows),
+              trailing: SettingsToggle(AppSettings.homeAddonRows),
             ),
           if (Addons.list.value.any((a) => a.plugins && a.catalogs.isNotEmpty))
-            _Row(
+            SettingsRow(
               title: 'Plugin rows',
               subtitle: "Your plugin repositories' catalogs as rows on Home. Off: Home leaves them out; they're still in Discover",
-              trailing: _Toggle(AppSettings.homePluginRows),
+              trailing: SettingsToggle(AppSettings.homePluginRows),
             ),
-          _Row(
+          SettingsRow(
             title: 'On backdrop cards',
             subtitle: "The title's logo art, or its name in plain letters",
-            trailing: _Choice<bool>(
+            trailing: SettingsChoice<bool>(
               value: HomeLook.logos,
               options: const [true, false],
               label: (v) => v ? 'Logo' : 'Name',
               onChanged: AppSettings.homeLogos.set,
             ),
           ),
-          _Row(
+          SettingsRow(
             title: 'Names under posters',
             subtitle: "The title and its year under every poster: Home, Discover, Movies, TV Shows, Anime, My List and a title's rows. On a TV they're always there",
-            trailing: _Toggle(AppSettings.homeNames),
+            trailing: SettingsToggle(AppSettings.homeNames),
           ),
         ],
       );
@@ -1528,10 +1020,10 @@ class _SidewaysRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<bool>(
     valueListenable: AppSettings.playSideways,
-    builder: (context, on, _) => _Row(
+    builder: (context, on, _) => SettingsRow(
       title: 'Play videos sideways',
       subtitle: 'The player turns the screen sideways by itself. Off: it follows how you hold your phone',
-      trailing: _Switch(value: on, onChanged: AppSettings.playSideways.set),
+      trailing: SettingsSwitch(value: on, onChanged: AppSettings.playSideways.set),
     ),
   );
 }
@@ -1549,13 +1041,13 @@ class _AutoPipRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<bool>(
     valueListenable: AppSettings.autoPip,
-    builder: (context, on, _) => _Row(
+    builder: (context, on, _) => SettingsRow(
       title: 'Picture-in-picture when you leave',
       subtitle: defaultTargetPlatform == TargetPlatform.macOS
           ? "A playing video carries on in a small window when Bijou's window is covered, minimised or hidden. "
                 'Off: it stays where it is'
           : 'A playing video carries on in a small window when you go to the home screen. Off: it stays in the app',
-      trailing: _Switch(value: on, onChanged: AppSettings.autoPip.set),
+      trailing: SettingsSwitch(value: on, onChanged: AppSettings.autoPip.set),
     ),
   );
 }
@@ -1567,10 +1059,10 @@ class _LeanRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<bool>(
     valueListenable: Lean.changes,
-    builder: (context, on, _) => _Row(
+    builder: (context, on, _) => SettingsRow(
       title: 'Lighter interface',
       subtitle: 'Fewer animations and effects, so Bijou stays quick on this TV. Switch it off for the full look if your TV keeps up',
-      trailing: _Switch(value: on, onChanged: Lean.choose),
+      trailing: SettingsSwitch(value: on, onChanged: Lean.choose),
     ),
   );
 }
@@ -1581,10 +1073,10 @@ class _FrameTimingRow extends StatelessWidget {
   const _FrameTimingRow();
 
   @override
-  Widget build(BuildContext context) => _Row(
+  Widget build(BuildContext context) => SettingsRow(
     title: 'Show frame timing',
     subtitle: 'Graphs of how long each frame takes to draw, over every page, with the renderer, the picture memory in use and the screen size. For testing: a photo of it shows how this TV copes',
-    trailing: _Toggle(AppSettings.frameTiming),
+    trailing: SettingsToggle(AppSettings.frameTiming),
   );
 }
 
@@ -1605,12 +1097,12 @@ class _RendererRow extends StatelessWidget {
     valueListenable: AppSettings.renderer,
     builder: (context, chosen, _) {
       final auto = DevicePerformance.rendererAutomatic, now = DevicePerformance.renderer;
-      return _Row(
+      return SettingsRow(
         title: 'Renderer',
         subtitle: 'What draws Bijou. One can be quicker than the other on a given TV: compare them with the frame timing. '
             'Automatic picks for this TV${auto == null ? '' : ' ($auto here)'}. A change applies the next time Bijou starts'
             '${now == null ? '' : '; $now draws it now'}',
-        below: _Choice<String>(
+        below: SettingsChoice<String>(
           value: const ['skia', 'impeller'].contains(chosen) ? chosen : '',
           options: const ['', 'skia', 'impeller'],
           label: _label,
@@ -1641,7 +1133,7 @@ class _Navigation extends StatelessWidget {
         NavLayout.setOrder(next);
       }
 
-      return _Section(
+      return SettingsSection(
         title: 'Navigation',
         subtitle: 'The sections in the navbar, in order: top to bottom on the rail; on a phone, ${more ? 'the first three in the bar and the rest under More' : 'left to right in a bar that slides'}. '
             'Drag a row or use the arrows to move it; switch one off to hide it. '
@@ -1649,10 +1141,10 @@ class _Navigation extends StatelessWidget {
         children: [
           // a phone's bar: every section sliding sideways, or the first few and More
           if (!PlatformDetector.isTV())
-            _Row(
+            SettingsRow(
               title: 'Phone navbar',
               subtitle: more ? 'The first sections, and the rest behind More' : 'Every section, in a bar you slide sideways',
-              below: _Segmented<String>(
+              below: SettingsSegmented<String>(
                 setting: AppSettings.phoneNav,
                 options: const ['slide', 'more'],
                 label: (v) => v == 'more' ? 'More button' : 'Sliding',
@@ -1692,10 +1184,10 @@ class _Navigation extends StatelessWidget {
               );
             },
           ),
-          _Row(
+          SettingsRow(
             title: 'Default order',
             subtitle: 'Home first and every section showing',
-            trailing: _SmallButton(label: 'Reset', icon: Icons.restart_alt_rounded, onTap: NavLayout.reset),
+            trailing: SettingsSmallButton(label: 'Reset', icon: Icons.restart_alt_rounded, onTap: NavLayout.reset),
           ),
         ],
       );
@@ -1760,19 +1252,19 @@ class _NavRow extends StatelessWidget {
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         Text(item.label, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: on ? VyseColors.text : VyseColors.textDim)),
-        if (first) const _Kind('Opens first', Icons.flag_rounded),
-        if (!on) const _Kind('Hidden', Icons.visibility_off_outlined),
+        if (first) const SettingsKind('Opens first', Icons.flag_rounded),
+        if (!on) const SettingsKind('Hidden', Icons.visibility_off_outlined),
       ],
     );
     final controls = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        _IconAction(icon: Icons.arrow_upward_rounded, tooltip: 'Move up', onTap: index == 0 ? null : () => onMove(-1)),
-        _IconAction(icon: Icons.arrow_downward_rounded, tooltip: 'Move down', onTap: index == count - 1 ? null : () => onMove(1)),
+        SettingsIconAction(icon: Icons.arrow_upward_rounded, tooltip: 'Move up', onTap: index == 0 ? null : () => onMove(-1)),
+        SettingsIconAction(icon: Icons.arrow_downward_rounded, tooltip: 'Move down', onTap: index == count - 1 ? null : () => onMove(1)),
         const SizedBox(width: 8),
         Tooltip(
           message: locked ? 'At least one section stays on' : (on ? 'Hide this section' : 'Show this section'),
-          child: _Switch(value: on, onChanged: (v) => NavLayout.setOn(item, v)),
+          child: SettingsSwitch(value: on, onChanged: (v) => NavLayout.setOn(item, v)),
         ),
       ],
     );
@@ -1806,12 +1298,12 @@ class _ScaleRow extends StatelessWidget {
   static const _sizes = [75, 85, 100, 115, 130, 150];
 
   @override
-  Widget build(BuildContext context) => _Row(
+  Widget build(BuildContext context) => SettingsRow(
     title: 'Interface size',
     subtitle: 'Everything bigger or smaller, on this device. Smaller fits more on the screen; bigger reads better from across the room',
     below: SingleChildScrollView(
       scrollDirection: Axis.horizontal, // six options don't fit a phone's width
-      child: _Segmented<int>(
+      child: SettingsSegmented<int>(
         setting: AppSettings.uiScale,
         options: _sizes,
         label: (s) => '$s%',
@@ -1833,7 +1325,7 @@ class _ThemeCard extends StatelessWidget {
       duration: const Duration(milliseconds: 180),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: _card,
+        color: settingsCard,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: selected ? (theme.id == 'vyse' && AppSettings.solidStyle ? Theme.of(context).colorScheme.primary : theme.swatch) : VyseColors.ink.withValues(alpha: hovered ? .2 : .06),
@@ -1890,27 +1382,27 @@ class _PlaybackTab extends StatelessWidget {
   };
 
   @override
-  Widget build(BuildContext context) => _Parts(
+  Widget build(BuildContext context) => SettingsParts(
     tab: 'Playback',
     open: open,
     parts: [
-      _Part('Player', 'The engine, autoplay, picture-in-picture and brightness', Icons.play_circle_outline_rounded, (context) => _Section(
+      SettingsPart('Player', 'The engine, autoplay, picture-in-picture and brightness', Icons.play_circle_outline_rounded, (context) => SettingsSection(
         title: 'Player',
         children: [
           if (PlayerEngine.offered) const _EngineRow(),
           if (_AutoPipRow.offered) const _AutoPipRow(),
           if (!kIsWeb && !LinuxTv.isTv) ...[
-            _Row(
+            SettingsRow(
               title: 'Prefer external player',
               subtitle: 'Open streams directly in VLC, MPC-HC, PotPlayer or your device player and keep Bijou paused',
-              trailing: _Toggle(AppSettings.preferExternalPlayer),
+              trailing: SettingsToggle(AppSettings.preferExternalPlayer),
             ),
             ValueListenableBuilder<String>(
               valueListenable: AppSettings.externalPlayerName,
-              builder: (context, picked, _) => _Row(
+              builder: (context, picked, _) => SettingsRow(
                 title: 'External player app',
                 subtitle: picked.isEmpty ? 'Automatic (first available app on this device)' : 'Prefers $picked when available',
-                trailing: _Dropdown<String>(
+                trailing: SettingsDropdown<String>(
                   setting: AppSettings.externalPlayerName,
                   options: const ['', 'VLC', 'MPC-HC', 'MPC-BE', 'PotPlayer', 'Infuse', 'Another app'],
                   label: (v) => v.isEmpty ? 'Automatic' : v,
@@ -1920,69 +1412,69 @@ class _PlaybackTab extends StatelessWidget {
           ],
           // (a Samsung TV: what it can't play as it is goes through the converter in the app)
           if (TizenTv.isTv)
-            _Row(
+            SettingsRow(
               title: 'Convert films for the TV',
               subtitle: "Film files play the way this TV plays best. Sound it can't play (DTS, TrueHD) becomes Dolby Digital. "
                   'Off: files go to the TV as they are',
-              trailing: _Toggle(AppSettings.tvConverter),
+              trailing: SettingsToggle(AppSettings.tvConverter),
             ),
-          _Row(
+          SettingsRow(
             title: 'Autoplay the best source',
             subtitle: 'The Next episode button plays the best match from your addons. '
                 'Nothing starts by itself, and opening a title still shows its sources first. '
                 'What counts as best is yours to set: Autoplay order',
-            trailing: _Toggle(AppSettings.autoplayBest),
+            trailing: SettingsToggle(AppSettings.autoplayBest),
           ),
-          _Row(
+          SettingsRow(
             title: 'Auto-swap stalled sources',
             subtitle: 'Move on to the next source automatically when a stream fails to start or stalls while loading',
-            trailing: _Toggle(AppSettings.autoSourceSwap),
+            trailing: SettingsToggle(AppSettings.autoSourceSwap),
           ),
-          _Row(
+          SettingsRow(
             title: 'Hide CAM / TS copies',
             subtitle: 'Hide camera and telesync releases from addon source lists and autoplay',
-            trailing: _Toggle(AppSettings.hideCamStreams),
+            trailing: SettingsToggle(AppSettings.hideCamStreams),
           ),
-          _Row(
+          SettingsRow(
             title: 'P2P streaming',
             subtitle: 'Play torrent sources. You connect directly to other people, who can see your IP address',
-            trailing: _Toggle(AppSettings.p2pStreaming),
+            trailing: SettingsToggle(AppSettings.p2pStreaming),
           ),
           ValueListenableBuilder<int>(
             valueListenable: AppSettings.videoBrightness,
-            builder: (context, b, _) => _Row(
+            builder: (context, b, _) => SettingsRow(
               title: 'Brightness',
               subtitle: b == 100
                   ? 'The picture as it comes. Brighter helps dark films, dimmer helps at night. On this device'
                   : 'The picture at $b%. Also in the player: [ dimmer, ] brighter, \\ as it comes',
               below: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
-                child: _Segmented<int>(setting: AppSettings.videoBrightness, options: const [70, 85, 100, 115, 130, 160, 200], label: (v) => '$v%'),
+                child: SettingsSegmented<int>(setting: AppSettings.videoBrightness, options: const [70, 85, 100, 115, 130, 160, 200], label: (v) => '$v%'),
               ),
             ),
           ),
           const _RecentPlaybacksRow(),
         ],
       )),
-      _Part('Quality and sound', 'The quality a video starts in, and its language', Icons.high_quality_outlined, (context) => _Section(
+      SettingsPart('Quality and sound', 'The quality a video starts in, and its language', Icons.high_quality_outlined, (context) => SettingsSection(
         title: 'Quality and sound',
         children: [
           ValueListenableBuilder<String>(
             valueListenable: AppSettings.preferredQuality,
-            builder: (context, q, _) => _Row(
+            builder: (context, q, _) => SettingsRow(
               title: 'Preferred quality',
               subtitle: switch (q) {
                 'auto' => 'Each source starts where it plays best (most on 1080p). The player\'s Quality menu changes it',
                 'best' => 'The highest a source has, 4K when there is one',
                 _ => '${_quality(q)} when a source has it, or the nearest below',
               },
-              trailing: _Dropdown<String>(setting: AppSettings.preferredQuality, options: _qualities, label: _quality),
+              trailing: SettingsDropdown<String>(setting: AppSettings.preferredQuality, options: _qualities, label: _quality),
             ),
           ),
-          _Row(
+          SettingsRow(
             title: 'Audio language',
             subtitle: "The sound a video starts in when it has several. If it doesn't have that language, its own default plays",
-            trailing: _Dropdown<String>(
+            trailing: SettingsDropdown<String>(
               setting: AppSettings.audioLanguage,
               options: const ['', ...subtitleLanguages],
               label: (l) => l.isEmpty ? "The video's own" : l,
@@ -1993,44 +1485,44 @@ class _PlaybackTab extends StatelessWidget {
             valueListenable: AppSettings.audioLanguage,
             builder: (context, l, _) => l.isEmpty
                 ? const SizedBox.shrink()
-                : _Row(
+                : SettingsRow(
                     title: 'Servers in $l first',
                     subtitle: "When a title isn't in $l already, the servers that say they're in it (a dubbed server, a $l link) are tried before the rest",
-                    trailing: _Toggle(AppSettings.audioServers),
+                    trailing: SettingsToggle(AppSettings.audioServers),
                   ),
           ),
         ],
       )),
-      _Part('Subtitles', 'The language they start in, how they look, and their timing', Icons.closed_caption_outlined, (context) => const _SubtitlesTab()),
-      _Part('Episodes', 'Next episode, its countdown, skip buttons and seeking', Icons.video_library_outlined, (context) => _Section(
+      SettingsPart('Subtitles', 'The language they start in, how they look, and their timing', Icons.closed_caption_outlined, (context) => const _SubtitlesTab()),
+      SettingsPart('Episodes', 'Next episode, its countdown, skip buttons and seeking', Icons.video_library_outlined, (context) => SettingsSection(
         title: 'Episodes',
         children: [
-          _Row(title: 'Auto next episode', subtitle: 'Play the next episode when one ends', trailing: _Toggle(AppSettings.autoNext)),
+          SettingsRow(title: 'Auto next episode', subtitle: 'Play the next episode when one ends', trailing: SettingsToggle(AppSettings.autoNext)),
           ValueListenableBuilder<int>(
             valueListenable: AppSettings.autoNextSeconds,
-            builder: (context, s, _) => _Row(
+            builder: (context, s, _) => SettingsRow(
               title: 'Next episode countdown',
               subtitle: 'The next episode starts ${s}s after the card comes up',
-              below: _Segmented<int>(setting: AppSettings.autoNextSeconds, options: const [5, 10, 15, 30, 60], label: (v) => '${v}s'),
+              below: SettingsSegmented<int>(setting: AppSettings.autoNextSeconds, options: const [5, 10, 15, 30, 60], label: (v) => '${v}s'),
             ),
           ),
           ValueListenableBuilder(
             valueListenable: AppSettings.seekSeconds,
-            builder: (context, s, _) => _Row(
+            builder: (context, s, _) => SettingsRow(
               title: 'Seek amount',
               subtitle: '${s}s per skip (← → in the player)',
-              below: _Segmented<int>(setting: AppSettings.seekSeconds, options: const [5, 10, 15, 30], label: (v) => '${v}s'),
+              below: SettingsSegmented<int>(setting: AppSettings.seekSeconds, options: const [5, 10, 15, 30], label: (v) => '${v}s'),
             ),
           ),
           const _SkipButtons(),
         ],
       )),
-      _Part('Autoplay order', 'What counts as the best source for the Next episode button', Icons.format_list_numbered_rounded, (context) => const _AutoplayOrder()),
-      _Part('Controllers', 'Xbox, PlayStation and other game controllers', Icons.sports_esports_outlined, (context) => const _ControllersSection()),
-      if (Torrents.supported) _Part('Torrents', 'The torrent engine and its limits', Icons.swap_vert_rounded, (context) => const _TorrentSection()),
-      _Part('Network', 'Encrypted DNS', Icons.lan_outlined, (context) => const _NetworkSection()),
+      SettingsPart('Autoplay order', 'What counts as the best source for the Next episode button', Icons.format_list_numbered_rounded, (context) => const _AutoplayOrder()),
+      SettingsPart('Controllers', 'Xbox, PlayStation and other game controllers', Icons.sports_esports_outlined, (context) => const _ControllersSection()),
+      if (Torrents.supported) SettingsPart('Torrents', 'The torrent engine and its limits', Icons.swap_vert_rounded, (context) => const _TorrentSection()),
+      SettingsPart('Network', 'Encrypted DNS', Icons.lan_outlined, (context) => const _NetworkSection()),
       if (NavLayout.downloadsHere && DownloadFolder.changeable)
-        _Part('Downloads', 'The folder or drive new downloads go in', Icons.download_outlined, (context) => const _DownloadsSection()),
+        SettingsPart('Downloads', 'The folder or drive new downloads go in', Icons.download_outlined, (context) => const _DownloadsSection()),
     ],
   );
 }
@@ -2096,11 +1588,11 @@ class _DownloadsSectionState extends State<_DownloadsSection> {
       'What was downloaded before stays where it went.${DownloadFolder.drives ? ' A drive keeps Bijou\'s downloads in its own Bijou folder, which Android removes if Bijou is uninstalled' : ''}',
       style: TextStyle(fontSize: 12.5, color: VyseColors.textFaint, height: 1.4),
     );
-    return _Section(
+    return SettingsSection(
       title: 'Downloads',
       children: [
         if (DownloadFolder.picks)
-          _Row(
+          SettingsRow(
             title: 'Folder',
             subtitle: [
               _inUse ?? '…',
@@ -2111,10 +1603,10 @@ class _DownloadsSectionState extends State<_DownloadsSection> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (chosen.isNotEmpty) ...[
-                  _SmallButton(label: 'Usual folder', icon: Icons.undo_rounded, onTap: () => DownloadFolder.use('')),
+                  SettingsSmallButton(label: 'Usual folder', icon: Icons.undo_rounded, onTap: () => DownloadFolder.use('')),
                   const SizedBox(width: 8),
                 ],
-                _SmallButton(label: 'Change', icon: Icons.folder_open_rounded, primary: true, onTap: _pick),
+                SettingsSmallButton(label: 'Change', icon: Icons.folder_open_rounded, primary: true, onTap: _pick),
               ],
             ),
             below: note,
@@ -2125,14 +1617,14 @@ class _DownloadsSectionState extends State<_DownloadsSection> {
             builder: (context, snap) {
               final drives = snap.data ?? const <DownloadDrive>[];
               final known = drives.any((d) => d.path == chosen);
-              return _Row(
+              return SettingsRow(
                 title: 'Drive',
                 subtitle: !_reachable || (chosen.isNotEmpty && snap.hasData && !known)
                     ? "The drive you picked isn't plugged in, so downloads go on this device until it's back"
                     : drives.length > 1
                     ? 'Where new downloads go'
                     : 'Plug in a USB drive or put in a memory card to save downloads on it',
-                trailing: _SmallButton(
+                trailing: SettingsSmallButton(
                   label: 'Look again',
                   icon: Icons.refresh_rounded,
                   onTap: () => setState(() => _drives = DownloadFolder.androidDrives()),
@@ -2143,7 +1635,7 @@ class _DownloadsSectionState extends State<_DownloadsSection> {
                     if (drives.length > 1)
                       SingleChildScrollView(
                         scrollDirection: Axis.horizontal,
-                        child: _Choice<String>(
+                        child: SettingsChoice<String>(
                           value: chosen,
                           options: [for (final d in drives) d.path],
                           label: (p) => drives.firstWhere((d) => d.path == p).label,
@@ -2186,10 +1678,10 @@ class _NetworkSection extends StatelessWidget {
     listenable: Listenable.merge([AppSettings.dns, AppSettings.dnsUrl]),
     builder: (context, _) {
       final choice = EncryptedDns.choice;
-      return _Section(
+      return SettingsSection(
         title: 'Network',
         children: [
-          _Row(
+          SettingsRow(
             title: 'Encrypted DNS',
             subtitle: "Look up the sites Bijou uses over HTTPS with the service you pick, instead of your network's DNS. "
                 "It gets past DNS blocks and keeps the lookups private. Off: your network's DNS",
@@ -2198,7 +1690,7 @@ class _NetworkSection extends StatelessWidget {
               children: [
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal, // five options don't fit a phone's width
-                  child: _Choice<String>(
+                  child: SettingsChoice<String>(
                     value: choice,
                     options: EncryptedDns.choices,
                     label: (c) => c == EncryptedDns.custom ? 'Custom…' : EncryptedDns.label(c),
@@ -2214,10 +1706,10 @@ class _NetworkSection extends StatelessWidget {
             ),
           ),
           if (choice == EncryptedDns.custom)
-            _Row(
+            SettingsRow(
               title: 'Your server',
               subtitle: EncryptedDns.server?.toString() ?? "No address saved, so your network's DNS is used",
-              trailing: _SmallButton(label: 'Change', icon: Icons.edit_outlined, onTap: () => _ask(context)),
+              trailing: SettingsSmallButton(label: 'Change', icon: Icons.edit_outlined, onTap: () => _ask(context)),
             ),
         ],
       );
@@ -2362,31 +1854,31 @@ class _TorrentSection extends StatelessWidget {
     listenable: Listenable.merge([AppSettings.torrentMemory, AppSettings.torrentPreload, AppSettings.torrentConnections, AppSettings.torrentTrackers]),
     builder: (context, _) {
       final yours = Torrents.yourTrackers.length;
-      return _Section(
+      return SettingsSection(
         title: 'Torrents',
         subtitle: 'For torrent sources, with P2P streaming on. Changes apply from the next torrent you play',
         children: [
-          _Row(
+          SettingsRow(
             title: 'Memory',
             subtitle: 'How much of the video is kept ready. More plays smoother; too much can close Bijou on a device with little memory',
-            below: _Choice<int>(value: Torrents.memory, options: Torrents.memoryChoices, label: _size, onChanged: AppSettings.torrentMemory.set),
+            below: SettingsChoice<int>(value: Torrents.memory, options: Torrents.memoryChoices, label: _size, onChanged: AppSettings.torrentMemory.set),
           ),
-          _Row(
+          SettingsRow(
             title: 'Load before playing',
             subtitle: 'More takes longer to start, with fewer stops early on',
-            below: _Choice<int>(value: Torrents.preload, options: Torrents.preloadChoices, label: _size, onChanged: AppSettings.torrentPreload.set),
+            below: SettingsChoice<int>(value: Torrents.preload, options: Torrents.preloadChoices, label: _size, onChanged: AppSettings.torrentPreload.set),
           ),
-          _Row(
+          SettingsRow(
             title: 'Connections',
             subtitle: 'Peers per torrent at once. Fewer can help a slow router',
-            below: _Choice<int>(value: Torrents.connections, options: Torrents.connectionChoices, label: (v) => '$v', onChanged: AppSettings.torrentConnections.set),
+            below: SettingsChoice<int>(value: Torrents.connections, options: Torrents.connectionChoices, label: (v) => '$v', onChanged: AppSettings.torrentConnections.set),
           ),
-          _Row(title: 'Upload while watching', subtitle: 'Peers send more to those who share. Off: download only', trailing: _Toggle(AppSettings.torrentUpload)),
-          _Row(title: 'Public trackers', subtitle: 'Add well-known public trackers to every torrent, to find more peers', trailing: _Toggle(AppSettings.publicTrackers)),
-          _Row(
+          SettingsRow(title: 'Upload while watching', subtitle: 'Peers send more to those who share. Off: download only', trailing: SettingsToggle(AppSettings.torrentUpload)),
+          SettingsRow(title: 'Public trackers', subtitle: 'Add well-known public trackers to every torrent, to find more peers', trailing: SettingsToggle(AppSettings.publicTrackers)),
+          SettingsRow(
             title: 'Your trackers',
             subtitle: yours == 0 ? 'Trackers of your own, added to every torrent' : '$yours added to every torrent',
-            trailing: _SmallButton(label: yours == 0 ? 'Add' : 'Edit', icon: yours == 0 ? Icons.add_rounded : Icons.edit_outlined, onTap: () => _editTrackers(context)),
+            trailing: SettingsSmallButton(label: yours == 0 ? 'Add' : 'Edit', icon: yours == 0 ? Icons.add_rounded : Icons.edit_outlined, onTap: () => _editTrackers(context)),
           ),
         ],
       );
@@ -2403,13 +1895,13 @@ class _EngineRow extends StatelessWidget {
     listenable: PlayerEngine.changes,
     builder: (context, _) => Column(
       children: [
-        _Row(
+        SettingsRow(
           title: 'Player engine',
           subtitle: PlayerEngine.isMedia3
               ? "Media3 is Android's own player. "
                     'Upscaling, ambient lighting, the 5.1 limit and some subtitle styling need mpv. Applies from the next video'
               : 'mpv has upscaling, ambient lighting, the 5.1 limit and every subtitle style. Applies from the next video',
-          below: _Choice<String>(
+          below: SettingsChoice<String>(
             value: PlayerEngine.current,
             options: const [PlayerEngine.media3, PlayerEngine.mpv],
             label: (v) => v == PlayerEngine.media3 ? 'Media3' : 'mpv',
@@ -2418,18 +1910,18 @@ class _EngineRow extends StatelessWidget {
         ),
         // (only Media3 hands a video over)
         if (PlayerEngine.isMedia3)
-          _Row(
+          SettingsRow(
             title: "Switch to mpv when Media3 can't play",
             subtitle: 'mpv carries on from the same spot. Off: the video is said not to play, and you pick another source',
-            trailing: _Toggle(AppSettings.mpvHandOver),
+            trailing: SettingsToggle(AppSettings.mpvHandOver),
           ),
         if (PlayerEngine.isMedia3)
           ValueListenableBuilder<String>(
             valueListenable: AppSettings.videoDecoding,
-            builder: (context, _, _) => _Row(
+            builder: (context, _, _) => SettingsRow(
               title: 'Video decoding',
               subtitle: '${PlayerEngine.decodingNote(PlayerEngine.videoDecoding)}. Applies from the next video',
-              below: _Choice<String>(
+              below: SettingsChoice<String>(
                 value: PlayerEngine.videoDecoding,
                 options: PlayerEngine.decodings,
                 label: PlayerEngine.decodingLabel,
@@ -2437,10 +1929,10 @@ class _EngineRow extends StatelessWidget {
               ),
             ),
           ),
-        _Row(
+        SettingsRow(
           title: 'Prefer H.264 over software AV1',
           subtitle: 'Automatically skips CPU-heavy 1080p/4K/48fps AV1 streams when this device has no hardware AV1 decoder',
-          trailing: _Toggle(AppSettings.avoidSoftwareAv1),
+          trailing: SettingsToggle(AppSettings.avoidSoftwareAv1),
         ),
       ],
     ),
@@ -2468,7 +1960,7 @@ class _RecentPlaybacksRowState extends State<_RecentPlaybacksRow> {
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: PlaybackReport.recent,
-    builder: (context, reports, _) => _Row(
+    builder: (context, reports, _) => SettingsRow(
       title: 'Recent playbacks',
       subtitle: reports.isEmpty
           ? 'Nothing played yet. The last ${PlaybackReport.keepCount} videos you open are kept here, each with a report card to photograph when one will not play'
@@ -2501,7 +1993,7 @@ class _SkipButtons extends StatelessWidget {
         AppSettings.skipButtonsOff.set([for (final x in SegmentKind.values) if (next.contains(x.name)) x.name].join(','));
       }
 
-      return _Row(
+      return SettingsRow(
         title: 'Skip buttons',
         subtitle: 'Which ones the player offers. A part you turn off just plays',
         below: Container(
@@ -2561,7 +2053,7 @@ class _AutoplayOrder extends StatelessWidget {
         AutoplayOrder.save(next);
       }
 
-      return _Section(
+      return SettingsSection(
         title: 'Autoplay order',
         subtitle: 'What "Autoplay the best source" goes for, from the top down: the first step your addons have a source for plays, '
             "and if that one doesn't play, the next one down does. Leave a box on Any to take whatever it is. "
@@ -2597,27 +2089,27 @@ class _AutoplayOrder extends StatelessWidget {
                 onRemove: () => AutoplayOrder.save([...steps]..removeAt(i)),
               ),
             ),
-          _Row(
+          SettingsRow(
             title: steps.isEmpty ? 'No steps yet' : 'Another step',
             subtitle: steps.isEmpty ? 'Autoplay decides by itself: 4K first, then the best sound' : 'It goes at the bottom: set it, then move it to where it belongs',
-            trailing: _SmallButton(label: 'Add a step', icon: Icons.add_rounded, primary: steps.isEmpty, onTap: () => AutoplayOrder.save([...steps, const AutoplayStep()])),
+            trailing: SettingsSmallButton(label: 'Add a step', icon: Icons.add_rounded, primary: steps.isEmpty, onTap: () => AutoplayOrder.save([...steps, const AutoplayStep()])),
           ),
           if (steps.isEmpty)
-            _Row(
+            SettingsRow(
               title: 'Start from an example',
               subtitle: '4K, then 1080p with Atmos 7.1, then with Dolby Digital 7.1, then with 5.1, then any 1080p',
-              trailing: _SmallButton(label: 'Use it', icon: Icons.auto_awesome_rounded, onTap: () => AutoplayOrder.save(_example)),
+              trailing: SettingsSmallButton(label: 'Use it', icon: Icons.auto_awesome_rounded, onTap: () => AutoplayOrder.save(_example)),
             )
           else ...[
-            _Row(
+            SettingsRow(
               title: 'When no step has a source',
               subtitle: 'On: play the best of what there is. Off: open the sources list to pick from',
-              trailing: _Toggle(AppSettings.autoplayRest),
+              trailing: SettingsToggle(AppSettings.autoplayRest),
             ),
-            _Row(
+            SettingsRow(
               title: 'Clear the order',
               subtitle: 'Back to deciding by itself',
-              trailing: _SmallButton(label: 'Clear', icon: Icons.restart_alt_rounded, onTap: () => AutoplayOrder.save(const [])),
+              trailing: SettingsSmallButton(label: 'Clear', icon: Icons.restart_alt_rounded, onTap: () => AutoplayOrder.save(const [])),
             ),
           ],
         ],
@@ -2685,10 +2177,10 @@ class _StepRow extends StatelessWidget {
     final controls = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        _IconAction(icon: Icons.arrow_upward_rounded, tooltip: 'Try it sooner', onTap: index == 0 ? null : () => onMove(-1)),
-        _IconAction(icon: Icons.arrow_downward_rounded, tooltip: 'Try it later', onTap: index == count - 1 ? null : () => onMove(1)),
+        SettingsIconAction(icon: Icons.arrow_upward_rounded, tooltip: 'Try it sooner', onTap: index == 0 ? null : () => onMove(-1)),
+        SettingsIconAction(icon: Icons.arrow_downward_rounded, tooltip: 'Try it later', onTap: index == count - 1 ? null : () => onMove(1)),
         const SizedBox(width: 4),
-        _IconAction(icon: Icons.close_rounded, tooltip: 'Remove this step', danger: true, onTap: onRemove),
+        SettingsIconAction(icon: Icons.close_rounded, tooltip: 'Remove this step', danger: true, onTap: onRemove),
       ],
     );
     return Column(
@@ -2768,10 +2260,10 @@ class _SubtitlesTab extends StatelessWidget {
   /// (SubtitleStyle.media3Skips) are left out. They are back when the engine is mpv.
   Widget _body(BuildContext context, bool m3) => Column(
     children: [
-      _Section(
+      SettingsSection(
         title: 'Language',
         children: [
-          _Row(
+          SettingsRow(
             title: 'Default language',
             subtitle: "If a video doesn't have it, no subtitles are loaded. Off: every video starts without subtitles",
             trailing: ListenableBuilder(
@@ -2806,17 +2298,17 @@ class _SubtitlesTab extends StatelessWidget {
           ),
         ],
       ),
-      _Section(
+      SettingsSection(
         title: 'Timing',
         children: [
-          _Row(
+          SettingsRow(
             title: 'Sync automatically',
             subtitle: "Lines downloaded subtitles up with the video's own, or with the voices in it",
-            trailing: _Toggle(AppSettings.autoSyncSubtitles),
+            trailing: SettingsToggle(AppSettings.autoSyncSubtitles),
           ),
         ],
       ),
-      _Section(
+      SettingsSection(
         title: 'Caption style',
         subtitle: m3 || LinuxTv.isTv
             ? 'Drawn by the player, so the preview is close but not exact.'
@@ -2824,16 +2316,16 @@ class _SubtitlesTab extends StatelessWidget {
         children: [
           const Padding(padding: EdgeInsets.only(top: 18, bottom: 4), child: _SubtitlePreview()),
           if (!m3)
-            _Row(
+            SettingsRow(
               title: 'Font',
               subtitle: 'Go Noto covers every language. Other fonts fall back to it for letters they lack.',
               trailing: const _FontButton(),
             ),
-          _Row(title: 'Bold', trailing: _Toggle(AppSettings.subtitleBold)),
-          _Row(title: 'Italic', trailing: _Toggle(AppSettings.subtitleItalic)),
+          SettingsRow(title: 'Bold', trailing: SettingsToggle(AppSettings.subtitleBold)),
+          SettingsRow(title: 'Italic', trailing: SettingsToggle(AppSettings.subtitleItalic)),
           ValueListenableBuilder(
             valueListenable: AppSettings.subtitleSize,
-            builder: (context, size, _) => _Row(
+            builder: (context, size, _) => SettingsRow(
               title: 'Text size',
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -2852,51 +2344,51 @@ class _SubtitlesTab extends StatelessWidget {
               ),
             ),
           ),
-          _Row(title: 'Text colour', trailing: _Swatches(setting: AppSettings.subtitleColor, colors: _captionColors)),
+          SettingsRow(title: 'Text colour', trailing: _Swatches(setting: AppSettings.subtitleColor, colors: _captionColors)),
           if (!m3)
-            _Row(
+            SettingsRow(
               title: 'Letter spacing',
               trailing: _Stepper(setting: AppSettings.subtitleSpacing, min: -20, max: 50, step: 5, label: (v) => v == 0 ? 'Normal' : _tenths(v)),
             ),
         ],
       ),
-      _Section(
+      SettingsSection(
         title: 'Background box',
         children: [
-          _Row(
+          SettingsRow(
             title: 'Box',
             subtitle: m3 ? 'A box behind the text. With no box, the outline below is used.' : 'A box behind the text. With no box, the outline and shadow below are used.',
-            below: _Segmented<int>(setting: AppSettings.subtitleBackground, options: captionBoxLevels, label: (v) => v == 0 ? 'None' : '$v%'),
+            below: SettingsSegmented<int>(setting: AppSettings.subtitleBackground, options: captionBoxLevels, label: (v) => v == 0 ? 'None' : '$v%'),
           ),
-          _Row(title: 'Box colour', trailing: _Swatches(setting: AppSettings.subtitleBackColor, colors: captionBoxColors)),
+          SettingsRow(title: 'Box colour', trailing: _Swatches(setting: AppSettings.subtitleBackColor, colors: captionBoxColors)),
         ],
       ),
       ValueListenableBuilder(
         valueListenable: AppSettings.subtitleBackground,
-        builder: (context, back, _) => _Section(
+        builder: (context, back, _) => SettingsSection(
           title: m3 ? 'Outline' : 'Outline & shadow',
           subtitle: back > 0 ? (m3 ? 'Turn the background box off to use it.' : 'Turn the background box off to use these.') : null,
           children: [
-            _Row(
+            SettingsRow(
               title: 'Outline',
               subtitle: m3 ? 'On or off: Media3 draws it at one thickness' : null,
               trailing: _Stepper(setting: AppSettings.subtitleOutline, min: 0, max: 80, step: 5, label: (v) => v == 0 ? 'None' : (m3 ? 'On' : _tenths(v))),
             ),
-            _Row(title: 'Outline colour', trailing: _Swatches(setting: AppSettings.subtitleOutlineColor, colors: captionOutlineColors)),
+            SettingsRow(title: 'Outline colour', trailing: _Swatches(setting: AppSettings.subtitleOutlineColor, colors: captionOutlineColors)),
             if (!m3) ...[
-              _Row(
+              SettingsRow(
                 title: 'Shadow',
                 trailing: _Stepper(setting: AppSettings.subtitleShadow, min: 0, max: 60, step: 5, label: (v) => v == 0 ? 'None' : _tenths(v)),
               ),
-              _Row(
+              SettingsRow(
                 title: 'Shadow strength',
-                below: _Segmented<int>(
+                below: SettingsSegmented<int>(
                   setting: AppSettings.subtitleShadowColor,
                   options: const [0x60000000, 0xA0000000, 0xFF000000],
                   label: (v) => switch (v) { 0x60000000 => 'Soft', 0xA0000000 => 'Medium', _ => 'Strong' },
                 ),
               ),
-              _Row(
+              SettingsRow(
                 title: 'Soft edges',
                 subtitle: 'Blurs the outline a little',
                 trailing: _Stepper(setting: AppSettings.subtitleBlur, min: 0, max: 30, step: 5, label: (v) => v == 0 ? 'Off' : _tenths(v)),
@@ -2905,22 +2397,22 @@ class _SubtitlesTab extends StatelessWidget {
           ],
         ),
       ),
-      _Section(
+      SettingsSection(
         title: 'Position',
         children: [
-          _Row(
+          SettingsRow(
             title: 'Place at',
-            trailing: _Segmented<bool>(setting: AppSettings.subtitleTop, options: const [false, true], label: (v) => v ? 'Top' : 'Bottom'),
+            trailing: SettingsSegmented<bool>(setting: AppSettings.subtitleTop, options: const [false, true], label: (v) => v ? 'Top' : 'Bottom'),
           ),
-          _Row(
+          SettingsRow(
             title: 'Distance from the edge',
             subtitle: "Of the screen's height. Bottom subtitles still move up while the controls show.",
             trailing: _Stepper(setting: AppSettings.subtitleLift, min: 0, max: 45, step: 1, label: (v) => v == 0 ? 'Edge' : '$v%'),
           ),
-          _Row(
+          SettingsRow(
             title: 'Keep on the picture',
             subtitle: "Never put subtitles in a film's black bars",
-            trailing: _Toggle(AppSettings.subtitleOnPicture),
+            trailing: SettingsToggle(AppSettings.subtitleOnPicture),
           ),
         ],
       ),
@@ -2928,18 +2420,18 @@ class _SubtitlesTab extends StatelessWidget {
       // (an LG or a Samsung TV's player reads styled subtitles as plain text: nothing to choose there)
       if (!m3 && !LinuxTv.isTv) ValueListenableBuilder(
         valueListenable: AppSettings.subtitleAss,
-        builder: (context, mode, _) => _Section(
+        builder: (context, mode, _) => SettingsSection(
           title: 'Styled subtitles',
           subtitle: 'Anime fansubs (ASS/SSA) often bring their own fonts, colours, signs and karaoke.',
           children: [
-            _Row(
+            SettingsRow(
               title: 'Show them',
               subtitle: switch (mode) {
                 'force' => 'Your font and colours on everything. Signs and karaoke can look wrong.',
                 'strip' => 'Plain text in your style: no signs, karaoke or positions.',
                 _ => 'As their makers styled them, only scaled to the screen.',
               },
-              below: _Segmented<String>(
+              below: SettingsSegmented<String>(
                 setting: AppSettings.subtitleAss,
                 options: const ['scale', 'force', 'strip'],
                 label: (v) => switch (v) { 'force' => 'Use my style', 'strip' => 'Plain', _ => 'Keep as made' },
@@ -2948,13 +2440,13 @@ class _SubtitlesTab extends StatelessWidget {
           ],
         ),
       ),
-      _Section(
+      SettingsSection(
         title: 'Reset',
         children: [
-          _Row(
+          SettingsRow(
             title: 'Caption style',
             subtitle: 'Back to how Bijou draws subtitles out of the box',
-            trailing: _SmallButton(label: 'Reset', icon: Icons.restart_alt_rounded, onTap: SubtitleStyle.resetCaption),
+            trailing: SettingsSmallButton(label: 'Reset', icon: Icons.restart_alt_rounded, onTap: SubtitleStyle.resetCaption),
           ),
         ],
       ),
@@ -3269,17 +2761,17 @@ class _AboutTab extends StatelessWidget {
         builder: (context, _) {
           final up = Updater.instance;
           final newer = up.newer;
-          return _Section(
+          return SettingsSection(
             title: 'Bijou',
             children: [
-              _Row(
+              SettingsRow(
                 title: 'Version',
                 trailing: Text(
                   up.current.isEmpty ? '…' : up.current,
                   style: TextStyle(fontWeight: FontWeight.w700, color: VyseColors.textDim),
                 ),
               ),
-              _Row(
+              SettingsRow(
                 title: 'Updates',
                 subtitle: switch (up.stage) {
                   UpdateStage.checking => 'Checking…',
@@ -3288,7 +2780,7 @@ class _AboutTab extends StatelessWidget {
                   UpdateStage.upToDate => "You're on the newest version",
                   _ => 'Not checked yet',
                 },
-                trailing: _SmallButton(
+                trailing: SettingsSmallButton(
                   label: newer != null ? 'Update' : 'Check now',
                   icon: newer != null ? Icons.system_update_alt_rounded : Icons.refresh_rounded,
                   primary: newer != null,
@@ -3299,30 +2791,30 @@ class _AboutTab extends StatelessWidget {
                   },
                 ),
               ),
-              _Row(
+              SettingsRow(
                 title: 'Check automatically',
                 subtitle: 'Looks for a new version when Bijou starts, and tells you',
-                trailing: _Toggle(AppSettings.updateAuto),
+                trailing: SettingsToggle(AppSettings.updateAuto),
               ),
               // (only where there is a server to count: a build of someone else's has none)
               if (UsageCount.available)
-                _Row(
+                SettingsRow(
                   title: 'Count this device',
                   subtitle: 'Lets Bijou know how many devices use it: a random number, the kind of device and the version. No account, nothing you watch',
-                  trailing: _Toggle(AppSettings.usageCount),
+                  trailing: SettingsToggle(AppSettings.usageCount),
                 ),
-              const _Row(title: 'Movies, TV Shows and Anime', subtitle: 'Everything you watch in one place.'),
+              const SettingsRow(title: 'Movies, TV Shows and Anime', subtitle: 'Everything you watch in one place.'),
             ],
           );
         },
       ),
-      _Section(
+      SettingsSection(
         title: 'Community',
         children: [
-          _Row(
+          SettingsRow(
             title: 'Discord',
             subtitle: 'News, help and a place to say what you want next.',
-            trailing: _SmallButton(label: 'Join', icon: Icons.open_in_new_rounded, onTap: () => openDiscord(context)),
+            trailing: SettingsSmallButton(label: 'Join', icon: Icons.open_in_new_rounded, onTap: () => openDiscord(context)),
           ),
         ],
       ),
@@ -3345,7 +2837,7 @@ class _DangerTab extends StatelessWidget {
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
             TextButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: Text(action, style: const TextStyle(color: _danger, fontWeight: FontWeight.w700)),
+              child: Text(action, style: const TextStyle(color: settingsDanger, fontWeight: FontWeight.w700)),
             ),
           ],
         ),
@@ -3359,13 +2851,13 @@ class _DangerTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Column(
     children: [
-      _Section(
+      SettingsSection(
         title: 'Reset',
         children: [
-          _Row(
+          SettingsRow(
             title: 'Reset preferences',
             subtitle: 'Appearance, home, playback, subtitle and sync settings go back to defaults. Your name, avatar and addons stay.',
-            trailing: _SmallButton(
+            trailing: SettingsSmallButton(
               label: 'Reset',
               danger: true,
               onTap: () async {
@@ -3381,13 +2873,13 @@ class _DangerTab extends StatelessWidget {
         valueListenable: Account.user,
         builder: (context, u, _) => u == null
             ? const SizedBox.shrink()
-            : _Section(
+            : SettingsSection(
                 title: 'Account',
                 children: [
-                  _Row(
+                  SettingsRow(
                     title: 'Delete account',
                     subtitle: 'Deletes @${u.username} with your profile and synced data. This can\'t be undone.',
-                    trailing: _SmallButton(
+                    trailing: SettingsSmallButton(
                       label: 'Delete',
                       danger: true,
                       onTap: () async {
@@ -3476,7 +2968,7 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
         onPressed: _busy || _password.text.isEmpty ? null : _delete,
         child: Text(
           _busy ? 'Deleting…' : 'Delete for good',
-          style: TextStyle(color: _busy || _password.text.isEmpty ? VyseColors.textFaint : _danger, fontWeight: FontWeight.w700),
+          style: TextStyle(color: _busy || _password.text.isEmpty ? VyseColors.textFaint : settingsDanger, fontWeight: FontWeight.w700),
         ),
       ),
     ],
@@ -3536,7 +3028,7 @@ class _AddonsTabState extends State<_AddonsTab> {
   @override
   Widget build(BuildContext context) => Column(
     children: [
-      _Section(
+      SettingsSection(
         title: 'Add an addon',
         subtitle: 'Paste a Stremio addon link, or a plugin repository (a repo.json or a scraper list). Metadata addons add their catalogs to Home, Discover and search; '
             'stream addons and plugins fill the sources screen; subtitle addons add their files to every video.',
@@ -3574,7 +3066,7 @@ class _AddonsTabState extends State<_AddonsTab> {
                     const SizedBox(width: 10),
                     _busy
                         ? const SizedBox(width: 92, child: Center(child: SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))))
-                        : _SmallButton(label: 'Install', icon: Icons.add_rounded, primary: true, onTap: _install),
+                        : SettingsSmallButton(label: 'Install', icon: Icons.add_rounded, primary: true, onTap: _install),
                   ],
                 ),
                 // a plugin repository's scripts coming down
@@ -3593,9 +3085,9 @@ class _AddonsTabState extends State<_AddonsTab> {
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(_failed ? Icons.error_outline_rounded : Icons.check_circle_rounded, size: 16, color: _failed ? _danger : const Color(0xFF3DDC97)),
+                      Icon(_failed ? Icons.error_outline_rounded : Icons.check_circle_rounded, size: 16, color: _failed ? settingsDanger : const Color(0xFF3DDC97)),
                       const SizedBox(width: 8),
-                      Expanded(child: Text(_message!, style: TextStyle(fontSize: 13, color: _failed ? _danger : VyseColors.textDim, height: 1.35))),
+                      Expanded(child: Text(_message!, style: TextStyle(fontSize: 13, color: _failed ? settingsDanger : VyseColors.textDim, height: 1.35))),
                     ],
                   ),
                 ],
@@ -3604,7 +3096,7 @@ class _AddonsTabState extends State<_AddonsTab> {
           ),
         ],
       ),
-      _Section(
+      SettingsSection(
         title: 'Find plugins',
         subtitle: 'Scraper repositories from the community, checked every day. Search them and add one with a press.',
         children: [
@@ -3612,7 +3104,7 @@ class _AddonsTabState extends State<_AddonsTab> {
             padding: const EdgeInsets.symmetric(vertical: 18),
             child: Align(
               alignment: Alignment.centerLeft,
-              child: _SmallButton(
+              child: SettingsSmallButton(
                 label: 'Browse plugins',
                 icon: Icons.travel_explore_rounded,
                 primary: true,
@@ -3623,34 +3115,34 @@ class _AddonsTabState extends State<_AddonsTab> {
         ],
       ),
       const _TmdbKeySection(),
-      _Section(
+      SettingsSection(
         title: 'Content visibility',
         children: [
-          _Row(
+          SettingsRow(
             title: 'Show 18+ extension rows on Home',
             subtitle: 'Off keeps 18+ extensions out of Home while leaving them in Search and Discover',
-            trailing: _Toggle(AppSettings.showAdultHomeCatalogs),
+            trailing: SettingsToggle(AppSettings.showAdultHomeCatalogs),
           ),
         ],
       ),
       ValueListenableBuilder<List<Addon>>(
         valueListenable: Addons.list,
-        builder: (context, list, _) => _Section(
+        builder: (context, list, _) => SettingsSection(
           title: 'Your addons',
           subtitle: list.isEmpty
               ? null
               : 'Home rows and sources follow this order. Torrent results play with P2P streaming (Playback) or your debrid service (Debrid).',
           children: [
-            _Row(
+            SettingsRow(
               title: 'Auto-update addons & repos on launch',
               subtitle: 'Checks installed addon manifests and plugin repositories once a day automatically',
-              trailing: _Toggle(AppSettings.addonsAutoUpdate),
+              trailing: SettingsToggle(AppSettings.addonsAutoUpdate),
             ),
             if (list.any((a) => !a.builtIn))
-              _Row(
+              SettingsRow(
                 title: 'Addon health & updates',
                 subtitle: 'Refresh manifests and check whether each remote addon responds',
-                trailing: _SmallButton(
+                trailing: SettingsSmallButton(
                   label: 'Check updates now',
                   icon: Icons.refresh_rounded,
                   onTap: () => unawaited(Addons.refresh(force: true)),
@@ -3688,24 +3180,24 @@ class _TmdbKeySection extends StatelessWidget {
     builder: (context, _) {
       final own = TmdbKey.own.value;
       final stale = TmdbKey.stale.value;
-      return _Section(
+      return SettingsSection(
         title: 'TMDB key',
         subtitle: "Use your own key from themoviedb.org (Settings > API) instead of Bijou's. It stays in this device's keychain and never goes to your Bijou account.",
         children: [
-          _Row(
+          SettingsRow(
             title: !own ? "Bijou's key is used" : (stale ? 'Key not accepted' : 'Your key'),
             subtitle: !own
                 ? 'Add yours to use it instead'
                 : (stale ? "TMDB no longer accepts your key, so Bijou's is used. Add a new one" : 'TMDB is asked with your key'),
-            trailing: own ? null : _SmallButton(label: 'Add your key', icon: Icons.key_rounded, primary: true, onTap: () => _ask(context)),
+            trailing: own ? null : SettingsSmallButton(label: 'Add your key', icon: Icons.key_rounded, primary: true, onTap: () => _ask(context)),
             below: !own
                 ? null
                 : Wrap(
                     spacing: 8,
                     runSpacing: 8,
                     children: [
-                      _SmallButton(label: 'Change key', icon: Icons.key_rounded, onTap: () => _ask(context)),
-                      _SmallButton(label: 'Remove', icon: Icons.delete_outline_rounded, danger: true, onTap: TmdbKey.remove),
+                      SettingsSmallButton(label: 'Change key', icon: Icons.key_rounded, onTap: () => _ask(context)),
+                      SettingsSmallButton(label: 'Remove', icon: Icons.delete_outline_rounded, danger: true, onTap: TmdbKey.remove),
                     ],
                   ),
           ),
@@ -3879,7 +3371,7 @@ class _AddonListsState extends State<_AddonLists> {
         _future = MetaAddons.addonList(picked.$1, picked.$2);
       }
       bool has(Addon a) => installed.any((x) => x.manifestUrl == a.manifestUrl || x.id == a.id);
-      return _Section(
+      return SettingsSection(
         title: 'Find addons',
         subtitle: 'From the lists your addons offer. Installing one adds it to Your addons.',
         children: [
@@ -3890,7 +3382,7 @@ class _AddonListsState extends State<_AddonLists> {
               runSpacing: 8,
               children: [
                 for (final l in lists)
-                  _SmallButton(
+                  SettingsSmallButton(
                     label: '${l.$2.name} · ${l.$1.name}',
                     primary: _key(l) == _key(picked),
                     onTap: () => setState(() {
@@ -3992,7 +3484,7 @@ class _AddonListsState extends State<_AddonLists> {
                       padding: const EdgeInsets.symmetric(vertical: 14),
                       child: Align(
                         alignment: Alignment.centerLeft,
-                        child: _SmallButton(label: 'Show all ${filtered.length}', onTap: () => setState(() => _all = true)),
+                        child: SettingsSmallButton(label: 'Show all ${filtered.length}', onTap: () => setState(() => _all = true)),
                       ),
                     ),
                   ],
@@ -4028,16 +3520,16 @@ class _ListedAddon extends StatelessWidget {
       ),
     );
     final Widget action = installed
-        ? const _Kind('Installed', Icons.check_rounded)
+        ? const SettingsKind('Installed', Icons.check_rounded)
         : busy
         ? const SizedBox(width: 92, child: Center(child: SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))))
         : a.needsSetup
-        ? _SmallButton(
+        ? SettingsSmallButton(
             label: 'Set up',
             icon: Icons.tune_rounded,
             onTap: () => launchUrl(Uri.parse(a.configureUrl ?? '${a.base}/configure'), mode: LaunchMode.externalApplication),
           )
-        : _SmallButton(label: 'Install', icon: Icons.add_rounded, primary: true, onTap: onInstall);
+        : SettingsSmallButton(label: 'Install', icon: Icons.add_rounded, primary: true, onTap: onInstall);
     final info = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -4048,10 +3540,10 @@ class _ListedAddon extends StatelessWidget {
           children: [
             Text(a.name, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700)),
             if (a.version.isNotEmpty) Text('v${a.version}', style: TextStyle(fontSize: 12, color: VyseColors.textFaint)),
-            if (a.catalogs.isNotEmpty) const _Kind('Catalogs', Icons.view_carousel_outlined),
-            if (a.meta) const _Kind('Details', Icons.info_outline_rounded),
-            if (a.streams) const _Kind('Sources', Icons.play_circle_outline_rounded),
-            if (a.subtitles) const _Kind('Subtitles', Icons.closed_caption_outlined),
+            if (a.catalogs.isNotEmpty) const SettingsKind('Catalogs', Icons.view_carousel_outlined),
+            if (a.meta) const SettingsKind('Details', Icons.info_outline_rounded),
+            if (a.streams) const SettingsKind('Sources', Icons.play_circle_outline_rounded),
+            if (a.subtitles) const SettingsKind('Subtitles', Icons.closed_caption_outlined),
           ],
         ),
         if (a.description.isNotEmpty) ...[
@@ -4060,7 +3552,7 @@ class _ListedAddon extends StatelessWidget {
         ],
         if (error != null) ...[
           const SizedBox(height: 6),
-          Text(error!, style: const TextStyle(fontSize: 12.5, color: _danger, height: 1.35)),
+          Text(error!, style: const TextStyle(fontSize: 12.5, color: settingsDanger, height: 1.35)),
         ],
       ],
     );
@@ -4110,8 +3602,8 @@ Future<void> _showPluginLog(BuildContext context) => showDialog<void>(
       ),
     ),
     actions: [
-      _SmallButton(label: 'Clear', icon: Icons.delete_sweep_outlined, onTap: PluginLog.clear),
-      _SmallButton(label: 'Close', icon: Icons.close_rounded, primary: true, onTap: () => Navigator.pop(ctx)),
+      SettingsSmallButton(label: 'Clear', icon: Icons.delete_sweep_outlined, onTap: PluginLog.clear),
+      SettingsSmallButton(label: 'Close', icon: Icons.close_rounded, primary: true, onTap: () => Navigator.pop(ctx)),
     ],
   ),
 );
@@ -4125,7 +3617,7 @@ Future<void> _showPluginCatalogs(BuildContext context, Addon a) => showDialog<vo
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
     title: const Text('Catalogs to browse', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
     content: SizedBox(width: double.maxFinite, height: 420, child: _PluginCatalogList(addon: a)),
-    actions: [_SmallButton(label: 'Done', icon: Icons.check_rounded, primary: true, onTap: () => Navigator.pop(ctx))],
+    actions: [SettingsSmallButton(label: 'Done', icon: Icons.check_rounded, primary: true, onTap: () => Navigator.pop(ctx))],
   ),
 );
 
@@ -4264,7 +3756,7 @@ class _PluginBrowseRow extends StatelessWidget {
             ),
             const SizedBox(width: 12),
             // (the row is what a press or OK turns: this only shows it)
-            ExcludeFocus(child: IgnorePointer(child: _Switch(value: on, onChanged: (_) {}))),
+            ExcludeFocus(child: IgnorePointer(child: SettingsSwitch(value: on, onChanged: (_) {}))),
           ],
         ),
       ),
@@ -4283,7 +3775,7 @@ Future<void> _showAddonCatalogs(BuildContext context, Addon a) => showDialog<voi
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
     title: Text('Rows on Home · ${a.name}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
     content: SizedBox(width: double.maxFinite, height: 420, child: _AddonCatalogList(addon: a)),
-    actions: [_SmallButton(label: 'Done', icon: Icons.check_rounded, primary: true, onTap: () => Navigator.pop(ctx))],
+    actions: [SettingsSmallButton(label: 'Done', icon: Icons.check_rounded, primary: true, onTap: () => Navigator.pop(ctx))],
   ),
 );
 
@@ -4385,7 +3877,7 @@ class _CatalogSwitchRow extends StatelessWidget {
           ),
           const SizedBox(width: 12),
           // (the row is what a press or OK turns: this only shows it)
-          ExcludeFocus(child: IgnorePointer(child: _Switch(value: on, onChanged: (_) {}))),
+          ExcludeFocus(child: IgnorePointer(child: SettingsSwitch(value: on, onChanged: (_) {}))),
         ],
       ),
     ),
@@ -4414,25 +3906,25 @@ class _AddonRow extends StatelessWidget {
     final controls = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        _IconAction(icon: Icons.arrow_upward_rounded, tooltip: 'Move up', onTap: first ? null : () => Addons.move(a, -1)),
-        _IconAction(icon: Icons.arrow_downward_rounded, tooltip: 'Move down', onTap: last ? null : () => Addons.move(a, 1)),
+        SettingsIconAction(icon: Icons.arrow_upward_rounded, tooltip: 'Move up', onTap: first ? null : () => Addons.move(a, -1)),
+        SettingsIconAction(icon: Icons.arrow_downward_rounded, tooltip: 'Move down', onTap: last ? null : () => Addons.move(a, 1)),
         if (a.configureUrl != null)
-          _IconAction(
+          SettingsIconAction(
             icon: Icons.tune_rounded,
             tooltip: 'Configure (then paste the new link above)',
             onTap: () => launchUrl(Uri.parse(a.configureUrl!), mode: LaunchMode.externalApplication),
           ),
         // which of its plugins' catalogs to browse, and what its plugins said (a TV has no log of
         // its own to read)
-        if (a.plugins) _IconAction(icon: Icons.view_carousel_outlined, tooltip: 'Catalogs to browse', onTap: () => _showPluginCatalogs(context, a)),
+        if (a.plugins) SettingsIconAction(icon: Icons.view_carousel_outlined, tooltip: 'Catalogs to browse', onTap: () => _showPluginCatalogs(context, a)),
         // which of a Stremio addon's catalogs are rows on Home (as a plugin repository's, above)
         if (!a.plugins && !a.builtIn && _AddonCatalogList.listed(a).isNotEmpty)
-          _IconAction(icon: Icons.view_carousel_outlined, tooltip: 'Rows on Home', onTap: () => _showAddonCatalogs(context, a)),
-        if (a.plugins) _IconAction(icon: Icons.receipt_long_rounded, tooltip: 'Plugin log', onTap: () => _showPluginLog(context)),
+          SettingsIconAction(icon: Icons.view_carousel_outlined, tooltip: 'Rows on Home', onTap: () => _showAddonCatalogs(context, a)),
+        if (a.plugins) SettingsIconAction(icon: Icons.receipt_long_rounded, tooltip: 'Plugin log', onTap: () => _showPluginLog(context)),
         // a built-in addon is part of the app: it is turned off, not removed
-        if (!a.builtIn) _IconAction(icon: Icons.delete_outline_rounded, tooltip: 'Remove', danger: true, onTap: () => Addons.remove(a)),
+        if (!a.builtIn) SettingsIconAction(icon: Icons.delete_outline_rounded, tooltip: 'Remove', danger: true, onTap: () => Addons.remove(a)),
         const SizedBox(width: 8),
-        _Switch(value: a.enabled, onChanged: (on) => Addons.setEnabled(a, on)),
+        SettingsSwitch(value: a.enabled, onChanged: (on) => Addons.setEnabled(a, on)),
       ],
     );
     final info = Column(
@@ -4445,7 +3937,7 @@ class _AddonRow extends StatelessWidget {
           children: [
             Text(a.name, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: a.enabled ? VyseColors.text : VyseColors.textDim)),
             if (a.version.isNotEmpty) Text('v${a.version}', style: TextStyle(fontSize: 12, color: VyseColors.textFaint)),
-            for (final tag in a.categoryTags) _Kind(tag.label, _categoryIcon(tag.label), accent: tag.adult),
+            for (final tag in a.categoryTags) SettingsKind(tag.label, _categoryIcon(tag.label), accent: tag.adult),
             if (!a.builtIn)
               ValueListenableBuilder<Map<String, AddonHealth>>(
                 valueListenable: Addons.health,
@@ -4467,12 +3959,12 @@ class _AddonRow extends StatelessWidget {
                   );
                 },
               ),
-            if (a.builtIn) const _Kind('Built in', Icons.verified_outlined),
-            if (a.plugins) const _Kind('Plugins', Icons.code_rounded),
-            if (a.catalogs.isNotEmpty || a.manifestUrl == Addon.tmdb.manifestUrl) const _Kind('Catalogs', Icons.view_carousel_outlined),
-            if (a.meta) const _Kind('Details', Icons.info_outline_rounded),
-            if (a.streams) const _Kind('Sources', Icons.play_circle_outline_rounded),
-            if (a.subtitles) const _Kind('Subtitles', Icons.closed_caption_outlined),
+            if (a.builtIn) const SettingsKind('Built in', Icons.verified_outlined),
+            if (a.plugins) const SettingsKind('Plugins', Icons.code_rounded),
+            if (a.catalogs.isNotEmpty || a.manifestUrl == Addon.tmdb.manifestUrl) const SettingsKind('Catalogs', Icons.view_carousel_outlined),
+            if (a.meta) const SettingsKind('Details', Icons.info_outline_rounded),
+            if (a.streams) const SettingsKind('Sources', Icons.play_circle_outline_rounded),
+            if (a.subtitles) const SettingsKind('Subtitles', Icons.closed_caption_outlined),
           ],
         ),
         if (a.description.isNotEmpty) ...[
@@ -4484,7 +3976,7 @@ class _AddonRow extends StatelessWidget {
           const SizedBox(height: 6),
           const Text(
             'With TMDB off and no metadata addon on, Home, Discover and search have nothing to show.',
-            style: TextStyle(fontSize: 12.5, color: _danger, height: 1.35),
+            style: TextStyle(fontSize: 12.5, color: settingsDanger, height: 1.35),
           ),
         ],
       ],
@@ -4534,64 +4026,6 @@ IconData _categoryIcon(String label) => switch (label) {
   'Series' => Icons.tv_rounded,
   _ => Icons.category_outlined,
 };
-
-class _Kind extends StatelessWidget {
-  const _Kind(this.label, this.icon, {this.accent = false});
-  final String label;
-  final IconData icon;
-  final bool accent;
-
-  @override
-  Widget build(BuildContext context) {
-    final fg = accent ? VyseColors.accent : VyseColors.textDim;
-    final bg = accent ? VyseColors.accent.withValues(alpha: .16) : VyseColors.ink.withValues(alpha: .07);
-    return Container(
-      padding: const EdgeInsets.fromLTRB(7, 3, 9, 3),
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(20)),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 12, color: fg),
-          const SizedBox(width: 4),
-          Text(label, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: fg)),
-        ],
-      ),
-    );
-  }
-}
-
-class _IconAction extends StatelessWidget {
-  const _IconAction({required this.icon, required this.tooltip, required this.onTap, this.danger = false});
-  final IconData icon;
-  final String tooltip;
-  final VoidCallback? onTap;
-  final bool danger;
-
-  @override
-  Widget build(BuildContext context) => Tooltip(
-    message: tooltip,
-    child: Pressable(
-      onTap: onTap ?? () {},
-      builder: (context, hovered, _) => Container(
-        width: 34,
-        height: 34,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(9),
-          color: onTap != null && hovered ? (danger ? _danger.withValues(alpha: .14) : VyseColors.ink.withValues(alpha: .08)) : Colors.transparent,
-        ),
-        child: Icon(
-          icon,
-          size: 18,
-          color: onTap == null ? VyseColors.textFaint.withValues(alpha: .4) : (danger && hovered ? _danger : VyseColors.textDim),
-        ),
-      ),
-    ),
-  );
-}
-
-// ── Sources ──
-
-// ───────────────────────── Debrid ─────────────────────────
 
 /// Settings → Debrid: pick a service, paste its key (checked with the service, kept in the
 /// keychain), and torrents play from its servers instead of peer to peer.
@@ -4684,7 +4118,7 @@ class _DebridTabState extends State<_DebridTab> {
       final p = Debrid.provider;
       return Column(
         children: [
-          _Section(
+          SettingsSection(
             title: 'Service',
             subtitle: 'A debrid service downloads the torrent on its own servers and streams it to you over HTTPS. Nothing is shared peer to peer from your device.',
             children: [
@@ -4723,7 +4157,7 @@ class _DebridTabState extends State<_DebridTab> {
             ],
           ),
           if (p != null)
-            _Section(
+            SettingsSection(
               title: '${p.label} key',
               subtitle: "Kept in this device's keychain. It never goes to your Bijou account.",
               children: [
@@ -4766,7 +4200,7 @@ class _DebridTabState extends State<_DebridTab> {
                           const SizedBox(width: 10),
                           _busy
                               ? const SizedBox(width: 92, child: Center(child: SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))))
-                              : _SmallButton(
+                              : SettingsSmallButton(
                                   label: _key.text.trim().isEmpty && Debrid.keyed.value.contains(p) ? 'Remove' : 'Save',
                                   icon: Icons.check_rounded,
                                   primary: true,
@@ -4796,9 +4230,9 @@ class _DebridTabState extends State<_DebridTab> {
                         Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Icon(_failed ? Icons.error_outline_rounded : Icons.check_circle_rounded, size: 16, color: _failed ? _danger : const Color(0xFF3DDC97)),
+                            Icon(_failed ? Icons.error_outline_rounded : Icons.check_circle_rounded, size: 16, color: _failed ? settingsDanger : const Color(0xFF3DDC97)),
                             const SizedBox(width: 8),
-                            Expanded(child: Text(_message!, style: TextStyle(fontSize: 13, color: _failed ? _danger : VyseColors.textDim, height: 1.35))),
+                            Expanded(child: Text(_message!, style: TextStyle(fontSize: 13, color: _failed ? settingsDanger : VyseColors.textDim, height: 1.35))),
                           ],
                         ),
                       ],
@@ -4807,10 +4241,10 @@ class _DebridTabState extends State<_DebridTab> {
                 ),
               ],
             ),
-          _Section(
+          SettingsSection(
             title: 'Streaming',
             children: [
-              _Row(
+              SettingsRow(
                 title: 'Play torrents through debrid',
                 subtitle: Debrid.active
                     ? 'On: torrents play from ${Debrid.name} instead of peer to peer.'
@@ -4819,14 +4253,14 @@ class _DebridTabState extends State<_DebridTab> {
                     : !Debrid.keyed.value.contains(p)
                     ? 'Save your ${p.label} key first.'
                     : 'Off: torrents play peer to peer (when P2P streaming is allowed in Playback).',
-                trailing: _Toggle(AppSettings.debridOn),
+                trailing: SettingsToggle(AppSettings.debridOn),
               ),
-              _Row(
+              SettingsRow(
                 title: 'Sync debrid keys across my devices',
                 subtitle: 'Opt-in: saves your debrid API keys to your Bijou account so other signed-in devices receive them automatically',
                 trailing: ValueListenableBuilder<bool>(
                   valueListenable: AppSettings.syncDebridKeys,
-                  builder: (context, v, _) => _Switch(
+                  builder: (context, v, _) => SettingsSwitch(
                     value: v,
                     onChanged: (next) {
                       AppSettings.syncDebridKeys.set(next);

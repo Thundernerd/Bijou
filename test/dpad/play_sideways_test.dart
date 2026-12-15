@@ -57,8 +57,8 @@ void main() {
 
   /// The switch on the row of [title].
   Finder switchOf(String title) => find.descendant(
-    of: find.ancestor(of: find.text(title), matching: find.byWidgetPredicate((w) => w.runtimeType.toString() == '_Row')).first,
-    matching: find.byWidgetPredicate((w) => w.runtimeType.toString() == '_Switch'),
+    of: find.ancestor(of: find.text(title), matching: find.byWidgetPredicate((w) => w.runtimeType.toString() == 'SettingsRow')).first,
+    matching: find.byWidgetPredicate((w) => w.runtimeType.toString() == 'SettingsSwitch'),
   );
 
   testWidgets('a phone: Settings > Appearance has Play videos sideways, on to start with; OK on its switch turns it off and on', (t) async {

@@ -60,21 +60,21 @@ void main() {
     await openSettings(t, 'Playback', part: 'Episodes');
     final was = AppSettings.autoNext.value;
     await _downTo(t, 'Auto next episode');
-    expect(Bed.focused(), contains('_Switch'));
+    expect(Bed.focused(), contains('SettingsSwitch'));
     await Bed.ok(t);
     expect(AppSettings.autoNext.value, !was, reason: 'OK flips the switch');
-    expect(Bed.focused(), contains('_Switch'), reason: 'and focus stays on it');
+    expect(Bed.focused(), contains('SettingsSwitch'), reason: 'and focus stays on it');
     await Bed.ok(t);
     expect(AppSettings.autoNext.value, was);
 
     await _downTo(t, 'Seek amount');
-    expect(Bed.focused(), contains('_Choice'), reason: 'Down from the switches reaches the row of choices');
+    expect(Bed.focused(), contains('SettingsChoice'), reason: 'Down from the switches reaches the row of choices');
     final seek = AppSettings.seekSeconds.value;
     // (to the first; Left from that is the tab list)
     for (var i = 0; i < 6 && !Bed.focused().contains(RegExp(r'(?<!\d)5s')); i++) {
       await Bed.left(t);
     }
-    expect(Bed.focused(), allOf(contains('_Choice'), contains('5s')), reason: 'Left walks the choices to the first');
+    expect(Bed.focused(), allOf(contains('SettingsChoice'), contains('5s')), reason: 'Left walks the choices to the first');
     await Bed.ok(t);
     expect(AppSettings.seekSeconds.value, 5);
     await Bed.right(t);
@@ -109,7 +109,7 @@ void main() {
   testWidgets('a question box (Danger Zone) opens on the safe answer and Back answers nothing', (t) async {
     await openSettings(t, 'Danger Zone');
     await Bed.right(t);
-    expect(Bed.focused(), contains('_SmallButton'));
+    expect(Bed.focused(), contains('SettingsSmallButton'));
     await Bed.ok(t);
     await Bed.settle(t, rounds: 3);
     expect(_inBox(), isTrue, reason: 'the reset asks first');
@@ -119,7 +119,7 @@ void main() {
     expect(_inBox(), isTrue, reason: 'arrows stay in the box');
     await Bed.back(t);
     expect(_inBox(), isFalse);
-    expect(Bed.focused(), contains('_SmallButton'), reason: 'Back closes it and focus is on the button that asked');
+    expect(Bed.focused(), contains('SettingsSmallButton'), reason: 'Back closes it and focus is on the button that asked');
     expect(opened, isNot('nothing'));
   }, variant: screen);
 
@@ -137,7 +137,7 @@ void main() {
       expect(count, greaterThan(0), reason: 'the trackers are listed with a Connect button each');
       for (var i = 0; i < count; i++) {
         await Bed.dpadMode(t);
-        final button = find.ancestor(of: connects.at(i), matching: find.byWidgetPredicate((w) => w.runtimeType.toString() == '_SmallButton')).first;
+        final button = find.ancestor(of: connects.at(i), matching: find.byWidgetPredicate((w) => w.runtimeType.toString() == 'SettingsSmallButton')).first;
         await Bed.focus(t, button);
         final from = FocusManager.instance.primaryFocus!;
         await Bed.ok(t);

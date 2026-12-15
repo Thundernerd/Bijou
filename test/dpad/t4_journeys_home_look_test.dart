@@ -187,7 +187,7 @@ void main() {
       expect(Bed.focusInView(), isTrue, reason: 'the ring stays on screen: ${Bed.focused()}');
     }
     final pluginSwitch = find.descendant(
-      of: find.ancestor(of: find.text('Plugin rows'), matching: find.byWidgetPredicate((w) => w.runtimeType.toString() == '_Row')).first,
+      of: find.ancestor(of: find.text('Plugin rows'), matching: find.byWidgetPredicate((w) => w.runtimeType.toString() == 'SettingsRow')).first,
       matching: find.byType(Pressable),
     );
     await Bed.focus(t, pluginSwitch.first);
@@ -346,7 +346,7 @@ void main() {
       await pressOn(t, find.widgetWithText(Pressable, 'Larger'));
       expect(AppSettings.homeCardSize.value, 'larger');
       Finder toggleOf(String title) => find.descendant(
-        of: find.ancestor(of: find.text(title), matching: find.byWidgetPredicate((w) => w.runtimeType.toString() == '_Row')).first,
+        of: find.ancestor(of: find.text(title), matching: find.byWidgetPredicate((w) => w.runtimeType.toString() == 'SettingsRow')).first,
         matching: find.byType(Pressable),
       );
       await t.ensureVisible(find.text('Names under posters'));

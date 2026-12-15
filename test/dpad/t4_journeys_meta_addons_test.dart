@@ -123,7 +123,7 @@ void main() {
       var inTmdbRow = false, isSwitch = false;
       node!.context!.visitAncestorElements((e) {
         final name = e.widget.runtimeType.toString();
-        if (name == '_Switch') isSwitch = true;
+        if (name == 'SettingsSwitch') isSwitch = true;
         if (name == '_AddonRow') {
           inTmdbRow = find.descendant(of: find.byWidget(e.widget), matching: find.text('TMDB')).evaluate().isNotEmpty;
           return false;
@@ -136,7 +136,7 @@ void main() {
     // (down the page past Install, Browse plugins and the TMDB key's Add, then along each addon's row)
     for (var i = 0; i < 24 && !onTmdbSwitch(); i++) {
       final at = Bed.focused();
-      await (at.contains('_Switch') || at.contains("'Install'") || at.contains("'Browse plugins'") || at.contains("'Add your key'") || at.contains("'Check updates now'")
+      await (at.contains('SettingsSwitch') || at.contains("'Install'") || at.contains("'Browse plugins'") || at.contains("'Add your key'") || at.contains("'Check updates now'")
           ? Bed.down(t)
           : Bed.right(t));
     }
