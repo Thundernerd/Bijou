@@ -26,7 +26,6 @@ import 'package:vyse_tv/screens/player/sources_page.dart';
 
 import 'bed/fake_addons.dart';
 import 'bed/fake_anilist.dart';
-import 'bed/fake_net.dart';
 import 'harness.dart';
 
 /// AniList's answer for every question: the bed's made-up one, its anime a series of twelve

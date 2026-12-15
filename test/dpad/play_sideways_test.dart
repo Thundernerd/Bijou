@@ -4,10 +4,8 @@
 //
 // Booted as Android on a phone; the player's requests to turn the screen are what the page asks
 // of the phone (SystemChrome), heard here. A TV and a computer don't offer it.
-import 'dart:async';
 
 import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/core/platform/platform_detector.dart';
