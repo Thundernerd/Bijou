@@ -9,6 +9,8 @@ import '../../../data/updates/updater.dart';
 import '../../../data/usage/usage_count.dart';
 import '../../../widgets/dialogs/update_dialog.dart';
 import '../../../widgets/common.dart';
+import '../../../data/settings_catalogue.dart';
+import 'catalogue_rows.dart';
 import 'settings_kit.dart';
 
 class AboutTab extends StatelessWidget {
@@ -52,11 +54,7 @@ class AboutTab extends StatelessWidget {
                   },
                 ),
               ),
-              SettingsRow(
-                title: 'Check automatically',
-                subtitle: 'Looks for a new version when Bijou starts, and tells you',
-                trailing: SettingsToggle(AppSettings.updateAuto),
-              ),
+              CatalogueRow(SettingsCatalogue.updateAuto),
               // (only where there is a server to count: a build of someone else's has none)
               if (UsageCount.available)
                 SettingsRow(

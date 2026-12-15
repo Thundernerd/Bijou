@@ -2,17 +2,17 @@ import 'dart:async';
 
 
 import '../../../data/net.dart' show EncryptedDns;
-import '../../../core/platform/tizen_tv.dart';
-import '../../../data/playback/player_engine.dart';
 
 import 'package:flutter/material.dart';
 
 import '../../../core/theme.dart';
 import '../../../data/app_settings.dart';
 import '../../../widgets/common.dart';
+import '../../../data/settings_catalogue.dart';
 import 'settings_kit.dart';
 
-/// Settings → Playback → Network: Encrypted DNS (EncryptedDns, data/net.dart), for this device.
+/// Settings → Playback → Network: Encrypted DNS (EncryptedDns, data/net.dart), for this device,
+/// in the settings catalogue's words (SettingsCatalogue.dns), drawn its own way.
 /// A preset applies at once; Custom asks for its server's address first, unless one was saved.
 class NetworkSection extends StatelessWidget {
   const NetworkSection({super.key});
@@ -40,9 +40,8 @@ class NetworkSection extends StatelessWidget {
         title: 'Network',
         children: [
           SettingsRow(
-            title: 'Encrypted DNS',
-            subtitle: "Look up the sites Bijou uses over HTTPS with the service you pick, instead of your network's DNS. "
-                "It gets past DNS blocks and keeps the lookups private. Off: your network's DNS",
+            title: SettingsCatalogue.dns.title,
+            subtitle: SettingsCatalogue.dns.subtitle,
             below: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -57,7 +56,7 @@ class NetworkSection extends StatelessWidget {
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  EncryptedDns.coverage(media3: PlayerEngine.isMedia3, tvPlayer: LinuxTv.isTv),
+                  SettingsCatalogue.dnsCoverage,
                   style: TextStyle(fontSize: 12.5, color: VyseColors.textFaint, height: 1.4),
                 ),
               ],

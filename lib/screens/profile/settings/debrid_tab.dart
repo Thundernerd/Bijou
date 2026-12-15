@@ -9,6 +9,8 @@ import '../../../core/theme.dart';
 import '../../../data/app_settings.dart';
 import '../../../data/sources/debrid/debrid.dart';
 import '../../../widgets/common.dart';
+import '../../../data/settings_catalogue.dart';
+import 'catalogue_rows.dart';
 import 'settings_kit.dart';
 
 /// Settings → Debrid: pick a service, paste its key (checked with the service, kept in the
@@ -103,8 +105,8 @@ class _DebridTabState extends State<DebridTab> {
       return Column(
         children: [
           SettingsSection(
-            title: 'Service',
-            subtitle: 'A debrid service downloads the torrent on its own servers and streams it to you over HTTPS. Nothing is shared peer to peer from your device.',
+            title: SettingsCatalogue.debridProvider.title,
+            subtitle: SettingsCatalogue.debridProvider.subtitle,
             children: [
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 18),
@@ -142,8 +144,8 @@ class _DebridTabState extends State<DebridTab> {
           ),
           if (p != null)
             SettingsSection(
-              title: '${p.label} key',
-              subtitle: "Kept in this device's keychain. It never goes to your Bijou account.",
+              title: SettingsCatalogue.debridKey.title,
+              subtitle: SettingsCatalogue.debridKey.subtitle,
               children: [
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 18),
@@ -227,33 +229,7 @@ class _DebridTabState extends State<DebridTab> {
             ),
           SettingsSection(
             title: 'Streaming',
-            children: [
-              SettingsRow(
-                title: 'Play torrents through debrid',
-                subtitle: Debrid.active
-                    ? 'On: torrents play from ${Debrid.name} instead of peer to peer.'
-                    : p == null
-                    ? 'Pick a service and save its key first.'
-                    : !Debrid.keyed.value.contains(p)
-                    ? 'Save your ${p.label} key first.'
-                    : 'Off: torrents play peer to peer (when P2P streaming is allowed in Playback).',
-                trailing: SettingsToggle(AppSettings.debridOn),
-              ),
-              SettingsRow(
-                title: 'Sync debrid keys across my devices',
-                subtitle: 'Opt-in: saves your debrid API keys to your Bijou account so other signed-in devices receive them automatically',
-                trailing: ValueListenableBuilder<bool>(
-                  valueListenable: AppSettings.syncDebridKeys,
-                  builder: (context, v, _) => SettingsSwitch(
-                    value: v,
-                    onChanged: (next) {
-                      AppSettings.syncDebridKeys.set(next);
-                      if (next) Debrid.syncRevision.value++;
-                    },
-                  ),
-                ),
-              ),
-            ],
+            children: [CatalogueRow(SettingsCatalogue.debridOn), CatalogueRow(SettingsCatalogue.syncDebridKeys)],
           ),
         ],
       );
