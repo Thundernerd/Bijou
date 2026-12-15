@@ -65,7 +65,7 @@ void main() {
       await Bed.settle(t, rounds: 2);
       expect(find.text(_handOver), findsOneWidget);
       expect(PlayerEngine.handOver, isTrue, reason: 'on unless turned off, as before');
-      final row = find.ancestor(of: find.text(_handOver), matching: find.byWidgetPredicate((w) => w.runtimeType.toString() == '_Row'));
+      final row = find.ancestor(of: find.text(_handOver), matching: find.byWidgetPredicate((w) => w.runtimeType.toString() == 'SettingsRow'));
       final toggle = find.descendant(of: row.first, matching: find.byType(Pressable));
       expect(toggle, findsOneWidget);
       await pressOn(t, toggle);

@@ -65,6 +65,8 @@ const _phases = <(String, int)>[
   ('lib/screens/downloads/downloads_page.dart', 6),
   ('lib/screens/shell/intro_screen.dart', 6),
   ('lib/screens/profile/profile_page.dart', 8),
+  ('lib/screens/profile/profile_avatar.dart', 8),
+  ('lib/screens/profile/settings/', 8), // Settings' tabs and their row kit, split out of profile_page.dart
   ('lib/screens/profile/avatar_picker.dart', 8),
   ('lib/screens/profile/phone_edit_dialog.dart', 8),
   ('lib/screens/profile/recent_playbacks.dart', 8),

@@ -202,7 +202,7 @@ void main() {
       // Connections, then the two switches: Upload while watching, Public trackers
       await Bed.down(t);
       await Bed.down(t);
-      expect(Bed.focused(), contains('_Switch'));
+      expect(Bed.focused(), contains('SettingsSwitch'));
       await Bed.ok(t);
       expect(AppSettings.torrentUpload.value, isFalse);
       expect(Torrents.debugEngineSettings['DisableUpload'], isTrue);

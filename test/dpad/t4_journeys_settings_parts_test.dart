@@ -36,13 +36,13 @@ void main() {
     await Bed.ok(t);
     await Bed.settle(t, rounds: 3);
     expect(find.text('Preferred quality'), findsOneWidget, reason: 'OK opens the part');
-    expect(Bed.focused(), contains('_Dropdown'), reason: 'onto its first setting');
+    expect(Bed.focused(), contains('SettingsDropdown'), reason: 'onto its first setting');
     expect(Bed.focusInView(), isTrue);
     await Bed.picture(t, 'settings_parts/quality_tv');
     await Bed.up(t);
     expect(Bed.focused(), contains('Back to Playback'), reason: 'Up from it is the Back link');
     await Bed.down(t);
-    expect(Bed.focused(), contains('_Dropdown'), reason: 'and Down goes back into its settings');
+    expect(Bed.focused(), contains('SettingsDropdown'), reason: 'and Down goes back into its settings');
     await Bed.back(t);
     await Bed.settle(t, rounds: 2);
     expect(find.text('Preferred quality'), findsNothing, reason: 'Back closes the part');
