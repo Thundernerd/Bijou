@@ -134,10 +134,10 @@ class Torrents {
             '-WindowStyle',
             'Hidden',
             '-Command',
-            'Wait-Process -Id $pid -ErrorAction SilentlyContinue; '
+            ('Wait-Process -Id $pid -ErrorAction SilentlyContinue; '
                 'Stop-Process -Id ${c.pid} -Force -ErrorAction SilentlyContinue; '
                 'Start-Sleep -Milliseconds 500; '
-                "Remove-Item -Recurse -Force -ErrorAction SilentlyContinue '$dirPath\\*'",
+                "Remove-Item -Recurse -Force -ErrorAction SilentlyContinue '$dirPath\\*'"),
           ],
         );
         // (a detached PowerShell quits at once; a normal child outlives VyseTV all the same)
