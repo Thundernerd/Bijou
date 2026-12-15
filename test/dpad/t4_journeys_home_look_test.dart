@@ -201,6 +201,10 @@ void main() {
   }, variant: screens);
 
   testWidgets('Home follows a change at once, with no restart', (t) async {
+    // From names off (look's out of the box): the test turns them on below and measures the
+    // change. Set here, not left to the test before it: a shard of the run has only some of
+    // this file's tests, and out of the box on Android names are on.
+    look();
     await asDevice(t);
     await Bed.pumpShell(t);
     expect(onHome(find.byType(HeroCarousel)), findsOneWidget);
