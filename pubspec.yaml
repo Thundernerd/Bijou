@@ -74,10 +74,6 @@ dependencies:
   # the iPhone and Apple TV engine library: the torrent engine is built into it (packages/vyse_usenet)
   vyse_usenet:
     path: packages/vyse_usenet
-  # whisper.cpp for automatic subtitle sync on macOS and iPhone (packages/vyse_whisper; the
-  # Apple TV app links the same library by hand, the other platforms build it into vysetv_llama)
-  vyse_whisper:
-    path: packages/vyse_whisper
   path_provider: ^2.1.6
   flutter_secure_storage: ^10.3.4
   # (named for lib/core/platform/webos_secrets.dart, which stands in front of the plugin's store on an LG TV)
@@ -144,7 +140,7 @@ flutter:
     - assets/shaders/anime4k/
     - assets/shaders/artcnn/
     - assets/shaders/nvscaler/
-    # Silero's voice detector (MIT, Silero Team; whisper.cpp's ggml file): automatic subtitle
+    # Silero's voice detector (MIT, Silero Team; in whisper.cpp's ggml format): automatic subtitle
     # sync hears where people speak with it (lib/data/subtitles/silero_vad.dart)
     - assets/models/silero/
     # Go Noto (OFL, from upstream): the default subtitle font; covers almost every script, and the

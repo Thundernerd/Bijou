@@ -16,8 +16,6 @@ import '../../mpv/mpv.dart' as pz;
 import 'silero_vad.dart';
 import 'sound_sync.dart';
 import 'voice_activity.dart';
-import 'whisper_sync.dart' show WhisperEngine;
-import 'word_sync.dart' show HeardWords;
 
 /// Silero's model, read from the app once (null: not to be had, WebRTC's detector instead).
 Future<Uint8List?>? _silero;
@@ -64,14 +62,14 @@ class SoundListener {
 
   /// The speech in [length] seconds of [url] (opened with [headers]) from [at] seconds; null
   /// when the sound could not be had (the host refused, no sound track, too slow) or [stop]
-  /// came first. With [whisper], the words spoken in it as well. One stretch at a time.
-  Future<Heard?> hear(String url, Map<String, String> headers, double at, {double length = 45, WhisperEngine? whisper}) {
+  /// came first. One stretch at a time.
+  Future<Heard?> hear(String url, Map<String, String> headers, double at, {double length = 45}) {
     final run = _run;
     final done = Completer<Heard?>();
     _queue = _queue.then((_) async {
       if (run != _run) return done.complete(null);
       try {
-        done.complete(await _hear(url, headers, at, length, run, whisper));
+        done.complete(await _hear(url, headers, at, length, run));
       } catch (_) {
         done.complete(null);
       }
@@ -79,7 +77,7 @@ class SoundListener {
     return done.future;
   }
 
-  Future<Heard?> _hear(String url, Map<String, String> headers, double at, double length, int run, WhisperEngine? whisper) async {
+  Future<Heard?> _hear(String url, Map<String, String> headers, double at, double length, int run) async {
     final stopped = (_stopped ??= Completer<void>()).future;
     final core = _core ??= pz.Player.audio();
     final dir = Directory('${Directory.systemTemp.path}${Platform.pathSeparator}vyse_sound')..createSync(recursive: true);
@@ -121,15 +119,8 @@ class SoundListener {
         }
         return speechIn(pcm, silero);
       });
-      if (whisper == null || run != _run) return Heard(at, speech);
-      final pcm = Float32List(bytes.length ~/ 2);
-      final data = ByteData.sublistView(bytes);
-      for (var i = 0; i < pcm.length; i++) {
-        pcm[i] = data.getInt16(i * 2, Endian.little) / 32768;
-      }
-      final words = await whisper.hear(pcm, at);
       if (run != _run) return null;
-      return Heard(at, speech, words: words == null ? null : HeardWords(at, at + pcm.length / 16000, words.words, language: words.language));
+      return Heard(at, speech);
     } on TimeoutException {
       if (run == _run) await core.stop();
       return null;

@@ -1143,13 +1143,6 @@ packages:
       relative: true
     source: path
     version: "1.0.0"
-  vyse_whisper:
-    dependency: "direct main"
-    description:
-      path: "packages/vyse_whisper"
-      relative: true
-    source: path
-    version: "1.0.0"
   wakelock_plus:
     dependency: "direct main"
     description:
