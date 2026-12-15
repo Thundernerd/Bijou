@@ -103,6 +103,8 @@ const autofocus = <Reviewed>[
       'The new display name: the box is about one text field, and opens with the caret in it.'),
   Reviewed('lib/screens/profile/settings/subtitles_tab.dart', 'autofocus: true,', 1,
       'The font search: the box is about one text field, and opens with the caret in it.'),
+  Reviewed('lib/screens/profile/settings/catalogue_rows.dart', 'autofocus: true,', 1,
+      'A text setting from the catalogue, edited: the box is about one text field, and opens with the caret in it.'),
   Reviewed('lib/screens/profile/settings/network_section.dart', 'autofocus: true,', 1,
       'Your own DNS-over-HTTPS server: the box is about one text field, and opens with the caret in it.'),
   Reviewed('lib/screens/profile/settings/torrent_section.dart', 'autofocus: true,', 1,
