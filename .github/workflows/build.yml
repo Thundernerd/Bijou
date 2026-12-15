@@ -346,13 +346,13 @@ jobs:
       # empty test model and listen with it (whisper.cpp's code runs, not just its names)
       - name: Check whisper.cpp is in the app
         run: |
-          APP=build/macos/Build/Products/Release/VyseTV.app
+          APP=build/macos/Build/Products/Release/Bijou.app
           bash packages/vyse_whisper/tool/check_app.sh "$APP"
           selftest() {
             local app="$1" log="$2"; shift 2
             set +e
             # (five minutes at most: a check that hangs fails)
-            env VYSE_SELFTEST=whisper "$@" perl -e 'alarm shift; exec @ARGV' 300 "$app/Contents/MacOS/VyseTV" > "$log" 2>&1
+            env VYSE_SELFTEST=whisper "$@" perl -e 'alarm shift; exec @ARGV' 300 "$app/Contents/MacOS/Bijou" > "$log" 2>&1
             local status=$?
             set -e
             grep '^VYSE_SELFTEST' "$log" || true
@@ -364,15 +364,15 @@ jobs:
           }
           mkdir -p build/selftest
           selftest "$APP" build/selftest/whisper.log
-          rm -rf build/selftest/VyseTV.app
+          rm -rf build/selftest/Bijou.app
           cp -R "$APP" build/selftest/
-          codesign --force --sign - build/selftest/VyseTV.app
-          selftest build/selftest/VyseTV.app build/selftest/whisper-model.log \
+          codesign --force --sign - build/selftest/Bijou.app
+          selftest build/selftest/Bijou.app build/selftest/whisper-model.log \
             VYSE_SELFTEST_MODEL="$PWD/third_party/whisper.cpp/models/for-tests-ggml-tiny.bin"
-          rm -rf build/selftest/VyseTV.app
+          rm -rf build/selftest/Bijou.app
       - name: Check the torrent engine
         run: |
-          E=$(find build/macos/Build/Products/Release/VyseTV.app -name torrserver -type f -size +1000k | head -1)
+          E=$(find build/macos/Build/Products/Release/Bijou.app -name torrserver -type f -size +1000k | head -1)
           if [ -n "$E" ]; then
             echo "Torrent engine bundled: $E"
             lipo -info "$E"
@@ -383,10 +383,10 @@ jobs:
       # kind of Mac. Anything inside it built for one kind only is listed.
       - name: Check it runs on Intel and Apple silicon
         run: |
-          APP=build/macos/Build/Products/Release/VyseTV.app
-          MAIN="$APP/Contents/MacOS/VyseTV"
+          APP=build/macos/Build/Products/Release/Bijou.app
+          MAIN="$APP/Contents/MacOS/Bijou"
           archs=$(lipo -archs "$MAIN")
-          echo "VyseTV: $archs"
+          echo "Bijou: $archs"
           case "$archs" in *x86_64*arm64*|*arm64*x86_64*) ;; *) echo "::error::The app is built for '$archs' only, not for both Intel and Apple silicon."; exit 1 ;; esac
           find "$APP/Contents" -type f \( -name '*.dylib' -o -perm +111 \) | while read -r f; do
             a=$(lipo -archs "$f" 2>/dev/null) || continue
@@ -397,9 +397,9 @@ jobs:
       - name: Make the disk image
         run: |
           mkdir -p dmg-staging
-          cp -R build/macos/Build/Products/Release/VyseTV.app dmg-staging/
+          cp -R build/macos/Build/Products/Release/Bijou.app dmg-staging/
           ln -s /Applications dmg-staging/Applications
-          hdiutil create -format ULMO -srcfolder dmg-staging -volname "VyseTV" VyseTV-macos.dmg
+          hdiutil create -format ULMO -srcfolder dmg-staging -volname "Bijou" VyseTV-macos.dmg
       - uses: actions/upload-artifact@v4
         with:
           name: vysetv-macos
