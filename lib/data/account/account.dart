@@ -7,11 +7,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_settings.dart';
 import '../net.dart';
-import '../server_config.dart';
+import '../profiles/profiles.dart';
+import 'account_server.dart';
 
-// The account server's address is this build's own and is not in the repository:
-// see server_config.example.dart.
-export '../server_config.dart' show accountServer;
+// The account server's address is picked on this device (account_server.dart); a build can
+// bring one of its own (server_config.example.dart).
+export 'account_server.dart' show AccountServer, ServerProblem;
 
 class AccountUser {
   const AccountUser({
@@ -39,8 +40,9 @@ class Account {
 
   static Future<void> initialize() async {
     final prefs = await SharedPreferences.getInstance();
+    await AccountServer.initialize();
     pb = PocketBase(
-      accountServer,
+      AccountServer.address.value,
       // gets through even where the local DNS won't answer for the server's name
       httpClientFactory: resilientClient,
       authStore: AsyncAuthStore(
@@ -84,6 +86,24 @@ class Account {
   }
 
   static bool get signedIn => user.value != null;
+
+  /// Whether this device has an account server to sign in to.
+  static bool get hasServer => AccountServer.address.value.isNotEmpty;
+
+  /// Moves this device to the account server at [address] ('' for none). Every profile is signed
+  /// out first when it is another server: their sign-ins were the old server's.
+  static Future<void> useServer(String address) async {
+    if (address != AccountServer.address.value) {
+      if (signedIn) {
+        signOut();
+      } else {
+        pb.authStore.clear();
+      }
+      await Profiles.forgetSignIns();
+      pb.baseURL = address;
+    }
+    await AccountServer.save(address);
+  }
 
   static void _fromStore() {
     final r = pb.authStore.isValid ? pb.authStore.record : null;
@@ -213,7 +233,7 @@ class Account {
     final n = name.trim().toLowerCase();
     if (!RegExp(r'^[a-z0-9_.]{3,20}$').hasMatch(n)) return 'invalid';
     try {
-      final r = await netClient.get(Uri.parse('$accountServer/api/vyse/username/${Uri.encodeComponent(n)}')).timeout(const Duration(seconds: 15));
+      final r = await netClient.get(Uri.parse('${AccountServer.address.value}/api/vyse/username/${Uri.encodeComponent(n)}')).timeout(const Duration(seconds: 15));
       final j = json.decode(r.body) as Map<String, dynamic>;
       return j['available'] == true ? null : (j['reason'] as String? ?? 'taken');
     } catch (_) {

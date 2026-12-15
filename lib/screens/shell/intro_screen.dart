@@ -7,7 +7,9 @@ import 'package:flutter_svg/flutter_svg.dart';
 import '../../core/theme.dart';
 import '../../data/catalog/tmdb.dart';
 import 'shell.dart';
+import '../../data/account/account_server.dart';
 import '../../data/profiles/profiles.dart';
+import '../profile/server_setup.dart' show ServerSetupPage;
 import '../profiles/profiles_page.dart' show WhoIsWatchingPage;
 
 /// Boot animation: the helm fades up in the dark, the eyes draw outward like filaments, sputter,
@@ -56,8 +58,12 @@ class _IntroScreenState extends State<IntroScreen> with SingleTickerProviderStat
     _leaving = true;
     Navigator.of(context).pushReplacement(PageRouteBuilder(
       transitionDuration: const Duration(milliseconds: 650),
-      // Who's watching? first, with two profiles or more (and asking on)
-      pageBuilder: (_, _, _) => Profiles.askNow ? WhoIsWatchingPage(atStart: true, then: () => const AppShell()) : const AppShell(),
+      // The first start of a build without a server: which one, if any. Then Who's watching?,
+      // with two profiles or more (and asking on).
+      pageBuilder: (_, _, _) {
+        Widget next() => Profiles.askNow ? WhoIsWatchingPage(atStart: true, then: () => const AppShell()) : const AppShell();
+        return AccountServer.needsSetup ? ServerSetupPage(then: next) : next();
+      },
       transitionsBuilder: (_, a, _, child) {
         final t = CurvedAnimation(parent: a, curve: Curves.easeOutCubic);
         return FadeTransition(

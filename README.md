@@ -210,7 +210,7 @@ Then give the build its server settings. The official builds' server is not in t
 cp lib/data/server_config.example.dart lib/data/server_config.dart
 ```
 
-With the example's empty values the app has no accounts and no update check. Everything else works. See [The server side](#the-server-side).
+With the example's empty values the app asks for an account server on its first start (or goes on without accounts) and never checks for updates. Everything else works. See [The server side](#the-server-side).
 
 The repository carries the torrent engine's binaries for every platform under `packages/torrserver_flutter/binaries`, so the clone is close to 300 MB.
 
@@ -309,7 +309,7 @@ Accounts run on [PocketBase](https://pocketbase.io/).
 
 Its code has its own repository, [vyseserver](https://gitlab.com/ayman707-ux/vyseserver): the PocketBase hooks and migrations and the admin page.
 
-What is not published anywhere is the official server itself: not its address, not its keys, not its data. A build made from this source starts without a server. To give it one, set up your own from that repository and put its address in `lib/data/server_config.dart`, the file you made from the example next to it. Git ignores that file, so your address stays on your machine too.
+What is not published anywhere is the official server itself: not its address, not its keys, not its data. A build made from this source starts without a server and asks for one on its first start, so anyone can point it at a server of their own; **Settings > Account > Server** changes it later, which signs every profile on that device out. A build can also bring an address of its own: put it in `lib/data/server_config.dart`, the file you made from the example next to it, and that build uses it without asking. Git ignores that file, so your address stays on your machine too.
 
 Everything except your account works without that server: browsing, playing, sources, downloads and trackers.
 
@@ -317,7 +317,7 @@ Everything except your account works without that server: browsing, playing, sou
 
 You're welcome to. Three things to change first, so your build stands on its own:
 
-1. **The account server.** You need your own. The official one is not in the source and is not there for other builds to use: it is one small machine, paid for out of my pocket. Everything needed to run one is in the [vyseserver](https://gitlab.com/ayman707-ux/vyseserver) repository. Set `accountServer` in `lib/data/server_config.dart`, or leave it empty and ship without accounts.
+1. **The account server.** You need your own. The official one is not in the source and is not there for other builds to use: it is one small machine, paid for out of my pocket. Everything needed to run one is in the [vyseserver](https://gitlab.com/ayman707-ux/vyseserver) repository. Set `accountServer` in `lib/data/server_config.dart`, or leave it empty and let each device pick its own server on its first start.
 2. **The update check.** Set `updateListAddresses` in the same file to where your own list is published, and replace the public key in `lib/data/updates/update_signature.dart` with the public half of your own ECDSA P-256 key. `scripts/make_update.py` writes and signs the list. Left empty, the app never looks for an update.
 3. **The name and the icon.** The code is GPL. The name VyseTV and the helmet are how people recognise the official builds, so give your fork its own.
 

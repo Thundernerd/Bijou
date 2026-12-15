@@ -28,6 +28,7 @@ import '../../data/playback/playback_report.dart';
 import '../../data/playback/player_engine.dart';
 import '../player/player_info.dart' show showReportCard;
 import 'account_sheet.dart';
+import 'server_setup.dart' show showServerSheet;
 import 'phone_edit_dialog.dart';
 import 'recent_playbacks.dart';
 
@@ -337,16 +338,18 @@ class _Header extends StatelessWidget {
       },
     );
 
-    final actions = ValueListenableBuilder<AccountUser?>(
-      valueListenable: Account.user,
-      builder: (context, u, _) => Wrap(
+    final actions = ListenableBuilder(
+      listenable: Listenable.merge([Account.user, AccountServer.address]),
+      builder: (context, _) => Wrap(
         spacing: 8,
         runSpacing: 8,
         children: [
           // On a TV: change everything here from a phone instead of with the remote.
           if (PlatformDetector.isTV() && PhoneSession.available)
             _SmallButton(label: 'Edit on your phone', icon: Icons.qr_code_2_rounded, onTap: () => showPhoneEditDialog(context)),
-          if (u == null) ...[
+          if (Account.user.value == null && !Account.hasServer)
+            _SmallButton(label: 'Connect a server', icon: Icons.dns_rounded, onTap: () => showServerSheet(context))
+          else if (Account.user.value == null) ...[
             _SmallButton(label: 'Create account', onTap: () => showAccountSheet(context, register: true)),
             _SmallButton(label: 'Sign in', onTap: () => showAccountSheet(context), primary: true),
           ] else
@@ -1100,15 +1103,25 @@ class _AccountTab extends StatelessWidget {
           ),
         ],
       ),
-      ValueListenableBuilder<AccountUser?>(
-        valueListenable: Account.user,
-        builder: (context, u, _) => _Section(
-          title: 'Account',
-          subtitle: u == null
-              ? 'Sign in to keep My List and history on all your devices.'
-              : 'Your profile follows this account to every device.',
-          children: [
-            if (u == null)
+      ListenableBuilder(
+        listenable: Listenable.merge([Account.user, AccountServer.address]),
+        builder: (context, _) {
+          final u = Account.user.value;
+          final server = AccountServer.address.value;
+          return _Section(
+            title: 'Account',
+            subtitle: server.isEmpty
+                ? 'Connect an account server to keep My List and history on all your devices.'
+                : u == null
+                    ? 'Sign in to keep My List and history on all your devices.'
+                    : 'Your profile follows this account to every device.',
+            children: [
+              _Row(
+                title: 'Server',
+                subtitle: server.isEmpty ? 'None · everything stays on this device' : server,
+                trailing: _SmallButton(label: server.isEmpty ? 'Connect' : 'Change', onTap: () => showServerSheet(context)),
+              ),
+            if (server.isNotEmpty && u == null)
               _Row(
                 title: 'Not signed in',
                 subtitle: 'Everything is saved on this device for now.',
@@ -1121,7 +1134,7 @@ class _AccountTab extends StatelessWidget {
                   ],
                 ),
               )
-            else
+            else if (u != null)
               _Row(
                 title: '@${u.username}',
                 subtitleWidget: ValueListenableBuilder<String>(
@@ -1132,12 +1145,16 @@ class _AccountTab extends StatelessWidget {
                 subtitle: u.email,
                 trailing: _SmallButton(label: 'Sign out', icon: Icons.logout_rounded, onTap: Account.signOut),
               ),
-          ],
-        ),
+            ],
+          );
+        },
       ),
-      ValueListenableBuilder<AccountUser?>(
-        valueListenable: Account.user,
-        builder: (context, u, _) => _Section(
+      ListenableBuilder(
+        listenable: Listenable.merge([Account.user, AccountServer.address]),
+        builder: (context, _) {
+          final u = Account.user.value;
+          if (u == null && !Account.hasServer) return const SizedBox.shrink();
+          return _Section(
           title: 'Password',
           children: [
             _Row(
@@ -1148,7 +1165,8 @@ class _AccountTab extends StatelessWidget {
                   : _SmallButton(label: 'Change', onTap: () => showAccountSheet(context, changePassword: true)),
             ),
           ],
-        ),
+          );
+        },
       ),
       const _ConnectedServices(),
       if (DiscordStatus.here) const _DiscordSection(),
