@@ -9,6 +9,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/data/app_settings.dart';
+import 'package:vyse_tv/data/catalog/tmdb.dart' show Media;
 import 'package:vyse_tv/data/playback/player_engine.dart';
 import 'package:vyse_tv/data/playback/watch_progress.dart';
 import 'package:vyse_tv/data/sources/source_utils.dart';
@@ -182,7 +183,7 @@ void main() {
     /// Opens a film you watched a few seconds of with the French file on ([delay]: the timing
     /// you had; [mine]: the automatic sync's, not yours), and lets mpv list its tracks. [from]:
     /// where the file is from ("Built in": it came in the video's torrent).
-    Future<dynamic> open(WidgetTester t, {double delay = 0, bool mine = false, String from = 'OpenSubtitles'}) async {
+    Future<Media> open(WidgetTester t, {double delay = 0, bool mine = false, String from = 'OpenSubtitles'}) async {
       final film = Bed.freshTitle();
       WatchProgress.record(
         film,
@@ -247,7 +248,7 @@ void main() {
     /// Opens a film you watched a few seconds of with its own English track on, at [delay]
     /// ([mine]: a delay the automatic sync left on it, as it could before built-in subtitles
     /// were left alone), and lets mpv list its tracks.
-    Future<dynamic> openOwn(WidgetTester t, {double delay = 0, bool mine = false}) async {
+    Future<Media> openOwn(WidgetTester t, {double delay = 0, bool mine = false}) async {
       final film = Bed.freshTitle();
       WatchProgress.record(
         film,

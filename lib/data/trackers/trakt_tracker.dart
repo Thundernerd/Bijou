@@ -163,13 +163,13 @@ class TraktTracker {
       final target = await _target(ref, history: true);
       if (target == null) continue;
       if (target['movie'] case final Map movie) {
-        movies.add({...movie, ...at});
+        movies.add({...movie.cast<String, dynamic>(), ...at});
       } else if (target['show'] case final Map s) {
         show ??= s;
         final ep = target['episode'] as Map;
         (seasons[ep['season']] ??= []).add({'number': ep['number'], ...at});
       } else {
-        episodes.add({...(target['episode'] as Map), ...at});
+        episodes.add({...(target['episode'] as Map).cast<String, dynamic>(), ...at});
       }
     }
     if (movies.isEmpty && show == null && episodes.isEmpty) throw const TrackerSkipException('Not matched on Trakt', unmatched: true);
