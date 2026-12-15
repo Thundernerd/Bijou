@@ -32,9 +32,9 @@ class AllDebridService {
         Uri.parse('https://api.alldebrid.com/v4/user?agent=PlayTorrio&apikey=$trimmed'),
       );
       if (res.statusCode == 200) {
-        final data = json.decode(res.body);
+        final data = json.decode(res.body) as Map<String, dynamic>;
         if (data['status'] == 'success') {
-          return data['data']?['user'] as Map<String, dynamic>?;
+          return (data['data'] as Map<String, dynamic>?)?['user'] as Map<String, dynamic>?;
         }
       }
     } catch (_) {}

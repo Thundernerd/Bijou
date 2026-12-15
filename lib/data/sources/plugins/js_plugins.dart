@@ -1376,7 +1376,8 @@ Future<Map<String, Object?>> _execute(
       return null;
     });
     rt.onMessage('http', (a) {
-      final id = a is Map ? a['id'] : null;
+      if (a is! Map) return null;
+      final id = a['id'];
       if (id is! int) return null;
       // (answered later, never inside the call from the script: the engine can't be re-entered)
       unawaited(() async {

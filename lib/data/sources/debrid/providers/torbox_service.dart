@@ -33,7 +33,7 @@ class TorBoxService {
         headers: {'Authorization': 'Bearer $trimmed'},
       );
       if (res.statusCode == 200) {
-        final data = json.decode(res.body);
+        final data = json.decode(res.body) as Map<String, dynamic>;
         if (data['success'] == true) {
           return data['data'] as Map<String, dynamic>?;
         }
@@ -65,12 +65,12 @@ class TorBoxService {
       body: {'magnet': magnet},
     );
 
-    final createData = json.decode(createRes.body);
+    final createData = json.decode(createRes.body) as Map<String, dynamic>;
     if (createData['success'] == false) {
       throw Exception('TorBox failed: ${createData['detail']}');
     }
 
-    final torrentId = createData['data']['torrent_id'];
+    final torrentId = (createData['data'] as Map)['torrent_id'];
 
     // 2. Poll status
     Map<String, dynamic>? info;
@@ -81,7 +81,7 @@ class TorBoxService {
         headers: headers,
       );
       if (infoRes.statusCode == 200) {
-        final mylist = json.decode(infoRes.body)['data'];
+        final mylist = (json.decode(infoRes.body) as Map)['data'];
         info = mylist is Map ? mylist.cast<String, dynamic>() : null;
         if (info != null) {
           if (info['download_finished'] == true || info['download_state'] == 'cached') {
@@ -104,9 +104,9 @@ class TorBoxService {
     if (rawFiles.isEmpty) throw Exception('TorBox returned no files');
 
     // 3. Pick file
-    final picked = await DebridMediaMatcher.pickOrAsk<dynamic>(
+    final picked = await DebridMediaMatcher.pickOrAsk<Map<dynamic, dynamic>>(
       ask,
-      rawFiles,
+      rawFiles.cast(),
       fileIndex: fileIndex,
       filename: filename,
       season: season,

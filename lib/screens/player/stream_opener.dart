@@ -547,10 +547,10 @@ class StreamOpener {
   Future<bool> _cached(Duration t) async {
     if (reopening) return false;
     try {
-      final state = json.decode(await _player.getProperty('demuxer-cache-state') ?? '');
+      final state = json.decode(await _player.getProperty('demuxer-cache-state') ?? '') as Map;
       final now = double.parse(await _player.getProperty('time-pos') ?? '');
       final at = t.inMilliseconds / 1000 - _offset;
-      for (final r in (state['seekable-ranges'] as List? ?? const [])) {
+      for (final r in (state['seekable-ranges'] as List? ?? const []).cast<Map<dynamic, dynamic>>()) {
         final start = (r['start'] as num).toDouble();
         final end = (r['end'] as num).toDouble();
         // the range the playhead is in, with a margin so mpv never falls back to a real seek

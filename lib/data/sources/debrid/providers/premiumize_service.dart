@@ -33,9 +33,9 @@ class PremiumizeService {
         Uri.parse('https://www.premiumize.me/api/account/info?apikey=$trimmed'),
       );
       if (res.statusCode == 200) {
-        final data = json.decode(res.body);
+        final data = json.decode(res.body) as Map<String, dynamic>;
         if (data['status'] == 'success') {
-          return data as Map<String, dynamic>?;
+          return data;
         }
       }
     } catch (_) {}
