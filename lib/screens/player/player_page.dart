@@ -46,6 +46,7 @@ import '../../data/subtitles/subtitles.dart' as sub;
 import '../../data/subtitles/sync_memory.dart';
 import '../../data/subtitles/whisper_sync.dart';
 import '../../data/subtitles/word_sync.dart';
+import '../../data/catalog/season_layouts.dart';
 import '../../data/catalog/imdb_numbers.dart';
 import '../../data/catalog/meta_addons.dart';
 import '../../data/catalog/tmdb.dart' hide Video;
@@ -83,9 +84,6 @@ class PlayerEpisode {
   final int number;
   final String? name;
   final int? runtime;
-
-  // anime episodes are numbered straight through (season 0 here): no season in the code
-  String get code => '${season == 0 ? '' : 'S${season.toString().padLeft(2, '0')}'}E${number.toString().padLeft(2, '0')}';
 }
 
 /// Opens the player for [media] through its sources page.
@@ -766,8 +764,8 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     // Opened from a plain Play button: fill in the episode's name and length.
     final ep = _ep;
     if (_store != null && ep != null && ep.name == null) {
-      _store.season(ep.season).then((eps) {
-        final hit = eps.where((x) => x.number == ep.number).firstOrNull;
+      _store.seasonOf(ep).then((eps) {
+        final hit = eps.where((x) => x.season == ep.season && x.number == ep.number).firstOrNull;
         if (mounted && hit != null && _ep == ep) setState(() => _ep = hit.toPlayer());
       }, onError: (Object _) {});
     }
@@ -1248,7 +1246,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
         ? list.first
         : (list.where((p) => p.name.toLowerCase() == want).firstOrNull ?? list.first);
     final ep = _ep;
-    final title = ep == null ? widget.media.title : '${widget.media.title} · ${ep.code}';
+    final title = ep == null ? widget.media.title : '${widget.media.title} · ${_code(ep)}';
     final err = await chosen.open(m.uri, start: m.start ?? Duration.zero, title: title, headers: m.headers ?? const {});
     if (!mounted) return err == null;
     if (err == null) {
@@ -1811,7 +1809,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     final ep = _ep;
     final url = _playUrl;
     final u = Uri.tryParse(url.split('#').first);
-    final detail = ep != null ? [ep.code, ?ep.name].join(' · ') : (widget.media.year ?? '');
+    final detail = ep != null ? [_code(ep), ?ep.name].join(' · ') : (widget.media.year ?? '');
     void say(String text, {IconData icon = Icons.download_rounded}) {
       if (mounted) showToast(context, Text(text, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)), icon: icon);
     }
@@ -1856,7 +1854,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
         );
       }
       final item = await Downloads.instance.add(r);
-      say('Added to Downloads: ${[widget.media.title, ?ep?.code].join(' · ')}');
+      say('Added to Downloads: ${[widget.media.title, if (ep != null) _code(ep)].join(' · ')}');
       unawaited(_saveSubtitleWith(item));
       if (mounted) setState(() => _panel = false); // the menu is done; the notice says the rest
     } on DownloadRefused catch (e) {
@@ -1883,6 +1881,9 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
       }
     } catch (_) {}
   }
+
+  /// "S02E05", as the show's layout numbers it.
+  String _code(PlayerEpisode ep) => SeasonLayouts.code(widget.media, ep.season, ep.number);
 
   /// Where the subtitle sites count [ep]: they go by TMDB's id but IMDb's numbers.
   Future<(int?, int?)> _siteNumbers(PlayerEpisode? ep) async {
@@ -1921,7 +1922,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
   Future<void> _openExternal(pz.ExternalPlayer p) async {
     if (_playUrl.isEmpty) return;
     final ep = _ep;
-    final title = ep == null ? widget.media.title : '${widget.media.title} · ${ep.code}';
+    final title = ep == null ? widget.media.title : '${widget.media.title} · ${_code(ep)}';
     final headers = _sources.isEmpty ? const <String, String>{} : _sources[_source].headers;
     final err = await p.open(_playUrl, start: _position.value, title: title, headers: headers);
     if (!mounted) return;
@@ -2458,7 +2459,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
       showToast(
         context,
         Text(
-          "Couldn't find a source for ${ep == null ? widget.media.title : episodeLabel(ep.season, ep.number)}",
+          "Couldn't find a source for ${ep == null ? widget.media.title : SeasonLayouts.label(widget.media, ep.season, ep.number)}",
           style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
         ),
         icon: Icons.error_outline_rounded,
@@ -4076,7 +4077,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     _reportFrame = false;
     _saidLesser = false;
     _report.value = PlaybackReport.begin(
-      title: ep == null ? widget.media.title : '${widget.media.title} · ${episodeLabel(ep.season, ep.number)}',
+      title: ep == null ? widget.media.title : '${widget.media.title} · ${SeasonLayouts.label(widget.media, ep.season, ep.number)}',
       source: addon ?? widget.server?.label ?? src.server,
       link: _torrent != null
           ? 'Torrent'
@@ -4456,7 +4457,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
   void _goTo(EpisodeInfo e, {bool next = false}) {
     _saveProgress();
     if (next) _finishedOnMoving();
-    _switch('Loading ${episodeLabel(e.season, e.number)}', () {
+    _switch('Loading ${SeasonLayouts.label(widget.media, e.season, e.number)}', () {
       _ep = e.toPlayer();
       _upNext = null;
       _episodes = false;
@@ -4576,7 +4577,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
             ? null
             : _MiniNext(
                 key: ValueKey('${next.season}/${next.number}'),
-                label: episodeLabel(next.season, next.number),
+                label: SeasonLayouts.label(widget.media, next.season, next.number),
                 auto: _upNextAtEnd,
                 onPlay: () => _goTo(next, next: true),
               ),
@@ -4675,6 +4676,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
   void _discord() {
     if (!DiscordStatus.here || !mounted || !_started) return;
     final m = widget.media, ep = _ep, server = widget.server != null;
+    final at = ep == null ? null : SeasonLayouts.shown(m, ep.season, ep.number);
     // (from outside the catalogue, only TMDB's pictures and no page are shown)
     final tmdbPoster = !(m.posterPath ?? 'http').startsWith('http');
     DiscordStatus.video.show(
@@ -4688,8 +4690,8 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
         anime: m.anime || widget.anime != null,
         // AniList's 18+ mark; an anime played without its details only when adult titles were never allowed
         adult: widget.anime?.anime.isAdult ?? (m.anime && AppSettings.animeAdult.value),
-        season: ep?.season,
-        episode: ep?.number,
+        season: at?.$1,
+        episode: at?.$2,
         episodeName: ep?.name,
         position: _position.value,
         duration: _duration.value,
@@ -5103,7 +5105,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                             child: NowPlaying(
                               title: widget.media.title,
                               logo: _logo,
-                              episode: _ep == null ? null : '${episodeLabel(_ep!.season, _ep!.number)}${_ep!.name == null ? '' : '  ·  ${_ep!.name}'}',
+                              episode: _ep == null ? null : '${SeasonLayouts.label(widget.media, _ep!.season, _ep!.number)}${_ep!.name == null ? '' : '  ·  ${_ep!.name}'}',
                               source: _value(_Tab.sources),
                               addon: _pick?.stream.addon,
                               badges: _nowBadges,

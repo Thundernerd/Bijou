@@ -1,4 +1,5 @@
 import '../app_settings.dart';
+import '../catalog/season_layouts.dart';
 import '../catalog/tmdb.dart';
 import '../sources/addons.dart';
 import '../sources/debrid/debrid.dart';
@@ -12,7 +13,7 @@ Future<DownloadRequest?> resolveEpisodeDownload(
   int episode,
   String episodeName,
 ) async {
-  final detail = 'S${season.toString().padLeft(2, '0')}E${episode.toString().padLeft(2, '0')}'
+  final detail = '${SeasonLayouts.code(show, season, episode)}'
       '${episodeName.trim().isEmpty ? '' : ' · $episodeName'}';
   final target = await Addons.target(show, season: season, episode: episode);
   final meta = <String, Object?>{
@@ -71,7 +72,7 @@ Future<({int queued, int skipped, int failed})> queueEpisodeDownloads(
   await Downloads.instance.initialize();
   var queued = 0, skipped = 0, failed = 0;
   for (final ep in episodes) {
-    final code = 'S${season.toString().padLeft(2, '0')}E${ep.number.toString().padLeft(2, '0')}';
+    final code = SeasonLayouts.code(show, season, ep.number);
     final already = Downloads.instance.items.any(
       (d) =>
           d.title == show.title &&

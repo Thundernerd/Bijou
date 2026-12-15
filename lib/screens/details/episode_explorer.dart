@@ -10,10 +10,11 @@ import '../../core/nav_sections.dart' show NavLayout;
 import '../../core/theme.dart';
 import '../../data/app_settings.dart';
 import '../../data/catalog/meta_addons.dart';
+import '../../data/catalog/season_layouts.dart';
 import '../../data/catalog/tmdb.dart';
 import '../../data/downloads/episode_batch.dart';
 import '../../data/playback/watch_progress.dart';
-import '../../dpad/dpad_traversal.dart' show Dpad, DpadRail;
+import '../../dpad/dpad_traversal.dart' show Dpad, DpadRail, DpadStart;
 import '../player/player_page.dart';
 import '../../widgets/common.dart';
 import '../../widgets/section_chrome.dart' show NetImage;
@@ -25,8 +26,12 @@ const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 
 
 /// An episode as the explorer shows it (from TMDB, or for anime from AniList's sources).
 class ExplorerEpisode {
-  const ExplorerEpisode(this.number, this.name, this.overview, this.still, this.thumb, this.aired, this.runtime, this.rating, {this.notOut});
+  const ExplorerEpisode(this.number, this.name, this.overview, this.still, this.thumb, this.aired, this.runtime, this.rating, {this.notOut, this.own});
   final int number;
+
+  /// TMDB's own season and number for it, in a split that isn't TMDB's own: what it is played and
+  /// marked by (season_layouts.dart).
+  final EpisodeSpot? own;
   final String name;
   final String overview;
   final String? still; // full-size image URL
@@ -36,19 +41,25 @@ class ExplorerEpisode {
   final double rating;
   final bool? notOut; // known to be (or not be) out yet; null: go by the air date
 
-  factory ExplorerEpisode.fromTmdb(Map<String, dynamic> j) {
+  /// [number]: its place in a split that isn't TMDB's own.
+  factory ExplorerEpisode.fromTmdb(Map<String, dynamic> j, {int? number}) {
     final still = j['still_path'] as String?;
+    final n = number ?? j['episode_number'] as int;
     return ExplorerEpisode(
-      j['episode_number'] as int,
-      (j['name'] as String?)?.trim().isNotEmpty == true ? j['name'] as String : 'Episode ${j['episode_number']}',
+      n,
+      (j['name'] as String?)?.trim().isNotEmpty == true ? j['name'] as String : 'Episode $n',
       (j['overview'] as String?) ?? '',
       still == null ? null : '$_still$still',
       still == null ? null : '$_thumb$still',
       DateTime.tryParse((j['air_date'] as String?) ?? ''),
       (j['runtime'] as num?)?.toInt(),
       (j['vote_average'] as num?)?.toDouble() ?? 0,
+      own: number == null ? null : SeasonLayout.ownSpot(j),
     );
   }
+
+  /// The season and number it is played and marked by, in [season] of the list.
+  EpisodeSpot at(int season) => own ?? (season, number);
 
   bool get upcoming => notOut ?? (aired != null && aired!.isAfter(DateTime.now()));
 }
@@ -143,8 +154,11 @@ class _EpisodeExplorerState extends State<EpisodeExplorer> with SingleTickerProv
   }
 
   /// One request per season, shared; a failed one is forgotten so reopening retries.
-  Future<List<ExplorerEpisode>> _load(Season s) {
+  Future<List<ExplorerEpisode>> _load(Season s) async {
     final show = widget.show!;
+    if (await SeasonLayouts.of(show) case final l?) {
+      return [for (final (i, e) in l.episodes(s.number).indexed) ExplorerEpisode.fromTmdb(e, number: i + 1)];
+    }
     // a title from a metadata addon: the episodes its details list (kept with them)
     if (show.isAddon) {
       return MetaAddons.meta(show)
@@ -295,8 +309,8 @@ class _EpisodeExplorerState extends State<EpisodeExplorer> with SingleTickerProv
           valueListenable: WatchProgress.entries,
           builder: (context, _, _) {
             final entry = title == null ? null : WatchProgress.find(title);
-            bool seen(ExplorerEpisode e) => entry?.seen(WatchProgress.itemKey(season: sn, episode: e.number)) ?? false;
-            EpisodeMark mark(ExplorerEpisode e) => (season: sn, number: e.number, name: e.name, runtime: e.runtime);
+            bool seen(ExplorerEpisode e) => entry?.seen(WatchProgress.itemKey(season: e.at(sn).$1, episode: e.at(sn).$2)) ?? false;
+            EpisodeMark mark(ExplorerEpisode e) => (season: e.at(sn).$1, number: e.at(sn).$2, name: e.name, runtime: e.runtime);
             final out = [for (final e in eps) if (!e.upcoming) e];
             final seenOut = out.where(seen).length;
             final whole = seenOut == out.length;
@@ -402,10 +416,10 @@ class _EpisodeExplorerState extends State<EpisodeExplorer> with SingleTickerProv
                     title,
                     [for (final e in out) mark(e)],
                     watched: !whole,
-                    what: _season == null ? 'All episodes' : (sn == 0 ? 'Specials' : 'Season $sn'),
+                    what: _season == null ? 'All episodes' : _season!.label,
                   ),
                   onDownloadBatch: NavLayout.downloadsHere && widget.show != null && _season != null
-                      ? () => _downloadSeasonBatch(context, widget.show!, sn, out, seen)
+                      ? () => _downloadSeasonBatch(context, widget.show!, _season!, out, seen)
                       : null,
                 ),
               ],
@@ -416,10 +430,17 @@ class _EpisodeExplorerState extends State<EpisodeExplorer> with SingleTickerProv
     );
 
     if (seasons.isEmpty) return stage;
+    final show = widget.show;
+    final layouts = show != null && SeasonLayouts.groups(show).isNotEmpty ? _LayoutMenu(show: show) : null;
     if (phone) {
-      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [index, const SizedBox(height: 18), stage]);
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (layouts != null) ...[layouts, const SizedBox(height: 12)],
+        index,
+        const SizedBox(height: 18),
+        stage,
+      ]);
     }
-    return Row(
+    final body = Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         index,
@@ -427,7 +448,98 @@ class _EpisodeExplorerState extends State<EpisodeExplorer> with SingleTickerProv
         Expanded(child: stage),
       ],
     );
+    if (layouts == null) return body;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [layouts, const SizedBox(height: 18), body]);
   }
+}
+
+/// How the show's episodes are split into seasons: TMDB's own way, or one of the others it has
+/// for the show (data/catalog/season_layouts.dart).
+class _LayoutMenu extends StatefulWidget {
+  const _LayoutMenu({required this.show});
+  final Media show;
+
+  @override
+  State<_LayoutMenu> createState() => _LayoutMenuState();
+}
+
+class _LayoutMenuState extends State<_LayoutMenu> {
+  late final Future<SeasonLayout?> _layout = SeasonLayouts.of(widget.show);
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<SeasonLayout?>(
+    future: _layout,
+    builder: (context, snap) {
+      final now = snap.data?.id ?? SeasonLayouts.own;
+      final choices = [
+        (SeasonLayouts.own, 'TMDB default', null),
+        for (final g in SeasonLayouts.groups(widget.show)) (g.id, g.name, '${g.groups} ${g.groups == 1 ? 'part' : 'parts'}  ·  ${g.episodes} episodes'),
+      ];
+      return MenuAnchor(
+        alignmentOffset: const Offset(0, 6),
+        style: MenuStyle(
+          backgroundColor: WidgetStatePropertyAll(VyseColors.bg.withValues(alpha: 0.97)),
+          surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+          padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(vertical: 6)),
+          maximumSize: const WidgetStatePropertyAll(Size(360, 420)),
+          shape: WidgetStatePropertyAll(
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: VyseColors.ink.withValues(alpha: .08))),
+          ),
+        ),
+        menuChildren: [
+          for (final (id, name, detail) in choices)
+            // (a remote opens the menu on the split in use)
+            DpadStart(
+              start: id == now,
+              child: MenuItemButton(
+                onPressed: () => SeasonLayouts.pick(widget.show, id),
+                trailingIcon: id == now ? Icon(Icons.check_rounded, size: 17, color: VyseColors.accent) : null,
+                style: const ButtonStyle(minimumSize: WidgetStatePropertyAll(Size(230, 46))),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 270),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, fontWeight: id == now ? FontWeight.w800 : FontWeight.w500)),
+                      if (detail != null) Text(detail, style: TextStyle(fontSize: 11, color: VyseColors.textFaint)),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+        builder: (context, controller, _) => Pressable(
+          tooltip: 'Episode order',
+          onTap: () => controller.isOpen ? controller.close() : controller.open(),
+          builder: (context, hovered, _) => AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            height: 36,
+            padding: const EdgeInsets.symmetric(horizontal: 13),
+            decoration: BoxDecoration(borderRadius: BorderRadius.circular(18), color: VyseColors.ink.withValues(alpha: hovered ? .12 : .06)),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.layers_outlined, size: 16),
+                const SizedBox(width: 7),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 220),
+                  child: Text(
+                    choices.where((c) => c.$1 == now).firstOrNull?.$2 ?? 'TMDB default',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                  ),
+                ),
+                const SizedBox(width: 2),
+                Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: VyseColors.textDim),
+              ],
+            ),
+          ),
+        ),
+      );
+    },
+  );
 }
 
 /// "03" in big type. Outlined until chosen, then solid with an accent tick and its details.
@@ -643,7 +755,7 @@ class _Preview extends StatelessWidget {
             onTap: () => openPlayer(
               context,
               show,
-              episode: PlayerEpisode(season: s.number, number: e.number, name: e.name, runtime: e.runtime),
+              episode: PlayerEpisode(season: e.at(s.number).$1, number: e.at(s.number).$2, name: e.name, runtime: e.runtime),
             ),
           ),
         ] else if (onPlay != null) ...[
@@ -783,7 +895,7 @@ class _SeasonMarks extends StatelessWidget {
 Future<void> _downloadSeasonBatch(
   BuildContext context,
   Media show,
-  int season,
+  Season season,
   List<ExplorerEpisode> episodes,
   bool Function(ExplorerEpisode) seen,
 ) async {
@@ -795,7 +907,7 @@ Future<void> _downloadSeasonBatch(
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setState) => AlertDialog(
         backgroundColor: VyseColors.surfaceHi,
-        title: Text('Download ${season == 0 ? 'Specials' : 'Season $season'}', style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800)),
+        title: Text('Download ${season.label}', style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800)),
         content: SizedBox(
           width: 420,
           height: 360,
@@ -843,11 +955,16 @@ Future<void> _downloadSeasonBatch(
   );
   if (confirmed == null || confirmed.isEmpty || !context.mounted) return;
   showToast(context, Text('Finding streams for ${confirmed.length} episode(s)…', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)), icon: Icons.download_rounded);
-  final res = await queueEpisodeDownloads(
-    show,
-    season,
-    [for (final e in confirmed) (number: e.number, name: e.name, runtime: e.runtime)],
-  );
+  // (a season of the list can hold episodes of several of TMDB's)
+  var res = (queued: 0, skipped: 0, failed: 0);
+  for (final own in {for (final e in confirmed) e.at(season.number).$1}) {
+    final r = await queueEpisodeDownloads(
+      show,
+      own,
+      [for (final e in confirmed) if (e.at(season.number).$1 == own) (number: e.at(season.number).$2, name: e.name, runtime: e.runtime)],
+    );
+    res = (queued: res.queued + r.queued, skipped: res.skipped + r.skipped, failed: res.failed + r.failed);
+  }
   if (!context.mounted) return;
   final parts = [
     if (res.queued > 0) '${res.queued} queued',

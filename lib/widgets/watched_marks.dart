@@ -109,17 +109,14 @@ class _SeriesWatchedButtonState extends State<SeriesWatchedButton> {
   bool _seen(EpisodeMark e) => WatchProgress.isSeen(widget.media, season: e.season, episode: e.number);
 
   /// Every episode out is watched. Until the list is fetched, the watched counts settle it when
-  /// they can: a season (the last aside, which may still be airing) with fewer watched than it
-  /// has episodes means no. Only a show that could be all watched has its list fetched.
+  /// they can: fewer watched than the seasons have episodes (the last aside, which may still be
+  /// airing) means no. Only a show that could be all watched has its list fetched.
   bool get _on {
     final out = _out;
     if (out != null) return out.isNotEmpty && out.every(_seen);
     final entry = WatchProgress.find(widget.media);
     if (entry == null || entry.episodesFinished == 0) return false;
-    for (final s in widget.seasons.take(widget.seasons.length - 1)) {
-      final watched = entry.episodes.entries.where((e) => e.key.startsWith('S${s.number}E') && e.value >= WatchProgress.finishedAt).length;
-      if (watched < s.episodes) return false;
-    }
+    if (entry.episodesFinished < widget.seasons.take(widget.seasons.length - 1).fold(0, (n, s) => n + s.episodes)) return false;
     if (!_fetchedQuietly) {
       _fetchedQuietly = true;
       _fetch().ignore();

@@ -325,7 +325,7 @@ class _AccountFormState extends State<_AccountForm> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (_reset == 2) ...[
-                  _Field(
+                  AccountField(
                     controller: _code,
                     label: 'Code',
                     hint: '6 digits from the email',
@@ -346,7 +346,7 @@ class _AccountFormState extends State<_AccountForm> {
                     ),
                   ),
                 ] else if (_change)
-                  _Field(
+                  AccountField(
                     controller: _current,
                     label: 'Current password',
                     hint: 'Your password now',
@@ -356,9 +356,9 @@ class _AccountFormState extends State<_AccountForm> {
                     onSubmit: _submit,
                   )
                 else if (_register) ...[
-                  _Field(controller: _name, label: 'Display name', hint: 'What friends see', icon: Icons.badge_outlined, onSubmit: _submit),
+                  AccountField(controller: _name, label: 'Display name', hint: 'What friends see', icon: Icons.badge_outlined, onSubmit: _submit),
                   const SizedBox(height: 12),
-                  _Field(
+                  AccountField(
                     controller: _username,
                     label: 'Username',
                     hint: 'Pick something unique',
@@ -381,7 +381,7 @@ class _AccountFormState extends State<_AccountForm> {
                       child: Text(_usernameNote!, style: TextStyle(fontSize: 12, color: _usernameOk ? const Color(0xFF3DDC97) : const Color(0xFFFF8A8C))),
                     ),
                   const SizedBox(height: 12),
-                  _Field(
+                  AccountField(
                     controller: _email,
                     label: 'Email',
                     hint: 'you@example.com',
@@ -390,7 +390,7 @@ class _AccountFormState extends State<_AccountForm> {
                     onSubmit: _submit,
                   ),
                 ] else
-                  _Field(
+                  AccountField(
                     controller: _identity,
                     label: 'Email or username',
                     hint: 'Your email or username',
@@ -401,7 +401,7 @@ class _AccountFormState extends State<_AccountForm> {
                   ),
                 if (_reset != 1) ...[
                   if (_reset == 0) const SizedBox(height: 12),
-                  _Field(
+                  AccountField(
                     controller: _password,
                     label: _reset == 2 || _change ? 'New password' : 'Password',
                     hint: _register || _reset == 2 || _change ? 'At least 8 characters' : 'Your password',
@@ -463,7 +463,7 @@ class _AccountFormState extends State<_AccountForm> {
           const SizedBox(height: 20),
           ListenableBuilder(
             listenable: Listenable.merge([_identity, _email, _password, _code, _current]),
-            builder: (context, _) => _Submit(
+            builder: (context, _) => AccountSubmit(
               label: switch (_reset) {
                 1 => 'Send code',
                 2 => 'Set new password',
@@ -550,8 +550,9 @@ class _ModeSwitch extends StatelessWidget {
   );
 }
 
-class _Field extends StatelessWidget {
-  const _Field({
+class AccountField extends StatelessWidget {
+  const AccountField({
+    super.key,
     required this.controller,
     required this.label,
     required this.hint,
@@ -637,8 +638,8 @@ class _Field extends StatelessWidget {
   );
 }
 
-class _Submit extends StatelessWidget {
-  const _Submit({required this.label, required this.busy, required this.enabled, required this.onTap});
+class AccountSubmit extends StatelessWidget {
+  const AccountSubmit({super.key, required this.label, required this.busy, required this.enabled, required this.onTap});
   final String label;
   final bool busy;
   final bool enabled;

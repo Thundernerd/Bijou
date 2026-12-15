@@ -58,6 +58,7 @@ const _phases = <(String, int)>[
   ('lib/widgets/dialogs/link_qr.dart', 4),
   ('lib/widgets/dialogs/tmdb_help.dart', 4), // "Couldn't reach TMDB": Encrypted DNS turned on, a key of your own (2026-12-10)
   ('lib/screens/profile/account_sheet.dart', 4),
+  ('lib/screens/profile/server_setup.dart', 4), // the account server, picked on the first start (2026-12-15)
   ('lib/screens/player/', 5),
   ('lib/screens/player/subtitle_sync_panel.dart', 5),
   ('lib/screens/anime/anime_page.dart', 6),

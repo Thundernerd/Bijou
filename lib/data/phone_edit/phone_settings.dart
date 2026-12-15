@@ -663,6 +663,7 @@ List<PhoneSection> phoneSections({required List<SubtitleFontChoice> fonts}) {
           sub: 'Where films and shows not out yet show. Coming soon always lists them'),
       _Group('Title pages and the player'),
       _Toggle(AppSettings.franchise, 'Complete franchise', "A film's page lists every film of its series, in release order"),
+      _Toggle(AppSettings.preferSeasonGroups, 'Prefer "Seasons" order', "Splits a show's episodes by its Seasons group on TMDB when it has one"),
       _Toggle(AppSettings.contentWarning, 'Content warning', "The rating and what's in a film or episode, top left for a few seconds as it starts"),
       _Group('Interface'),
       _Lean(),

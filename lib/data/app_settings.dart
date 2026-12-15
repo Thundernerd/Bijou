@@ -107,6 +107,12 @@ class AppSettings {
   /// own (Settings > Appearance). Off: no Franchise tab.
   static final franchise = Setting<bool>('look.franchise', true);
 
+  /// A show's episodes split as its "Seasons" group on TMDB has them, where it has one, and the
+  /// split picked by hand for a show (a JSON map of its TMDB id to the group's, '' for TMDB's
+  /// own): data/catalog/season_layouts.dart.
+  static final preferSeasonGroups = Setting<bool>('look.seasonGroups', true);
+  static final seasonLayouts = Setting<String>('look.seasonLayouts', '{}');
+
   /// Where titles not out yet show (Settings > Appearance > Unreleased titles): 'browse' (not on
   /// Home, Discover or catalog rows, but Search finds them), 'everywhere' (not in Search
   /// either) or 'show' (everything). Read through Unreleased (data/catalog/unreleased.dart).
@@ -340,7 +346,7 @@ class AppSettings {
 
   static List<Setting<Object?>> get _all => [
         displayName, avatarUrl, avatarLabel, themeId, themeMode, themeStyle, phoneNav, uiScale, navOrder, navOff,
-        homeCards, homeCardSize, homeHero, homeCategories, homeLogos, homeNames, homeAddonRows, homePluginRows, franchise, unreleased,
+        homeCards, homeCardSize, homeHero, homeCategories, homeLogos, homeNames, homeAddonRows, homePluginRows, franchise, preferSeasonGroups, seasonLayouts, unreleased,
         addons, userSourcesOnly, showAdultHomeCatalogs, autoNext, autoplayBest, autoplayOrder, autoplayRest, hideCamStreams, autoSourceSwap, reportedBadStreams, autoSubtitles, avoidSoftwareAv1, seekSeconds, skipButtonsOff, p2pStreaming, trackAniList, trackRewatches, simklScrobble, simklList, simklHistory,
         traktScrobble, traktList, traktHistory,
         subtitleLanguage, autoSyncSubtitles, subtitleSyncAi, subtitleSyncMemory, subtitleSize, subtitleColor,

@@ -195,6 +195,31 @@ abstract final class Profiles {
     await _save();
   }
 
+  /// Signs every profile out of its VyseTV account (this device moved to another account
+  /// server), and forgets what each one knew of its account's data. The profile in use has
+  /// its sign-in cleared by the caller; only what it knew is taken off here.
+  static Future<void> forgetSignIns() async {
+    bool account(String k) => k == 'vyse.auth' || k.startsWith('sync.known.');
+    final prefs = await SharedPreferences.getInstance();
+    for (final k in prefs.getKeys().where(account).toList()) {
+      await prefs.remove(k);
+    }
+    for (final p in list.value) {
+      if (p.id == active.value) continue;
+      try {
+        final f = await _file(p.id);
+        if (!await f.exists()) continue;
+        final data = Map<String, Object?>.from(json.decode(await f.readAsString()) as Map);
+        final saved = Map<String, Object?>.from((data['prefs'] as Map?) ?? const {});
+        if (!saved.keys.any(account)) continue;
+        saved.removeWhere((k, _) => account(k));
+        await _write(p.id, {...data, 'prefs': saved});
+      } catch (e) {
+        debugPrint('Profiles: $e');
+      }
+    }
+  }
+
   /// Tests: where the profiles' files go.
   @visibleForTesting
   static Directory? debugDir;
