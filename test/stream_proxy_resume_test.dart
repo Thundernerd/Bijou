@@ -175,6 +175,7 @@ void main() {
       expect(RelayLog.instance.dropped, 1);
       expect(RelayLog.instance.line, contains('1 piece let go after a seek'));
       // the host's side of the stalled transfer was closed by the relay
+      // ignore: close_sinks (one of held, which tearDown closes; here only its end is waited for)
       final gone = held.single;
       await expectLater(gone.drain<void>().timeout(const Duration(seconds: 2)), completes);
     });

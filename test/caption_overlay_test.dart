@@ -1,6 +1,10 @@
 // The subtitle lines the app draws itself where the engine draws none (an LG TV's player):
 // lib/screens/player/caption_overlay.dart. Where they sit, that they follow Settings, and that
 // they never take a press.
+
+// The controllers the tests hold come from show(), which closes each one when its test ends.
+// ignore_for_file: close_sinks
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
