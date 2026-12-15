@@ -126,7 +126,7 @@ class SourceQueue {
     final i = list.indexOf(s);
     return AddonPick(s, t, rest: [
       for (final alt in i >= 0 ? list.skip(i + 1) : const <AddonStream>[])
-        if (alt.playable && (!alt.torrent || Debrid.active || AppSettings.p2pStreaming.value) && !ReportedBadStreams.isBad(alt)) alt,
+        if (eligible(alt)) alt,
     ]);
   }
 
