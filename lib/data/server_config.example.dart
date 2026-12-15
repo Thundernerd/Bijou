@@ -12,5 +12,7 @@
 const accountServer = '';
 
 /// Where your signed `latest.json` is published, asked in order (see scripts/make_update.py).
-/// Left empty, the app never looks for an update.
-const updateListAddresses = <String>[];
+/// Left empty, the app never looks for an update. Bijou's releases publish it on GitHub, next to
+/// the builds (the Release job in .github/workflows/build.yml); `latest` is the newest release
+/// that is not a pre-release.
+const updateListAddresses = <String>['https://github.com/Thundernerd/Bijou/releases/latest/download/latest.json'];
