@@ -1,31 +1,24 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/foundation.dart';
 
-import '../../core/interface_scale.dart' show InterfaceScale;
-import '../../core/platform/tizen_tv.dart';
 import '../../core/nav_sections.dart';
-import '../../mpv/mpv.dart' show Upscaler;
 import '../app_settings.dart';
-import '../catalog/unreleased.dart' show UnreleasedMode;
 import '../catalog/tmdb_key.dart' show TmdbKey;
 import '../net.dart' show EncryptedDns;
-import '../../core/lean.dart';
-import '../../screens/home/home_look.dart' show HomeCardSize, HomeCards;
-import '../playback/intro_db.dart' show SegmentKind;
-import '../playback/player_engine.dart';
+import '../settings_catalogue.dart';
 import '../sources/addons.dart';
 import '../sources/debrid/debrid.dart';
 import '../sources/torrents.dart';
 import '../subtitles/subtitle_style.dart';
 
-/// Everything Edit on your phone can change, in the order and words of Settings. The phone page
-/// draws whatever this describes (it knows controls, not settings), so a setting added here shows
-/// up there with no change to the page. Every change that comes back is checked against what is
-/// described here before anything is set: a change the TV doesn't offer is dropped.
+/// Edit on your phone: the settings catalogue (data/settings_catalogue.dart) drawn for the phone
+/// page, in the catalogue's order and words. The phone page draws whatever this sends (it knows
+/// controls, not settings), so a setting added to the catalogue shows up there with no change to
+/// the page. Every change that comes back is checked against what is described before anything is
+/// set: a change the TV doesn't offer is dropped.
 
 /// A line the phone shows under something after the TV acted on it.
 class PhoneNote {
@@ -78,50 +71,53 @@ class _Group extends PhoneItem {
   Future<PhoneTook?> take(Map<String, Object?> change) async => null;
 }
 
-class _Toggle extends PhoneItem {
-  _Toggle(this.setting, String title, [String? sub]) : super(setting.key, title, sub);
-  final Setting<bool> setting;
+/// An entry of the catalogue, drawn for the phone: its words, and what changes them.
+abstract class _Entry<E extends CatalogueEntry> extends PhoneItem {
+  _Entry(this.entry) : super(entry.id, entry.title, entry.subtitle);
+  final E entry;
+  @override
+  List<Listenable> get watched => entry.watched;
+}
+
+class _Toggle extends _Entry<ToggleEntry> {
+  _Toggle(super.entry);
   @override
   String get kind => 'toggle';
   @override
-  Map<String, Object?> get fields => {'value': setting.value};
-  @override
-  List<Listenable> get watched => [setting];
+  Map<String, Object?> get fields => {'value': entry.read()};
   @override
   Future<PhoneTook?> take(Map<String, Object?> change) async {
     final v = change['v'];
     if (v is! bool) return null;
-    setting.set(v);
-    return PhoneTook('$title: ${v ? 'on' : 'off'}');
+    entry.write(v);
+    return PhoneTook('${entry.spoken ?? title}: ${v ? 'on' : 'off'}');
   }
 }
 
-/// One of a few values: pills, colour dots, or a list for long ones ([kind] `select`).
-class _Choice<T> extends PhoneItem {
-  _Choice(this.setting, String title, this.options, {String? sub, this.kind = 'choice', this.colors = const {}, this.shown}) : super(setting.key, title, sub);
-  final Setting<T> setting;
-  final List<(T, String)> options;
-  final Map<T, int> colors;
-
-  /// The option to show as picked for a saved value, when that value is not one of [options].
-  final T Function(T)? shown;
+/// One of a few values: pills (`choice`), colour dots (`colors`), or a list for long ones
+/// (`select`).
+class _Choice<T> extends _Entry<ChoiceEntry<T>> {
+  _Choice(super.entry);
   @override
-  final String kind;
+  String get kind => switch (entry.look) {
+    ChoiceLook.segments => 'choice',
+    ChoiceLook.list => 'select',
+    ChoiceLook.colors => 'colors',
+  };
   @override
   Map<String, Object?> get fields => {
-    'value': shown?.call(setting.value) ?? setting.value,
+    'value': entry.read(),
     'options': [
-      for (final (v, l) in options) {'v': v, 'l': l, if (colors[v] case final c?) 'c': cssColor(c)},
+      for (final v in entry.options) {'v': v, 'l': entry.label(v), if (entry.color?.call(v) case final c?) 'c': cssColor(c)},
     ],
   };
   @override
-  List<Listenable> get watched => [setting];
-  @override
   Future<PhoneTook?> take(Map<String, Object?> change) async {
     final v = change['v'];
-    for (final (o, l) in options) {
+    for (final o in entry.options) {
       if (o == v || (o is int && v is num && v == o)) {
-        setting.set(o);
+        entry.write(o);
+        final l = entry.label(o);
         return PhoneTook(l.isEmpty ? title : '$title: $l');
       }
     }
@@ -129,69 +125,66 @@ class _Choice<T> extends PhoneItem {
   }
 }
 
-/// A number stepped through with − and +. [fmt] says how the phone writes it: `tenths` (25 is
-/// 2.5), `percent`, `delay` (milliseconds as ±s), or `plain`; [zero] is what 0 is called.
-class _Stepper extends PhoneItem {
-  _Stepper(this.setting, String title, {required this.min, required this.max, required this.step, this.fmt = 'plain', this.zero, String? sub})
-    : super(setting.key, title, sub);
-  final Setting<int> setting;
-  final int min, max, step;
-  final String fmt;
-  final String? zero;
+/// A number stepped through with − and +. `fmt` says how the phone writes it: `tenths` (25 is
+/// 2.5), `percent`, `delay` (milliseconds as ±s), or `plain`; `zero` is what 0 is called.
+class _Stepper extends _Entry<RangeEntry> {
+  _Stepper(super.entry);
   @override
   String get kind => 'stepper';
   @override
-  Map<String, Object?> get fields => {'value': setting.value, 'min': min, 'max': max, 'step': step, 'fmt': fmt, 'zero': ?zero};
-  @override
-  List<Listenable> get watched => [setting];
+  Map<String, Object?> get fields => {
+    'value': entry.read(),
+    'min': entry.min,
+    'max': entry.max,
+    'step': entry.step,
+    'fmt': entry.format.phone,
+    'zero': ?entry.zero,
+  };
   @override
   Future<PhoneTook?> take(Map<String, Object?> change) async {
     final v = change['v'];
     if (v is! num || v != v.roundToDouble()) return null;
     final n = v.toInt();
-    if (n < min || n > max || (n - min) % step != 0) return null;
-    setting.set(n);
-    return PhoneTook('$title: ${_label(n)}');
-  }
-
-  String _label(int n) {
-    if (n == 0 && zero != null) return zero!;
-    return switch (fmt) {
-      'tenths' => (n / 10).toStringAsFixed(n % 10 == 0 ? 0 : 1),
-      'percent' => '$n%',
-      'delay' => '${n > 0 ? '+' : '−'}${(n.abs() / 1000).toStringAsFixed(2)} s',
-      _ => '$n',
-    };
+    if (!entry.holds(n)) return null;
+    entry.write(n);
+    // (the TV's screen says a size as the phone writes it: a number)
+    return PhoneTook('$title: ${entry.format == RangeFormat.px ? '$n' : entry.label(n)}');
   }
 }
 
-class _Text extends PhoneItem {
-  _Text(this.setting, String title, {required this.max, this.placeholder, String? sub}) : super(setting.key, title, sub);
-  final Setting<String> setting;
-  final int max;
-  final String? placeholder;
+class _Text extends _Entry<TextEntry> {
+  _Text(super.entry);
   @override
   String get kind => 'text';
   @override
-  Map<String, Object?> get fields => {'value': setting.value, 'max': max, 'placeholder': ?placeholder};
-  @override
-  List<Listenable> get watched => [setting];
+  Map<String, Object?> get fields => {'value': entry.read(), 'max': entry.max, 'placeholder': ?entry.placeholder};
   @override
   Future<PhoneTook?> take(Map<String, Object?> change) async {
     final v = change['v'];
     if (v is! String) return null;
     final t = v.trim();
-    if (t.isEmpty || t.length > max) return null;
-    setting.set(t);
+    if (t.isEmpty || t.length > entry.max) return null;
+    entry.write(t);
     return PhoneTook('$title: $t');
   }
 }
 
-String _size(int mb) => mb >= 1024 ? '${mb ~/ 1024} GB' : '$mb MB';
+class _Action extends _Entry<ActionEntry> {
+  _Action(super.entry);
+  @override
+  String get kind => 'action';
+  @override
+  Map<String, Object?> get fields => {'button': entry.button, 'confirm': entry.confirm};
+  @override
+  Future<PhoneTook?> take(Map<String, Object?> change) async {
+    entry.run();
+    return PhoneTook('$title: reset');
+  }
+}
 
 /// Your trackers, typed on the phone: addresses split by spaces, commas or lines. Empty clears them.
 class _Trackers extends PhoneItem {
-  _Trackers() : super(AppSettings.torrentTrackers.key, 'Your trackers', 'Added to every torrent. Separate them with spaces');
+  _Trackers(CustomEntry e) : super(e.id, e.title, 'Added to every torrent. Separate them with spaces');
   @override
   String get kind => 'text';
   @override
@@ -205,28 +198,6 @@ class _Trackers extends PhoneItem {
     final list = Torrents.trackersIn(v);
     AppSettings.torrentTrackers.set(list.join('\n'));
     return PhoneTook('Your trackers: ${list.length}');
-  }
-}
-
-/// One of the player's skip buttons, on or off (AppSettings.skipButtonsOff lists the ones off).
-class _SkipButton extends PhoneItem {
-  _SkipButton(this.segment, String title) : super('play.skip.${segment.name}', title);
-  final SegmentKind segment;
-  static Set<String> get _off => AppSettings.skipButtonsOff.value.split(',').where((s) => s.isNotEmpty).toSet();
-  @override
-  String get kind => 'toggle';
-  @override
-  Map<String, Object?> get fields => {'value': !_off.contains(segment.name)};
-  @override
-  List<Listenable> get watched => [AppSettings.skipButtonsOff];
-  @override
-  Future<PhoneTook?> take(Map<String, Object?> change) async {
-    final v = change['v'];
-    if (v is! bool) return null;
-    final off = _off;
-    v ? off.remove(segment.name) : off.add(segment.name);
-    AppSettings.skipButtonsOff.set([for (final k in SegmentKind.values) if (off.contains(k.name)) k.name].join(','));
-    return PhoneTook('${segment.action}: ${v ? 'on' : 'off'}');
   }
 }
 
@@ -295,7 +266,7 @@ class _Order<T> extends PhoneItem {
 /// Stremio addons: the list, Remove, and Install from a link pasted on the phone. Their links
 /// can hold keys, so only names go to the phone; an addon is known there by a hash of its link.
 class _Addons extends PhoneItem {
-  _Addons() : super('addons', 'Your addons', 'Paste a Stremio addon link to install it on the TV.');
+  _Addons(CustomEntry e) : super(e.id, e.title, e.subtitle);
   @override
   String get kind => 'addons';
   static String _idOf(Addon a) => sha256.convert(utf8.encode(a.manifestUrl)).toString().substring(0, 16);
@@ -340,7 +311,7 @@ class _Addons extends PhoneItem {
 /// The debrid key, typed (or pasted) on the phone: checked with the service, then kept in the
 /// TV's keychain like one typed on the TV. It never comes back to the phone.
 class _DebridKey extends PhoneItem {
-  _DebridKey() : super('debrid.key', Debrid.provider == null ? 'Key' : '${Debrid.provider!.label} key', "Kept in this TV's keychain. It never goes to your Bijou account.");
+  _DebridKey(CustomEntry e) : super(e.id, e.title, e.subtitle);
   @override
   String get kind => 'secret';
   @override
@@ -374,7 +345,7 @@ class _DebridKey extends PhoneItem {
 /// Your own TMDB key, pasted on the phone: checked with TMDB, then kept in the TV's keychain like
 /// one typed on the TV, and used instead of VyseTV's. It never comes back to the phone.
 class _TmdbKey extends PhoneItem {
-  _TmdbKey() : super('tmdb.key', 'TMDB key', "Your own key from themoviedb.org, used instead of Bijou's. Kept in this TV's keychain; it never goes to your Bijou account.");
+  _TmdbKey(CustomEntry e) : super(e.id, e.title, e.subtitle);
   @override
   String get kind => 'secret';
   @override
@@ -404,13 +375,8 @@ class _TmdbKey extends PhoneItem {
 /// Encrypted DNS (EncryptedDns, data/net.dart): off, a preset, or Custom, which needs its
 /// server's address first ([_DnsAddress]).
 class _Dns extends PhoneItem {
-  _Dns()
-    : super(
-        AppSettings.dns.key,
-        'Encrypted DNS',
-        "Look up the sites Bijou uses over HTTPS with the service you pick, instead of your network's DNS. "
-            '${EncryptedDns.coverage(media3: PlayerEngine.isMedia3, tvPlayer: LinuxTv.isTv)}',
-      );
+  // (what it covers here said after what it does: the TV says it under the choices)
+  _Dns(CustomEntry e) : super(e.id, e.title, '${e.subtitle} ${SettingsCatalogue.dnsCoverage}');
   @override
   String get kind => 'select';
   @override
@@ -435,7 +401,7 @@ class _Dns extends PhoneItem {
 /// The Custom DNS-over-HTTPS server, typed on the phone: asked for a name first, then saved and
 /// used, as Check and save does on the TV.
 class _DnsAddress extends PhoneItem {
-  _DnsAddress() : super(AppSettings.dnsUrl.key, 'Custom DNS server', 'Its DNS-over-HTTPS address. Checked, then used. An IP address alone becomes https://<that address>/dns-query.');
+  _DnsAddress(CustomEntry e) : super(e.id, e.title, e.subtitle);
   @override
   String get kind => 'text';
   @override
@@ -452,76 +418,6 @@ class _DnsAddress extends PhoneItem {
   }
 }
 
-/// The lean way of drawing (core/lean.dart), on or off: on unless the TV's owner says otherwise.
-class _Lean extends PhoneItem {
-  _Lean()
-    : super(
-        'device.lean',
-        'Lighter interface',
-        'Fewer animations and effects, so Bijou stays quick on this TV. Switch it off for the full look if your TV keeps up',
-      );
-  @override
-  String get kind => 'toggle';
-  @override
-  Map<String, Object?> get fields => {'value': Lean.on};
-  @override
-  List<Listenable> get watched => [Lean.changes];
-  @override
-  Future<PhoneTook?> take(Map<String, Object?> change) async {
-    final v = change['v'];
-    if (v is! bool) return null;
-    Lean.choose(v);
-    return PhoneTook('$title: ${v ? 'on' : 'off'}');
-  }
-}
-
-/// Android TV: the video engine. Changing it changes what else is on the page: what only mpv
-/// can do is left out while Media3 is the engine.
-class _Engine extends PhoneItem {
-  _Engine()
-    : super(
-        'device.engine',
-        'Player engine',
-        "Media3 is Android's own player. "
-            'Upscaling, ambient lighting, the 5.1 limit and some subtitle styling need mpv. Applies from the next video',
-      );
-  @override
-  String get kind => 'choice';
-  @override
-  Map<String, Object?> get fields => {
-    'value': PlayerEngine.current,
-    'options': const [
-      {'v': PlayerEngine.media3, 'l': 'Media3'},
-      {'v': PlayerEngine.mpv, 'l': 'mpv'},
-    ],
-  };
-  @override
-  List<Listenable> get watched => [PlayerEngine.changes];
-  @override
-  Future<PhoneTook?> take(Map<String, Object?> change) async {
-    final v = change['v'];
-    if (v != PlayerEngine.media3 && v != PlayerEngine.mpv) return null;
-    PlayerEngine.choose(v as String);
-    return PhoneTook('Player engine: ${v == PlayerEngine.media3 ? 'Media3' : 'mpv'}');
-  }
-}
-
-class _Action extends PhoneItem {
-  _Action(String id, String title, {String? sub, required this.button, required this.confirm, required this.run}) : super(id, title, sub);
-  final String button;
-  final String confirm;
-  final void Function() run;
-  @override
-  String get kind => 'action';
-  @override
-  Map<String, Object?> get fields => {'button': button, 'confirm': confirm};
-  @override
-  Future<PhoneTook?> take(Map<String, Object?> change) async {
-    run();
-    return PhoneTook('$title: reset');
-  }
-}
-
 String cssColor(int argb) {
   String hex(int v) => v.toRadixString(16).padLeft(2, '0');
   final a = (argb >> 24) & 0xFF;
@@ -529,206 +425,56 @@ String cssColor(int argb) {
   return a == 0xFF ? rgb : '$rgb${hex(a)}';
 }
 
-/// The sections, as Settings has them. [fonts]: the subtitle fonts this device has
-/// (SubtitleStyle.available()).
-List<PhoneSection> phoneSections({required List<SubtitleFontChoice> fonts}) {
-  // Media3 is the engine: what only mpv can do is left out (it is back with mpv)
-  final m3 = PlayerEngine.isMedia3;
-  // An LG or a Samsung TV plays through its own player, which takes none of the sound and
-  // picture options (the TV's own settings are where its sound and picture are set), and reads
-  // styled subtitles as plain text.
-  final lg = LinuxTv.isTv;
-  return [
-    PhoneSection('playback', 'Playback', 'How videos play by default.', [
-      _Toggle(
-        AppSettings.autoplayBest,
-        'Autoplay the best source',
-        'The Next episode button plays the best match from your addons. Nothing starts by itself',
-      ),
-      _Toggle(AppSettings.autoSourceSwap, 'Auto-swap stalled sources', 'Try the next source automatically if one fails to start or stalls'),
-      _Toggle(AppSettings.hideCamStreams, 'Hide CAM / TS copies', 'Hide camera and telesync copies from source lists and autoplay'),
-      _Toggle(AppSettings.preferExternalPlayer, 'Prefer external player', 'Open videos directly in VLC, Infuse or your device player and pause Bijou'),
-      _Choice<String>(AppSettings.externalPlayerName, 'External player app', const [
-        ('', 'Automatic'),
-        ('VLC', 'VLC'),
-        ('MPC-HC', 'MPC-HC'),
-        ('MPC-BE', 'MPC-BE'),
-        ('PotPlayer', 'PotPlayer'),
-        ('Infuse', 'Infuse'),
-        ('Another app', 'Another app'),
-      ], sub: 'Which external player opens first when available'),
-      _Toggle(AppSettings.p2pStreaming, 'P2P streaming', 'Play torrent sources. You connect directly to other people, who can see your IP address'),
-      _Choice<String>(AppSettings.preferredQuality, 'Preferred quality',
-          const [('auto', 'Automatic'), ('best', 'Best there is'), ('2160', '4K'), ('1080', '1080p'), ('720', '720p'), ('480', '480p')],
-          kind: 'select', sub: 'The quality a video starts in when its source has several. Automatic: where each source plays best'),
-      _Choice<String>(AppSettings.audioLanguage, 'Audio language', [('', "The video's own"), for (final l in subtitleLanguages) (l, l)],
-          kind: 'select', sub: 'The sound a video starts in when it has several'),
-      _Toggle(AppSettings.audioServers, 'Servers in that language first',
-          "With an audio language picked and a title that isn't in it already, the servers that say they're in it are tried before the rest"),
-      _Toggle(AppSettings.autoNext, 'Auto next episode', 'Play the next episode when one ends'),
-      _Choice<int>(AppSettings.autoNextSeconds, 'Next episode countdown', [for (final s in const [5, 10, 15, 30, 60]) (s, '${s}s')],
-          sub: 'How long the Next episode card counts down before it plays'),
-      _Toggle(AppSettings.autoSubtitles, 'Auto-enable subtitles', 'Turn on captions in your language when a video starts'),
-      _Toggle(AppSettings.gamepad, 'Game controllers', 'Navigate and control the player with an Xbox, PlayStation or other controller'),
-      _Choice<int>(AppSettings.seekSeconds, 'Seek amount', [for (final s in const [5, 10, 15, 30]) (s, '${s}s')], sub: 'Per skip, with left and right in the player'),
-      _Group('Skip buttons the player offers'),
-      for (final (k, name) in const [(SegmentKind.intro, 'Intro'), (SegmentKind.recap, 'Recap'), (SegmentKind.preview, 'Preview'), (SegmentKind.credits, 'Credits')])
-        _SkipButton(k, name),
-      _Group('Network'),
-      _Dns(),
-      _DnsAddress(),
-    ]),
-    if (Torrents.supported)
-      PhoneSection('torrents', 'Torrents', 'For torrent sources, with P2P streaming on.', [
-        _Choice<int>(AppSettings.torrentMemory, 'Memory', [for (final m in Torrents.memoryChoices) (m, _size(m))],
-            sub: 'More plays smoother; too much can close Bijou on a TV with little memory', shown: (_) => Torrents.memory),
-        _Choice<int>(AppSettings.torrentPreload, 'Load before playing', [for (final m in Torrents.preloadChoices) (m, _size(m))],
-            sub: 'More takes longer to start, with fewer stops early on', shown: (_) => Torrents.preload),
-        _Choice<int>(AppSettings.torrentConnections, 'Connections', [for (final n in Torrents.connectionChoices) (n, '$n')],
-            sub: 'Peers per torrent at once', shown: (_) => Torrents.connections),
-        _Toggle(AppSettings.torrentUpload, 'Upload while watching', 'Peers send more to those who share. Off: download only'),
-        _Toggle(AppSettings.publicTrackers, 'Public trackers', 'Add well-known public trackers to every torrent'),
-        _Trackers(),
+/// The sections, as Settings has them, drawn from the catalogue (data/settings_catalogue.dart).
+/// [fonts]: the subtitle fonts this device has (SubtitleStyle.available()).
+List<PhoneSection> phoneSections({required List<SubtitleFontChoice> fonts}) => [
+  for (final section in CatalogueSection.values)
+    if (section.available)
+      PhoneSection(section.name, section.title, section.blurb, [
+        for (final e in section.entries)
+          if (e.onPhone && e.available) _item(e, fonts),
       ]),
-    if (!lg) PhoneSection('player', 'Sound and picture', 'Set for this TV only.', [
-      if (PlayerEngine.offered) _Engine(),
-      if (m3) _Toggle(AppSettings.mpvHandOver, "Switch to mpv when Media3 can't play", 'mpv carries on from the same spot. Off: the video is said not to play'),
-      if (TizenTv.isTv)
-        _Toggle(AppSettings.tvConverter, 'Convert films for the TV', "Sound it can't play (DTS, TrueHD) becomes Dolby Digital. Off: files go to the TV as they are"),
-      if (m3)
-        _Choice<String>(AppSettings.videoDecoding, 'Video decoding', [for (final d in PlayerEngine.decodings) (d, PlayerEngine.decodingLabel(d))],
-            sub: "Automatic: the TV's decoders, and the app's for what they can't play, up to 1080p. Software: every video in the app, slow at 4K"),
-      _Stepper(AppSettings.audioDelayMs, 'Audio sync', min: -5000, max: 5000, step: 50, fmt: 'delay', zero: 'In sync', sub: 'Fixes lip-sync. + plays the sound later'),
-      _Choice<String>(AppSettings.audioChannels, 'Channels', [const ('original', 'Original'), if (!m3) const ('surround51', '5.1'), const ('stereo', 'Stereo')], sub: 'Stereo folds surround down for headphones and TV speakers',
-          // (Media3 has no 5.1 limit: it plays that choice as Original)
-          shown: m3 ? (v) => v == 'surround51' ? 'original' : v : null),
-      _Toggle(AppSettings.volumeLevelling, 'Volume levelling', 'Evens out quiet talk and loud action'),
-      if (!Platform.isIOS) _Toggle(AppSettings.audioPassthrough, 'Passthrough', 'Sends Dolby and DTS, Atmos too, untouched to a TV or receiver that takes them. Not with levelling, stereo or other speeds'),
-      if (!m3) _Choice<String>(AppSettings.upscaler, 'Upscaling', [for (final u in Upscaler.offered) (u.id, u.label)]),
-      if (!m3) _Toggle(AppSettings.ambientLight, 'Ambient lighting', 'Fills the black bars with a soft glow of the picture'),
-      if (Platform.isWindows || Platform.isLinux) _Toggle(AppSettings.hdrOutput, 'HDR', 'Real HDR on an HDR screen. Off maps it to SDR'),
-      if (Platform.isWindows || Platform.isAndroid) _Toggle(AppSettings.matchRefreshRate, 'Match refresh rate', "Switches the screen to the video's frame rate"),
-    ]),
-    PhoneSection('subtitles', 'Subtitles', 'Default captions for the player.', [
-      _Choice<String>(AppSettings.subtitleLanguage, 'Default language', [('Off', 'None (Off)'), for (final l in subtitleLanguages) (l, l)], kind: 'select', sub: "If a video doesn't have it, or None is picked, no subtitles are loaded."),
-      _Toggle(AppSettings.autoSyncSubtitles, 'Sync automatically', "Lines downloaded subtitles up with the video's own, or with the voices in it"),
-      _Group('Caption style'),
-      if (!m3)
-        _Choice<String>(AppSettings.subtitleFont, 'Font', [
-          for (final f in fonts) (f.family == SubtitleStyle.defaultFamily ? '' : f.family, f.name),
-        ], kind: 'select', sub: 'Go Noto covers every language. Other fonts fall back to it for letters they lack.'),
-      _Toggle(AppSettings.subtitleBold, 'Bold'),
-      _Toggle(AppSettings.subtitleItalic, 'Italic'),
-      _Stepper(AppSettings.subtitleSize, 'Text size', min: captionSizeMin, max: captionSizeMax, step: captionSizeStep),
-      _Choice<int>(AppSettings.subtitleColor, 'Text colour', [for (final c in captionColors) (c, '')], kind: 'colors', colors: {for (final c in captionColors) c: c}),
-      if (!m3) _Stepper(AppSettings.subtitleSpacing, 'Letter spacing', min: -20, max: 50, step: 5, fmt: 'tenths', zero: 'Normal'),
-      _Group('Background box'),
-      _Choice<int>(AppSettings.subtitleBackground, 'Box', [for (final v in captionBoxLevels) (v, v == 0 ? 'None' : '$v%')], sub: m3 ? 'A box behind the text. With no box, the outline below is used.' : 'A box behind the text. With no box, the outline and shadow below are used.'),
-      _Choice<int>(AppSettings.subtitleBackColor, 'Box colour', [for (final c in captionBoxColors) (c, '')], kind: 'colors', colors: {for (final c in captionBoxColors) c: c}),
-      _Group(m3 ? 'Outline' : 'Outline and shadow'),
-      _Stepper(AppSettings.subtitleOutline, 'Outline', min: 0, max: 80, step: 5, fmt: 'tenths', zero: 'None', sub: m3 ? 'On or off: Media3 draws it at one thickness' : null),
-      _Choice<int>(AppSettings.subtitleOutlineColor, 'Outline colour', [for (final c in captionOutlineColors) (c, '')], kind: 'colors', colors: {for (final c in captionOutlineColors) c: c}),
-      if (!m3) ...[
-        _Stepper(AppSettings.subtitleShadow, 'Shadow', min: 0, max: 60, step: 5, fmt: 'tenths', zero: 'None'),
-        _Choice<int>(AppSettings.subtitleShadowColor, 'Shadow strength', const [(0x60000000, 'Soft'), (0xA0000000, 'Medium'), (0xFF000000, 'Strong')]),
-        _Stepper(AppSettings.subtitleBlur, 'Soft edges', min: 0, max: 30, step: 5, fmt: 'tenths', zero: 'Off', sub: 'Blurs the outline a little'),
-      ],
-      _Group('Position'),
-      _Choice<bool>(AppSettings.subtitleTop, 'Place at', const [(false, 'Bottom'), (true, 'Top')]),
-      _Stepper(AppSettings.subtitleLift, 'Distance from the edge', min: 0, max: 45, step: 1, fmt: 'percent', zero: 'Edge', sub: "Of the screen's height. Bottom subtitles still move up while the controls show."),
-      _Toggle(AppSettings.subtitleOnPicture, 'Keep on the picture', "Never put subtitles in a film's black bars"),
-      if (!m3 && !lg) ...[
-        _Group('Styled subtitles'),
-        _Choice<String>(AppSettings.subtitleAss, 'Show them', const [('scale', 'Keep as made'), ('force', 'Use my style'), ('strip', 'Plain')], sub: 'Anime fansubs (ASS/SSA) often bring their own fonts, colours, signs and karaoke.'),
-      ],
-      _Action('subs.reset', 'Caption style', sub: 'Back to how Bijou draws subtitles out of the box', button: 'Reset', confirm: 'Reset the caption style on the TV?', run: SubtitleStyle.resetCaption),
-    ]),
-    PhoneSection('appearance', 'Appearance', 'The light behind every page, how Home looks, and what the navbar shows.', [
-      _Choice<String>(AppSettings.themeStyle, 'Style', const [('glow', 'Bijou'), ('solid', 'Solid')],
-          sub: "Bijou: deep navy, your theme in the accents and glowing behind the pages. Solid: the whole app in your theme's colours"),
-      _Choice<String>(AppSettings.themeId, 'Look', [for (final t in appThemes) (t.id, t.name)], colors: {for (final t in appThemes) t.id: t.swatch.toARGB32()}),
-      _Choice<int>(AppSettings.uiScale, 'Interface size', [for (final s in InterfaceScale.steps) (s, '$s%')],
-          sub: 'Everything bigger or smaller on the TV. Smaller fits more on the screen; bigger reads better from across the room'),
-      _Group('Home'),
-      _Choice<String>(AppSettings.homeCards, 'Cards', [for (final c in HomeCards.values) (c.name, c.label)],
-          sub: 'Classic: each row in its own style. Posters or Backdrops: every card alike. Mixed: rows take turns'),
-      _Choice<String>(AppSettings.homeCardSize, 'Card size', [for (final s in HomeCardSize.values) (s.name, s.label)]),
-      _Toggle(AppSettings.homeHero, 'Hero carousel', 'The big slideshow at the top. Off: Home is only rows'),
-      _Toggle(AppSettings.homeCategories, 'Genre and collection cards', "Explore genres, and each addon's More from cards"),
-      _Toggle(AppSettings.homeAddonRows, 'Addon rows', "Your Stremio addons' catalogs as rows on Home. Off: only in Discover"),
-      _Toggle(AppSettings.homePluginRows, 'Plugin rows', "Your plugin repositories' catalogs as rows on Home. Off: only in Discover"),
-      _Choice<bool>(AppSettings.homeLogos, 'On backdrop cards', const [(true, 'Logo'), (false, 'Name')], sub: "The title's logo art, or its name in plain letters"),
-      _Toggle(AppSettings.homeNames, 'Names under posters', "The title and its year under every poster: Home, Discover, Anime, My List and a title's rows"),
-      _Choice<String>(AppSettings.unreleased, 'Unreleased titles', [for (final m in UnreleasedMode.values) (m.name, m.label)],
-          sub: 'Where films and shows not out yet show. Coming soon always lists them'),
-      _Group('Title pages and the player'),
-      _Toggle(AppSettings.franchise, 'Complete franchise', "A film's page lists every film of its series, in release order"),
-      _Toggle(AppSettings.preferSeasonGroups, 'Prefer "Seasons" order', "Splits a show's episodes by its Seasons group on TMDB when it has one"),
-      _Toggle(AppSettings.contentWarning, 'Content warning', "The rating and what's in a film or episode, top left for a few seconds as it starts"),
-      _Group('Interface'),
-      _Lean(),
-      _Toggle(
-        AppSettings.frameTiming,
-        'Show frame timing',
-        'Graphs of how long each frame takes to draw, over every page, with the renderer, the picture memory in use and the screen size. For testing: a photo of it shows how this TV copes',
-      ),
-      if (defaultTargetPlatform == TargetPlatform.android)
-        _Choice<String>(
-          AppSettings.renderer,
-          'Renderer',
-          const [('', 'Automatic'), ('skia', 'Skia'), ('impeller', 'Impeller')],
-          sub: 'What draws Bijou. One can be quicker than the other on a given TV: compare them with the frame timing. '
-              'Automatic picks for this TV. A change applies the next time Bijou starts',
-          shown: (v) => const ['skia', 'impeller'].contains(v) ? v : '',
-        ),
-      _Order<NavItem>(
-        'nav',
-        'Navigation',
-        sub: 'The sections in the navbar, in order. Switch one off to hide it. Bijou opens on the first one showing.',
-        list: () => NavLayout.all,
-        idOf: (s) => s.id,
-        labelOf: (s) => s.label,
-        isOn: (s) => NavLayout.visible.contains(s),
-        setOrder: NavLayout.setOrder,
-        setOn: NavLayout.setOn,
-        reset: NavLayout.reset,
-        watched: [NavLayout.changes],
-      ),
-    ]),
-    PhoneSection('addons', 'Addons', 'Stremio addons for sources and subtitles.', [
-      _Toggle(AppSettings.addonsAutoUpdate, 'Auto-update addons on launch', 'Checks installed addon manifests and repos automatically'),
-      _TmdbKey(),
-      _Addons(),
-    ]),
-    PhoneSection('debrid', 'Debrid', 'Stream torrents from a debrid service instead of peer to peer.', [
-      _Choice<String>(
-        AppSettings.debridProvider,
-        'Service',
-        [('', 'None'), for (final p in DebridProvider.values) (p.id, p.label)],
-        sub: 'A debrid service downloads the torrent on its own servers and streams it to you over HTTPS.',
-      ),
-      _DebridKey(),
-      _Toggle(AppSettings.debridOn, 'Play torrents through debrid', 'With a service and its key: torrents play from it instead of peer to peer'),
-      _Toggle(AppSettings.syncDebridKeys, 'Sync debrid keys across devices', 'Opt-in: share saved debrid API keys with your other signed-in devices'),
-    ]),
-    PhoneSection('lists', 'Lists and tracking', 'What you watch here keeps your lists there up to date, once connected on the TV.', [
-      _Toggle(AppSettings.trackAniList, 'Update AniList progress', 'Anime episodes you finish here count there'),
-      _Toggle(AppSettings.trackRewatches, 'Count rewatches', 'Finishing episode 1 of something you completed starts a rewatch there'),
-      _Group('Simkl'),
-      _Toggle(AppSettings.simklScrobble, 'Scrobble what I watch', 'Films, shows and anime, as you play them'),
-      _Toggle(AppSettings.simklList, 'Sync My List', 'Adding here puts it on your Simkl plan to watch'),
-      _Toggle(AppSettings.simklHistory, 'History removals reach Simkl', 'Removing a title from History here also clears its watch history on Simkl'),
-      _Group('Trakt'),
-      _Toggle(AppSettings.traktScrobble, 'Scrobble what I watch', 'Films, shows and anime, as you play them'),
-      _Toggle(AppSettings.traktList, 'Sync My List', 'Adding here puts it on your Trakt watchlist'),
-      _Toggle(AppSettings.traktHistory, 'History removals reach Trakt', 'Removing a title from History here also removes the plays Bijou sent to Trakt'),
-    ]),
-    PhoneSection('profile', 'Profile and more', 'Your name here, privacy and updates.', [
-      _Text(AppSettings.displayName, 'Display name', max: 24, placeholder: 'Your name'),
-      _Toggle(AppSettings.hideSpoilers, 'Hide spoilers (Spoiler Guard)', 'Hides episode descriptions, overviews and ratings'),
-      _Toggle(AppSettings.hideCopyAndDownload, 'Hide Copy Link & Download buttons', 'Hides link copying and download actions in player & sources'),
-      _Toggle(AppSettings.disableTorrentDebrid, 'Disable Torrent & Debrid sources', 'Direct HTTPS/server streams only'),
-      _Toggle(AppSettings.updateAuto, 'Check for updates automatically', 'Looks for a new version when Bijou starts, and tells you'),
-    ]),
-  ];
-}
+];
+
+PhoneItem _item(CatalogueEntry e, List<SubtitleFontChoice> fonts) => switch (e) {
+  GroupEntry() => _Group(e.title),
+  ToggleEntry() => _Toggle(e),
+  ChoiceEntry() => e.typed(<V>(c) => _Choice<V>(c)),
+  RangeEntry() => _Stepper(e),
+  TextEntry() => _Text(e),
+  ActionEntry() => _Action(e),
+  CustomEntry(custom: CustomKind.dns) => _Dns(e),
+  CustomEntry(custom: CustomKind.dnsAddress) => _DnsAddress(e),
+  CustomEntry(custom: CustomKind.trackers) => _Trackers(e),
+  CustomEntry(custom: CustomKind.subtitleFont) => _Choice<String>(_fontChoice(e, fonts)),
+  CustomEntry(custom: CustomKind.navOrder) => _Order<NavItem>(
+    e.id,
+    e.title,
+    sub: e.subtitle,
+    list: () => NavLayout.all,
+    idOf: (s) => s.id,
+    labelOf: (s) => s.label,
+    isOn: (s) => NavLayout.visible.contains(s),
+    setOrder: NavLayout.setOrder,
+    setOn: NavLayout.setOn,
+    reset: NavLayout.reset,
+    watched: e.watched,
+  ),
+  CustomEntry(custom: CustomKind.addons) => _Addons(e),
+  CustomEntry(custom: CustomKind.tmdbKey) => _TmdbKey(e),
+  CustomEntry(custom: CustomKind.debridKey) => _DebridKey(e),
+};
+
+/// The subtitle font, on the phone a list of the fonts this TV has (the TV opens its own picker).
+ChoiceEntry<String> _fontChoice(CustomEntry e, List<SubtitleFontChoice> fonts) => ChoiceEntry<String>(
+  e.section,
+  e.id,
+  e.title,
+  read: () => AppSettings.subtitleFont.value,
+  write: AppSettings.subtitleFont.set,
+  options: () => [for (final f in fonts) f.family == SubtitleStyle.defaultFamily ? '' : f.family],
+  label: (v) => fonts.where((f) => (f.family == SubtitleStyle.defaultFamily ? '' : f.family) == v).firstOrNull?.name ?? v,
+  look: ChoiceLook.list,
+  sub: e.subtitle,
+  watch: e.watched,
+);
