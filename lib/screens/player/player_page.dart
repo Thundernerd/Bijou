@@ -1554,55 +1554,12 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
   }
 
   Future<void> _loadAndPlay() async {
-    final id = ++_c.loadId;
+    // (the controller resets what the last load found, and works out where to carry on from)
+    final (:id, :viaNext) = _c.startLoad();
     _externalLaunched = false;
     final ep = _c.ep;
-    final viaNext = _c.queue.takeNextPress(); // only this load: an episode picked in the list isn't "next"
-    final saved = widget.server != null ? null : WatchProgress.find(widget.media);
-    _c.resumeAt = _c.resumeOverride ??
-        (saved != null && saved.season == ep?.season && saved.episode == ep?.number && saved.fraction < WatchProgress.finishedAt ? saved.position : null);
-    _c.resumeOverride = null;
-    // carrying on with this film or episode: the subtitle and timing you had beat Settings
-    final sameEp = saved != null && saved.season == ep?.season && saved.episode == ep?.number;
-    _c.restoreSub = sameEp ? saved.subtitle : null;
-    _c.autoOffset = null;
-    if (_c.restoreSub != null && _c.restoreSub!['off'] != true) {
-      _c.subOffset = saved!.subDelay;
-      // timed by the automatic sync, not by you: it may be timed again (another source, a later spot)
-      if (_c.restoreSub!['autoSync'] == true) {
-        _c.autoOffset = _c.subOffset;
-        _c.autoOffsetFor = _c.restoreSub!['url'] as String?;
-      }
-    }
-    _c.player.stop();
-    _c.subPath = null;
     _autoSyncStop();
-    setState(() {
-      _c.loadingSources = true;
-      _c.started = false;
-      _c.error = null;
-      _failure = null;
-      _c.loadNote = null;
-      _c.sources = [];
-      _c.source = 0;
-      _c.segments = const [];
-      _c.segNow = null;
-      _c.segDismissed.clear();
-      _chapters = const [];
-      _c.buffered.value = Duration.zero;
-      _c.subtitleTracks = [];
-      _c.builtIn = const [];
-      _c.embeddedSid = null;
-      _c.subsChosen = false;
-      _c.activeSubTrack = null;
-      _c.secondarySubTrack = null;
-      _c.secondarySubPath = null;
-      _c.cues = const [];
-      _c.subsLoading = true;
-    });
-    _c.addonSubs = const [];
-    _c.siteSubs = const [];
-    _c.subFailed.clear();
+    setState(() => _chapters = const []);
     if (widget.server != null) return _loadServer(id);
     if (_c.pick != null) return _loadPicked(id, viaNext: viaNext);
     _toSources(ep);
@@ -1615,28 +1572,21 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     try {
       stream = await widget.server!.open(_c.ep);
     } catch (e) {
-      if (!mounted || id != _c.loadId) return;
-      setState(() {
-        _c.loadingSources = false;
-        _c.subsLoading = false;
-        _c.error = outsideError(e);
-      });
+      if (!_c.current(id)) return;
+      _c.subsLoading = false;
+      _c.failed(outsideError(e));
       return;
     }
-    if (!mounted || id != _c.loadId) return;
+    if (!_c.current(id)) return;
     final src = stream.source;
-    setState(() {
-      _c.sources = [src];
-      _c.source = 0;
-      _c.loadingSources = false;
-    });
+    _c.found(src);
     _c.resumeAt ??= stream.resumeAt;
     await _playSource(src, at: _c.resumeAt);
-    if (!mounted || id != _c.loadId) return;
+    if (!_c.current(id)) return;
     _loadSubtitles(id, stream.subtitles);
     // (a download: the subtitle sites' too, for its title, after its own)
     stream.moreSubtitles?.then((more) {
-      if (mounted && id == _c.loadId && more.isNotEmpty) _loadSubtitles(id, [...stream.subtitles, ...more]);
+      if (_c.current(id) && more.isNotEmpty) _loadSubtitles(id, [...stream.subtitles, ...more]);
     });
   }
 
@@ -3166,23 +3116,12 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     if (!mounted || seq != _c.openSeq || (vid != null && vid != 'no')) return;
     const w = (title: 'No picture', why: "this device can't decode this video's picture", hint: 'Pick another source');
     _editReport((r) => r.withFailure('no picture'));
-    setState(() {
-      _failure = w;
-      _c.error = PlaybackFailure.line(w);
-      _veil = false;
-    });
+    _c.showFailure(w, stopped: false);
+    setState(() => _veil = false);
     _poke();
   }
 
   bool _gaveUp = false; // the player ended the video with an error: its words come next
-  ({String title, String why, String hint})? _failure; // why it did not play, on screen
-
-  /// [_failure] while it is still the trouble on screen (anything that clears or replaces
-  /// [_c.error], a new open or a search for the next link, takes it down with it).
-  ({String title, String why, String hint})? get _failureNow {
-    final f = _failure;
-    return f != null && _c.error == PlaybackFailure.line(f) ? f : null;
-  }
 
   /// The player's errors. Every one goes on the report card. One that ended the video (it would
   /// not open, nothing here decodes it, the link died) is also said on screen: [_playerFailed].
@@ -3219,14 +3158,8 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
       otherSources: widget.server == null,
     );
     _startTimer?.cancel();
-    setState(() {
-      _failure = w;
-      _c.error = PlaybackFailure.line(w);
-      _c.loadingSources = false;
-      _c.loadNote = null;
-      _c.buffering = false;
-      _veil = false;
-    });
+    _c.showFailure(w);
+    setState(() => _veil = false);
     _poke();
   }
 
@@ -3371,10 +3304,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
 
   Future<void> _playSource(StreamSource src, {Duration? at}) async {
     AudioFocus.claim(this, _c.player.pause);
-    setState(() {
-      _c.error = null;
-      _failure = null;
-    });
+    _c.clearError();
     _beginReport(src);
     final resume = at != null && at > const Duration(seconds: 5) ? at : null;
     // (a run of skips on the video before is over)
@@ -3913,7 +3843,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                 if (_c.loadingSources || (_c.buffering && (!phone || !_chromeUp)))
                   Center(child: RepaintBoundary(child: _Spinner(note: _c.error ?? _note ?? _c.loadNote ?? (_c.torrent != null ? _c.torrentNote : null))))
                 // the player gave the video up: why, where the spinner was
-                else if (_failureNow case final f? when !(phone && _chromeUp))
+                else if (_c.failureNow case final f? when !(phone && _chromeUp))
                   Center(child: RepaintBoundary(child: PlaybackProblem(title: f.title, why: f.why, hint: f.hint))),
                 // a phone or a tablet: what taps on a side skipped, and 2x while held
                 if (_tapSkip != 0)

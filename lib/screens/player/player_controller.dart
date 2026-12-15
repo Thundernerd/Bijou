@@ -8,6 +8,7 @@ import '../../data/app_settings.dart';
 import '../../data/anime/anilist.dart' show AnimeTarget;
 import '../../data/playback/intro_db.dart';
 import '../../data/playback/outside_play.dart';
+import '../../data/playback/playback_failure.dart';
 import '../../data/playback/player_engine.dart';
 import '../../data/playback/stream_proxy.dart';
 import '../../data/sources/addons.dart';
@@ -34,11 +35,18 @@ import 'subtitle_sync_panel.dart' show SyncCue;
 /// focus, menus, animations and dialogs stay with the page.
 ///
 /// Anything here that changes what the page shows says so with [notifyListeners], and the
-/// page rebuilds. The page may also set these fields itself inside its own setState, as it did
-/// when they were its own: either way the next frame shows them.
+/// page rebuilds.
 ///
-/// Moved out of player_page.dart a piece at a time; what is still there reads and writes these
-/// fields through the page's `_c`.
+/// A load's life goes through actions, each of which changes what it owns and tells the page:
+/// [startLoad] (a film or an episode from scratch, the last one's state reset), [note],
+/// [found], [failed], [showFailure] and [clearError] (the spinner's line, the source found,
+/// what went wrong), [moveTo] (another episode), the subtitle timing ([subOffsetByHand],
+/// [clearSubOffset], [dropAutoOffsetFor]) and [leave]. The engine can be handed in (a test's
+/// fake); left out, the real one is made.
+///
+/// Moved out of player_page.dart a piece at a time. What has no action yet (the source
+/// fallback, opening and seeking a stream, the subtitle sync) the page still reads and writes
+/// through its `_c`, inside its own setState.
 class PlayerController extends ChangeNotifier {
   PlayerController({
     required this.fullScreen,
@@ -179,6 +187,125 @@ class PlayerController extends ChangeNotifier {
   // one doesn't.
 
   late final SourceQueue queue;
+
+  // ── a load: the film or episode [ep] is (re)started from scratch ──
+
+  /// Starts a new load of [ep] (the page's `_loadAndPlay`): everything the last one found (its
+  /// sources, subtitles, the skippable parts, an error) goes, the engine stops, and where to
+  /// carry on from is looked up in your progress: [resumeOverride] when a source was switched
+  /// mid-video, else where you left this film or episode (unless you finished it). The subtitle
+  /// you had then, and its timing, come back with it ([restoreSub]).
+  ///
+  /// Returns the new load's id (anything an older load answers late with is dropped by it) and
+  /// whether Next asked for it (SourceQueue.takeNextPress, taken here).
+  ({int id, bool viaNext}) startLoad() {
+    final id = ++loadId;
+    final ep = this.ep;
+    final viaNext = queue.takeNextPress(); // only this load: an episode picked in the list isn't "next"
+    final saved = server != null ? null : WatchProgress.find(media);
+    resumeAt = resumeOverride ??
+        (saved != null && saved.season == ep?.season && saved.episode == ep?.number && saved.fraction < WatchProgress.finishedAt ? saved.position : null);
+    resumeOverride = null;
+    // carrying on with this film or episode: the subtitle and timing you had beat Settings
+    final sameEp = saved != null && saved.season == ep?.season && saved.episode == ep?.number;
+    final restore = restoreSub = sameEp ? saved.subtitle : null;
+    autoOffset = null;
+    if (restore != null && restore['off'] != true) {
+      subOffset = saved!.subDelay;
+      // timed by the automatic sync, not by you: it may be timed again (another source, a later spot)
+      if (restore['autoSync'] == true) {
+        autoOffset = subOffset;
+        autoOffsetFor = restore['url'] as String?;
+      }
+    }
+    player.stop();
+    subPath = null;
+    loadingSources = true;
+    started = false;
+    error = null;
+    failure = null;
+    loadNote = null;
+    sources = [];
+    source = 0;
+    segments = const [];
+    segNow = null;
+    segDismissed.clear();
+    buffered.value = Duration.zero;
+    subtitleTracks = [];
+    builtIn = const [];
+    embeddedSid = null;
+    subsChosen = false;
+    activeSubTrack = null;
+    secondarySubTrack = null;
+    secondarySubPath = null;
+    cues = const [];
+    subsLoading = true;
+    addonSubs = const [];
+    siteSubs = const [];
+    subFailed.clear();
+    changed();
+    return (id: id, viaNext: viaNext);
+  }
+
+  /// [id] is still the newest load, and the page is still there to show it.
+  bool current(int id) => !_disposed && id == loadId;
+
+  // ── loading, and what went wrong: the line under the spinner, the error in its place ──
+
+  /// Why it did not play, in words for the middle of the screen (PlaybackFailure), when the
+  /// player gave it up. [error] holds its one-line form.
+  ({String title, String why, String hint})? failure;
+
+  /// [failure] while it is still the trouble on screen: anything that clears or replaces
+  /// [error] (a new open, a search for the next link) takes it down with it.
+  ({String title, String why, String hint})? get failureNow {
+    final f = failure;
+    return f != null && error == PlaybackFailure.line(f) ? f : null;
+  }
+
+  /// The line under the spinner ("Getting it from Real-Debrid…"); null takes it away.
+  void note(String? line) {
+    loadNote = line;
+    changed();
+  }
+
+  /// The load gave up: [why] goes where the spinner was.
+  void failed(String why) {
+    loadingSources = false;
+    loadNote = null;
+    error = why;
+    changed();
+  }
+
+  /// The video is said to have failed, in [words] (PlaybackFailure.words): in the middle of the
+  /// screen, the error line with it. [stopped]: the player gave the video up, so nothing is
+  /// loading any more either (not so for a picture that went while the sound plays on).
+  void showFailure(({String title, String why, String hint}) words, {bool stopped = true}) {
+    failure = words;
+    error = PlaybackFailure.line(words);
+    if (stopped) {
+      loadingSources = false;
+      loadNote = null;
+      buffering = false;
+    }
+    changed();
+  }
+
+  /// The load found what to play: [src], the only source; the spinner's search is over.
+  void found(StreamSource src) {
+    sources = [src];
+    source = 0;
+    loadingSources = false;
+    loadNote = null;
+    changed();
+  }
+
+  /// A new open: the error on screen, and the failure behind it, go.
+  void clearError() {
+    error = null;
+    failure = null;
+    changed();
+  }
 
   /// What's playing, for the Sources menu: your own server, or the picked addon.
   ({String name, String? note})? get playingFrom => switch ((server, pick?.stream)) {
