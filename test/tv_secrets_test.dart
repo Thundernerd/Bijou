@@ -129,8 +129,9 @@ void main() {
     final tv = _TvStore(_Tv.works);
     final updated = over(tv);
     expect(await updated.read(key: 'debrid', options: _o), 'k-123', reason: 'at once, from the file');
-    // (the move happens beside the app's own asking)
-    for (var i = 0; i < 100 && file().existsSync(); i++) {
+    // (the move happens beside the app's own asking. It deletes the file first and only then
+    // turns to the TV's store, an await later: wait for both, or a busy machine sees the gap)
+    for (var i = 0; i < 100 && (file().existsSync() || !await updated.sealedByTheTv); i++) {
       await Future<void>.delayed(const Duration(milliseconds: 20));
     }
     expect(file().existsSync(), isFalse);
