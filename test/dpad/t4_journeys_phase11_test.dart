@@ -1,6 +1,8 @@
 // T4 for phase 11: the app on a TV (Android TV, Google TV), told apart by its system features.
 // The bed is told it is one (TvDetectionService's force-TV switch): what changes there is that
 // the app opens in D-pad mode, and that the on-screen keyboard comes up only when asked for.
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -46,8 +48,9 @@ void main() {
     await Bed.openPlayer(t);
     final asked = [for (final c in Bed.videoCalls) if (c.startsWith('setProperty') && c.contains('hwdec')) c];
     expect(asked, isNotEmpty, reason: 'calls: ${Bed.videoCalls.take(12).toList()}');
-    // (this test runs on Windows, so the answer is auto; on Android it is mediacodec)
-    expect(asked.first, contains('auto'));
+    // (the bed plays Windows, but the player asks by the machine the test runs on: auto on
+    // Windows and Linux, videotoolbox on a Mac; on Android it is mediacodec)
+    expect(asked.first, contains(Platform.isMacOS ? 'videotoolbox' : 'auto'));
     final init = Bed.videoCalls.indexWhere((c) => c.startsWith('initialize'));
     final hw = Bed.videoCalls.indexOf(asked.first);
     final open = Bed.videoCalls.indexWhere((c) => c.startsWith('open') || c.startsWith('command {command: [loadfile'));
