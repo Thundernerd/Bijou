@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/data/catalog/imdb_numbers.dart';
 import 'package:vyse_tv/data/catalog/tmdb.dart';
 import 'package:vyse_tv/data/sources/addons.dart';
+import 'package:vyse_tv/data/sources/source_queue.dart';
 
 import 'dpad/bed/fake_net.dart';
 
@@ -81,7 +82,7 @@ void main() {
   test('the next episode is looked up afresh, over the season break too', () async {
     final t = await Addons.target(_show, season: 1, episode: 24);
     expect((t.imdbSeason, t.imdbEpisode), (1, 24));
-    final next = await Addons.follow(AddonPick((await Addons.streams(imdb, t))!.streams.single, t), 1, 25);
+    final next = await SourceQueue.follow(AddonPick((await Addons.streams(imdb, t))!.streams.single, t), 1, 25);
     expect((next?.target.season, next?.target.episode), (1, 25));
     expect(asked().last, 'series/tt9000000:2:1.json');
   });

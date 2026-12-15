@@ -13,7 +13,6 @@ import 'plugins/js_plugins.dart';
 import 'plugins/plugin_catalogs.dart';
 import '../net.dart';
 import 'sources.dart' show StreamSource;
-import '../playback/decode_check.dart';
 import '../playback/stream_proxy.dart';
 import '../subtitles/subtitles.dart' show SubtitleTrack, subtitleTrack;
 import '../catalog/imdb_numbers.dart';
@@ -1069,7 +1068,8 @@ class AutoplayStep {
 }
 
 /// Your own order for "Autoplay the best source" (Settings → Playback): steps it tries from the
-/// top down. With none, it goes by [AddonStream.rank]: 4K first, then the best sound.
+/// top down. With none, it goes by [AddonStream.rank]: 4K first, then the best sound. The order
+/// itself is [SourceQueue.rank]'s (source_queue.dart).
 class AutoplayOrder {
   static List<AutoplayStep> get steps {
     try {
@@ -1080,38 +1080,6 @@ class AutoplayOrder {
   }
 
   static void save(List<AutoplayStep> steps) => AppSettings.autoplayOrder.set(steps.isEmpty ? '' : json.encode([for (final s in steps) s.toJson()]));
-
-  /// [streams] in the order autoplay tries them. Each goes to the first step that takes it
-  /// (a cinema recording to none: it only ever plays as a last resort), and what no step takes
-  /// comes last, or is left out when you've said only your steps count. Within a step the best
-  /// first ([Addons.byBest]; ties stay as the addons sent them).
-  ///
-  /// A step's best two lead, then the next step's: when one doesn't play, the fallback moves
-  /// down your order rather than through every copy of the same thing.
-  static List<AddonStream> arrange(Iterable<AddonStream> streams) {
-    final order = steps;
-    final groups = [for (var i = 0; i <= order.length; i++) <(int, AddonStream)>[]];
-    for (final (i, s) in streams.indexed) {
-      if (!s.playable) continue; // (a page or a YouTube video: opened by hand, never played by itself)
-      final step = s.source == 'Cam' ? -1 : order.indexWhere((x) => x.matches(s));
-      groups[step < 0 ? order.length : step].add((i, s));
-    }
-    if (order.isNotEmpty && !AppSettings.autoplayRest.value) groups.last.clear();
-    final avoidSoftAv1 = AppSettings.avoidSoftwareAv1.value && DecodeCheck.cachedHardwareAv1 == false;
-    int softAv1Rank(AddonStream s) => avoidSoftAv1 && s.codec == 'AV1' ? 1 : 0;
-    for (final g in groups) {
-      g.sort((a, b) {
-        final av1 = softAv1Rank(a.$2) - softAv1Rank(b.$2);
-        if (av1 != 0) return av1;
-        final d = Addons.byBest(a.$2, b.$2);
-        return d != 0 ? d : a.$1 - b.$1;
-      });
-    }
-    return [
-      for (final g in groups) ...g.take(2).map((e) => e.$2),
-      for (final g in groups) ...g.skip(2).map((e) => e.$2),
-    ];
-  }
 }
 
 /// A stream picked on the sources screen, and what it was picked for (to find the next
@@ -1661,71 +1629,6 @@ class Addons {
     );
   }
 
-  /// Best first, for "Play best" and the quality sort: [AddonStream.rank], then HDR, the
-  /// release's source (Remux down) and seeders. Reported bad streams sort last.
-  static int byBest(AddonStream a, AddonStream b) {
-    final badDiff = (ReportedBadStreams.isBad(a) ? 1 : 0) - (ReportedBadStreams.isBad(b) ? 1 : 0);
-    if (badDiff != 0) return badDiff;
-    for (final d in [
-      b.rank - a.rank,
-      (b.hdr != null ? 1 : 0) - (a.hdr != null ? 1 : 0),
-      b.sourceRank - a.sourceRank,
-      (b.seeders ?? 0) - (a.seeders ?? 0),
-    ]) {
-      if (d != 0) return d;
-    }
-    return 0;
-  }
-
-  /// Every stream addon's streams for [t] together (only those [where] allows), in the order
-  /// autoplay tries them: your autoplay order, or best first without one
-  /// ([AutoplayOrder.arrange]). A slow addon gets [patience], then it goes with what the others
-  /// sent.
-  static Future<List<AddonStream>> best(AddonTarget t, {Duration patience = const Duration(seconds: 8), bool Function(AddonStream)? where}) async {
-    final addons = streamAddons;
-    if (addons.isEmpty) return const [];
-    unawaited(DecodeCheck.hardwareAv1());
-    final got = List<List<AddonStream>>.filled(addons.length, const []);
-    final done = Completer<void>();
-    var left = addons.length, timeUp = false;
-    void check() {
-      if (!done.isCompleted && (left == 0 || (timeUp && got.any((l) => l.isNotEmpty)))) done.complete();
-    }
-
-    for (final (i, a) in addons.indexed) {
-      unawaited(() async {
-        try {
-          // (a plugin repository's streams count as they come: a slow plugin can't hold up autoplay)
-          got[i] = (await streams(a, t, onSome: (l) {
-                got[i] = l;
-                check();
-              }))?.streams ??
-              const [];
-        } catch (_) {}
-        left--;
-        check();
-      }());
-    }
-    final timer = Timer(patience, () {
-      timeUp = true;
-      check();
-    });
-    await done.future;
-    timer.cancel();
-    // (never reported/CAM/disabled torrent/wrong-episode copies)
-    final hideCam = AppSettings.hideCamStreams.value;
-    final noTorrents = AppSettings.disableTorrentDebrid.value;
-    final all = [
-      for (final l in got)
-        ...l.where((s) =>
-            (!noTorrents || !s.torrent) &&
-            (!hideCam || !s.isCam) &&
-            !ReportedBadStreams.isBad(s) &&
-            t.matchesStream(s)),
-    ];
-    return AutoplayOrder.arrange(where == null ? all : all.where(where));
-  }
-
   /// Every subtitle addon's files for [t], together. [filename] and [size]: the video's, when
   /// the stream playing says (Stremio sends them so an addon can match the exact release).
   static Future<List<SubtitleTrack>> subtitles(AddonTarget t, {String? filename, int? size}) async {
@@ -1762,22 +1665,6 @@ class Addons {
         }(),
     ]);
     return [for (final l in all) ...l];
-  }
-
-  /// The same addon's stream for another episode: the same release (bingeGroup) when it has it,
-  /// else the same quality, else its first.
-  static Future<AddonPick?> follow(AddonPick p, int? season, int? episode) async {
-    try {
-      final t = await episodeOf(p.target, season, episode);
-      final all = (await streams(p.stream.addon, t))?.streams.where((s) => s.playable).toList();
-      if (all == null || all.isEmpty) return null;
-      final was = p.stream;
-      final same = was.bingeGroup == null ? null : all.where((s) => s.bingeGroup == was.bingeGroup).firstOrNull;
-      final next = same ?? all.where((s) => s.quality == was.quality && s.cached == was.cached).firstOrNull ?? all.first;
-      return AddonPick(next, t);
-    } catch (_) {
-      return null;
-    }
   }
 
   /// The player's source for [p], with the headers its host wants on every request.

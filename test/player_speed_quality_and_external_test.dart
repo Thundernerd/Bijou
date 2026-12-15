@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/data/app_settings.dart';
 import 'package:vyse_tv/data/sources/addons.dart';
+import 'package:vyse_tv/data/sources/source_queue.dart';
 import 'package:vyse_tv/mpv/extras/external_player.dart';
 import 'package:vyse_tv/screens/player/player_menus.dart';
 
@@ -16,13 +17,13 @@ void main() {
     expect(cam.isCam, isTrue);
     expect(web.isCam, isFalse);
 
-    final list = [cam, web, remux]..sort(Addons.byBest);
+    final list = [cam, web, remux]..sort(SourceQueue.byBest);
     expect(list.first.url, remux.url);
 
     expect(ReportedBadStreams.toggle(remux), isTrue);
     expect(ReportedBadStreams.isBad(remux), isTrue);
 
-    list.sort(Addons.byBest);
+    list.sort(SourceQueue.byBest);
     expect(list.first.url, web.url);
     expect(list.last.url, remux.url);
 

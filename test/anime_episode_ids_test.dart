@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/data/anime/anilist.dart';
 import 'package:vyse_tv/data/sources/addons.dart';
+import 'package:vyse_tv/data/sources/source_queue.dart';
 
 import 'dpad/bed/fake_net.dart';
 
@@ -126,7 +127,7 @@ void main() {
     for (final a in [imdb, tmdb, kitsu]) {
       final pick = AddonPick((await Addons.streams(a, t))!.streams.single, t);
       net.seen.clear();
-      final next = await Addons.follow(pick, 0, 2);
+      final next = await SourceQueue.follow(pick, 0, 2);
       expect(next?.target.episode, 2);
       expect(asked().single, switch (a.name) { 'imdb' => 'series/tt7700000:3:14.json', 'tmdb' => 'series/tmdb:77:1:51.json', _ => 'series/kitsu:4242:2.json' });
     }
@@ -148,7 +149,7 @@ void main() {
       expect(await Addons.streams(a, t), isNull, reason: a.name);
     }
     expect(await Addons.pluginQuery(t), isNull);
-    expect(await Addons.best(t), isEmpty);
+    expect(await SourceQueue.best(t), isEmpty);
     expect(asked(), isEmpty);
 
     final k = await target(_kitsuOnly, 4);

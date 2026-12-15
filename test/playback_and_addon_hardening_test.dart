@@ -20,6 +20,7 @@ import 'package:vyse_tv/data/playback/seek_thumbs.dart';
 import 'package:vyse_tv/data/playback/stream_proxy.dart';
 import 'package:vyse_tv/data/playback/watch_progress.dart';
 import 'package:vyse_tv/data/sources/addons.dart';
+import 'package:vyse_tv/data/sources/source_queue.dart';
 import 'package:vyse_tv/data/sources/plugins/js_plugins.dart';
 import 'package:vyse_tv/screens/home/addon_home.dart';
 import 'package:vyse_tv/widgets/common.dart' show netImageHeaders;
@@ -201,11 +202,11 @@ sprite.jpg#xywh=320,0,320,180
       try {
         AppSettings.avoidSoftwareAv1.value = true;
         DecodeCheck.debugHardwareAv1 = false;
-        final softFallback = AutoplayOrder.arrange([av1Uhd, av1Hd, h264]);
+        final softFallback = SourceQueue.rank([av1Uhd, av1Hd, h264]);
         expect(softFallback.first.url, h264.url);
 
         DecodeCheck.debugHardwareAv1 = true;
-        final hwOrder = AutoplayOrder.arrange([av1Uhd, av1Hd, h264]);
+        final hwOrder = SourceQueue.rank([av1Uhd, av1Hd, h264]);
         expect(hwOrder.first.url, av1Uhd.url);
       } finally {
         DecodeCheck.debugHardwareAv1 = prevHw;
