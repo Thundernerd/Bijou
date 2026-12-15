@@ -15,6 +15,7 @@ import 'data/sources/torrents.dart' show Torrents;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'core/frame_timing.dart';
@@ -81,7 +82,9 @@ Future<void> main() async {
   } catch (e, s) {
     StartLog.failed('the start', e, s);
   }
-  runApp(const VyseApp());
+  // (ProviderScope: where the providers a page loads its data through keep their state, one for
+  // the whole app, above everything; see lib/screens/details/details_providers.dart)
+  runApp(const ProviderScope(child: VyseApp()));
   // game controllers, as the remote's keys (Settings can turn them off)
   Gamepad.instance.start();
   // (an LG TV: the remote's Back key is asked for again once the first page is up)
