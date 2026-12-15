@@ -9,7 +9,6 @@ import '../app_settings.dart';
 import 'badges.dart';
 import 'debrid/utils/parse_torrent_title.dart';
 import 'source_utils.dart' show getTmdbMetadata, fetchText, HttpError;
-import 'knaben.dart';
 import 'plugins/js_plugins.dart';
 import 'plugins/plugin_catalogs.dart';
 import '../net.dart';
@@ -273,17 +272,6 @@ class Addon {
   /// list, but not removed. Its "manifest" is just a name (`builtin:…`).
   bool get builtIn => manifestUrl.startsWith('builtin:');
 
-  /// VyseTV's own torrent source: Knaben, a search engine over the public torrent sites
-  /// (lib/data/sources/knaben.dart). Films and shows, by title; anime isn't covered.
-  static const knaben = Addon(
-    manifestUrl: 'builtin:knaben',
-    id: 'vyse.knaben',
-    name: 'Knaben',
-    description: 'Built in. Finds torrents for films and shows on Knaben, a torrent search engine. They play with P2P streaming or your debrid service.',
-    streams: true,
-    streamTypes: ['movie', 'series'],
-  );
-
   /// VyseTV's own catalog and details: Home, Discover, the details pages and search come from
   /// TMDB while it is on. Turned off, they come only from your metadata addons.
   static const tmdb = Addon(
@@ -296,7 +284,7 @@ class Addon {
   );
 
   /// Every built-in addon, in the order a fresh install lists them (after your own).
-  static const builtIns = [tmdb, knaben];
+  static const builtIns = [tmdb];
 
   Addon copyWith({bool? enabled, List<String>? catalogsOff}) => Addon(
     manifestUrl: manifestUrl,
@@ -1326,10 +1314,7 @@ class Addons {
   /// The addons asked for sources: every one turned on.
   static List<Addon> get streamAddons => [
     for (final a in list.value)
-      if (a.enabled &&
-          a.streams &&
-          (!AppSettings.userSourcesOnly.value || a.manifestUrl != Addon.knaben.manifestUrl))
-        a,
+      if (a.enabled && a.streams) a,
   ];
 
   static List<Addon> get subtitleAddons => [for (final a in list.value) if (a.enabled && a.subtitles) a];
@@ -1555,7 +1540,7 @@ class Addons {
   /// asks many sites, some slow); other addons answer all at once.
   static Future<({List<AddonStream> streams, int torrents})?> streams(Addon a, AddonTarget t, {void Function(List<AddonStream> soFar)? onSome}) async {
     if (a.plugins) return _pluginStreams(a, t, onSome);
-    if (a.builtIn) return _builtInStreams(a, t);
+    if (a.builtIn) return null;
     final id = t.idFor(a.streamPrefixes);
     if (id == null || !t.typeOk(a.streamTypes)) return null;
     try {
@@ -1574,22 +1559,6 @@ class Addons {
       _setHealth(a.manifestUrl, AddonHealth.unreachable);
       rethrow;
     }
-  }
-
-  /// The built-in source's torrents for [t]. It searches by title, so it needs one, and for a
-  /// show a season and an episode (an anime's: where the databases count it). A torrent comes
-  /// without a file picked: the episode's file is found by name when it plays.
-  static Future<({List<AddonStream> streams, int torrents})?> _builtInStreams(Addon a, AddonTarget t) async {
-    final title = t.title;
-    final series = t.isSeriesType;
-    if (title == null || title.trim().isEmpty || !t.typeOk(a.streamTypes)) return null;
-    if (t.anime && t.anilist == null) return null; // (an anime addon's own title: its numbers are its own)
-    // (an addon title's episode: where IMDb counts it, which release names go by, when known)
-    final season = t.imdbSeason ?? t.season, episode = t.imdbEpisode ?? t.episode;
-    if (series && (season == null || episode == null)) return null;
-    final hits = await Knaben.search(title: title, series: series, year: t.year, season: season, episode: episode, anime: t.anime, absolute: t.absolute);
-    if (!Torrents.supported) return (streams: const <AddonStream>[], torrents: hits.length);
-    return (streams: [for (final h in hits) knabenStream(a, h)], torrents: 0);
   }
 
   /// What a plugin repository's plugins found for [t]. They look titles up by name (and TMDB and
@@ -1689,29 +1658,6 @@ class Addons {
       qualities: s.qualities,
       thumbsVtt: s.thumbsVtt,
       hls: s.type == 'hls',
-    );
-  }
-
-  /// A Knaben result as a stream, written the way Torrentio writes its own (the release's name,
-  /// then seeders and size), so quality, sound, size and seeders read out of it the same way.
-  static AddonStream knabenStream(Addon a, KnabenHit h) {
-    final bytes = h.bytes ?? 0;
-    final size = bytes <= 0 ? null : (bytes >= 1e9 ? '${(bytes / 1e9).toStringAsFixed(bytes >= 1e10 ? 0 : 1)} GB' : '${(bytes / 1e6).round()} MB');
-    final description = [
-      h.name,
-      ['👤 ${h.seeders}', if (size != null) '💾 $size', if (h.pack) 'Season pack'].join(' · '),
-    ].join('\n');
-    return AddonStream(
-      addon: a,
-      url: '',
-      text: '${a.name}\n$description',
-      name: a.name,
-      description: description,
-      infoHash: h.infoHash,
-      trackers: h.trackers,
-      sizeBytes: bytes > 0 ? bytes : null,
-      // a pack has the next episode too: "next episode" stays on it
-      bingeGroup: h.pack ? 'knaben|${h.infoHash}' : null,
     );
   }
 

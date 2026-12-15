@@ -34,38 +34,15 @@ class _TempPaths extends PathProviderPlatform {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  group('User Sources Only mode (Issue #5)', () {
+  group('User sources', () {
     setUp(() async {
       SharedPreferences.setMockInitialValues({});
       await AppSettings.initialize();
-      AppSettings.userSourcesOnly.set(false);
     });
 
-    tearDown(() {
-      AppSettings.userSourcesOnly.set(false);
-    });
-
-    test('hides the built-in knaben source while unwrapping vyse://plugin links', () async {
+    test('unwraps vyse:// and bijou:// plugin links', () {
       expect(normalizeRepoUrl('vyse://plugin?repo=https%3A%2F%2Fexample.com%2Frepo.json'), 'https://example.com/repo.json');
       expect(normalizeRepoUrl('bijou://plugin?url=https://github.com/user/my-repo'), 'https://raw.githubusercontent.com/user/my-repo/HEAD/repo.json');
-
-
-      Addons.list.value = [
-        ...Addon.builtIns,
-        const Addon(
-          manifestUrl: 'https://user-addon.test/manifest.json',
-          id: 'user.addon.test',
-          name: 'Custom Addon',
-          version: '1.0',
-          streams: true,
-        ),
-      ];
-      expect(Addons.streamAddons.any((a) => a.manifestUrl == Addon.knaben.manifestUrl), isTrue);
-
-      AppSettings.userSourcesOnly.set(true);
-
-      expect(Addons.streamAddons.any((a) => a.manifestUrl == Addon.knaben.manifestUrl), isFalse);
-      expect(Addons.streamAddons.any((a) => a.manifestUrl == 'https://user-addon.test/manifest.json'), isTrue);
     });
 
     test('installs pure addon_catalog Stremio manifests cleanly', () async {

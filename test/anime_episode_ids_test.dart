@@ -6,7 +6,6 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/data/anime/anilist.dart';
 import 'package:vyse_tv/data/sources/addons.dart';
-import 'package:vyse_tv/data/sources/knaben.dart';
 
 import 'dpad/bed/fake_net.dart';
 
@@ -145,7 +144,7 @@ void main() {
 
   test("what isn't known is not guessed: nothing to ask, and no error", () async {
     final t = await target(_unknown, 4);
-    for (final a in [kitsu, imdb, tmdb, Addon.knaben]) {
+    for (final a in [kitsu, imdb, tmdb]) {
       expect(await Addons.streams(a, t), isNull, reason: a.name);
     }
     expect(await Addons.pluginQuery(t), isNull);
@@ -162,27 +161,5 @@ void main() {
     AddonStream s({int? fileIdx}) => AddonStream(addon: both, url: '', text: 'x', infoHash: 'a' * 40, fileIdx: fileIdx);
     expect(t.fileNumbers(s()), (3, 13));
     expect(t.fileNumbers(s(fileIdx: 4)), (null, 1), reason: 'the addon said which');
-  });
-
-  test('torrents: this season and episode, or the number counted from the start; never another', () {
-    KnabenHit h(String name) => KnabenHit(name: name, infoHash: name, seeders: 1);
-    List<String> kept(int season, int episode, int? absolute, List<String> names) => [
-      for (final k in Knaben.filter([for (final n in names) h(n)], title: 'Paper Comets', series: true, season: season, episode: episode, anime: true, absolute: absolute)) k.name,
-    ]..sort();
-    expect(
-      kept(3, 13, 50, [
-        'Paper.Comets.S03E13.1080p.WEB-DL.x264',
-        'Paper.Comets.S03.1080p.BluRay.x265',
-        '[Group] Paper Comets - 50 [1080p]',
-        '[Group] Paper Comets S3 - 13 (1080p) [ABCD1234].mkv',
-        '[Group] Paper Comets (Season 3) [1080p]',
-        '[Group] Paper Comets (Season 2) [1080p]',
-        '[Group] Paper Comets - 13 [1080p]', // episode 13 of the first season
-        'Paper.Comets.S01E13.1080p.WEB-DL.x264',
-        'Paper Comets 1080p BluRay', // which season it doesn't say
-      ]),
-      ['Paper.Comets.S03.1080p.BluRay.x265', 'Paper.Comets.S03E13.1080p.WEB-DL.x264', '[Group] Paper Comets (Season 3) [1080p]', '[Group] Paper Comets - 50 [1080p]', '[Group] Paper Comets S3 - 13 (1080p) [ABCD1234].mkv'],
-    );
-    expect(kept(1, 13, null, ['[Group] Paper Comets - 13 [1080p]', '[Group] Paper Comets - 12 [1080p]']), ['[Group] Paper Comets - 13 [1080p]']);
   });
 }
