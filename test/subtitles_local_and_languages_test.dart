@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/data/app_settings.dart';
@@ -78,9 +80,10 @@ void main() {
     expect(vie.format, 'srt');
     expect(vie.lang, 'vi');
     expect(vie.language, 'Vietnamese');
-    expect(vie.url, startsWith('file:///'));
+    // Uri.file reads the path in the host's style: a Windows path is only a file:/// URI on Windows.
+    if (Platform.isWindows) expect(vie.url, startsWith('file:///'));
 
-    final vtt = localSubtitleTrack('/tmp/captions.vtt');
+    final vtt = localSubtitleTrack(Platform.isWindows ? r'C:\tmp\captions.vtt' : '/tmp/captions.vtt');
     expect(vtt.format, 'vtt');
     expect(vtt.language, 'Local file');
     expect(vtt.url, startsWith('file:///'));

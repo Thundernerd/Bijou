@@ -139,6 +139,11 @@ Uint8List _reply(Uint8List query, Map<String, List<InternetAddress>> records, {i
   return (labels.join('.'), (m[o + 1] << 8) | m[o + 2], o + 5);
 }
 
+/// macOS checks a server certificate with its own trust rules, which refuse a TLS certificate
+/// valid for more than 825 days; this test's is valid for a hundred years. The tests that reach the
+/// local DoH server over TLS run on Linux (CI) and Windows.
+final Object _macTrust = Platform.isMacOS ? "macOS refuses the test's 100-year TLS certificate; runs in CI" : false;
+
 void main() {
   late HttpServer doh, app, tls;
   late SecureServerSocket dot;
@@ -271,7 +276,7 @@ void main() {
     expect(h2Refused, 2);
     expect(dotAsked, hasLength(5));
     expect(systemAsked, isEmpty);
-  });
+  }, skip: _macTrust);
 
   test('wire format: the question, and a reply with a CNAME and compressed names', () {
     final q = dnsQuery('good.test', 28);
@@ -344,7 +349,7 @@ void main() {
     c.close(force: true);
     expect(dohAsked, containsAll(['app.test A', 'app.test AAAA']));
     expect(systemAsked, isEmpty, reason: "the network's DNS never heard of app.test");
-  });
+  }, skip: _macTrust);
 
   test('a custom server named by its host name is looked up once, by the system', () async {
     AppSettings.dns.value = EncryptedDns.custom;
@@ -354,7 +359,7 @@ void main() {
     await EncryptedDns.lookup('bad.test');
     expect(dohAsked, hasLength(6));
     expect(systemAsked, ['doh.test']);
-  });
+  }, skip: _macTrust);
 
   test("this network's own names, and names the server has no answer for, are the system's", () async {
     useDoh();
@@ -368,7 +373,7 @@ void main() {
     final c = resilientHttpClient();
     expect(await get(c, 'http://nas.local:${app.port}/'), 'app');
     c.close(force: true);
-  });
+  }, skip: _macTrust);
 
   test("a server that can't be reached leaves names to the system, and is left alone for a while", () async {
     final gone = await ServerSocket.bind(_local4, 0);
@@ -400,7 +405,7 @@ void main() {
     expect(await _inAnotherIsolate(carried, app.port), ['on', 'app']);
     expect(dohAsked, containsAll(['app.test A', 'app.test AAAA']));
     expect(systemAsked, isEmpty, reason: "the test isolate's system stand-in wasn't asked either");
-  });
+  }, skip: _macTrust);
 
   test('TLS is checked against the real host name, not the address the server gave', () async {
     useDoh();
@@ -420,7 +425,7 @@ void main() {
     expect(HttpOverrides.current, isNotNull);
     AppSettings.dns.value = EncryptedDns.off;
     expect(HttpOverrides.current, isNull);
-  });
+  }, skip: _macTrust);
 
   test("off: the system's DNS as before, and Cloudflare only for a name the network sinkholes", () async {
     expect(EncryptedDns.on, isFalse);
@@ -442,7 +447,7 @@ void main() {
     again.close(force: true);
     expect(systemAsked, ['app.test', 'blocked.test']);
     expect(dohAsked.where((q) => q.startsWith('blocked.test')), hasLength(2));
-  });
+  }, skip: _macTrust);
 
   test('a proxy the client was told to use is dialled, and names are left to it', () async {
     useDoh();
@@ -495,7 +500,7 @@ void main() {
     expect(AppSettings.renderer.value, 'skia');
     expect(await renderer.take({'v': 'vulkan'}), isNull);
     AppSettings.renderer.value = '';
-  });
+  }, skip: _macTrust);
 
   test('Check and save: a server that answers is saved and used; one that does not, is not', () async {
     expect(await EncryptedDns.chooseCustom('https://127.0.0.1:${doh.port}/dns-query'), isNull);
@@ -509,7 +514,7 @@ void main() {
     expect(await EncryptedDns.chooseCustom('http://127.0.0.1:${doh.port}/dns-query'), startsWith("That isn't"));
     expect(AppSettings.dns.value, EncryptedDns.off);
     expect(AppSettings.dnsUrl.value, '');
-  });
+  }, skip: _macTrust);
 }
 
 /// Runs a request to app.test from a fresh isolate, as a JS plugin's engine does: whether the

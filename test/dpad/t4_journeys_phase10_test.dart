@@ -100,6 +100,10 @@ void main() {
   testWidgets('a person’s photos: a remote’s Back closes the photo viewer, onto the photo it opened from', (t) async {
     await Bed.pumpShell(t);
     await Bed.push(t, const PersonPage(id: 500, name: 'Mara Ellison', profilePath: '/f500.jpg'));
+    // (the Photos row sits below Known for: at a laptop's size it is only built once scrolled to)
+    final page = find.descendant(of: find.byType(PersonPage), matching: find.byType(Scrollable)).first;
+    await t.scrollUntilVisible(find.text('Photos'), 200, scrollable: page);
+    await Bed.settle(t, rounds: 4);
     await Bed.dpadMode(t);
     final photos = find.byWidgetPredicate((w) => w.runtimeType.toString() == '_PhotoTile');
     expect(photos, findsWidgets);

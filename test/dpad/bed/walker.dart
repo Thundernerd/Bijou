@@ -150,15 +150,19 @@ class WalkReport {
 }
 
 class Walker {
-  Walker(this.t, {this.settle, this.isNavbar, this.ignore, this.within});
+  Walker(this.t, {this.settle, this.settleEvery = 12, this.isNavbar, this.ignore, this.within});
 
   final WidgetTester t;
 
   /// Called every few presses to let the page load what the walk scrolled into view.
   final Future<void> Function()? settle;
 
+  /// How many presses apart [settle] is called. A page whose rows load again each time they
+  /// come back into view (Home) needs it more often, or a press can pass a row still loading.
+  final int settleEvery;
+
   /// Which places count as the navbar (for R3). Left out: any place in a `_RailItem`,
-  /// `_RailProfile` or `_BottomItem`.
+  /// `_RailProfile`, `_BottomItem` or `_SlideItem` (the sliding phone bar).
   final bool Function(Place place)? isNavbar;
 
   /// Controls on screen that this walk need not reach, with the reason given by the caller.
@@ -199,7 +203,7 @@ class Walker {
     for (var i = 0; i < 9 && t.binding.transientCallbackCount > 0; i++) {
       await t.pump(const Duration(milliseconds: 130));
     }
-    if (report.presses % 12 == 0) await settle?.call();
+    if (report.presses % settleEvery == 0) await settle?.call();
   }
 
   bool _inView(FocusNode node) {
@@ -351,7 +355,7 @@ class Walker {
     }
 
     // R3: no traps. Work back from the navbar along the recorded moves.
-    bool navbar(Place p) => isNavbar?.call(p) ?? RegExp(r'_RailItem|_RailProfile|_BottomItem').hasMatch(p.label);
+    bool navbar(Place p) => isNavbar?.call(p) ?? RegExp(r'_RailItem|_RailProfile|_BottomItem|_SlideItem').hasMatch(p.label);
     final back = <String, Set<String>>{};
     report.moves.forEach((from, tos) {
       for (final to in tos.values) {

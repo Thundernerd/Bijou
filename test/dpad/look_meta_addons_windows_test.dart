@@ -64,6 +64,9 @@ void main() {
       await Bed.pumpShell(t);
       await Bed.push(t, const DiscoverPage());
       await Bed.picture(t, 'meta_addons/look_discover_tmdb_on');
+      // (Discover lists catalogs by source: Lantern's are under its own tab)
+      await t.tap(find.text('Lantern'));
+      await Bed.settle(t);
       await t.tap(find.text('Popular · Series'));
       await Bed.settle(t);
       await Bed.picture(t, 'meta_addons/look_discover_catalog');

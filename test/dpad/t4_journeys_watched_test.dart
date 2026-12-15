@@ -140,6 +140,8 @@ void main() {
 
     await Bed.down(t);
     expect(Bed.focused(), contains('_SeasonMarks'), reason: 'the season, under the timeline');
+    // (Download episodes… sits beside the mark: Down lands on whichever of the two is nearer)
+    if (Bed.focused().contains('Download episodes')) await Bed.left(t);
     expect(Bed.focused(), contains('Mark season watched'));
     expect(Bed.focusInView(), isTrue);
     await Bed.ok(t);

@@ -1,0 +1,79 @@
+# Checks every pull request into mine, and every push to it: the analyzer, and the tests.
+#
+# Flutter stays on the version build.yml builds with (FLUTTER_VERSION below, kept the same by
+# hand). The tests need nothing build.yml fetches: no libmpv, no torrent engine, no codegen. The
+# app's packages under packages/ are in the repository and come with the checkout.
+#
+# The tests are split in four (flutter test's own --total-shards), each on its own runner, so a
+# run takes about five minutes. Network tests stay off: they are switched on by hand
+# (test/vysetv_extensions_live_test.dart: VYSE_EXT_LIVE=1).
+
+name: Test
+
+on:
+  pull_request:
+    branches: [mine]
+  push:
+    branches: [mine]
+  workflow_dispatch:
+
+# A newer push to the same branch or pull request stops the run before it.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: 3.47.1
+
+jobs:
+  # Errors and warnings fail it. The info-level lints (a couple of hundred) are left to be
+  # cleaned up in their own time: flutter analyze treats them as fatal unless told not to.
+  analyze:
+    name: Analyze
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      # The server settings: the repository's example (lib/data/server_config.dart is gitignored,
+      # and the app does not compile without it). The tests use no server of their own.
+      - name: Write the server settings
+        run: cp lib/data/server_config.example.dart lib/data/server_config.dart
+
+      - run: flutter pub get
+
+      - run: flutter analyze --no-fatal-infos
+
+  test:
+    name: Test (${{ matrix.shard }}/4)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      # every shard runs to the end, so one run lists every failing test
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Write the server settings
+        run: cp lib/data/server_config.example.dart lib/data/server_config.dart
+
+      - run: flutter pub get
+
+      - run: flutter test --total-shards 4 --shard-index ${{ matrix.shard }}

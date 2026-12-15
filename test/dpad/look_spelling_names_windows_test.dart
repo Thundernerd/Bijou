@@ -43,6 +43,10 @@ void main() {
     };
   });
   tearDownAll(() => Bed.http.route = route);
+  // What a computer starts with: names off. (The bed reads its settings before a test says which
+  // platform it is, so the default it got is a phone's; and a shard of the run has only some of
+  // this file's tests, so none can count on another having set it.)
+  setUp(() => AppSettings.homeNames.value = false);
   tearDown(() {
     AppSettings.homeNames.value = false;
     Spelling.debugReset();

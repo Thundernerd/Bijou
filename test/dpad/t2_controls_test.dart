@@ -263,8 +263,10 @@ void main() {
       await _show(t, const SizedBox(width: 200, height: 160, child: StudioTile(studio: Studio(70, 'Northlight Pictures', '/c70.png', isNetwork: false))));
       await _checkLook(t, find.byType(FocusableWrapper).first, shape: _r(12), scale: 1.03);
       await _show(t, const SizedBox(width: 1000, child: GenreGrid()));
-      expect(find.byType(FocusableWrapper), findsNWidgets(8));
-      await _checkLook(t, find.byType(FocusableWrapper).at(2), shape: _r(10), scale: 1.03);
+      // (in the grid: on Windows the app's window bar has buttons of its own)
+      final tiles = find.descendant(of: find.byType(GenreGrid), matching: find.byType(FocusableWrapper));
+      expect(tiles, findsNWidgets(8));
+      await _checkLook(t, tiles.at(2), shape: _r(10), scale: 1.03);
     }, variant: screen);
 
     testWidgets('a row\'s paging arrows are passed over; its cards are stops', (t) async {
@@ -282,7 +284,9 @@ void main() {
       // the mouse still pages the row
       final list = t.state<ScrollableState>(find.descendant(of: find.byType(Shelf<Media>), matching: find.byType(Scrollable)));
       await t.tap(chevrons.last);
-      await t.pump();
+      // (the row sits under the Windows window bar, whose drag area waits out a double click
+      // before the tap is the chevron's: then the 600 ms page)
+      await t.pump(const Duration(milliseconds: 400));
       await t.pump(const Duration(seconds: 1));
       expect(list.position.pixels, greaterThan(0));
     }, variant: screen);
@@ -325,7 +329,8 @@ void main() {
         height: 600,
         child: HeroCarousel(items: Bed.catalogue.take(5).toList(), scroll: scroll, immersive: false, height: 600),
       ));
-      final wrappers = find.byType(FocusableWrapper);
+      // (in the hero: on Windows the app's window bar has buttons of its own)
+      final wrappers = find.descendant(of: find.byType(HeroCarousel), matching: find.byType(FocusableWrapper));
       final stops = [for (final e in wrappers.evaluate()) _node(t, find.byWidget(e.widget)).canRequestFocus];
       expect(stops, [true, true, true, false, false, false, false, false], reason: 'three buttons, then five dots');
       await _checkLook(t, wrappers.at(0), shape: _r(21));

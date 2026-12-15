@@ -49,7 +49,12 @@ void main() {
     expect(Bed.focused(), card.replaceFirst(RegExp(r"'.*'"), '').isEmpty ? card : contains('AnimeCard'), reason: 'R6: back on a card of the grid');
     expect(Bed.focusInView(), isTrue);
 
-    await pressOn(t, find.widgetWithText(Pressable, 'Filters'));
+    // (down in the grid the page's top, Filters with it, is no longer built: Up to it first)
+    final filters = find.widgetWithText(Pressable, 'Filters');
+    for (var i = 0; i < 6 && filters.evaluate().isEmpty; i++) {
+      await Bed.up(t);
+    }
+    await pressOn(t, filters);
     expect(_inBox(), isTrue, reason: 'the filters open as a panel that takes focus');
     await Bed.down(t, times: 4);
     await Bed.right(t, times: 3);
@@ -78,7 +83,11 @@ void main() {
     await Bed.up(t, times: 4);
     expect(Bed.focused(), contains('Open folder'), reason: 'Up from the list reaches the page’s own button');
     await Bed.down(t, times: 3);
-    expect(Bed.focused(), contains('_DownloadCard'), reason: 'Down from there keeps to the right-hand column: each row’s Remove button');
+    // Each row has an Open folder button of its own now, under the page's: Down from the page's
+    // follows that column (Open folder, Resume, Try again) rather than the Remove buttons.
+    expect(Bed.focused(), allOf(contains('_DownloadCard'), contains('Try again')), reason: 'Down from there reaches the third row');
+    await Bed.right(t);
+    expect(Bed.focused(), contains('_DownloadCard'));
     expect(Bed.focused(), isNot(contains("'")), reason: 'the third row’s Remove (an icon, so it has no words)');
 
     // remove the failed one: the question opens on the safe answer
