@@ -568,13 +568,19 @@ class EdgeFade extends StatelessWidget {
       Lean.on ? child : ShaderMask(blendMode: BlendMode.dstIn, shaderCallback: shader, child: child);
 }
 
-class VyseMark extends StatelessWidget {
-  const VyseMark({super.key, this.size = 32});
+class BijouMark extends StatelessWidget {
+  const BijouMark({super.key, this.size = 32});
   final double size;
 
   @override
   Widget build(BuildContext context) =>
-      SvgPicture.asset('assets/brand/vyse_mark.svg', width: size, height: size);
+      SizedBox.square(
+        dimension: size,
+        child: Stack(fit: StackFit.expand, children: [
+          SvgPicture.asset('assets/brand/ticket.svg'),
+          SvgPicture.asset('assets/brand/spark.svg'),
+        ]),
+      );
 }
 
 class VyseWordmark extends StatelessWidget {
