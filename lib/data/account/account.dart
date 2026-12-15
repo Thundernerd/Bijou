@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_settings.dart';
 import '../net.dart';
+import '../profiles/profile_stores.dart';
 import '../profiles/profiles.dart';
 import 'account_server.dart';
 
@@ -84,6 +85,11 @@ class Account {
     }
     _fromStore();
   }
+
+  /// The session a profile is signed in with, as a profile's own store
+  /// (data/profiles/profile_stores.dart). Read again first on a switch: the settings read in
+  /// after it that go to the account (the name, the avatar) go to the new profile's own.
+  static final store = ProfileStore(name: 'account', keys: const {_key}, signIn: true, load: initialize, reload: reload, reloadOrder: 0);
 
   static bool get signedIn => user.value != null;
 

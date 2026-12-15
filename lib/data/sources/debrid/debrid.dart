@@ -1,7 +1,9 @@
 import 'package:flutter/foundation.dart';
 
 import '../addons.dart' show AddonStream;
+import '../../account/account_sync.dart' show SyncSource;
 import '../../app_settings.dart';
+import '../../profiles/profile_stores.dart';
 import 'models/debrid_file.dart';
 import 'providers/alldebrid_service.dart';
 import 'providers/debrid_link_service.dart';
@@ -47,6 +49,20 @@ class Debrid {
     final have = await Future.wait([for (final p in DebridProvider.values) _hasKey(p).then((yes) => yes ? p : null)]);
     keyed.value = {for (final p in have) ?p};
   }
+
+  /// The keys, as a store (data/profiles/profile_stores.dart): the device's, not a profile's
+  /// (in the keychain, every profile's), but synced and backed up with the rest.
+  static final store = ProfileStore(
+    name: 'debrid_keys',
+    load: initialize,
+    sync: SyncSource(
+      kind: 'debrid_keys',
+      snapshot: syncSnapshot,
+      apply: syncApply,
+      changes: syncRevision,
+      timeOf: (d) => (d['u'] as num?)?.toInt(),
+    ),
+  );
 
   static DebridProvider? get provider => DebridProvider.byId(AppSettings.debridProvider.value);
 

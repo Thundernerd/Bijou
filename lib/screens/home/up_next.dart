@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../data/anime/anilist.dart';
 import '../../data/catalog/tmdb.dart';
 import '../../data/playback/watch_progress.dart';
+import '../../data/profiles/profile_stores.dart';
 import '../player/player_episodes.dart';
 import '../player/player_page.dart' show PlayerEpisode;
 
@@ -59,6 +60,10 @@ abstract final class UpNext {
     await initialize();
     answered.value++;
   }
+
+  /// Continue watching's next episodes, as last found: a profile's own store
+  /// (data/profiles/profile_stores.dart).
+  static final store = ProfileStore(name: 'upNext', keys: const {_key}, load: initialize, reload: reload);
 
   /// Whether [e] is a show that could have an episode after the one it's on.
   static bool couldHaveNext(WatchEntry e, [DateTime? now]) =>

@@ -11,6 +11,7 @@ import '../app_settings.dart';
 import '../catalog/tmdb_key.dart';
 import '../lan_sync/lan_bubble_sync.dart';
 import '../lan_sync/lan_sync_models.dart';
+import '../profiles/profile_stores.dart';
 import '../profiles/profiles.dart';
 import '../sources/debrid/debrid.dart';
 import 'account_sync.dart' show SyncSource;
@@ -574,11 +575,9 @@ class VyseBackupService {
         Directory.systemTemp;
   }
 
-  List<SyncSource> _resolveSources(List<SyncSource>? override, LanBubbleNode? lanNode) {
-    if (override != null) return override;
-    final attached = (lanNode ?? LanBubbleSync.instance).attachedSources;
-    return attached;
-  }
+  /// What is backed up: [override] (tests), else every registered store that syncs
+  /// (data/profiles/profile_stores.dart), whether LAN sync has started or not.
+  List<SyncSource> _resolveSources(List<SyncSource>? override) => override ?? ProfileStores.syncSources;
 
   /// Snapshots the requested [scopes] into a portable [VyseBackupDocument].
   Future<VyseBackupDocument> exportDocument({
@@ -587,7 +586,7 @@ class VyseBackupService {
     LanBubbleNode? lanNode,
   }) async {
     final node = lanNode ?? LanBubbleSync.instance;
-    final resolvedSources = _resolveSources(sources, node);
+    final resolvedSources = _resolveSources(sources);
     final categories = <String, Map<String, Map<String, Map<String, dynamic>>>>{};
 
     for (final s in resolvedSources) {
@@ -675,7 +674,7 @@ class VyseBackupService {
     LanBubbleNode? lanNode,
   }) async {
     final node = lanNode ?? LanBubbleSync.instance;
-    final resolvedSources = _resolveSources(sources, node);
+    final resolvedSources = _resolveSources(sources);
     final byKind = {for (final s in resolvedSources) s.kind: s};
 
     final warnings = <String>[];

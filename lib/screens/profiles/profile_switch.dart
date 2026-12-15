@@ -6,17 +6,9 @@
 
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show debugPrint;
-
-import '../../data/account/account.dart';
 import '../../data/account/account_sync.dart';
 import '../../data/lan_sync/lan_bubble_sync.dart';
-import '../../data/app_settings.dart';
-import '../../data/catalog/tmdb.dart' show MyList;
-import '../../data/playback/watch_progress.dart';
 import '../../data/profiles/profiles.dart';
-import '../../data/trackers/tracker_hub.dart';
-import '../home/up_next.dart';
 import '../player/player_page.dart' show MiniPlayer;
 
 /// Puts profile [id]'s data in place while the app runs. Nothing of one profile reaches the
@@ -29,21 +21,8 @@ Future<void> switchProfile(String id) async {
   AccountSync.pause();
   LanBubbleSync.pause();
   try {
+    // (and every store reads its data again: data/profiles/profile_stores.dart)
     await Profiles.swapTo(id);
-    // the account first: a setting read in below that goes to the account (the name, the
-    // avatar) goes to this profile's own
-    try {
-      await Account.reload();
-    } catch (e) {
-      debugPrint('Profiles: the account: $e');
-    }
-    AppSettings.reload();
-    await Future.wait([
-      WatchProgress.reload(),
-      UpNext.reload(),
-      MyList.reload(),
-      TrackerHub.reload(),
-    ].map((f) => f.catchError((Object _) {})));
   } finally {
     AccountSync.resume();
     await LanBubbleSync.resume();

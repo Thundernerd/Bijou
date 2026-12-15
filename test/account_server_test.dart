@@ -8,7 +8,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:vyse_tv/app_stores.dart';
 import 'package:vyse_tv/data/account/account_server.dart';
+import 'package:vyse_tv/data/profiles/profile_stores.dart';
 import 'package:vyse_tv/data/profiles/profiles.dart';
 
 void main() {
@@ -118,8 +120,13 @@ void main() {
     setUp(() async {
       dir = await Directory.systemTemp.createTemp('vyse_server');
       Profiles.debugDir = dir;
+      // what the app's stores say is a profile's own, and which of it is the account's (their
+      // saved keys only, not their reading)
+      ProfileStores.debugReset();
+      ProfileStores.register([for (final s in appStores) ProfileStore(name: s.name, keys: s.keys, prefixes: s.prefixes, signIn: s.signIn)]);
     });
     tearDown(() async {
+      ProfileStores.debugReset();
       Profiles.debugDir = null;
       await dir.delete(recursive: true);
     });

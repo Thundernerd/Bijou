@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatf
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../core/platform/platform_detector.dart' show PlatformDetector;
+import 'account/account_sync.dart' show SyncSource;
+import 'profiles/profile_stores.dart';
 
 /// One look for the app: the accent shown on the Appearance cards and the ambient glow the shell
 /// lays over every page. [glow] null keeps each page's own haze untouched.
@@ -35,11 +37,37 @@ const appThemes = [
   AppTheme('violet', 'Violet', 'Purple dusk', Color(0xFF8B5CF6)),
 ];
 
+/// Where a [Setting] belongs: what is set aside with a profile, what syncs, what stays with
+/// the device. Declared by the setting; never read from its key.
+enum SettingScope {
+  /// The profile's own, and synced with its account and the devices nearby.
+  synced,
+
+  /// The profile's name and picture: its own, but they travel on the account itself rather than
+  /// with the settings, and a new profile doesn't start with them.
+  identity,
+
+  /// This device's (its screen, speakers, folders): every profile's, and never synced.
+  device,
+}
+
 /// A saved preference you can listen to.
 class Setting<T> extends ValueNotifier<T> {
-  Setting(this.key, this.fallback) : super(fallback);
+  Setting(this.key, this.fallback, {this.keepOnReset = false}) : scope = SettingScope.synced, super(fallback);
+
+  /// This device's: never set aside with a profile, never synced.
+  Setting.device(this.key, this.fallback) : scope = SettingScope.device, keepOnReset = false, super(fallback);
+
+  /// The profile's name and picture (see [SettingScope.identity]). Kept by a reset.
+  Setting.identity(this.key, this.fallback) : scope = SettingScope.identity, keepOnReset = true, super(fallback);
+
+  /// The name it is saved under. Never change one: what is saved under it would be lost.
   final String key;
   final T fallback;
+  final SettingScope scope;
+
+  /// Left as it is by "Reset preferences" (yours rather than a preference).
+  final bool keepOnReset;
 
   void set(T v) {
     value = v;
@@ -52,9 +80,9 @@ class AppSettings {
   static SharedPreferences? _prefs;
 
   // Profile
-  static final displayName = Setting<String>('profile.name', 'Guest');
-  static final avatarUrl = Setting<String?>('profile.avatar', null);
-  static final avatarLabel = Setting<String?>('profile.avatarLabel', null);
+  static final displayName = Setting<String>.identity('profile.name', 'Guest');
+  static final avatarUrl = Setting<String?>.identity('profile.avatar', null);
+  static final avatarLabel = Setting<String?>.identity('profile.avatarLabel', null);
 
   // Appearance
   static final themeId = Setting<String>('look.theme', 'vyse');
@@ -76,7 +104,7 @@ class AppSettings {
 
   /// The size of the whole interface, in percent of its own (Settings > Appearance > Interface
   /// size): a zoom, for a screen where everything is too small or too big.
-  static final uiScale = Setting<int>('device.scale', 100);
+  static final uiScale = Setting<int>.device('device.scale', 100);
 
   /// The navbar: section ids in your order ('' = the default order) and the ones you hid, both
   /// comma-separated. Read and written through NavLayout (core/nav_sections.dart).
@@ -127,7 +155,7 @@ class AppSettings {
 
   // Stremio addons you installed (JSON list; their links can hold your debrid keys, so they
   // travel only to your own account)
-  static final addons = Setting<String>('addons.list', '[]');
+  static final addons = Setting<String>('addons.list', '[]', keepOnReset: true);
   static final showAdultHomeCatalogs = Setting<bool>('addons.adultHome', true);
 
   // Playback
@@ -171,14 +199,14 @@ class AppSettings {
   /// Settings > Playback > Downloads: the folder new downloads go in on this device ('' the
   /// usual one: Downloads/VyseTV on a computer, the app's own on a phone or TV). On Android a
   /// USB drive's or memory card's folder for VyseTV.
-  static final downloadFolder = Setting<String>('device.downloadFolder', '');
+  static final downloadFolder = Setting<String>.device('device.downloadFolder', '');
 
   /// Settings > Appearance > Smooth motion (an Android phone or tablet): the screen's fastest
   /// refresh rate, 90 or 120 Hz, while VyseTV is in front (core/platform/smooth_motion.dart).
-  static final smoothMotion = Setting<bool>('device.smoothMotion', true);
+  static final smoothMotion = Setting<bool>.device('device.smoothMotion', true);
 
   /// The picture's brightness in the player, in percent (50 to 200; 100 is as it comes).
-  static final videoBrightness = Setting<int>('device.brightness', 100);
+  static final videoBrightness = Setting<int>.device('device.brightness', 100);
 
   /// The content warning (rating and what's in it) the player shows for a few seconds when a
   /// film or an episode starts (Settings > Appearance > Player).
@@ -186,7 +214,7 @@ class AppSettings {
 
   /// The source each title was last played from (data/sources/last_source.dart),
   /// on this device only.
-  static final lastSources = Setting<String>('device.lastSources', '{}');
+  static final lastSources = Setting<String>.device('device.lastSources', '{}');
   // Skip buttons the player doesn't offer (SegmentKind names, comma-separated: intro, recap,
   // preview, credits); that part then just plays
   static final skipButtonsOff = Setting<String>('play.skipOff', '');
@@ -212,7 +240,7 @@ class AppSettings {
   // A downloaded subtitle lined up with the video's own subtitles, when it has some
   static final autoSyncSubtitles = Setting<bool>('subs.autoSync', true);
   // Timings the automatic sync found by listening, per video and subtitle file (sync_memory.dart)
-  static final subtitleSyncMemory = Setting<String>('device.subs.syncMemory', '{}');
+  static final subtitleSyncMemory = Setting<String>.device('device.subs.syncMemory', '{}');
   // (on a TV, read from across the room, they start larger; a size the user chose is kept)
   static final subtitleSize = Setting<int>('subs.size', PlatformDetector.isTV() ? 44 : 28);
   static final subtitleColor = Setting<int>('subs.color', 0xFFFFFFFF);
@@ -235,51 +263,51 @@ class AppSettings {
 
   // Player (mpv). `device.` keys describe this device's screen and speakers, so they stay
   // here and never sync to the account (see [synced]).
-  static final audioDelayMs = Setting<int>('device.audioDelay', 0); // lip-sync, + = audio later
+  static final audioDelayMs = Setting<int>.device('device.audioDelay', 0); // lip-sync, + = audio later
   // Dolby and DTS go to the TV or receiver as they are, not decoded here. Atmos only gets there
   // that way, so on an Android TV it starts on (as upstream has it): both engines send only what
   // the TV's sound output says it takes and decode the rest. Off until 2026-11-25, when testers
   // with Atmos systems never got Atmos. A choice made by hand is kept.
   static bool get passthroughStartsOn => defaultTargetPlatform == TargetPlatform.android && PlatformDetector.isTV();
-  static final audioPassthrough = Setting<bool>('device.passthrough', passthroughStartsOn);
-  static final audioChannels = Setting<String>('device.channels', 'original'); // original, surround51, stereo
-  static final hdrOutput = Setting<bool>('device.hdr', true);
-  static final matchRefreshRate = Setting<bool>('device.matchRefresh', false);
+  static final audioPassthrough = Setting<bool>.device('device.passthrough', passthroughStartsOn);
+  static final audioChannels = Setting<String>.device('device.channels', 'original'); // original, surround51, stereo
+  static final hdrOutput = Setting<bool>.device('device.hdr', true);
+  static final matchRefreshRate = Setting<bool>.device('device.matchRefresh', false);
   // The video engine on an Android TV: '' (not chosen: Media3), 'media3' or 'mpv'. Read through
   // PlayerEngine (data/playback/player_engine.dart).
-  static final playerEngine = Setting<String>('device.engine', '');
+  static final playerEngine = Setting<String>.device('device.engine', '');
   // Media3 hands a video it can't play to mpv, which carries on from the same spot (on unless
   // turned off). Read through PlayerEngine.handOver.
-  static final mpvHandOver = Setting<bool>('device.handOver', true);
+  static final mpvHandOver = Setting<bool>.device('device.handOver', true);
   // A Samsung TV: film files (a torrent's, a link's) play through the TV converter
   // (core/platform/tv_converter.dart), which hands the TV's player what it plays best. Off: the
   // file goes to the TV's player as it is. Read by PlayerTizen.
-  static final tvConverter = Setting<bool>('device.tvConverter', true);
+  static final tvConverter = Setting<bool>.device('device.tvConverter', true);
   // How Media3 decodes video on an Android TV: 'auto' (the TV's own decoders, and FFmpeg in the
   // app for what they can't decode, up to 1080p), 'hardware' or 'software'. Read through
   // PlayerEngine.videoDecoding.
-  static final videoDecoding = Setting<String>('device.videoDecoding', 'auto');
+  static final videoDecoding = Setting<String>.device('device.videoDecoding', 'auto');
   // Fewer animations and less paint, for a TV's chip: '' (not chosen: on for an Android TV),
   // 'on' or 'off'. Read through Lean (core/lean.dart).
-  static final leanMotion = Setting<String>('device.lean', '');
+  static final leanMotion = Setting<String>.device('device.lean', '');
   // A TV: Flutter's frame graphs and a line of what the app runs with, over every page, for
   // testers (core/frame_timing.dart)
-  static final frameTiming = Setting<bool>('device.frameTiming', false);
+  static final frameTiming = Setting<bool>.device('device.frameTiming', false);
   // An Android TV: what draws the app, '' (the automatic choice), 'skia' or 'impeller'. Read by
   // the activity before the engine starts (RendererChoice in FlutterRendererPolicy.kt), so it
   // applies at the next start.
-  static final renderer = Setting<String>('device.renderer', '');
+  static final renderer = Setting<String>.device('device.renderer', '');
   // The picture's shape on this screen: 'fit', 'fill' or 'stretch' (screens/player/picture_shape.dart).
-  static final pictureShape = Setting<String>('device.shape', 'fit');
+  static final pictureShape = Setting<String>.device('device.shape', 'fit');
   // A phone or tablet: the player turns the screen sideways as it opens (off: it goes the way
   // the device is held)
-  static final playSideways = Setting<bool>('device.playSideways', true);
+  static final playSideways = Setting<bool>.device('device.playSideways', true);
   // A phone, tablet or Mac: a playing video goes on in a small window when you leave it (a
   // phone's home screen; a Mac's window covered, minimised or hidden). Off: it stays in the
   // app. Read by Pip (mpv/extras/pip.dart).
-  static final autoPip = Setting<bool>('device.autoPip', true);
-  static final preferExternalPlayer = Setting<bool>('device.externalPlayer', false);
-  static final externalPlayerName = Setting<String>('device.externalPlayerName', '');
+  static final autoPip = Setting<bool>.device('device.autoPip', true);
+  static final preferExternalPlayer = Setting<bool>.device('device.externalPlayer', false);
+  static final externalPlayerName = Setting<String>.device('device.externalPlayerName', '');
   static final volumeLevelling = Setting<bool>('play.levelling', false);
   static final upscaler = Setting<String>('play.upscaler', 'none');
   static final ambientLight = Setting<bool>('play.ambient', false);
@@ -287,15 +315,15 @@ class AppSettings {
 
   /// Debrid (Settings → Debrid): which service, and whether torrents go through it. On this
   /// device only, like the key itself (in the keychain).
-  static final debridProvider = Setting<String>('device.debrid.provider', '');
-  static final debridOn = Setting<bool>('device.debrid.on', true);
+  static final debridProvider = Setting<String>.device('device.debrid.provider', '');
+  static final debridOn = Setting<bool>.device('device.debrid.on', true);
 
   // Updates: whether VyseTV looks for a newer version by itself, and a version you said no to.
-  static final updateAuto = Setting<bool>('device.update.auto', true);
-  static final updateSkipped = Setting<String>('device.update.skipped', '');
+  static final updateAuto = Setting<bool>.device('device.update.auto', true);
+  static final updateSkipped = Setting<String>.device('device.update.skipped', '');
 
   // Addons: when their manifests were last read again (ms since 1970), to keep them current.
-  static final addonsRefreshed = Setting<int>('device.addons.refreshed', 0);
+  static final addonsRefreshed = Setting<int>.device('device.addons.refreshed', 0);
   static final addonsAutoUpdate = Setting<bool>('addons.autoUpdate', true);
   static final syncDebridKeys = Setting<bool>('sync.debridKeys', false);
   static final hideSpoilers = Setting<bool>('look.hideSpoilers', false);
@@ -305,10 +333,10 @@ class AppSettings {
   // Torrents (Settings > Playback > Torrents). Memory (MB), what loads before playing (MB) and
   // connections describe this device, 0 being its default (Torrents has them); your trackers,
   // one per line, travel with your account.
-  static final torrentMemory = Setting<int>('device.torrent.memory', 0);
-  static final torrentPreload = Setting<int>('device.torrent.preload', 0);
-  static final torrentConnections = Setting<int>('device.torrent.connections', 0);
-  static final torrentUpload = Setting<bool>('device.torrent.upload', true);
+  static final torrentMemory = Setting<int>.device('device.torrent.memory', 0);
+  static final torrentPreload = Setting<int>.device('device.torrent.preload', 0);
+  static final torrentConnections = Setting<int>.device('device.torrent.connections', 0);
+  static final torrentUpload = Setting<bool>.device('device.torrent.upload', true);
   static final torrentTrackers = Setting<String>('play.trackers', '');
   static final publicTrackers = Setting<bool>('play.publicTrackers', true);
 
@@ -316,25 +344,25 @@ class AppSettings {
   // up with, '' (off: the network's own DNS), 'cloudflare', 'google', 'quad9' or 'custom', and
   // the custom server's address. The network belongs to the device, so neither syncs. Read
   // through EncryptedDns (data/net.dart).
-  static final dns = Setting<String>('device.dns', '');
-  static final dnsUrl = Setting<String>('device.dns.url', '');
+  static final dns = Setting<String>.device('device.dns', '');
+  static final dnsUrl = Setting<String>.device('device.dns.url', '');
 
   // Discord (Settings > Account > Discord, on a computer): your Discord status says what you watch
   // and listen to here; Show titles off says only what kind of thing (no names, no
   // pictures). Read by DiscordPresence (data/discord). This computer's own, never synced.
-  static final discord = Setting<bool>('device.discord', true);
-  static final discordTitles = Setting<bool>('device.discord.titles', true);
+  static final discord = Setting<bool>.device('device.discord', true);
+  static final discordTitles = Setting<bool>.device('device.discord.titles', true);
 
   // Game controllers: an Xbox, PlayStation, Switch Pro or other controller moves the focus,
   // presses, goes back, and plays, pauses, seeks and skips in the player (dpad/gamepad.dart).
   // Off: the app leaves controllers alone (an Android device's own handling of one stays). This
   // device's own, never synced.
-  static final gamepad = Setting<bool>('device.gamepad', true);
+  static final gamepad = Setting<bool>.device('device.gamepad', true);
 
   // Whether this device is in VyseTV's count of devices in use (data/usage/usage_count.dart: a
   // random number, the kind of device and the app's version, once a day and while open; no
   // account and nothing you watch). This device's own, never synced.
-  static final usageCount = Setting<bool>('device.usageCount', true);
+  static final usageCount = Setting<bool>.device('device.usageCount', true);
 
   static List<Setting<Object?>> get _all => [
         displayName, avatarUrl, avatarLabel, themeId, themeMode, themeStyle, phoneNav, uiScale, navOrder, navOff,
@@ -371,8 +399,32 @@ class AppSettings {
     }
   }
 
-  /// Every setting's saved name (a new profile can start with the settings of the one in use).
-  static Set<String> get keys => {for (final s in _all) s.key};
+  /// Every setting.
+  static List<Setting<Object?>> get all => List.unmodifiable(_all);
+
+  /// The saved names of the settings a new profile can start with, copied from the one in use:
+  /// the profile's own ones, but not its name and picture.
+  static Set<String> get preferenceKeys => {for (final s in _all) if (s.scope == SettingScope.synced) s.key};
+
+  /// The settings as a store of a profile's own data (data/profiles/profile_stores.dart): every
+  /// one but the device's is set aside with the profile; read first as the app starts, and again
+  /// on a switch right after the account (a setting that goes to the account then goes to the
+  /// new profile's own).
+  static final store = ProfileStore(
+    name: 'settings',
+    keys: {for (final s in _all) if (s.scope != SettingScope.device) s.key},
+    load: initialize,
+    loadAt: StoreLoad.first,
+    reload: () async => reload(),
+    reloadOrder: 1,
+    sync: SyncSource(
+      kind: 'settings',
+      snapshot: syncSnapshot,
+      apply: syncApply,
+      changes: anySynced,
+      remoteWinsFirst: true,
+    ),
+  );
 
   static void _save(String key, Object? v) {
     final p = _prefs;
@@ -391,8 +443,7 @@ class AppSettings {
 
   // ── account sync (name and avatar travel on the account itself) ──
 
-  static List<Setting<Object?>> get synced =>
-      _all.where((s) => !s.key.startsWith('profile.') && !s.key.startsWith('device.')).toList();
+  static List<Setting<Object?>> get synced => _all.where((s) => s.scope == SettingScope.synced).toList();
   static final Listenable anySynced = Listenable.merge(synced);
 
   static Future<Map<String, Map<String, dynamic>>> syncSnapshot() async => {for (final s in synced) s.key: {'v': s.value}};
@@ -410,11 +461,12 @@ class AppSettings {
     }
   }
 
-  /// Back to defaults. Kept: the profile (name and avatar) and installed addons (they can hold
-  /// debrid keys), which are yours rather than preferences.
+  /// Back to defaults. Kept: what each setting says to keep ([Setting.keepOnReset]): the profile
+  /// (name and avatar) and installed addons (they can hold debrid keys), which are yours rather
+  /// than preferences.
   static void resetPreferences() {
     for (final s in _all) {
-      if (s == displayName || s == avatarUrl || s == avatarLabel || s == addons) continue;
+      if (s.keepOnReset) continue;
       s.set(s.fallback);
     }
   }

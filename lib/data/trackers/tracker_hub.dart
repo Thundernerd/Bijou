@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/logs/app_logger.dart';
 import '../anime/anilist.dart' show Anime;
 import '../app_settings.dart';
+import '../profiles/profile_stores.dart';
 import '../catalog/tmdb.dart' show Media, MyList;
 import '../playback/watch_progress.dart';
 import 'anilist_tracker.dart';
@@ -139,6 +140,43 @@ class TrackerHub {
   static Future<void> reload() async {
     await Outbox.reload();
     await _readAll();
+  }
+
+  /// Trakt, Simkl and AniList as a profile's own store (data/profiles/profile_stores.dart):
+  /// everything saved under 'trackers.' (what was counted, imported, watched there), and,
+  /// outside the saved keys, each service's sign-in (in the keychain) and the updates still
+  /// waiting to go out (a file). Loaded once syncing has started.
+  static final store = ProfileStore(
+    name: 'trackers',
+    prefixes: const {'trackers.'},
+    aside: [
+      AsideData(name: 'tokens', take: _takeTokens, put: _putTokens),
+      const AsideData(name: 'outbox', take: Outbox.takeFile, put: Outbox.putFile),
+    ],
+    load: initialize,
+    loadAt: StoreLoad.afterSync,
+    reload: reload,
+  );
+
+  static Future<Object?> _takeTokens() async {
+    final tokens = <String, Object?>{};
+    for (final id in TrackerId.values) {
+      final t = await TokenStore.read(id);
+      if (t != null) tokens[id.name] = t.toJson();
+    }
+    return tokens;
+  }
+
+  static Future<void> _putTokens(Object? saved) async {
+    final t = saved is Map ? saved : const {};
+    for (final id in TrackerId.values) {
+      final j = t[id.name];
+      if (j is Map) {
+        await TokenStore.write(id, TrackerToken.fromJson(Map<String, dynamic>.from(j)));
+      } else {
+        await TokenStore.delete(id);
+      }
+    }
   }
 
   /// Whether watched and unwatched go both ways with [id]: signed in, "Scrobble what I watch" on.

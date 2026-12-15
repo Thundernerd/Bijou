@@ -5,6 +5,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:vyse_tv/app_stores.dart';
+import 'package:vyse_tv/data/profiles/profile_stores.dart';
 import 'package:vyse_tv/data/profiles/profiles.dart';
 
 void main() {
@@ -12,19 +14,26 @@ void main() {
   setUp(() async {
     dir = await Directory.systemTemp.createTemp('vyse_profiles');
     Profiles.debugDir = dir;
+    // what the app's own stores say is a profile's own: their saved keys only (not their
+    // reading, nor the trackers' sign-ins in the keychain: profile_stores_test.dart has those)
+    ProfileStores.debugReset();
+    ProfileStores.register([for (final s in appStores) ProfileStore(name: s.name, keys: s.keys, prefixes: s.prefixes, signIn: s.signIn)]);
   });
   tearDown(() async {
+    ProfileStores.debugReset();
     Profiles.debugDir = null;
     await dir.delete(recursive: true);
   });
 
   File fileOf(String id) => File('${dir.path}${Platform.pathSeparator}profiles${Platform.pathSeparator}$id.json');
 
-  test("what is a profile's own, and what is the device's", () {
-    for (final k in ['play.quality', 'look.theme', 'watch.progress', 'watch.upNext', 'mylist.items', 'vyse.auth', 'sync.known.u1', 'trackers.trakt.plays']) {
+  // The keys saved before the stores declared their own (profiles.dart listed them): the same
+  // saved keys are still a profile's own, so data saved by an earlier build keeps swapping.
+  test("what is a profile's own, and what is the device's: the saved keys of before, unchanged", () {
+    for (final k in ['play.quality', 'look.theme', 'watch.progress', 'watch.upNext', 'mylist.items', 'vyse.auth', 'sync.known.u1', 'trackers.trakt.plays', 'trackers.counted', 'trackers.tmdbIds', 'profile.name']) {
       expect(Profiles.mine(k), isTrue, reason: k);
     }
-    for (final k in ['device.brightness', 'device.lastSources', 'vyse.profiles.list', 'badges.cache', 'some_device_key', 'tmdb.key']) {
+    for (final k in ['device.brightness', 'device.lastSources', 'vyse.profiles.list', 'badges.cache', 'some_device_key', 'tmdb.key', 'device.scale', 'device.lan.identity']) {
       expect(Profiles.mine(k), isFalse, reason: k);
     }
   });

@@ -432,8 +432,7 @@ class _ProfileDialogState extends State<_ProfileDialog> {
     final name = _name.text.trim();
     setState(() => _busy = true);
     if (_new) {
-      final keys = {for (final k in AppSettings.keys) if (!k.startsWith('profile.')) k};
-      await Profiles.add(name, color: _color, copySettings: _copy, settingKeys: keys, youName: widget.youName);
+      await Profiles.add(name, color: _color, copySettings: _copy, settingKeys: AppSettings.preferenceKeys, youName: widget.youName);
     } else {
       await Profiles.rename(widget.profile!.id, name: name.isEmpty ? null : name, color: _color);
     }

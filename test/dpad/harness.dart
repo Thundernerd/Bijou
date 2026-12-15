@@ -23,6 +23,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:vyse_tv/app_stores.dart';
 import 'package:vyse_tv/data/sources/addons.dart';
 import 'package:vyse_tv/data/sources/source_utils.dart';
 import 'package:vyse_tv/core/nav.dart';
@@ -189,6 +190,8 @@ abstract final class Bed {
     await _fonts(dir);
 
     SharedPreferences.setMockInitialValues(returning ? _savedState() : {});
+    // the app's stores, as main.dart registers them: what a profile switch swaps and reads again
+    registerAppStores();
     await AppSettings.initialize();
     await WatchProgress.initialize();
     await MyList.initialize();
