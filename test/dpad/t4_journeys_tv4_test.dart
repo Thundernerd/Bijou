@@ -1,6 +1,8 @@
 // T4 for the fourth round of TV feedback (testers on Android TVs, 2026-11-17). The bed is told it
 // is a TV, as in phase 11. Each test names the tester's item it answers (PLAN.md note 84).
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -136,7 +138,7 @@ void main() {
     addTearDown(t.view.resetViewInsets);
     await Bed.pumpShell(t);
     Bed.nativeCalls.clear();
-    showAccountSheet(FocusManager.instance.primaryFocus!.context!);
+    unawaited(showAccountSheet(FocusManager.instance.primaryFocus!.context!));
     await Bed.settle(t);
     final box = FocusManager.instance.primaryFocus;
     final editable = box?.context?.findAncestorStateOfType<EditableTextState>();

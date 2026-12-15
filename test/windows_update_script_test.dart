@@ -3,6 +3,7 @@
 // VyseTV that never closes is ended within the script's ten tries (it once waited a minute while
 // the tester watched its console windows, 2026-12-11), the new files are copied over the old,
 // and the unpacked folder, the download and the script itself are gone afterwards.
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -29,7 +30,7 @@ void main() {
     // the old VyseTV, which never closes by itself
     final old = await Process.start('${Platform.environment['SystemRoot']}\\System32\\ping.exe', ['-n', '300', '127.0.0.1']);
     var oldGone = false;
-    old.exitCode.then((_) => oldGone = true);
+    unawaited(old.exitCode.then((_) => oldGone = true));
 
     final script = File(at('vyse-update.cmd'))
       ..writeAsStringSync(windowsUpdateScript(pid: old.pid, src: src.path, dst: dst.path, exe: 'fake_vyse.exe', unpack: at('unpacked'), zip: zip.path));

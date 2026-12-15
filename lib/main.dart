@@ -126,9 +126,9 @@ Future<void> _prepare() async {
   // (an Apple TV says it is iOS, and has no system bars)
   if (!kIsWeb && !AppleTv.isTv && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS)) {
     _hideSystemBars();
-    SystemChrome.setSystemUIChangeCallback((barsShowing) async {
+    unawaited(SystemChrome.setSystemUIChangeCallback((barsShowing) async {
       if (barsShowing) Future.delayed(const Duration(seconds: 3), _hideSystemBars);
-    });
+    }));
     AppLifecycleListener(onResume: _hideSystemBars); // registers itself for the app's lifetime
   }
   await StartLog.step('the settings', () => ProfileStores.load(StoreLoad.first));
@@ -180,7 +180,7 @@ Future<void> _prepare() async {
     // The GPU-side texture cache is sized from the screen (~175 MB at 1440p), so the same
     // images were being evicted from VRAM and re-uploaded on every spotlight transition.
     if (isDesktopNative) {
-      SystemChannels.skia.invokeMethod<void>('Skia.setResourceCacheMaxBytes', 1024 << 20);
+      unawaited(SystemChannels.skia.invokeMethod<void>('Skia.setResourceCacheMaxBytes', 1024 << 20));
     }
   } else if (DevicePerformance.isReduced) {
     // a weak box (see above): upstream's figure for them
@@ -205,11 +205,11 @@ Future<void> _prepare() async {
       backgroundColor: VyseColors.bg,
       titleBarStyle: TitleBarStyle.hidden,
     );
-    windowManager.waitUntilReadyToShow(options, () async {
+    unawaited(windowManager.waitUntilReadyToShow(options, () async {
       await windowManager.show();
       await windowManager.focus();
       if (isMacNative) macFullScreen.value = await windowManager.isFullScreen();
-    });
+    }));
     if (isMacNative) windowManager.addListener(_MacFullScreenWatch());
     // (Windows and Linux: the window bar of pages without their own steps aside in full screen)
     if (hasCustomWindowButtons) windowManager.addListener(_FullScreenWatch());

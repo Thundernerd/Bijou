@@ -772,6 +772,7 @@ abstract final class PluginRepos {
       'plugins': [for (final p in kept) p.toJson()],
     }));
     _info[url] = info;
+    // ignore: unawaited_futures (drops a cached future; nothing to wait for)
     _listed.remove(url);
     _found.removeWhere((k, _) => k.startsWith('$url|'));
     return info;

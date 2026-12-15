@@ -454,9 +454,9 @@ class StreamOpener {
     final url = _playUrl;
     // Auto: Media3 was given the whole master, and its plugin carried on with mpv on it
     if (src.qualities.isEmpty && _variant == null && _variants.isNotEmpty && url == src.url) return _narrowForMpv(src, onReopen);
-    _proxy.fragmentedStart(url, 0).then((start) {
+    unawaited(_proxy.fragmentedStart(url, 0).then((start) {
       if (host.alive && url == _playUrl && start != null) _fragmented = true;
-    }, onError: (Object _) {});
+    }, onError: (Object _) {}));
   }
 
   /// mpv is never handed a master with several qualities (see [VariantChoice.start]), so the

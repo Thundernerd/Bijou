@@ -445,7 +445,7 @@ class _SourcesPageState extends State<SourcesPage> {
   Future<void> _play(AddonStream s) async {
     final t = _target;
     if (t == null) return;
-    HapticFeedback.selectionClick();
+    unawaited(HapticFeedback.selectionClick());
     if (s.notice) return _showNotice(s);
     if (!s.playable) return _openLink(s.external!);
     // P2P off: ask first, and start nothing unless allowed

@@ -350,6 +350,7 @@ class AnimeExtras {
             tmdbId: int.tryParse('${ids['themoviedb_id'] ?? ''}'),
           );
         } catch (_) {
+          // ignore: unawaited_futures (drops a cached future; nothing to wait for)
           _cache.remove(anilistId); // try again next time
           return const AnimeExtras();
         }

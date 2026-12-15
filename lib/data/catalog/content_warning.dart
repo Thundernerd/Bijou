@@ -56,6 +56,7 @@ class ContentWarning {
         final w = fromTmdb(j, tv: m.isTv);
         return w.isEmpty ? null : w;
       } catch (_) {
+        // ignore: unawaited_futures (drops a cached future; nothing to wait for)
         _cache.remove(key); // (try again next time)
         return null;
       }

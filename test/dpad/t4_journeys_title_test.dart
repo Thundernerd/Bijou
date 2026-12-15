@@ -1,5 +1,7 @@
 // T4: the path to a title, key by key. Home to a title to an episode to the list of sources;
 // searching; and every dialog on the way opened and closed with focus put back.
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -184,7 +186,7 @@ void main() {
       expect(from, contains('Continue watching'));
       final context = FocusManager.instance.primaryFocus!.context!;
       Object? result = 'open';
-      open(context).then((r) => result = r);
+      unawaited(open(context).then((r) => result = r));
       await Bed.settle(t, rounds: 4);
       expect(find.byType(dialog), findsOneWidget);
       expect(_materialFocus() ?? Bed.focused(), contains(first), reason: 'focus goes to its first sensible control');
@@ -219,7 +221,7 @@ void main() {
       await Bed.down(t, times: 2);
       final from = Bed.focused();
       bool? answer;
-      allowP2p(FocusManager.instance.primaryFocus!.context!).then((r) => answer = r);
+      unawaited(allowP2p(FocusManager.instance.primaryFocus!.context!).then((r) => answer = r));
       await Bed.settle(t, rounds: 4);
       expect(_materialFocus(), 'Cancel');
       await Bed.right(t);
@@ -239,7 +241,7 @@ void main() {
       await Bed.pumpShell(t);
       await Bed.down(t, times: 2);
       final from = Bed.focused();
-      showAccountSheet(FocusManager.instance.primaryFocus!.context!);
+      unawaited(showAccountSheet(FocusManager.instance.primaryFocus!.context!));
       await Bed.settle(t, rounds: 4);
       final box = FocusManager.instance.primaryFocus!;
       expect(box.context!.findAncestorStateOfType<EditableTextState>(), isNotNull, reason: 'the caret is in the first box');

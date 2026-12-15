@@ -82,6 +82,7 @@ class EpisodeStore {
       final j = await Tmdb.get('/tv/${show.id}/season/$n');
       return [for (final e in (j['episodes'] as List? ?? const [])) EpisodeInfo.fromJson(n, e as Map<String, dynamic>)];
     } catch (_) {
+      // ignore: unawaited_futures (drops a cached future; nothing to wait for)
       _seasons.remove(n); // try again next time
       rethrow;
     }

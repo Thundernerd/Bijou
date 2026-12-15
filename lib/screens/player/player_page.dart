@@ -1580,9 +1580,9 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     if (!_c.current(id)) return;
     _loadSubtitles(id, stream.subtitles);
     // (a download: the subtitle sites' too, for its title, after its own)
-    stream.moreSubtitles?.then((more) {
+    unawaited(stream.moreSubtitles?.then((more) {
       if (_c.current(id) && more.isNotEmpty) _loadSubtitles(id, [...stream.subtitles, ...more]);
-    });
+    }));
   }
 
   // ── a source picked from your addons ──
@@ -2027,9 +2027,9 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
       src = Addons.sourceOf(pick);
     }
     if (widget.anime == null && widget.media.tmdbKnown && !widget.media.isAddon && (!widget.media.isTv || ep != null)) {
-      fetchSegments(tmdbId: widget.media.id, season: ep?.season, episode: ep?.number).then((s) {
+      unawaited(fetchSegments(tmdbId: widget.media.id, season: ep?.season, episode: ep?.number).then((s) {
         if (mounted && id == _c.loadId) setState(() => _c.segments = s);
-      });
+      }));
     }
     setState(() {
       _c.sources = [src];

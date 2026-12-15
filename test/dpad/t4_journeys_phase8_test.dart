@@ -130,7 +130,7 @@ void main() {
     final unheard = <Object>[];
     var boxes = 0, count = 0;
     final done = Completer<void>();
-    runZonedGuarded(() async {
+    unawaited(runZonedGuarded(() async {
       await openSettings(t, 'Account');
       final connects = find.descendant(of: find.byType(ProfilePage), matching: find.text('Connect'));
       count = connects.evaluate().length;
@@ -169,7 +169,7 @@ void main() {
       } else if (!done.isCompleted) {
         done.completeError(e, stack);
       }
-    });
+    }));
     await done.future;
     debugPrint('tracker boxes opened: $boxes of $count; sign-ins that ended "cancelled": ${unheard.length}');
   }, variant: screen);

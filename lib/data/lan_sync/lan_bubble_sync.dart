@@ -2138,7 +2138,7 @@ class LanBubbleNode {
     } finally {
       _applyingRemote = false;
     }
-    _prefs?.remove('device.lan.profile.$profileId');
+    unawaited(_prefs?.remove('device.lan.profile.$profileId'));
   }
 
   Future<void> dispose() async {
