@@ -235,7 +235,7 @@ exports.getStream = async function (a) { return [{ server: 'S', link: 'https://c
     expect([for (final m in metas) '${m['id']} ${m['type']} ${m['name']} ${m['releaseInfo']}'], ['/dark-s1/ series Dark null', '/heat/ movie Heat 1995'],
         reason: 'its names without "Download" and the formats; a show told by its title');
     final genre = await executeScriptForTest('$runtime\n$code', {'filter': '', 'page': 1, 'genre': 'Action'}, helpers, entry: '__vegaCatalog');
-    expect(((genre['value'] as Map)['metas'] as List).single['id'], '/heat/', reason: "a genre: that genre's filter asked");
+    expect((((genre['value'] as Map)['metas'] as List).single as Map)['id'], '/heat/', reason: "a genre: that genre's filter asked");
 
     final details = await executeScriptForTest('$runtime\n$code', {'link': '/dark-s1/'}, helpers, entry: '__vegaMeta');
     expect(details['error'], isNull, reason: '${details['log']}');

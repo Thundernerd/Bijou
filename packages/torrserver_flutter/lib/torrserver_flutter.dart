@@ -1,4 +1,4 @@
-library torrserver_flutter;
+library;
 
 import 'dart:io';
 import 'src/torrserver_controller.dart';

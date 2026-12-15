@@ -150,7 +150,7 @@ class Debrid {
   /// A short line about the account the service returned (name, plan), for Settings.
   static String describe(Map<String, dynamic> user) {
     String? s(Object? v) => v == null || '$v'.isEmpty ? null : '$v';
-    final name = s(user['username']) ?? s(user['email']) ?? s(user['customer_id']) ?? s(user['pseudo']) ?? s(user['user']?['username']);
+    final name = s(user['username']) ?? s(user['email']) ?? s(user['customer_id']) ?? s(user['pseudo']) ?? s((user['user'] as Map?)?['username']);
     final premium = user['premium'] ?? user['isPremium'] ?? user['plan'] ?? user['premium_until'];
     final plan = premium == null || premium == false || premium == 0 ? null : 'Premium';
     return [name ?? 'Connected', ?plan].join(' · ');

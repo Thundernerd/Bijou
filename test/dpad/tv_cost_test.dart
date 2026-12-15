@@ -61,10 +61,10 @@ class PageReport {
     '   scene: ${scene.line}',
     '   pictures: $pictures built, ${fullSize.values.fold(0, (n, c) => n + c)} decoded at full size${fullSize.isEmpty ? '' : ' (${top(fullSize, 8)})'}',
     '   at rest: $restTickers ticking, $restFramesDrawn of 30 frames drew something${restPainters.isEmpty ? '' : ' ($restPainters)'}',
-    '   a press: ${framesPerStep.toStringAsFixed(1)} frames, ${rebuiltPerStep.toStringAsFixed(0)} widgets rebuilt, '
+    ('   a press: ${framesPerStep.toStringAsFixed(1)} frames, ${rebuiltPerStep.toStringAsFixed(0)} widgets rebuilt, '
         '${(repaintedPerFrame * 100).toStringAsFixed(0)}% of the screen painted per frame (worst ${(worstRepaint * 100).toStringAsFixed(0)}%), '
         '${paintedPerFrame.toStringAsFixed(0)} objects painted per frame, '
-        '${msPerStep.toStringAsFixed(1)} ms of Dart per press (worst frame ${worstMs.toStringAsFixed(1)} ms)',
+        '${msPerStep.toStringAsFixed(1)} ms of Dart per press (worst frame ${worstMs.toStringAsFixed(1)} ms)'),
     if (fills.isNotEmpty) '   biggest fills:\n      $fills',
     if (boundaries.isNotEmpty) '   layers recorded again (times): $boundaries',
     if (paintedIn.isNotEmpty) '   objects painted, by layer: $paintedIn',

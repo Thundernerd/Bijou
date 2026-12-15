@@ -601,9 +601,11 @@ Future<List<InternetAddress>> _serverAddresses(String host) async {
   final known = _bootstraps[host] ??= EncryptedDns.systemLookup(host).timeout(const Duration(seconds: 5));
   try {
     final at = [...(await known).where((a) => !_unspecified(a))];
+    // ignore: unawaited_futures (drops a cached future; nothing to wait for)
     if (at.isEmpty) _bootstraps.remove(host);
     return at;
   } catch (_) {
+    // ignore: unawaited_futures (drops a cached future; nothing to wait for)
     _bootstraps.remove(host);
     rethrow;
   }

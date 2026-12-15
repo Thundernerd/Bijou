@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -47,7 +49,7 @@ void main() {
       expect(_layerBar, findsOneWidget, reason: 'a page without a bar gets the layer\'s');
 
       // a dialog over it: the page under it still has its bar
-      showDialog<void>(context: nav.currentContext!, builder: (_) => const AlertDialog(content: Text('dialog')));
+      unawaited(showDialog<void>(context: nav.currentContext!, builder: (_) => const AlertDialog(content: Text('dialog'))));
       await t.pumpAndSettle();
       expect(_layerBar, findsOneWidget);
       nav.currentState!.pop();

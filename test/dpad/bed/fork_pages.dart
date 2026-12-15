@@ -1,6 +1,5 @@
 // The pages that came with WizardOfXerox's fork, opened the way a person gets to them, for
 // the look tests (look_fork_pages_*_test.dart) and the TV walk (t4_journeys_fork_pages_test).
-import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';

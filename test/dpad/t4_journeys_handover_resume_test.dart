@@ -20,7 +20,6 @@ import 'package:vyse_tv/screens/details/details_page.dart';
 import 'package:vyse_tv/screens/player/sources_page.dart';
 import 'package:vyse_tv/widgets/common.dart';
 
-import 'bed/fake_net.dart';
 import 'bed/phase6_pages.dart' show pressOn;
 import 'bed/phase8_pages.dart' show openSettings;
 import 'harness.dart';

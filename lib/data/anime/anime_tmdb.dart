@@ -211,6 +211,7 @@ abstract final class AnimeTmdb {
   static Future<List<TmdbSeason>> _seasons(int show) => _seasonsOf[show] ??= () async {
     final d = await _get('/tv/$show');
     if (d == null) {
+      // ignore: unawaited_futures (drops a cached future; nothing to wait for)
       _seasonsOf.remove(show);
       return const <TmdbSeason>[];
     }
@@ -223,6 +224,7 @@ abstract final class AnimeTmdb {
   static Future<List<TmdbEpisode>> _episodes(int show, int season) => _episodesOf['$show/$season'] ??= () async {
     final d = await _get('/tv/$show/season/$season');
     if (d == null) {
+      // ignore: unawaited_futures (drops a cached future; nothing to wait for)
       _episodesOf.remove('$show/$season');
       return const <TmdbEpisode>[];
     }

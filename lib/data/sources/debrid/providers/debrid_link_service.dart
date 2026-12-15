@@ -33,7 +33,7 @@ class DebridLinkService {
         headers: {'Authorization': 'Bearer $trimmed'},
       );
       if (res.statusCode == 200) {
-        final data = json.decode(res.body);
+        final data = json.decode(res.body) as Map<String, dynamic>;
         if (data['success'] == true) {
           return data['value'] as Map<String, dynamic>?;
         }

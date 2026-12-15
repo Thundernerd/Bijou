@@ -124,6 +124,7 @@ Future<DiscordPipe?> openDiscordPipe() async {
         return FileDiscordPipe(f);
       }
       if (FileSystemEntity.typeSync(path, followLinks: false) != FileSystemEntityType.unixDomainSock) continue;
+      // ignore: close_sinks (handed to the pipe, whose close() closes it)
       final s = await Socket.connect(InternetAddress(path, type: InternetAddressType.unix), 0, timeout: const Duration(seconds: 2));
       return SocketDiscordPipe(s);
     } catch (_) {

@@ -103,9 +103,9 @@ class RealDebridService {
     }
 
     // 3. Pick matching file
-    final picked = await DebridMediaMatcher.pickOrAsk<dynamic>(
+    final picked = await DebridMediaMatcher.pickOrAsk<Map<dynamic, dynamic>>(
       ask,
-      rdFiles,
+      rdFiles.cast(),
       fileIndex: fileIndex,
       filename: filename,
       season: season,
@@ -169,6 +169,7 @@ class RealDebridService {
       targetLink = links.first as String;
     } else {
       final selectedFiles = (info['files'] as List)
+          .cast<Map<dynamic, dynamic>>()
           .where((f) => (f['selected'] as int?) == 1)
           .toList();
       final idx = selectedFiles.indexWhere((f) => f['id'].toString() == pickedId);

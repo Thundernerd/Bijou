@@ -264,7 +264,7 @@ void main() {
     test('every link in it plays', () async {
       final links = [
         for (final f in Directory('${dir!.path}/stremio-static/stream').listSync(recursive: true).whereType<File>())
-          for (final s in (jsonDecode(f.readAsStringSync())['streams'] as List)) (s as Map)['url'] as String,
+          for (final s in ((jsonDecode(f.readAsStringSync()) as Map)['streams'] as List)) (s as Map)['url'] as String,
       ];
       expect(links, hasLength(18));
       for (final l in links) {

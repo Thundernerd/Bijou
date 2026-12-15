@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -923,7 +925,7 @@ class _Actions extends StatelessWidget {
               onTap: () async {
                 // a collection: its first film not watched to the end
                 if (films.isNotEmpty) {
-                  openPlayer(context, films.where((p) => !(WatchProgress.find(p)?.finished ?? false)).firstOrNull ?? films.first);
+                  unawaited(openPlayer(context, films.where((p) => !(WatchProgress.find(p)?.finished ?? false)).firstOrNull ?? films.first));
                   return;
                 }
                 // Shows otherwise start at episode 1 of the first real season (season 0 is usually
@@ -933,12 +935,12 @@ class _Actions extends StatelessWidget {
                 // (in a split other than TMDB's own: the first episode there)
                 final opening = at == null ? (await SeasonLayouts.of(media))?.order.firstOrNull : null;
                 if (!context.mounted) return;
-                openPlayer(
+                unawaited(openPlayer(
                   context,
                   media,
                   episode: media.isTv ? at ?? PlayerEpisode(season: opening?.$1 ?? first?.number ?? 1, number: opening?.$2 ?? 1) : null,
                   runtime: details?.runtime,
-                );
+                ));
               },
             );
           },
@@ -994,7 +996,7 @@ class _RandomEpisodeState extends State<_RandomEpisode> {
       return;
     }
     final (_, e) = pick;
-    openPlayer(context, media, episode: e.toPlayer());
+    unawaited(openPlayer(context, media, episode: e.toPlayer()));
   }
 
   // (round: a pill more would put the buttons on two lines on a TV, and Down from Play would no

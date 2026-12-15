@@ -76,8 +76,8 @@ class AniList {
     final n = plan.pages.length;
     return (
       query: 'query (\$page: Int$decl${[for (var i = 0; i < n; i++) ', \$g$i: [String]'].join()}) {'
-          '${[for (var i = 0; i < n; i++) ' p$i: Page(page: \$page, perPage: 30) { pageInfo { total hasNextPage }'
-              ' media(type: ANIME, genre_in: \$g$i$call) { $_card } }'].join()} }',
+          '${[for (var i = 0; i < n; i++) (' p$i: Page(page: \$page, perPage: 30) { pageInfo { total hasNextPage }'
+              ' media(type: ANIME, genre_in: \$g$i$call) { $_card } }')].join()} }',
       variables: {...vars, for (var i = 0; i < n; i++) 'g$i': plan.pages[i].toList()},
       pages: n,
     );
@@ -350,6 +350,7 @@ class AnimeExtras {
             tmdbId: int.tryParse('${ids['themoviedb_id'] ?? ''}'),
           );
         } catch (_) {
+          // ignore: unawaited_futures (drops a cached future; nothing to wait for)
           _cache.remove(anilistId); // try again next time
           return const AnimeExtras();
         }

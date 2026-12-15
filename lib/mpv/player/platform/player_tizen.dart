@@ -119,6 +119,7 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
   // ── what is open ──
 
   int? _id; // Samsung's player for what is open now
+  // ignore: cancel_subscriptions (_close cancels it, through a local it is moved to first)
   StreamSubscription<avplay.VideoEvent>? _events;
   int _sources = 0; // the id of the newest load; events of an older one are not for us
   bool _loaded = false; // the TV said `initialized` for the current load

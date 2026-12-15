@@ -273,7 +273,7 @@ class AccountSync {
   // ── live updates from other devices ──
 
   static Future<void> _subscribe() async {
-    _unsub?.call();
+    unawaited(_unsub?.call());
     _unsub = await _col.subscribe('*', (e) {
       final r = e.record;
       if (r == null || _user == null) return;

@@ -26,7 +26,7 @@ abstract final class SyncMemory {
     if (j is! Map) return null;
     try {
       final parts = [
-        for (final p in j['p'] as List) ((p[0] as num).toDouble(), (p[1] as num).toDouble(), (p[2] as num).toDouble()),
+        for (final p in (j['p'] as List).cast<List<dynamic>>()) ((p[0] as num).toDouble(), (p[1] as num).toDouble(), (p[2] as num).toDouble()),
       ];
       return parts.isEmpty ? null : (map: SyncMap(parts), by: '${j['by'] ?? 'an earlier sync'}');
     } catch (_) {
