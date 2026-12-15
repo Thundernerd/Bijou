@@ -1077,7 +1077,8 @@ jobs:
   # A pushed tag v<version>: the builds above, renamed for Bijou, on a GitHub release, with the
   # signed latest.json (and its .sig) that installed copies read at
   # https://github.com/<repository>/releases/latest/download/latest.json (server_config.example.dart).
-  # The notes are the tag's message (git tag -a v1.2.0 -m "What changed"). The list is signed
+  # The notes are written from what was merged since the release before (scripts/release_notes.py),
+  # with the tag's message, if it says more than "Bijou <version>", above them. The list is signed
   # with the UPDATE_SIGNING_KEY secret, the private half of the key in update_signature.dart.
   release:
     name: Release on GitHub
@@ -1088,6 +1089,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the whole history and the tags: the notes list what came since the last release
       - name: Check the tag is the app's version
         id: version
         env:
@@ -1101,8 +1104,11 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           # (checkout leaves an annotated tag as a plain one: fetched again for its message)
           git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
-          git tag -l --format='%(contents)' "$TAG" | sed '/^-----BEGIN PGP SIGNATURE-----/,$d' > notes.txt
-          if [ ! -s notes.txt ] || [ "$(git cat-file -t "$TAG")" != tag ]; then echo "Bijou $VERSION" > notes.txt; fi
+          INTRO=""
+          if [ "$(git cat-file -t "$TAG")" = tag ]; then
+            INTRO=$(git tag -l --format='%(contents)' "$TAG" | sed '/^-----BEGIN PGP SIGNATURE-----/,$d')
+          fi
+          python3 scripts/release_notes.py "$TAG" --intro "$INTRO" > notes.txt
           cat notes.txt
       - uses: actions/download-artifact@v4
         with:
