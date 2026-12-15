@@ -18,6 +18,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -521,8 +522,9 @@ abstract final class Bed {
 
   // ───────────────────────── Building ─────────────────────────
 
-  /// The app around [home], exactly as lib/main.dart builds it.
-  static Widget app(Widget home) => RepaintBoundary(key: frame, child: VyseApp(home: home));
+  /// The app around [home], exactly as lib/main.dart builds it (its ProviderScope too: a new
+  /// one for each test, so nothing a test fetched is there for the next).
+  static Widget app(Widget home) => RepaintBoundary(key: frame, child: ProviderScope(child: VyseApp(home: home)));
 
   /// The whole app from the shell down, on its first section (Home), loaded and at rest.
   static Future<void> pumpShell(WidgetTester t) async {
