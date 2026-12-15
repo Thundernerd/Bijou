@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -25,6 +24,7 @@ import '../../data/trackers/tracker_hub.dart';
 import '../../data/subtitles/subtitles.dart' as sub;
 import '../../mpv/mpv.dart' as pz;
 import 'player_episodes.dart';
+import 'stream_opener.dart';
 import 'player_page.dart' show PlayerEpisode;
 import 'subtitle_sync_panel.dart' show SyncCue;
 
@@ -139,10 +139,17 @@ class PlayerController extends ChangeNotifier {
   List<StreamSource> sources = [];
   bool loadingSources = true; // still looking for the first server that plays
   int source = 1; // index into [sources]
-  List<StreamVariant> variants = const []; // renditions of the current server; empty = just one
-  int? variant; // index into [variants]; null = Auto
-  String playUrl = ''; // upstream playlist being played: the source, or one of its variants
-  pz.Media? lastOpened; // what the player opened last (the sound is heard from it)
+
+  /// Opens the server playing and moves about in it: which quality, seeks, reopens, and where a
+  /// trimmed playlist begins in the film (stream_opener.dart).
+  late final stream = StreamOpener(
+    player,
+    engine: () => !notMpv ? OpenEngine.mpv : (tvPlayer ? OpenEngine.tv : (player.mpvCore ? OpenEngine.media3OnMpv : OpenEngine.media3)),
+  );
+  List<StreamVariant> get variants => stream.variants; // renditions of the current server; empty = just one
+  int? get variant => stream.variant; // index into [variants]; null = Auto
+  String get playUrl => stream.playUrl; // upstream playlist being played: the source, or one of its variants
+  pz.Media? get lastOpened => stream.lastOpened; // what the player opened last (the sound is heard from it)
 
   Duration? resumeAt; // where this film or episode was left last time
   Duration? resumeOverride; // switching source mid-video: carry on from here
@@ -155,23 +162,10 @@ class PlayerController extends ChangeNotifier {
   /// The newest load ([PlayerPage]'s `_loadAndPlay`): anything an older one started that
   /// answers late is dropped.
   int loadId = 0;
-  int openSeq = 0; // the newest open; an older one that finishes late is ignored
-
-  // fMP4 servers can't be seeked by mpv; they reopen a playlist trimmed at the target instead,
-  // and everything mpv reports is shifted by where that playlist starts.
-  bool fragmented = false;
-
-  String? timeline; // fMP4 played as a segment timeline (StreamProxy.timeline): seeks natively
-  double offset = 0;
-  // Opens of the same video at another spot still on their way. Counted, not a flag: a run of
-  // skips on an fMP4 stream could start a reopen while the one before was still opening, and the
-  // first to finish cleared the flag for both (the bar and the black veil then went by a file
-  // that was being replaced).
-  int reopens = 0;
+  int get openSeq => stream.openSeq; // the newest open; an older one that finishes late is ignored
 
   Duration? seekTarget; // where the bar stays until the player catches up
   DateTime seekAt = DateTime.now();
-  int seekSeq = 0;
 
   // ── the addon source playing, and the ones lined up behind it ──
   // "Autoplay the best source" (Settings → Playback) never plays anything by itself. You pick
@@ -194,25 +188,6 @@ class PlayerController extends ChangeNotifier {
     position.value = t;
   }
 
-  /// Whether [t] sits in the stretch mpv has cached around the playhead (up to ~3 min ahead,
-  /// some behind). Seeking there never touches the network, so fMP4 streams don't need a reopen.
-  Future<bool> cached(Duration t) async {
-    final mpv = player;
-    if (reopening) return false;
-    try {
-      final state = json.decode(await mpv.getProperty('demuxer-cache-state') ?? '');
-      final now = double.parse(await mpv.getProperty('time-pos') ?? '');
-      final at = t.inMilliseconds / 1000 - offset;
-      for (final r in (state['seekable-ranges'] as List? ?? const [])) {
-        final start = (r['start'] as num).toDouble();
-        final end = (r['end'] as num).toDouble();
-        // the range the playhead is in, with a margin so mpv never falls back to a real seek
-        if (now >= start && now <= end + 1 && at >= start + .5 && at <= end - 2) return true;
-      }
-    } catch (_) {}
-    return false;
-  }
-
   /// The quality playing: the picture's own size once it is showing (a server's label can
   /// promise more than it sends: a 1080p film was marked 4K, 2026-12-10), the server's labels
   /// until then.
@@ -226,85 +201,6 @@ class PlayerController extends ChangeNotifier {
 
   /// A master playlist offers "Auto"; separate per-quality streams don't.
   bool get hasAuto => sources.isNotEmpty && sources[source].qualities.isEmpty && variants.length > 1;
-
-  /// The highest quality: the first, unless this device's decoders may not take it.
-  StreamVariant get highest => variants.firstWhere((v) => !v.decoderDoubt, orElse: () => variants.first);
-
-  /// The quality Settings > Playback > Preferred quality asks for among [variants]: Best there is
-  /// (the tallest, or the highest bitrate when no sizes are given), or a height (that, or the
-  /// tallest below it; none below: the smallest). Null: Automatic, or nothing to choose from.
-  static int? preferredPick(List<StreamVariant> variants) {
-    final want = AppSettings.preferredQuality.value;
-    if (want == 'auto' || variants.length < 2) return null;
-    final sized = [for (var i = 0; i < variants.length; i++) if (variants[i].lines > 0) i];
-    if (want == 'best') {
-      if (sized.isEmpty) {
-        var top = 0;
-        for (var i = 1; i < variants.length; i++) {
-          if (variants[i].bandwidth > variants[top].bandwidth) top = i;
-        }
-        return top;
-      }
-      return sized.reduce((a, b) => variants[b].lines > variants[a].lines || (variants[b].lines == variants[a].lines && variants[b].bandwidth > variants[a].bandwidth) ? b : a);
-    }
-    final h = int.tryParse(want);
-    if (h == null || sized.isEmpty) return null;
-    int? best, smallest;
-    for (final i in sized) {
-      final l = variants[i].lines;
-      // (a 1920x800 film is "1080p": its width says so, see StreamVariant.lines)
-      if (l <= h && (best == null || l > variants[best].lines)) best = i;
-      if (smallest == null || l < variants[smallest].lines) smallest = i;
-    }
-    return best ?? smallest;
-  }
-
-  /// Where mpv starts on a master that has no 1080p (it is never given the whole master): the
-  /// best at or below 1080p, else the smallest; a master that gives no sizes, its highest
-  /// bitrate (what mpv took from the whole master).
-  static int mpvStart(List<StreamVariant> variants) {
-    int? best, smallest;
-    for (var i = 0; i < variants.length; i++) {
-      final l = variants[i].lines;
-      if (l <= 0) continue;
-      if (l <= 1080 && (best == null || l > variants[best].lines)) best = i;
-      if (smallest == null || l < variants[smallest].lines) smallest = i;
-    }
-    if (best != null) return best;
-    if (smallest != null) return smallest;
-    var top = 0;
-    for (var i = 1; i < variants.length; i++) {
-      if (variants[i].bandwidth > variants[top].bandwidth) top = i;
-    }
-    return top;
-  }
-
-  /// The quality to go to when the one playing is too big for this device's decoder: the best at
-  /// or below 1080p, else the next smaller one. [failedLines]: how tall the refused picture was,
-  /// when known (Auto). Null when there is nothing smaller, or the quality playing is no bigger
-  /// than 1080p.
-  int? stepDownTarget({int? failedLines}) {
-    if (variants.length < 2) return null;
-    final v = variant;
-    final now = failedLines != null && failedLines > 0 ? failedLines : (v != null && v < variants.length ? variants[v].lines : 0);
-    // (Auto, or a size not said: anything up to 1080p is smaller than what was refused)
-    final top = now > 0 ? now : 100000;
-    if (top <= 1080) return null;
-    int? best, next;
-    for (var i = 0; i < variants.length; i++) {
-      final l = variants[i].lines;
-      if (l <= 0 || l >= top || i == v) continue;
-      if (l <= 1080 && (best == null || l > variants[best].lines)) best = i;
-      if (next == null || l > variants[next].lines) next = i;
-    }
-    return best ?? next;
-  }
-
-  /// Everything plays through the local relay, which sends each host the headers it expects.
-  static bool isDashUrl(String url) {
-    final u = Uri.tryParse(url);
-    return u != null && (u.scheme == 'http' || u.scheme == 'https') && u.path.toLowerCase().endsWith('.mpd');
-  }
 
   /// The quality to keep to when swapping: the picture's own size once it showed, else what the
   /// source said.
@@ -341,13 +237,7 @@ class PlayerController extends ChangeNotifier {
     });
   }
 
-  /// Media3 seeks every kind of HLS stream itself, so nothing is trimmed or reopened for it
-  /// (until it hands a video to mpv: the page's `_handedToMpv`). An LG TV's player does too.
-  bool get nativeHlsSeek => notMpv && !player.mpvCore;
-
-  bool get reopening => reopens > 0;
-
-  Duration get offsetDur => Duration(milliseconds: (offset * 1000).round());
+  bool get reopening => stream.reopening;
 
   // ── tracks: the sound, and the subtitles (the menus' lists and what is on) ──
 
@@ -514,7 +404,7 @@ class PlayerController extends ChangeNotifier {
         }
       }
       SubLog.line('CHECK ($why): sid=${await get('sid')} sub-delay=${await get('sub-delay')} visible=${await get('sub-visibility')} '
-          'offset=${offset} yours=$subOffset · ${rows.isEmpty ? 'no subtitle tracks' : rows.join(' | ')}');
+          'offset=${stream.fileStart} yours=$subOffset · ${rows.isEmpty ? 'no subtitle tracks' : rows.join(' | ')}');
       if (embeddedSid != null) {
         if (await get('sid') != embeddedSid) {
           SubLog.line('  FIX: built-in #$embeddedSid was not on, selecting it');
