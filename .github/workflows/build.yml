@@ -19,6 +19,9 @@ name: Build
 #     [tvos-torrent] builds the torrent engine for it (the tvos-torrent job), which is then
 #     committed to packages/torrserver_flutter/binaries.
 #   * [tizen] builds the Samsung TV packages, likewise by its own name only (the tizen job).
+#   * A pushed tag v<version> (the version in pubspec.yaml): a release. Linux, macOS, iOS,
+#     Android and Windows are built, and the release job at the end puts them on a GitHub
+#     release with the signed latest.json the updater reads. See "Making a release" in README.md.
 #
 # On a private repository the macOS and iOS jobs use up build minutes ten times
 # faster than the Linux ones, and Windows twice as fast.
@@ -32,6 +35,7 @@ on:
         options: [all, linux, linux-x64, linux-arm64, macos, ios, android, windows, webos, tvos, tvos-torrent, tvos-start, tizen]
   push:
     branches: [main]
+    tags: ['v[0-9]*']
 
 env:
   FLUTTER_VERSION: 3.47.1
@@ -56,11 +60,15 @@ jobs:
       - id: pick
         env:
           EVENT: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
           PLATFORM: ${{ inputs.platform }}
           MESSAGE: ${{ github.event.head_commit.message }}
         run: |
           if [ "$EVENT" = "workflow_dispatch" ]; then
             pick="$PLATFORM"
+          elif [ "$REF_TYPE" = "tag" ]; then
+            # a release: everything the release job puts on GitHub
+            pick="linux macos ios android windows"
           else
             pick=$(printf '%s' "$MESSAGE" | grep -oE '\[(all|linux|linux-x64|linux-arm64|macos|ios|android|windows|webos|tvos|tvos-torrent|tvos-start|tizen)\]' | tr -d '[]' | tr '\n' ' ' || true)
           fi
@@ -126,20 +134,20 @@ jobs:
       - name: Fetch libmpv (mpv-build)
         run: python3 scripts/fetch_linux_libmpv.py --dest libmpv-prefix
 
-      # The real server settings (the account server, the update addresses) are not in the
-      # repository: they come from the SERVER_CONFIG secret (lib/data/server_config.dart in
-      # base64). A build without them would have no accounts and could never be updated, so it
-      # stops instead.
+      # The server settings (the account server, the update addresses): the SERVER_CONFIG secret
+      # (lib/data/server_config.dart in base64) when there is one, else the repository's
+      # server_config.example.dart (no built-in account server, each device picks its own;
+      # updates from this repository's GitHub releases).
       - name: Write the server settings
         shell: bash
         env:
           SERVER_CONFIG: ${{ secrets.SERVER_CONFIG }}
         run: |
-          if [ -z "$SERVER_CONFIG" ]; then
-            echo "::error::No SERVER_CONFIG secret: this build would have no accounts and no updater."
-            exit 1
+          if [ -n "$SERVER_CONFIG" ]; then
+            printf '%s' "$SERVER_CONFIG" | base64 -d > lib/data/server_config.dart
+          else
+            cp lib/data/server_config.example.dart lib/data/server_config.dart
           fi
-          printf '%s' "$SERVER_CONFIG" | base64 -d > lib/data/server_config.dart
           grep -q updateListAddresses lib/data/server_config.dart
       - run: flutter pub get
 
@@ -309,20 +317,20 @@ jobs:
         run: |
           git submodule update --init --depth 1 third_party/whisper.cpp
           bash packages/vyse_whisper/tool/build_apple.sh macos packages/vyse_whisper/darwin/VyseWhisper.xcframework
-      # The real server settings (the account server, the update addresses) are not in the
-      # repository: they come from the SERVER_CONFIG secret (lib/data/server_config.dart in
-      # base64). A build without them would have no accounts and could never be updated, so it
-      # stops instead.
+      # The server settings (the account server, the update addresses): the SERVER_CONFIG secret
+      # (lib/data/server_config.dart in base64) when there is one, else the repository's
+      # server_config.example.dart (no built-in account server, each device picks its own;
+      # updates from this repository's GitHub releases).
       - name: Write the server settings
         shell: bash
         env:
           SERVER_CONFIG: ${{ secrets.SERVER_CONFIG }}
         run: |
-          if [ -z "$SERVER_CONFIG" ]; then
-            echo "::error::No SERVER_CONFIG secret: this build would have no accounts and no updater."
-            exit 1
+          if [ -n "$SERVER_CONFIG" ]; then
+            printf '%s' "$SERVER_CONFIG" | base64 -d > lib/data/server_config.dart
+          else
+            cp lib/data/server_config.example.dart lib/data/server_config.dart
           fi
-          printf '%s' "$SERVER_CONFIG" | base64 -d > lib/data/server_config.dart
           grep -q updateListAddresses lib/data/server_config.dart
       - run: flutter pub get
       # flutter build passes -skipPackageUpdates, so MPVKit has to be fetched first.
@@ -428,20 +436,20 @@ jobs:
         run: |
           git submodule update --init --depth 1 third_party/whisper.cpp
           bash packages/vyse_whisper/tool/build_apple.sh ios packages/vyse_whisper/darwin/VyseWhisper.xcframework
-      # The real server settings (the account server, the update addresses) are not in the
-      # repository: they come from the SERVER_CONFIG secret (lib/data/server_config.dart in
-      # base64). A build without them would have no accounts and could never be updated, so it
-      # stops instead.
+      # The server settings (the account server, the update addresses): the SERVER_CONFIG secret
+      # (lib/data/server_config.dart in base64) when there is one, else the repository's
+      # server_config.example.dart (no built-in account server, each device picks its own;
+      # updates from this repository's GitHub releases).
       - name: Write the server settings
         shell: bash
         env:
           SERVER_CONFIG: ${{ secrets.SERVER_CONFIG }}
         run: |
-          if [ -z "$SERVER_CONFIG" ]; then
-            echo "::error::No SERVER_CONFIG secret: this build would have no accounts and no updater."
-            exit 1
+          if [ -n "$SERVER_CONFIG" ]; then
+            printf '%s' "$SERVER_CONFIG" | base64 -d > lib/data/server_config.dart
+          else
+            cp lib/data/server_config.example.dart lib/data/server_config.dart
           fi
-          printf '%s' "$SERVER_CONFIG" | base64 -d > lib/data/server_config.dart
           grep -q updateListAddresses lib/data/server_config.dart
       - run: flutter pub get
       - name: Resolve Swift packages (MPVKit)
@@ -485,22 +493,48 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
-      # The real server settings (the account server, the update addresses) are not in the
-      # repository: they come from the SERVER_CONFIG secret (lib/data/server_config.dart in
-      # base64). A build without them would have no accounts and could never be updated, so it
-      # stops instead.
+      # The server settings (the account server, the update addresses): the SERVER_CONFIG secret
+      # (lib/data/server_config.dart in base64) when there is one, else the repository's
+      # server_config.example.dart (no built-in account server, each device picks its own;
+      # updates from this repository's GitHub releases).
       - name: Write the server settings
         shell: bash
         env:
           SERVER_CONFIG: ${{ secrets.SERVER_CONFIG }}
         run: |
-          if [ -z "$SERVER_CONFIG" ]; then
-            echo "::error::No SERVER_CONFIG secret: this build would have no accounts and no updater."
-            exit 1
+          if [ -n "$SERVER_CONFIG" ]; then
+            printf '%s' "$SERVER_CONFIG" | base64 -d > lib/data/server_config.dart
+          else
+            cp lib/data/server_config.example.dart lib/data/server_config.dart
           fi
-          printf '%s' "$SERVER_CONFIG" | base64 -d > lib/data/server_config.dart
           grep -q updateListAddresses lib/data/server_config.dart
       - run: flutter pub get
+      # The release key (android/app/build.gradle.kts). A release must have it: Android only
+      # installs an update signed with the same key as the copy it replaces. Other builds without
+      # it are signed with the debug key.
+      - name: Write the Android release key
+        shell: bash
+        env:
+          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE" ]; then
+            if [ "${{ github.ref_type }}" = tag ]; then
+              echo "::error::No ANDROID_KEYSTORE secret: a release must be signed with the release key."
+              exit 1
+            fi
+            echo "::warning::No ANDROID_KEYSTORE secret: signed with the debug key."
+            exit 0
+          fi
+          printf '%s' "$ANDROID_KEYSTORE" | base64 -d > android/release.jks
+          {
+            echo "storeFile=release.jks"
+            echo "storePassword=$ANDROID_KEYSTORE_PASSWORD"
+            echo "keyAlias=$ANDROID_KEY_ALIAS"
+            echo "keyPassword=${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}"
+          } > android/key.properties
       - run: flutter build apk --release --split-per-abi
       # whisper.cpp (speech to words, for automatic subtitle sync): the bridge's functions exported
       # by libvysetv_llama.so, where the app's Dart looks (lib/data/subtitles/whisper_sync.dart).
@@ -554,20 +588,20 @@ jobs:
         run: |
           flutter precache --windows
           ./windows/tool/install-patched-engine.ps1
-      # The real server settings (the account server, the update addresses) are not in the
-      # repository: they come from the SERVER_CONFIG secret (lib/data/server_config.dart in
-      # base64). A build without them would have no accounts and could never be updated, so it
-      # stops instead.
+      # The server settings (the account server, the update addresses): the SERVER_CONFIG secret
+      # (lib/data/server_config.dart in base64) when there is one, else the repository's
+      # server_config.example.dart (no built-in account server, each device picks its own;
+      # updates from this repository's GitHub releases).
       - name: Write the server settings
         shell: bash
         env:
           SERVER_CONFIG: ${{ secrets.SERVER_CONFIG }}
         run: |
-          if [ -z "$SERVER_CONFIG" ]; then
-            echo "::error::No SERVER_CONFIG secret: this build would have no accounts and no updater."
-            exit 1
+          if [ -n "$SERVER_CONFIG" ]; then
+            printf '%s' "$SERVER_CONFIG" | base64 -d > lib/data/server_config.dart
+          else
+            cp lib/data/server_config.example.dart lib/data/server_config.dart
           fi
-          printf '%s' "$SERVER_CONFIG" | base64 -d > lib/data/server_config.dart
           grep -q updateListAddresses lib/data/server_config.dart
       - run: flutter pub get
       - run: flutter build windows --release
@@ -576,6 +610,22 @@ jobs:
           name: vysetv-windows-x64
           path: build/windows/x64/runner/Release
           retention-days: 2 # a private repository has 500 MB for these
+      # A release: the zip and the installer (scripts/make_release.py), for the release job
+      - name: Make the zip and the installer
+        if: ${{ github.ref_type == 'tag' }}
+        shell: pwsh
+        run: |
+          if (-not (Get-Command ISCC -ErrorAction SilentlyContinue) -and -not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+          }
+          python scripts/make_release.py --skip-android --out dist
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        if: ${{ github.ref_type == 'tag' }}
+        with:
+          name: vysetv-windows-release
+          path: dist/*
+          retention-days: 2
 
   # LG webOS: the TV package (.ipk). Not run on a TV yet (webos/README.md), so it is built only
   # when asked for by name, [webos], and is not part of [all].
@@ -599,20 +649,20 @@ jobs:
             echo "::error::LG's webOS NDK is under the LG SDK License Agreement. Read it (github.com/lg-flutter-webos/ndk), and if you accept it set the repository variable LG_NDK_LICENSE to: accepted"
             exit 1
           fi
-      # The real server settings (the account server, the update addresses) are not in the
-      # repository: they come from the SERVER_CONFIG secret (lib/data/server_config.dart in
-      # base64). A build without them would have no accounts and could never be updated, so it
-      # stops instead.
+      # The server settings (the account server, the update addresses): the SERVER_CONFIG secret
+      # (lib/data/server_config.dart in base64) when there is one, else the repository's
+      # server_config.example.dart (no built-in account server, each device picks its own;
+      # updates from this repository's GitHub releases).
       - name: Write the server settings
         shell: bash
         env:
           SERVER_CONFIG: ${{ secrets.SERVER_CONFIG }}
         run: |
-          if [ -z "$SERVER_CONFIG" ]; then
-            echo "::error::No SERVER_CONFIG secret: this build would have no accounts and no updater."
-            exit 1
+          if [ -n "$SERVER_CONFIG" ]; then
+            printf '%s' "$SERVER_CONFIG" | base64 -d > lib/data/server_config.dart
+          else
+            cp lib/data/server_config.example.dart lib/data/server_config.dart
           fi
-          printf '%s' "$SERVER_CONFIG" | base64 -d > lib/data/server_config.dart
           grep -q updateListAddresses lib/data/server_config.dart
       - name: LG's Flutter SDK, webOS CLI and NDK
         run: bash tool/webos/setup.sh --accept-lg-ndk-license
@@ -691,19 +741,20 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
-      # The real server settings (the account server, the update addresses) are not in the
-      # repository: they come from the SERVER_CONFIG secret (lib/data/server_config.dart in
-      # base64). A build without them would have no accounts, so it stops instead.
+      # The server settings (the account server, the update addresses): the SERVER_CONFIG secret
+      # (lib/data/server_config.dart in base64) when there is one, else the repository's
+      # server_config.example.dart (no built-in account server, each device picks its own;
+      # updates from this repository's GitHub releases).
       - name: Write the server settings
         shell: bash
         env:
           SERVER_CONFIG: ${{ secrets.SERVER_CONFIG }}
         run: |
-          if [ -z "$SERVER_CONFIG" ]; then
-            echo "::error::No SERVER_CONFIG secret: this build would have no accounts."
-            exit 1
+          if [ -n "$SERVER_CONFIG" ]; then
+            printf '%s' "$SERVER_CONFIG" | base64 -d > lib/data/server_config.dart
+          else
+            cp lib/data/server_config.example.dart lib/data/server_config.dart
           fi
-          printf '%s' "$SERVER_CONFIG" | base64 -d > lib/data/server_config.dart
           grep -q updateListAddresses lib/data/server_config.dart
       - run: flutter pub get
       # The project and the plugin copies in it are made by scripts; what is committed must be
@@ -838,11 +889,11 @@ jobs:
         env:
           SERVER_CONFIG: ${{ secrets.SERVER_CONFIG }}
         run: |
-          if [ -z "$SERVER_CONFIG" ]; then
-            echo "::error::No SERVER_CONFIG secret: this build would have no accounts."
-            exit 1
+          if [ -n "$SERVER_CONFIG" ]; then
+            printf '%s' "$SERVER_CONFIG" | base64 -d > lib/data/server_config.dart
+          else
+            cp lib/data/server_config.example.dart lib/data/server_config.dart
           fi
-          printf '%s' "$SERVER_CONFIG" | base64 -d > lib/data/server_config.dart
           grep -q updateListAddresses lib/data/server_config.dart
       - run: flutter pub get
       # (the committed engine library is for the device: the simulator's is built here, from the
@@ -1056,19 +1107,20 @@ jobs:
             echo "::error::The Tizen SDK is under the Tizen SDK licence. Read it (developer.tizen.org), and if you accept it set the repository variable TIZEN_SDK_LICENSE to: accepted"
             exit 1
           fi
-      # The real server settings (the account server, the update addresses) are not in the
-      # repository: they come from the SERVER_CONFIG secret (lib/data/server_config.dart in
-      # base64). A build without them would have no accounts, so it stops instead.
+      # The server settings (the account server, the update addresses): the SERVER_CONFIG secret
+      # (lib/data/server_config.dart in base64) when there is one, else the repository's
+      # server_config.example.dart (no built-in account server, each device picks its own;
+      # updates from this repository's GitHub releases).
       - name: Write the server settings
         shell: bash
         env:
           SERVER_CONFIG: ${{ secrets.SERVER_CONFIG }}
         run: |
-          if [ -z "$SERVER_CONFIG" ]; then
-            echo "::error::No SERVER_CONFIG secret: this build would have no accounts."
-            exit 1
+          if [ -n "$SERVER_CONFIG" ]; then
+            printf '%s' "$SERVER_CONFIG" | base64 -d > lib/data/server_config.dart
+          else
+            cp lib/data/server_config.example.dart lib/data/server_config.dart
           fi
-          printf '%s' "$SERVER_CONFIG" | base64 -d > lib/data/server_config.dart
           grep -q updateListAddresses lib/data/server_config.dart
       # (the app's Tizen side is C#: a Samsung TV takes no C++ app)
       - uses: actions/setup-dotnet@v4
@@ -1102,3 +1154,85 @@ jobs:
           path: build/tizen/*.tpk
           if-no-files-found: ignore
           retention-days: 2 # a private repository has 500 MB for these
+
+  # A pushed tag v<version>: the builds above, renamed for Bijou, on a GitHub release, with the
+  # signed latest.json (and its .sig) that installed copies read at
+  # https://github.com/<repository>/releases/latest/download/latest.json (server_config.example.dart).
+  # The notes are the tag's message (git tag -a v1.2.0 -m "What changed"). The list is signed
+  # with the UPDATE_SIGNING_KEY secret, the private half of the key in update_signature.dart.
+  release:
+    name: Release on GitHub
+    needs: [plan, linux, macos, ios, android, windows]
+    if: ${{ github.ref_type == 'tag' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the tag is the app's version
+        id: version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          VERSION=$(sed -n 's/^version: *\([^+ ]*\).*/\1/p' pubspec.yaml | head -1)
+          if [ "$TAG" != "v$VERSION" ]; then
+            echo "::error::The tag is $TAG but pubspec.yaml says $VERSION: tag v$VERSION, or change the version first."
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          # (checkout leaves an annotated tag as a plain one: fetched again for its message)
+          git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
+          git tag -l --format='%(contents)' "$TAG" | sed '/^-----BEGIN PGP SIGNATURE-----/,$d' > notes.txt
+          if [ ! -s notes.txt ] || [ "$(git cat-file -t "$TAG")" != tag ]; then echo "Bijou $VERSION" > notes.txt; fi
+          cat notes.txt
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Gather the files
+        run: |
+          mkdir dist
+          take() { [ -s "$1" ] || { echo "::error::Missing: $1"; exit 1; }; cp "$1" "dist/$2"; }
+          take artifacts/vysetv-android/app-arm64-v8a-release.apk Bijou-Android-arm64.apk
+          take artifacts/vysetv-android/app-armeabi-v7a-release.apk Bijou-Android-armv7.apk
+          take artifacts/vysetv-android/app-x86_64-release.apk Bijou-Android-x86_64.apk
+          take artifacts/vysetv-windows-release/VyseTV-Setup.exe Bijou-Windows-Setup.exe
+          take artifacts/vysetv-windows-release/VyseTV-Windows.zip Bijou-Windows.zip
+          take artifacts/vysetv-linux-x64-appimage/VyseTV-x86_64.AppImage Bijou-x86_64.AppImage
+          take artifacts/vysetv-linux-arm64-appimage/VyseTV-aarch64.AppImage Bijou-aarch64.AppImage
+          take artifacts/vysetv-macos/VyseTV-macos.dmg Bijou-macOS.dmg
+          take artifacts/vysetv-ios-unsigned/VyseTV-unsigned.ipa Bijou-iOS-unsigned.ipa
+          ls -l dist
+      - name: Write and sign latest.json
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ -z "$UPDATE_SIGNING_KEY" ]; then
+            echo "::error::No UPDATE_SIGNING_KEY secret: installed copies would not believe the update list."
+            exit 1
+          fi
+          umask 077
+          printf '%s\n' "$UPDATE_SIGNING_KEY" > "$RUNNER_TEMP/update-signing-key.pem"
+          base="https://github.com/$REPO/releases/download/$TAG"
+          python3 scripts/make_update.py "$VERSION" --notes-file notes.txt \
+            --page "https://github.com/$REPO/releases/tag/$TAG" \
+            --key "$RUNNER_TEMP/update-signing-key.pem" --out dist \
+            --file android-arm64-v8a dist/Bijou-Android-arm64.apk "$base/Bijou-Android-arm64.apk" \
+            --file android-armeabi-v7a dist/Bijou-Android-armv7.apk "$base/Bijou-Android-armv7.apk" \
+            --file android-x86_64 dist/Bijou-Android-x86_64.apk "$base/Bijou-Android-x86_64.apk" \
+            --file windows-x64-setup dist/Bijou-Windows-Setup.exe "$base/Bijou-Windows-Setup.exe" \
+            --file windows-x64 dist/Bijou-Windows.zip "$base/Bijou-Windows.zip" \
+            --file linux-x64 dist/Bijou-x86_64.AppImage "$base/Bijou-x86_64.AppImage" \
+            --file linux-arm64 dist/Bijou-aarch64.AppImage "$base/Bijou-aarch64.AppImage" \
+            --file macos dist/Bijou-macOS.dmg "$base/Bijou-macOS.dmg" \
+            --file ios dist/Bijou-iOS-unsigned.ipa "$base/Bijou-iOS-unsigned.ipa"
+          rm -f "$RUNNER_TEMP/update-signing-key.pem"
+          cat dist/latest.json
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" dist/* --verify-tag --title "Bijou $VERSION" --notes-file notes.txt

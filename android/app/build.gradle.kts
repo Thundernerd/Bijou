@@ -1,3 +1,4 @@
+import java.util.Properties
 import java.util.UUID
 
 plugins {
@@ -288,6 +289,14 @@ val downloadLibdovi = tasks.register("downloadLibdovi") {
 }
 // ── end player ──
 
+// The release key: android/key.properties (storeFile, storePassword, keyAlias, keyPassword), never
+// in the repository. CI writes it from the ANDROID_KEYSTORE secrets. Without it a release build is
+// signed with the debug key, which is fine for trying it out but can't update an installed copy:
+// Android only installs an update signed with the same key as the copy it replaces.
+val releaseKey = rootProject.file("key.properties").takeIf { it.isFile }?.let { f ->
+    Properties().apply { f.inputStream().use { load(it) } }
+}
+
 android {
     namespace = "com.vyse.vyse_tv"
     compileSdk = flutter.compileSdkVersion
@@ -353,11 +362,20 @@ android {
         }
     }
 
+    signingConfigs {
+        if (releaseKey != null) {
+            create("release") {
+                storeFile = rootProject.file(releaseKey.getProperty("storeFile"))
+                storePassword = releaseKey.getProperty("storePassword")
+                keyAlias = releaseKey.getProperty("keyAlias")
+                keyPassword = releaseKey.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (releaseKey != null) "release" else "debug")
         }
     }
 }
