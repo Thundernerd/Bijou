@@ -10,6 +10,30 @@
 include: package:flutter_lints/flutter.yaml
 
 analyzer:
+  language:
+    # A `dynamic` value is no longer passed where a typed one is expected without an explicit `as`.
+    strict-casts: true
+
+  # The rules below are raised to warnings so that CI, which runs `flutter analyze --no-fatal-infos`,
+  # fails on them. Infos stay informational: there are a couple of hundred `deprecated_member_use`
+  # infos (the material.dart import) that are not this file's business, so turning on
+  # --fatal-infos instead would fail every build.
+  errors:
+    # Bugs: futures, BuildContext after an await, subscriptions and sinks left open, dynamic calls.
+    unawaited_futures: warning
+    use_build_context_synchronously: warning
+    cancel_subscriptions: warning
+    close_sinks: warning
+    avoid_dynamic_calls: warning
+    avoid_void_async: warning
+    no_adjacent_strings_in_list: warning
+    unnecessary_statements: warning
+    test_types_in_equals: warning
+    throw_in_finally: warning
+    always_declare_return_types: warning
+    # Leftovers, mostly from splitting big files. (unused_import is a warning already.)
+    unnecessary_import: warning
+
   exclude:
     - build/**
     - android/**
@@ -36,6 +60,19 @@ linter:
     # parameter is written the long way (`Foo({int a = 0}) : _a = a`). The newer Dart every other
     # platform builds with would ask for `this._a` there, which the older one cannot compile.
     prefer_initializing_formals: false
+    # Futures nobody waits for. Where that is on purpose, say so with `unawaited(...)`.
+    unawaited_futures: true
+    cancel_subscriptions: true
+    close_sinks: true
+    # Calls on `dynamic` (mostly decoded JSON): cast to a typed shape first.
+    avoid_dynamic_calls: true
+    avoid_void_async: true
+    # Two strings next to each other in a list are one string: almost always a missing comma.
+    no_adjacent_strings_in_list: true
+    unnecessary_statements: true
+    test_types_in_equals: true
+    throw_in_finally: true
+    always_declare_return_types: true
     # avoid_print: false  # Uncomment to disable the `avoid_print` rule
     # prefer_single_quotes: true  # Uncomment to enable the `prefer_single_quotes` rule
 
