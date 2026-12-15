@@ -2,7 +2,6 @@
 
 import '../../../data/sources/addons.dart';
 import '../../../data/sources/torrents.dart';
-import '../../../core/platform/tizen_tv.dart';
 import '../../../data/playback/playback_report.dart';
 import '../../../data/playback/player_engine.dart';
 import '../../player/player_info.dart' show showReportCard;
@@ -54,8 +53,7 @@ class PlaybackTab extends StatelessWidget {
           if (_C.autoPip.available) CatalogueRow(_C.autoPip),
           if (_C.preferExternalPlayer.available) CatalogueRow(_C.preferExternalPlayer),
           if (_C.externalPlayerName.available) CatalogueRow(_C.externalPlayerName),
-          // (a Samsung TV: what it can't play as it is goes through the converter in the app)
-          if (TizenTv.isTv) CatalogueRow(_C.tvConverter),
+          if (_C.tvConverter.available) CatalogueRow(_C.tvConverter),
           CatalogueRow(_C.autoplayBest),
           CatalogueRow(_C.autoSourceSwap),
           CatalogueRow(_C.hideCamStreams),

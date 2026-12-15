@@ -83,6 +83,11 @@ void main() {
       }
     });
 
+    test('Convert films for the TV is in a section a Samsung TV shows', () {
+      expect(C.tvConverter.section, CatalogueSection.playback);
+      expect(C.tvConverter.section.available, isTrue, reason: 'not hidden with Sound and picture on LG and Samsung TVs');
+    });
+
     test('ranges say their values the way both pages did', () {
       expect(C.subtitleLift.label(0), 'Edge');
       expect(C.subtitleLift.label(12), '12%');

@@ -407,6 +407,16 @@ abstract final class SettingsCatalogue {
     },
     when: () => _externalOffered,
   );
+  // (a Samsung TV: what it can't play as it is goes through the converter in the app. In
+  // Playback, where the TV shows it: Sound and picture is hidden on LG and Samsung TVs)
+  static final tvConverter = ToggleEntry.of(
+    _playback,
+    AppSettings.tvConverter,
+    'Convert films for the TV',
+    sub: "Film files play the way this TV plays best. Sound it can't play (DTS, TrueHD) becomes Dolby Digital. "
+        'Off: files go to the TV as they are',
+    when: () => TizenTv.isTv,
+  );
   static final p2pStreaming = ToggleEntry.of(
     _playback,
     AppSettings.p2pStreaming,
@@ -616,14 +626,6 @@ abstract final class SettingsCatalogue {
     "Switch to mpv when Media3 can't play",
     sub: 'mpv carries on from the same spot. Off: the video is said not to play, and you pick another source',
     when: () => _m3,
-  );
-  static final tvConverter = ToggleEntry.of(
-    _player,
-    AppSettings.tvConverter,
-    'Convert films for the TV',
-    sub: "Film files play the way this TV plays best. Sound it can't play (DTS, TrueHD) becomes Dolby Digital. "
-        'Off: files go to the TV as they are',
-    when: () => TizenTv.isTv,
   );
   static final videoDecoding = ChoiceEntry<String>(
     _player,
@@ -1249,6 +1251,7 @@ abstract final class SettingsCatalogue {
     hideCamStreams,
     preferExternalPlayer,
     externalPlayerName,
+    tvConverter,
     p2pStreaming,
     preferredQuality,
     audioLanguage,
@@ -1275,7 +1278,6 @@ abstract final class SettingsCatalogue {
     // Sound and picture
     engine,
     mpvHandOver,
-    tvConverter,
     videoDecoding,
     avoidSoftwareAv1,
     audioDelay,
