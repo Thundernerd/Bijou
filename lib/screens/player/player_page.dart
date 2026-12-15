@@ -1251,7 +1251,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     if (!mounted) return err == null;
     if (err == null) {
       _externalLaunched = true;
-      showToast(context, Text('Playing in ${chosen.name} · VyseTV paused', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)), icon: Icons.open_in_new_rounded);
+      showToast(context, Text('Playing in ${chosen.name} · Bijou paused', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)), icon: Icons.open_in_new_rounded);
       return true;
     }
     showToast(context, Text(err, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)), icon: Icons.error_outline_rounded);
@@ -1932,7 +1932,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     }
     showToast(
       context,
-      Text(err ?? 'Playing in ${p.name} · VyseTV is paused', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+      Text(err ?? 'Playing in ${p.name} · Bijou is paused', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
       icon: err == null ? Icons.open_in_new_rounded : Icons.error_outline_rounded,
     );
   }
@@ -5678,11 +5678,11 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
           if (_canCopyLink)
             MenuRow(
               title: 'Copy link',
-              detail: _linkIsLocal ? 'Plays on this device only, while VyseTV stays open' : 'The stream address, to paste into another app',
+              detail: _linkIsLocal ? 'Plays on this device only, while Bijou stays open' : 'The stream address, to paste into another app',
               onTap: _copyLink,
             ),
           for (final p in _externals)
-            MenuRow(title: 'Open in ${p.name}', detail: 'From where you are · VyseTV pauses', chevron: true, onTap: () => _openExternal(p)),
+            MenuRow(title: 'Open in ${p.name}', detail: 'From where you are · Bijou pauses', chevron: true, onTap: () => _openExternal(p)),
         ]),
         ('THIS VIDEO', [
           MenuRow(

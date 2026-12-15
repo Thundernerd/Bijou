@@ -117,7 +117,7 @@ String browsingLine(String section, {bool settings = false}) {
     'list' => 'Browsing My List',
     'downloads' => 'Browsing Downloads',
     'history' => 'Browsing History',
-    _ => 'Browsing VyseTV',
+    _ => 'Browsing Bijou',
   };
 }
 
@@ -183,18 +183,18 @@ Map<String, dynamic> _activity({
     'timestamps': ?timestamps,
     'assets': big == null
         // (no picture of its own: the icon, still with its text)
-        ? {'large_image': VyseDiscord.icon, 'large_text': fitDiscordText(imageText) ?? 'VyseTV', 'large_url': VyseDiscord.site}
+        ? {'large_image': VyseDiscord.icon, 'large_text': fitDiscordText(imageText) ?? 'Bijou', 'large_url': VyseDiscord.site}
         : {
             'large_image': big,
             'large_text': ?fitDiscordText(imageText),
             'large_url': ?_url(imageUrl),
             'small_image': VyseDiscord.icon,
-            'small_text': 'VyseTV',
+            'small_text': 'Bijou',
             'small_url': VyseDiscord.site,
           },
     'buttons': [
-      {'label': 'Get VyseTV', 'url': VyseDiscord.site},
-      {'label': 'Join the VyseTV Discord', 'url': VyseDiscord.invite},
+      {'label': 'Get Bijou', 'url': VyseDiscord.site},
+      {'label': 'Join the Bijou Discord', 'url': VyseDiscord.invite},
     ],
   };
   return a;

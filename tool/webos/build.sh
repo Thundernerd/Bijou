@@ -144,7 +144,7 @@ if [ -n "$TV" ]; then
   if [ -n "$MAJOR" ] && [ "$MAJOR" -lt 11 ]; then PICK="$OLDER"; fi
   echo "   the TV's webOS (its sdkVersion): ${MAJOR:-not said}; installing $(basename "$PICK")"
   ares-install -d "$TV" "$PICK"
-  echo "Installed. Start it from the TV's app list, or: ares-launch -d $TV com.vyse.vysetv"
+  echo "Installed. Start it from the TV's app list, or: ares-launch -d $TV net.tnrd.bijou"
 else
   echo "To put one on a TV in Developer Mode: ares-install -d <tv> <the .ipk>"
   echo "  webOS 26:        $OUT"

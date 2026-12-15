@@ -96,8 +96,8 @@ def release_server():
 #
 # They are written beside latest.json when the release has files for those TVs, and published
 # with it. Unsigned: each tool checks the file it fetches against the hash given here.
-TVOS_BUNDLE = 'com.vyse.vyseTv'  # tool/tvos/make_project.py
-WEBOS_ID = 'com.vyse.vysetv'  # webos/meta/appinfo.json
+TVOS_BUNDLE = 'net.tnrd.bijou'  # tool/tvos/make_project.py
+WEBOS_ID = 'net.tnrd.bijou'  # webos/meta/appinfo.json
 
 
 def icon_url():

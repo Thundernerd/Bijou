@@ -531,7 +531,7 @@ void main() {
     final wide = await Bed.overflows(() async {
       await Bed.ok(t);
       expect(find.byType(SourcesPage), findsOneWidget);
-      expect(find.text('Opens in VyseTV'), findsOneWidget, reason: "Shelfmark's link to the collection");
+      expect(find.text('Opens in Bijou'), findsOneWidget, reason: "Shelfmark's link to the collection");
       expect(find.text('Opens on YouTube'), findsOneWidget);
       // (a web page on a TV is a QR code to open on a phone: its browser, where it has one, is no
       // place to read a page)
@@ -543,7 +543,7 @@ void main() {
 
       // OK on the link: the collection's page, in VyseTV, in the tab beside the rail like any
       // page (the sources screen, which covers the tabs, closes for it)
-      await Bed.focus(t, control('Opens in VyseTV'));
+      await Bed.focus(t, control('Opens in Bijou'));
       await Bed.ok(t);
       expect(find.byType(SourcesPage), findsNothing);
       final page = find.byType(DetailsPage).last;

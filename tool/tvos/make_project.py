@@ -26,7 +26,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 TVOS = REPO / 'tvos'
-BUNDLE_ID = 'com.vyse.vyseTv'
+BUNDLE_ID = 'net.tnrd.bijou'
 # (17: every Apple TV that ran tvOS 15 runs 17.)
 DEPLOYMENT = '17.0'
 

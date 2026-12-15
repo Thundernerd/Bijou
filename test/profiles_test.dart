@@ -103,7 +103,7 @@ void main() {
     expect(prefs.getString('tmdb.cache'), 'my cache', reason: '1.0.8 had taken it away with the profile');
   });
 
-  test('five at most; the one in use stays; removing all but one leaves plain VyseTV', () async {
+  test('five at most; the one in use stays; removing all but one leaves plain Bijou', () async {
     SharedPreferences.setMockInitialValues({});
     await Profiles.prepare();
     for (var i = 0; i < 4; i++) {

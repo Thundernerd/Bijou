@@ -24,7 +24,7 @@ abstract final class TizenTv {
   static bool get isTv => debugIs ?? _build;
 
   /// The package's id (tizen/tizen-manifest.xml).
-  static const packageId = 'com.vyse.vysetv';
+  static const packageId = 'net.tnrd.bijou';
 
   /// Which of the Samsung packages this is: the Tizen version it was built for (6.0, 6.5 or
   /// 10.0; tool/tizen/build.sh says it with --dart-define=VYSE_TIZEN_API). Updates name the

@@ -22,7 +22,7 @@ abstract final class StallLog {
     if (kIsWeb || _clock != null || !(Platform.isWindows || Platform.isLinux || Platform.isMacOS)) return;
     _file = File(path);
     _trim();
-    _note('VyseTV started');
+    _note('Bijou started');
     final clock = _clock = Stopwatch()..start();
     Timer.periodic(_tick, (_) {
       final now = clock.elapsedMilliseconds;

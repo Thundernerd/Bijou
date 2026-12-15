@@ -955,7 +955,7 @@ jobs:
           tail -n 300 "$OUT/stderr.log" 2>/dev/null || true
           echo "== what the system logged for it"
           xcrun simctl spawn "$UDID" log show --start "$started" --style compact \
-            --predicate 'process == "Runner" OR eventMessage CONTAINS[c] "com.vyse.vyseTv"' > "$OUT/system.log" 2>&1 || true
+            --predicate 'process == "Runner" OR eventMessage CONTAINS[c] "net.tnrd.bijou"' > "$OUT/system.log" 2>&1 || true
           grep -v -E 'BKS|RunningBoard|FrontBoard' "$OUT/system.log" | tail -n 300 || true
           echo "== crash reports"
           mkdir -p "$OUT/crashes"

@@ -14,7 +14,7 @@
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <uses-feature android:name="android.hardware.microphone" android:required="false"/>
     <application
-        android:label="VyseTV"
+        android:label="Bijou"
         android:allowBackup="false"
         android:name="${applicationName}"
         android:usesCleartextTraffic="true"
@@ -48,7 +48,7 @@
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
-                <data android:scheme="vysetv"/>
+                <data android:scheme="bijou"/>
             </intent-filter>
         </activity>
         <!-- The updater's downloaded APK, readable by the installer only -->

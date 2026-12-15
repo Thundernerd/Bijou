@@ -28,7 +28,7 @@ class TraktLimitException extends TrackerSkipException {
 class TraktTracker {
   static const _api = 'https://api.trakt.tv';
   static const _auth = 'https://auth.trakt.tv';
-  static String get _ua => 'VyseTV/${TrackerKeys.appVersion}';
+  static String get _ua => 'Bijou/${TrackerKeys.appVersion}';
 
   static Map<String, String> _headers([String? token]) => {
     'Content-Type': 'application/json',
@@ -44,7 +44,7 @@ class TraktTracker {
   static Future<DeviceCode> deviceCode() async {
     final r = await _post('$_auth/oauth/device/code', {'client_id': TrackerKeys.traktClientId});
     final j = _json(r);
-    if (r.statusCode == 403) throw const TrackerAuthException("Trakt isn't accepting VyseTV's app right now");
+    if (r.statusCode == 403) throw const TrackerAuthException("Trakt isn't accepting Bijou's app right now");
     if (r.statusCode != 200 || j is! Map || j['device_code'] is! String) throw TrackerRetryException("Trakt didn't give a code (HTTP ${r.statusCode})");
     return DeviceCode(
       deviceCode: j['device_code'] as String,
@@ -381,7 +381,7 @@ class TraktTracker {
   }
 
   /// Why Trakt last asked VyseTV to wait.
-  static String _waitWhy = 'Trakt asked VyseTV to wait';
+  static String _waitWhy = 'Trakt asked Bijou to wait';
 
   static void _block(Duration d, String why) {
     traktGate.blockFor(d);
@@ -552,7 +552,7 @@ class TraktTracker {
         if (_json(r) == null && r.body.trimLeft().startsWith('<')) {
           throw const TrackerRetryException('Trakt is checking the connection', after: Duration(minutes: 5));
         }
-        const why = "Trakt isn't accepting VyseTV right now";
+        const why = "Trakt isn't accepting Bijou right now";
         _block(const Duration(hours: 1), why);
         throw const TrackerRetryException(why, after: Duration(hours: 1));
       case 404:

@@ -346,7 +346,7 @@ class Downloads extends ChangeNotifier {
     }
 
     if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
-      final d = await make(getDownloadsDirectory, sub: 'VyseTV');
+      final d = await make(getDownloadsDirectory, sub: 'Bijou');
       if (d != null) return d;
     }
     if (Platform.isAndroid) {

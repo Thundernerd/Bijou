@@ -9,7 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/data/updates/updater.dart';
 
 void main() {
-  test('a lingering old VyseTV is ended, the files are copied, and everything is cleaned up', () async {
+  test('a lingering old Bijou is ended, the files are copied, and everything is cleaned up', () async {
     final root = Directory.systemTemp.createTempSync('vyse_update_');
     addTearDown(() {
       try {
@@ -17,14 +17,14 @@ void main() {
       } catch (_) {}
     });
     String at(String name) => '${root.path}${Platform.pathSeparator}$name';
-    final src = Directory(at('unpacked${Platform.pathSeparator}VyseTV'))..createSync(recursive: true);
+    final src = Directory(at('unpacked${Platform.pathSeparator}Bijou'))..createSync(recursive: true);
     final dst = Directory(at('app'))..createSync();
     File('${dst.path}\\data.txt').writeAsStringSync('old');
     File('${src.path}\\data.txt').writeAsStringSync('new');
     File('${src.path}\\added.txt').writeAsStringSync('added');
     // (the program started afterwards: Windows' rundll32, which does nothing and ends at once)
     File('${Platform.environment['SystemRoot']}\\System32\\rundll32.exe').copySync('${src.path}\\fake_vyse.exe');
-    final zip = File(at('VyseTV.zip'))..writeAsStringSync('zip');
+    final zip = File(at('Bijou.zip'))..writeAsStringSync('zip');
 
     // the old VyseTV, which never closes by itself
     final old = await Process.start('${Platform.environment['SystemRoot']}\\System32\\ping.exe', ['-n', '300', '127.0.0.1']);
@@ -49,7 +49,7 @@ void main() {
     final took = DateTime.now().difference(started);
     // ignore: avoid_print
     print('done in ${took.inMilliseconds / 1000} s: old ended $oldGone, copied ${File('${dst.path}\\added.txt').existsSync()}, script gone ${!script.existsSync()}');
-    expect(oldGone, isTrue, reason: 'the old VyseTV is ended');
+    expect(oldGone, isTrue, reason: 'the old Bijou is ended');
     expect(took, lessThan(const Duration(seconds: 30)), reason: 'within the ten tries, not a minute');
     expect(File('${dst.path}\\data.txt').readAsStringSync(), 'new', reason: 'the new files over the old');
     expect(File('${dst.path}\\added.txt').existsSync(), isTrue);

@@ -1,23 +1,17 @@
-<p align="center"><img src="assets/brand/vysetv_mark.png" width="104" alt="VyseTV"></p>
-
-<h1 align="center">VyseTV</h1>
+<h1 align="center">Bijou</h1>
 
 <p align="center">
-  Everything you watch, in one app.<br>
-  Movies, shows and anime.
+  Debrid streaming for movies, TV and anime.
 </p>
 
 <p align="center">
-  <a href="https://vysetv.cc/">Website</a> ·
-  <a href="https://gitlab.com/ayman707-ux/vysetvdownloads/-/releases/permalink/latest">Downloads</a> ·
-  <a href="https://discord.gg/4y9bnav8hx">Discord</a>
-</p>
-
-<p align="center">
-  <a href="https://gitlab.com/ayman707-ux/vysetvdownloads/-/releases/permalink/latest"><img alt="Latest version" src="https://img.shields.io/gitlab/v/release/ayman707-ux%2Fvysetvdownloads?label=version&color=ffa53a"></a>
   <a href="LICENSE"><img alt="Licence: GPL-3.0" src="https://img.shields.io/badge/licence-GPL--3.0-ffa53a"></a>
-  <a href="https://discord.gg/4y9bnav8hx"><img alt="Discord" src="https://img.shields.io/badge/Discord-join-ffa53a"></a>
 </p>
+
+> Bijou is a fork of [VyseTV](https://vysetv.cc/) that keeps only debrid streaming for movies, TV and anime.
+> It is not affiliated with VyseTV. Its downloads, Discord and account server are not for Bijou, so please
+> don't ask the VyseTV author for help with it. The rest of this README is VyseTV's and describes
+> the upstream app.
 
 <p align="center"><img src="branding/screenshots/home.webp" alt="VyseTV's home screen" width="100%"></p>
 

@@ -1,10 +1,10 @@
 {
-    "id": "com.vyse.vysetv",
+    "id": "net.tnrd.bijou",
     "version": "1.0.3",
-    "vendor": "VyseTV",
+    "vendor": "Bijou",
     "type": "native",
     "main": "vysetv",
-    "title": "VyseTV",
+    "title": "Bijou",
     "icon": "icon.png",
     "largeIcon": "largeIcon.png",
     "iconColor": "#07070f",

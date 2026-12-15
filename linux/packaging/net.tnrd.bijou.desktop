@@ -1,10 +1,10 @@
 [Desktop Entry]
 Type=Application
-Name=VyseTV
+Name=Bijou
 Comment=Films, shows and anime
 Exec=vyse_tv
 Icon=vysetv
 Terminal=false
 Categories=AudioVideo;Video;Player;
 Keywords=movies;shows;anime;tv;streaming;video;
-StartupWMClass=com.vyse.vyse_tv
+StartupWMClass=net.tnrd.bijou

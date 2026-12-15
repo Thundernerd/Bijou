@@ -31,7 +31,7 @@ class SimklRefusedException extends TrackerSkipException {
 /// every six hours) once you've imported: never on a timer.
 class SimklTracker {
   static const _api = 'https://api.simkl.com';
-  static String get _ua => 'VyseTV/${TrackerKeys.appVersion} (${Platform.operatingSystem})';
+  static String get _ua => 'Bijou/${TrackerKeys.appVersion} (${Platform.operatingSystem})';
 
   /// What's left of the user's daily allowance, from the last response (null: not known yet).
   static int? remaining;
@@ -85,7 +85,7 @@ class SimklTracker {
       if (r.statusCode == 200 && j is Map && j['access_token'] is String) {
         // without media:write Simkl silently hands out a read-only token
         if (!'${j['scope'] ?? ''}'.split(' ').contains('media:write')) {
-          throw const TrackerAuthException("Simkl only allowed reading. Connect again and allow VyseTV to update your lists.");
+          throw const TrackerAuthException("Simkl only allowed reading. Connect again and allow Bijou to update your lists.");
         }
         final t = _token(j);
         final name = await _userName(t).catchError((Object _) => '');
@@ -548,7 +548,7 @@ class SimklTracker {
   }
 
   /// Why Simkl last asked VyseTV to wait.
-  static String _waitWhy = 'Simkl asked VyseTV to wait';
+  static String _waitWhy = 'Simkl asked Bijou to wait';
 
   static void _block(Duration d, String why) {
     simklGate.blockFor(d);
@@ -656,7 +656,7 @@ class SimklTracker {
     }
     if (code == 412) {
       // the app itself is being held back: stop for an hour
-      const why = 'Simkl is refusing VyseTV for now';
+      const why = 'Simkl is refusing Bijou for now';
       _block(const Duration(hours: 1), why);
       throw const TrackerRetryException(why, after: Duration(hours: 1));
     }

@@ -74,7 +74,7 @@ void main() {
       'Playback': ['Subtitles'],
       'Sources': ['Addons', 'Debrid'],
       'Devices & backup': ['LAN Sync', 'Backup & Restore'],
-      'About': ['About VyseTV', 'Danger zone'],
+      'About': ['About Bijou', 'Danger zone'],
     };
     for (final MapEntry(key: tab, value: names) in parts.entries) {
       await pressOn(t, find.descendant(of: find.byType(ProfilePage), matching: find.widgetWithText(Pressable, tab)).first);

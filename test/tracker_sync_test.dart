@@ -297,7 +297,7 @@ void main() {
       };
     });
 
-    test('played through to the credits (85%): counted, though short of VyseTV\'s own 95%', () {
+    test('played through to the credits (85%): counted, though short of Bijou\'s own 95%', () {
       final owner = Object(), ref = filmRef(9001);
       play(owner, ref, 0, .79);
       expect(queuedAsWatched(ref), isFalse);

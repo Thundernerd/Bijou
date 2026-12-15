@@ -16,8 +16,8 @@ One build makes two packages. Both are for a TV in Developer Mode.
 
 | Package | For | How far it got |
 |---|---|---|
-| `com.vyse.vysetv_<version>_arm.ipk` | webOS 26 ("Re:New") and newer | One tester reports it working |
-| `com.vyse.vysetv_<version>_arm_older-webos.ipk` | webOS 4 to webOS 25: sets from 2018 on | Never run on a TV |
+| `net.tnrd.bijou_<version>_arm.ipk` | webOS 26 ("Re:New") and newer | One tester reports it working |
+| `net.tnrd.bijou_<version>_arm_older-webos.ipk` | webOS 4 to webOS 25: sets from 2018 on | Never run on a TV |
 
 webOS 3 and older (2017 sets and before) can run neither: too much of what LG's embedder calls
 is missing from those TVs' own libraries.
@@ -43,7 +43,7 @@ static or "Not Programmed". It is not a fault of how it was installed, and insta
 changes nothing. To see the TV say so itself:
 
 ```bash
-ares-novacom --device <tv> --run "/media/developer/apps/usr/palm/applications/com.vyse.vysetv/vysetv"
+ares-novacom --device <tv> --run "/media/developer/apps/usr/palm/applications/net.tnrd.bijou/vysetv"
 ```
 
 answers with a line like `version 'GLIBC_2.38' not found`. (The web inspector, `ares-inspect`
@@ -150,14 +150,14 @@ whether LG's media library loads with every name it uses, which SDL it was given
 call answered, what the player then says, and the memory the app holds at each step. To read it from the PC:
 
 ```bash
-ares-novacom --device <tv> --run "cat /media/developer/apps/usr/palm/applications/com.vyse.vysetv/appdata/vysetv-start.log"
+ares-novacom --device <tv> --run "cat /media/developer/apps/usr/palm/applications/net.tnrd.bijou/appdata/vysetv-start.log"
 ```
 
 If there is no such file, the program did not get as far as its first line. Running it by hand
 shows why:
 
 ```bash
-ares-novacom --device <tv> --run "/media/developer/apps/usr/palm/applications/com.vyse.vysetv/vysetv"
+ares-novacom --device <tv> --run "/media/developer/apps/usr/palm/applications/net.tnrd.bijou/vysetv"
 ```
 
 **What was checked without a TV.**
@@ -218,8 +218,8 @@ Then, for each build:
 tool/webos/build.sh
 ```
 
-The two packages come out in `build/webos/`: `com.vyse.vysetv_<version>_arm.ipk` and
-`com.vyse.vysetv_<version>_arm_older-webos.ipk`.
+The two packages come out in `build/webos/`: `net.tnrd.bijou_<version>_arm.ipk` and
+`net.tnrd.bijou_<version>_arm_older-webos.ipk`.
 
 Without a Linux machine: a push to GitHub whose message has `[webos]` builds the same two
 there (the `webos` job in `.github/workflows/build.yml`) and keeps them as the run's artifact
@@ -255,7 +255,7 @@ which runs on Linux.
    npm install -g @webos-tools/cli@3.2.6   # on Windows too; needs Node.js 20 or newer
    ares-setup-device          # add the TV: its address, port 9922, user "prisoner"
    ares-novacom --device <tv> --getkey   # asks for the passphrase the Developer Mode app shows
-   ares-install --device <tv> build/webos/com.vyse.vysetv_<version>_arm.ipk
+   ares-install --device <tv> build/webos/net.tnrd.bijou_<version>_arm.ipk
    ```
 
    (on a TV older than webOS 26, the `..._older-webos.ipk` one: see "Which TVs"), or build and
