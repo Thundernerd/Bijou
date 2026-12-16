@@ -616,6 +616,14 @@ DnsReply? parseDnsReply(Uint8List m) {
   }
 }
 
+Object? responseJsonOrNull(http.Response r) {
+  try {
+    return json.decode(r.body);
+  } catch (_) {
+    return null;
+  }
+}
+
 /// Big answers are decoded on another isolate: on TVs the interface stalled for each (D-pad lag).
 Future<Object?> decodeJsonBytes(Uint8List bytes) {
   if (bytes.length < (PlatformDetector.isTV() ? 32 : 96) * 1024) return Future.value(_utf8Json.convert(bytes));
