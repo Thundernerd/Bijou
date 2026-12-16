@@ -6,15 +6,15 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../core/theme.dart';
-import '../../core/tv_theme.dart';
 import '../../data/account/account_sync.dart' show SyncSource;
 import '../../data/account/settings_backup.dart';
 import '../../data/lan_sync/lan_bubble_sync.dart';
 import '../../dpad/dpad_traversal.dart' show DpadRail, DpadStart;
 import '../../widgets/common.dart';
-import '../../widgets/m3.dart';
 import '../../widgets/section_chrome.dart' show FilterChipPill;
-import '../../widgets/tv.dart' show TvButton;
+import 'panel_kit.dart';
+
+part 'backup_dialogs.dart';
 
 class BackupSettingsView extends StatefulWidget {
   const BackupSettingsView({
@@ -380,11 +380,11 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _BackupSection(
+        PanelSection(
           title: 'Export Backup',
           subtitle: 'Your setup, lists and preferences in one .json file, to keep or to move to another device.',
           children: [
-            _BackupRow(
+            PanelRow(
               title: 'What goes in',
               subtitle: '${_exportScopes.length} of ${VyseBackupScopes.all.length} parts, picked one by one at the foot of this page',
               below: DpadRail(
@@ -414,30 +414,30 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
                 ),
               ),
             ),
-            _BackupRow(
+            PanelRow(
               title: 'Save or send it',
               subtitle: _folderPath.isEmpty ? 'To a file here, the clipboard, or another device through its browser.' : 'Saved in $_folderPath',
               below: Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  _BackupButton(
+                  PanelButton(
                     label: 'Save Backup',
                     icon: Icons.save_alt_rounded,
                     primary: true,
                     onTap: _busy ? null : () => unawaited(_saveBackupFile()),
                   ),
-                  _BackupButton(
+                  PanelButton(
                     label: 'Save As...',
                     icon: Icons.drive_file_rename_outline_rounded,
                     onTap: _busy ? null : () => unawaited(_saveBackupFile(askCustomPath: true)),
                   ),
-                  _BackupButton(
+                  PanelButton(
                     label: 'Copy JSON',
                     icon: Icons.copy_all_rounded,
                     onTap: _busy ? null : () => unawaited(_copyBackupJson()),
                   ),
-                  _BackupButton(
+                  PanelButton(
                     label: 'Browser QR',
                     icon: Icons.qr_code_2_rounded,
                     onTap: _busy ? null : () => unawaited(_openWebBridge()),
@@ -447,28 +447,28 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
             ),
           ],
         ),
-        _BackupSection(
+        PanelSection(
           title: 'Import & Restore',
           subtitle: 'You see what a backup holds before anything changes, and a safety backup of this device is saved first.',
           children: [
-            _BackupRow(
+            PanelRow(
               title: 'Restore from somewhere else',
               subtitle: 'A .json file, JSON on the clipboard, or a file sent from a phone or computer\'s browser.',
               below: Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  _BackupButton(
+                  PanelButton(
                     label: 'Paste JSON',
                     icon: Icons.content_paste_go_rounded,
                     onTap: _busy ? null : () => unawaited(_pasteJsonImport()),
                   ),
-                  _BackupButton(
+                  PanelButton(
                     label: 'Open File',
                     icon: Icons.folder_open_rounded,
                     onTap: _busy ? null : () => unawaited(_importFromFilePath()),
                   ),
-                  _BackupButton(
+                  PanelButton(
                     label: 'Receive QR',
                     icon: Icons.upload_file_rounded,
                     onTap: _busy ? null : () => unawaited(_openWebBridge()),
@@ -477,29 +477,29 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
               ),
             ),
             if (_loadingFiles)
-              const _BackupRow(title: 'Looking for backups…', subtitle: 'In the Bijou Backups and Downloads folders.')
+              const PanelRow(title: 'Looking for backups…', subtitle: 'In the Bijou Backups and Downloads folders.')
             else if (_files.isEmpty)
-              _BackupRow(
+              PanelRow(
                 title: 'No backups on this device yet',
                 subtitle: 'Press Save Backup above, or put a Bijou .json backup in $_folderPath.',
-                trailing: _BackupButton(
+                trailing: PanelButton(
                   label: 'Refresh',
                   icon: Icons.refresh_rounded,
                   onTap: () => unawaited(_refreshFiles()),
                 ),
               )
             else ...[
-              _BackupRow(
+              PanelRow(
                 title: 'Backups on this device (${_files.length})',
                 subtitle: 'Restore shows what one holds, then merges it or replaces what is here.',
-                trailing: _BackupButton(
+                trailing: PanelButton(
                   label: 'Refresh',
                   icon: Icons.refresh_rounded,
                   onTap: () => unawaited(_refreshFiles()),
                 ),
               ),
               for (final f in _files)
-                _BackupRow(
+                PanelRow(
                   title: f.fileName,
                   subtitle:
                       '${_formatReadableDate(f.preview.exportedAt)} · ${f.preview.deviceName} · ${f.preview.totalItems} items · ${(f.sizeBytes / 1024).toStringAsFixed(1)} KB'
@@ -509,18 +509,18 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
                     spacing: 8,
                     runSpacing: 8,
                     children: [
-                      _BackupButton(
+                      PanelButton(
                         label: 'Restore...',
                         icon: Icons.restore_rounded,
                         primary: true,
                         onTap: _busy ? null : () => unawaited(_restoreSavedFile(f)),
                       ),
-                      _BackupButton(
+                      PanelButton(
                         label: 'Copy JSON',
                         icon: Icons.copy_rounded,
                         onTap: _busy ? null : () => unawaited(_copySavedFile(f)),
                       ),
-                      _BackupButton(
+                      PanelButton(
                         label: 'Delete',
                         icon: Icons.delete_outline_rounded,
                         onTap: _busy ? null : () => unawaited(_deleteSavedFile(f)),
@@ -531,15 +531,15 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
             ],
           ],
         ),
-        _BackupSection(
+        PanelSection(
           title: 'The parts of a backup',
           subtitle: 'Which lists, settings and keys go into the backups you save or send.',
           children: [
             for (final scope in VyseBackupScopes.all)
-              _BackupRow(
+              PanelRow(
                 title: scope.isCredential ? '${scope.title} (Sensitive)' : scope.title,
                 subtitle: scope.subtitle,
-                trailing: _BackupSwitch(
+                trailing: PanelSwitch(
                   value: _exportScopes.contains(scope.id),
                   onChanged: (on) => setState(() {
                     if (on) {
@@ -555,431 +555,6 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
       ],
     );
   }
-}
-
-class _ImportDecision {
-  const _ImportDecision({
-    required this.scopes,
-    required this.replaceExisting,
-    required this.createSafetySnapshot,
-  });
-
-  final Set<String> scopes;
-  final bool replaceExisting;
-  final bool createSafetySnapshot;
-}
-
-class _ImportPreviewDialog extends StatefulWidget {
-  const _ImportPreviewDialog({
-    required this.doc,
-    required this.preview,
-    required this.sourceLabel,
-  });
-
-  final VyseBackupDocument doc;
-  final VyseBackupPreview preview;
-  final String sourceLabel;
-
-  @override
-  State<_ImportPreviewDialog> createState() => _ImportPreviewDialogState();
-}
-
-class _ImportPreviewDialogState extends State<_ImportPreviewDialog> {
-  late final Set<String> _selected = Set<String>.from(widget.preview.availableScopes);
-  bool _replaceExisting = false;
-  bool _createSafetySnapshot = true;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = widget.preview;
-    return Dialog(
-      backgroundColor: VyseColors.surface,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-      insetPadding: const EdgeInsets.all(20),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 560, maxHeight: 680),
-        child: Padding(
-          padding: const EdgeInsets.all(22),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Review Backup Before Restoring', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 6),
-              Text(
-                'From ${p.deviceName} (${p.platform}) · Profile: ${p.profileName} · ${_formatReadableDate(p.exportedAt)}',
-                style: TextStyle(fontSize: 13, color: VyseColors.textDim),
-              ),
-              Text(
-                'Source: ${widget.sourceLabel}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12, color: VyseColors.textSoft),
-              ),
-              if (p.containsCredentials) ...[
-                const SizedBox(height: 10),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: VyseColors.accent.withValues(alpha: .14),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: VyseColors.accent.withValues(alpha: .4)),
-                  ),
-                  child: const Text(
-                    'This backup includes API keys. Uncheck "API Keys" below if you want to skip restoring keys.',
-                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
-                  ),
-                ),
-              ],
-              const SizedBox(height: 12),
-              Flexible(
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      for (final scopeId in VyseBackupScopes.all.map((e) => e.id).where(p.availableScopes.contains))
-                        _CheckRow(
-                          title: VyseBackupScopes.titleFor(scopeId),
-                          subtitle: '${p.scopeCounts[scopeId] ?? 0} item${(p.scopeCounts[scopeId] ?? 0) == 1 ? '' : 's'}',
-                          value: _selected.contains(scopeId),
-                          onChanged: (v) => setState(() {
-                            if (v) {
-                              _selected.add(scopeId);
-                            } else {
-                              _selected.remove(scopeId);
-                            }
-                          }),
-                        ),
-                      Divider(height: 18, color: VyseColors.stroke),
-                      _CheckRow(
-                        title: 'Replace what is here',
-                        subtitle: 'Off: merged with what this device has. On: what this backup lacks is removed from the lists picked above.',
-                        value: _replaceExisting,
-                        onChanged: (v) => setState(() => _replaceExisting = v),
-                      ),
-                      _CheckRow(
-                        title: 'Save a safety backup first',
-                        subtitle: 'A dated snapshot of this device, to go back to.',
-                        value: _createSafetySnapshot,
-                        onChanged: (v) => setState(() => _createSafetySnapshot = v),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 14),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  PillButton(
-                    label: 'Cancel',
-                    icon: Icons.close_rounded,
-                    onTap: () => Navigator.of(context).pop(),
-                  ),
-                  const SizedBox(width: 10),
-                  DpadStart(
-                    child: PillButton(
-                      label: 'Restore (${_selected.length})',
-                      icon: Icons.restore_rounded,
-                      primary: true,
-                      onTap: _selected.isEmpty
-                          ? () {}
-                          : () => Navigator.of(context).pop(
-                                _ImportDecision(
-                                  scopes: Set<String>.from(_selected),
-                                  replaceExisting: _replaceExisting,
-                                  createSafetySnapshot: _createSafetySnapshot,
-                                ),
-                              ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _WebBridgeDialog extends StatelessWidget {
-  const _WebBridgeDialog({required this.session, required this.preview});
-
-  final BackupWebBridgeSession session;
-  final VyseBackupPreview preview;
-
-  @override
-  Widget build(BuildContext context) => Dialog(
-    backgroundColor: VyseColors.surface,
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-    insetPadding: const EdgeInsets.all(24),
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 660),
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: LayoutBuilder(
-          builder: (_, box) {
-            final wide = box.maxWidth >= 460;
-            final qr = Container(
-              width: 180,
-              height: 180,
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
-              child: QrImageView(
-                data: session.url,
-                errorCorrectionLevel: QrErrorCorrectLevel.M,
-                padding: EdgeInsets.zero,
-                backgroundColor: Colors.white,
-              ),
-            );
-            final info = Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('Browser Backup & Restore', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-                const SizedBox(height: 8),
-                Text(
-                  'Scan this QR code or open the address in any browser on the same Wi-Fi/LAN to download this backup (${preview.totalItems} items) or upload a .json backup file to this device.',
-                  style: TextStyle(fontSize: 13.5, color: VyseColors.textDim, height: 1.4),
-                ),
-                const SizedBox(height: 12),
-                SelectableText(
-                  session.url,
-                  style: TextStyle(fontSize: 12.5, color: VyseColors.textSoft, fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 16),
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  children: [
-                    PillButton(
-                      label: 'Copy URL',
-                      icon: Icons.copy_rounded,
-                      onTap: () => unawaited(Clipboard.setData(ClipboardData(text: session.url))),
-                    ),
-                    DpadStart(
-                      child: PillButton(
-                        label: 'Close',
-                        icon: Icons.close_rounded,
-                        primary: true,
-                        onTap: () => Navigator.of(context).pop(),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            );
-            if (wide) {
-              return Row(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [qr, const SizedBox(width: 24), Expanded(child: info)],
-              );
-            }
-            return Column(mainAxisSize: MainAxisSize.min, children: [qr, const SizedBox(height: 18), info]);
-          },
-        ),
-      ),
-    ),
-  );
-}
-
-class _BackupSection extends StatelessWidget {
-  const _BackupSection({required this.title, required this.children, this.subtitle});
-  final String title;
-  final String? subtitle;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 34),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          title,
-          style: tvLook
-              ? Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600)
-              : const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: -.4),
-        ),
-        if (subtitle != null) ...[
-          const SizedBox(height: 5),
-          Text(subtitle!, style: TextStyle(fontSize: 13, color: VyseColors.textDim)),
-        ],
-        const SizedBox(height: 14),
-        Container(
-          decoration: BoxDecoration(
-            color: VyseColors.surface,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: VyseColors.stroke),
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: Column(
-            children: [
-              for (var i = 0; i < children.length; i++) ...[
-                if (i > 0) Divider(height: 1, thickness: 1, color: VyseColors.stroke),
-                children[i],
-              ],
-            ],
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
-class _BackupRow extends StatelessWidget {
-  const _BackupRow({required this.title, this.subtitle, this.trailing, this.below});
-  final String title;
-  final String? subtitle;
-  final Widget? trailing;
-  final Widget? below;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 16),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-                  if (subtitle != null) ...[
-                    const SizedBox(height: 4),
-                    Text(subtitle!, style: TextStyle(fontSize: 13, color: VyseColors.textDim, height: 1.35)),
-                  ],
-                ],
-              ),
-            ),
-            if (trailing != null) ...[const SizedBox(width: 14), trailing!],
-          ],
-        ),
-        if (below != null) ...[const SizedBox(height: 12), below!],
-      ],
-    ),
-  );
-}
-
-class _BackupButton extends StatelessWidget {
-  const _BackupButton({required this.label, required this.icon, required this.onTap, this.primary = false});
-  final String label;
-  final IconData icon;
-  final VoidCallback? onTap;
-  final bool primary;
-
-  @override
-  Widget build(BuildContext context) {
-    final tap = onTap ?? () {};
-    if (!classicLook) {
-      if (tvLook) return primary ? TvButton(icon: icon, label: label, onTap: tap) : TvButton.outlined(icon: icon, label: label, onTap: tap);
-      return M3Button(icon: icon, label: label, onTap: tap, kind: primary ? M3Kind.filled : M3Kind.tonal);
-    }
-    final idle = onTap == null;
-    return Pressable(
-      onTap: tap,
-      builder: (context, hovered, pressed) {
-        final fg = primary ? VyseColors.onPill : (idle ? VyseColors.textDim : VyseColors.text);
-        return AnimatedScale(
-          scale: pressed ? .95 : 1,
-          duration: const Duration(milliseconds: 120),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
-            padding: const EdgeInsets.fromLTRB(14, 11, 18, 11),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(10),
-              color: primary ? VyseColors.pill(hovered, rest: const Color(0xFFF1F1F5), lit: Colors.white) : VyseColors.ink.withValues(alpha: hovered ? .14 : .07),
-            ),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(icon, size: 16, color: fg),
-              const SizedBox(width: 7),
-              Text(label, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: fg)),
-            ]),
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _CheckRow extends StatelessWidget {
-  const _CheckRow({required this.title, required this.subtitle, required this.value, required this.onChanged});
-  final String title;
-  final String subtitle;
-  final bool value;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 2),
-    child: Pressable(
-      onTap: () => onChanged(!value),
-      focusRadius: 10,
-      builder: (context, hovered, _) => AnimatedContainer(
-        duration: const Duration(milliseconds: 140),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-        decoration: BoxDecoration(borderRadius: BorderRadius.circular(10), color: VyseColors.ink.withValues(alpha: hovered ? .06 : 0)),
-        child: Row(children: [
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 140),
-            width: 22,
-            height: 22,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(6),
-              color: value ? VyseColors.accent : Colors.transparent,
-              border: Border.all(color: value ? VyseColors.accent : VyseColors.textFaint, width: 1.6),
-            ),
-            child: value ? Icon(Icons.check_rounded, size: 16, color: VyseColors.onAccent) : null,
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 2),
-              Text(subtitle, style: TextStyle(fontSize: 12, color: VyseColors.textDim, height: 1.3)),
-            ]),
-          ),
-        ]),
-      ),
-    ),
-  );
-}
-
-class _BackupSwitch extends StatelessWidget {
-  const _BackupSwitch({required this.value, required this.onChanged});
-  final bool value;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) => classicLook
-      ? Pressable(
-          onTap: () => onChanged(!value),
-          builder: (context, hovered, _) => AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            width: 48,
-            height: 28,
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(14),
-              color: value ? VyseColors.accent : VyseColors.ink.withValues(alpha: hovered ? .22 : .14),
-            ),
-            child: AnimatedAlign(
-              duration: const Duration(milliseconds: 200),
-              alignment: value ? Alignment.centerRight : Alignment.centerLeft,
-              child: Container(
-                width: 22,
-                height: 22,
-                decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-              ),
-            ),
-          ),
-        )
-      : M3Switch(value: value, onChanged: onChanged);
 }
 
 String _formatStamp(DateTime dt) {
