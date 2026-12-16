@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/data/catalog/imdb_numbers.dart';
 import 'package:vyse_tv/data/catalog/tmdb.dart';
+import 'package:vyse_tv/data/sources/addon_source.dart' show PluginRepoSource;
 import 'package:vyse_tv/data/sources/addons.dart';
 import 'package:vyse_tv/data/sources/source_queue.dart';
 
@@ -75,7 +76,7 @@ void main() {
     await Addons.streams(imdb, t);
     await Addons.streams(tmdb, t);
     expect(asked(), ['series/tt9000000:2:1.json', 'series/tmdb:900:1:25.json']);
-    final q = await Addons.pluginQuery(t);
+    final q = await PluginRepoSource.query(t);
     expect((q!['tmdbId'], q['season'], q['episode']), (900, 1, 25), reason: "plugins go by TMDB's id");
   });
 

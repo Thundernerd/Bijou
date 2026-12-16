@@ -6,7 +6,7 @@ sandbox and asks it for streams with your other addons. The app ships no plugins
 
 * Engine and bridge: [`js_plugins.dart`](js_plugins.dart) (QuickJS through `flutter_js`, JavaScriptCore on Apple
   devices, each run in an isolate of its own).
-* The repository as an addon: `Addons.install`, `Addons.streams` in [`../addons.dart`](../addons.dart).
+* The repository as an addon: `Addons.install` in [`../addons.dart`](../addons.dart); asked for streams, catalogs and details as a `PluginRepoSource` in [`../addon_source.dart`](../addon_source.dart).
 * Title helpers every plugin can call: [`assets/plugins/helpers.js`](../../../../assets/plugins/helpers.js).
 * A working example: [`example/`](example).
 * Tests: `test/dpad/t4_journeys_plugins_test.dart` (a stand-in engine), `t4_journeys_plugin_catalogs_test.dart`

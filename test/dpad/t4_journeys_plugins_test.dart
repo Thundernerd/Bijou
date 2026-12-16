@@ -11,6 +11,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/data/app_settings.dart';
+import 'package:vyse_tv/data/sources/addon_source.dart' show PluginRepoSource;
 import 'package:vyse_tv/data/sources/addons.dart';
 import 'package:vyse_tv/data/sources/source_utils.dart';
 import 'package:vyse_tv/data/sources/plugins/js_plugins.dart';
@@ -346,7 +347,7 @@ void main() {
 
     test("a plugin's link as an addon stream: the plugin's name, then quality, server and language; HLS though its link doesn't say", () async {
       final a = Addon.ofPlugins(const PluginRepoInfo(url: _repo, name: 'Test plugins', plugins: [PluginEntry(id: 'alpha', name: 'Alpha', url: 'u')]));
-      final s = Addons.pluginStream(
+      final s = PluginRepoSource.streamOf(
         a,
         const PluginHit(PluginEntry(id: 'alpha', name: 'Alpha', url: 'u'), FoundStream(url: 'https://cdn.test/alpha/master', type: 'hls', quality: '1080p', server: 'Alpha Fast', audio: 'English')),
       );
