@@ -325,6 +325,81 @@ void main() {
       await Bed.back(t);
     }, variant: desktop);
 
+    group('the first source takes the ring', () {
+      late Completer<void> alpha;
+      setUp(() {
+        alpha = Completer<void>();
+        debugPluginEngine = (code, query) async {
+          if (code.contains('ALPHA')) {
+            await alpha.future;
+            return _engine(code, query);
+          }
+          return {
+            'streams': [
+              {'url': 'https://cdn.test/beta.mp4', 'quality': '720p', 'server': 'Beta Main'},
+            ],
+            'log': const [],
+          };
+        };
+      });
+
+      Future<void> until(WidgetTester t, String text) async {
+        for (var i = 0; i < 30 && find.textContaining(text).evaluate().isEmpty; i++) {
+          await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+          await Bed.settle(t, rounds: 1);
+        }
+        expect(find.textContaining(text), findsWidgets);
+      }
+
+      bool ringOn(String text) {
+        final ring = FocusManager.instance.primaryFocus?.context;
+        var on = false;
+        find.textContaining(text).evaluate().first.visitAncestorElements((e) => !(on = e == ring));
+        return on;
+      }
+
+      testWidgets('as soon as one is listed, so OK plays it; later ones arriving leave it there', (t) async {
+        await t.runAsync(() => Addons.install(_repo));
+        await Bed.pumpShell(t);
+        await Bed.dpadMode(t);
+        await Bed.push(t, SourcesPage(media: Bed.freshTitle()));
+        await until(t, 'Beta Main');
+        await Bed.settle(t, rounds: 2);
+        expect(ringOn('Beta Main'), isTrue, reason: 'the first row, while Alpha still looks');
+        alpha.complete();
+        await until(t, 'Alpha Fast');
+        await Bed.settle(t, rounds: 2);
+        expect(ringOn('Beta Main'), isTrue, reason: 'still on the first row');
+        expect(ringOn('Alpha Fast'), isFalse);
+        await Bed.back(t);
+      }, variant: desktop);
+
+      testWidgets('not when the remote has already gone somewhere on the page', (t) async {
+        await t.runAsync(() => Addons.install(_repo));
+        await Bed.pumpShell(t);
+        await Bed.dpadMode(t);
+        // (nothing answers until the remote has moved)
+        final beta = Completer<void>();
+        final answer = debugPluginEngine!;
+        debugPluginEngine = (code, query) async {
+          await beta.future;
+          return answer(code, query);
+        };
+        await Bed.push(t, SourcesPage(media: Bed.freshTitle()));
+        final all = find.widgetWithText(Pressable, 'All').first;
+        await Bed.focus(t, all);
+        final there = FocusManager.instance.primaryFocus;
+        beta.complete();
+        await until(t, 'Beta Main');
+        await Bed.settle(t, rounds: 2);
+        expect(FocusManager.instance.primaryFocus, same(there), reason: 'left on the All tab');
+        expect(ringOn('Beta Main'), isFalse);
+        alpha.complete();
+        await until(t, 'Alpha Fast');
+        await Bed.back(t);
+      }, variant: desktop);
+    });
+
     testWidgets('adding a repository says how many of its plugins have come down, then nothing', (t) async {
       final seen = <String>[];
       void heard() => seen.add('${PluginRepos.installing.value?.done}/${PluginRepos.installing.value?.total}');
