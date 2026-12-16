@@ -11,6 +11,7 @@ import android.util.Log
 import com.vyse.player.exoplayer.supportedMpvSpdifCodecs
 import com.vyse.player.shared.PlayerChannelBinding
 import com.vyse.player.shared.PlayerDebugLog
+import com.vyse.player.shared.SurfaceCoreMethodCalls
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
@@ -169,6 +170,7 @@ open class MpvPlayerPlugin(
   }
 
   override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
+    if (SurfaceCoreMethodCalls.handle(call, result, { playerCore }, { message -> PlayerDebugLog.d(tag, message) })) return
     when (call.method) {
       "initialize" -> handleInitialize(call, result)
       "dispose" -> handleDispose(call, result)
@@ -177,16 +179,10 @@ open class MpvPlayerPlugin(
       "getStats" -> handleGetStats(result)
       "observeProperty" -> handleObserveProperty(call, result)
       "command" -> handleCommand(call, result)
-      "setVisible" -> handleSetVisible(call, result)
       "setVideoRect" -> handleSetVideoRect(call, result)
-      "updateFrame" -> handleUpdateFrame(result)
-      "setVideoFrameRate" -> handleSetVideoFrameRate(call, result)
-      "clearVideoFrameRate" -> handleClearVideoFrameRate(result)
       "holdVideoDecoder" -> handleHoldVideoDecoder(call, result)
       "releaseVideoDecoderHold" -> handleReleaseVideoDecoderHold(call, result)
-      "requestAudioFocus" -> handleRequestAudioFocus(result)
       "getAudioSpdifCodecs" -> handleGetAudioSpdifCodecs(result)
-      "abandonAudioFocus" -> handleAbandonAudioFocus(result)
       "openContentFd" -> handleOpenContentFd(call, result)
       "closeContentFd" -> handleCloseContentFd(call, result)
       "getHeapSize" -> {
@@ -507,18 +503,6 @@ open class MpvPlayerPlugin(
     }
   }
 
-  private fun handleSetVisible(call: MethodCall, result: MethodChannel.Result) {
-    val visible = call.argument<Boolean>("visible")
-
-    if (visible == null) {
-      result.error("INVALID_ARGS", "Missing 'visible'", null)
-      return
-    }
-
-    playerCore?.setVisible(visible)
-    result.success(null)
-  }
-
   private fun handleSetVideoRect(call: MethodCall, result: MethodChannel.Result) {
     val left = call.argument<Number>("left")?.toInt()
     val top = call.argument<Number>("top")?.toInt()
@@ -529,39 +513,6 @@ open class MpvPlayerPlugin(
       return
     }
     playerCore?.setVideoRect(left, top, right, bottom)
-    result.success(null)
-  }
-
-  private fun handleUpdateFrame(result: MethodChannel.Result) {
-    playerCore?.updateFrame()
-    result.success(null)
-  }
-
-  private fun handleSetVideoFrameRate(call: MethodCall, result: MethodChannel.Result) {
-    val fps = call.argument<Double>("fps")?.toFloat() ?: 0f
-    val duration = call.argument<Number>("duration")?.toLong() ?: 0L
-    val extraDelayMs = call.argument<Number>("extraDelayMs")?.toLong() ?: 0L
-    val videoWidth = call.argument<Number>("videoWidth")?.toInt() ?: 0
-    val videoHeight = call.argument<Number>("videoHeight")?.toInt() ?: 0
-    val matchResolution = call.argument<Boolean>("matchResolution") ?: false
-
-    PlayerDebugLog.d(tag) {
-      "setVideoFrameRate: fps=$fps, duration=$duration, extraDelayMs=$extraDelayMs, " +
-        "video=${videoWidth}x$videoHeight, matchResolution=$matchResolution"
-    }
-    val core = playerCore
-    if (core == null) {
-      result.success(false)
-      return
-    }
-    core.setVideoFrameRate(fps, duration, extraDelayMs, videoWidth, videoHeight, matchResolution) { switched ->
-      result.success(switched)
-    }
-  }
-
-  private fun handleClearVideoFrameRate(result: MethodChannel.Result) {
-    PlayerDebugLog.d(tag) { "clearVideoFrameRate" }
-    playerCore?.clearVideoFrameRate()
     result.success(null)
   }
 
@@ -581,18 +532,6 @@ open class MpvPlayerPlugin(
 
   private fun handleReleaseVideoDecoderHold(call: MethodCall, result: MethodChannel.Result) {
     call.argument<Number>("token")?.toLong()?.let { playerCore?.releaseVideoDecoderHold(it) }
-    result.success(null)
-  }
-
-  private fun handleRequestAudioFocus(result: MethodChannel.Result) {
-    PlayerDebugLog.d(tag) { "requestAudioFocus" }
-    val granted = playerCore?.requestAudioFocus() ?: false
-    result.success(granted)
-  }
-
-  private fun handleAbandonAudioFocus(result: MethodChannel.Result) {
-    PlayerDebugLog.d(tag) { "abandonAudioFocus" }
-    playerCore?.abandonAudioFocus()
     result.success(null)
   }
 

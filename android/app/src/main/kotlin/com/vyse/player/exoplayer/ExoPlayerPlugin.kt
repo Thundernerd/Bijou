@@ -12,6 +12,7 @@ import com.vyse.player.shared.PlayerChannelBinding
 import com.vyse.player.shared.PlayerDebugLog
 import com.vyse.player.shared.PlayerDelegate
 import com.vyse.player.shared.ResolvedMpvUri
+import com.vyse.player.shared.SurfaceCoreMethodCalls
 import com.vyse.player.shared.SurfacePlayerCore
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
@@ -245,6 +246,7 @@ class ExoPlayerPlugin :
   }
 
   override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
+    if (SurfaceCoreMethodCalls.handle(call, result, { activeSurfaceCore }, { message -> Log.d(TAG, message()) })) return
     when (call.method) {
       "initialize" -> handleInitialize(call, result)
       "dispose" -> handleDispose(call, result)
@@ -258,12 +260,6 @@ class ExoPlayerPlugin :
       "selectAudioTrack" -> handleSelectAudioTrack(call, result)
       "selectSubtitleTrack" -> handleSelectSubtitleTrack(call, result)
       "addSubtitleTrack" -> handleAddSubtitleTrack(call, result)
-      "setVisible" -> handleSetVisible(call, result)
-      "updateFrame" -> handleUpdateFrame(result)
-      "setVideoFrameRate" -> handleSetVideoFrameRate(call, result)
-      "clearVideoFrameRate" -> handleClearVideoFrameRate(result)
-      "requestAudioFocus" -> handleRequestAudioFocus(result)
-      "abandonAudioFocus" -> handleAbandonAudioFocus(result)
       "isInitialized" -> result.success(
         if (usingMpvFallback) {
           mpvCore?.isInitialized ?: false
@@ -1037,64 +1033,6 @@ class ExoPlayerPlugin :
         result.success(null)
       }
     } ?: result.success(null)
-  }
-
-  private fun handleSetVisible(call: MethodCall, result: MethodChannel.Result) {
-    val visible = call.argument<Boolean>("visible")
-
-    if (visible == null) {
-      result.error("INVALID_ARGS", "Missing 'visible'", null)
-      return
-    }
-
-    activeSurfaceCore?.setVisible(visible)
-    result.success(null)
-  }
-
-  private fun handleUpdateFrame(result: MethodChannel.Result) {
-    activeSurfaceCore?.updateFrame()
-    result.success(null)
-  }
-
-  private fun handleSetVideoFrameRate(call: MethodCall, result: MethodChannel.Result) {
-    val fps = call.argument<Double>("fps")?.toFloat() ?: 0f
-    val duration = call.argument<Number>("duration")?.toLong() ?: 0L
-    val extraDelayMs = call.argument<Number>("extraDelayMs")?.toLong() ?: 0L
-    val videoWidth = call.argument<Number>("videoWidth")?.toInt() ?: 0
-    val videoHeight = call.argument<Number>("videoHeight")?.toInt() ?: 0
-    val matchResolution = call.argument<Boolean>("matchResolution") ?: false
-
-    Log.d(
-      TAG,
-      "setVideoFrameRate: fps=$fps, duration=$duration, extraDelayMs=$extraDelayMs, " +
-        "video=${videoWidth}x$videoHeight, matchResolution=$matchResolution"
-    )
-    val core = activeSurfaceCore
-    if (core == null) {
-      result.success(false)
-      return
-    }
-    core.setVideoFrameRate(fps, duration, extraDelayMs, videoWidth, videoHeight, matchResolution) { switched ->
-      result.success(switched)
-    }
-  }
-
-  private fun handleClearVideoFrameRate(result: MethodChannel.Result) {
-    Log.d(TAG, "clearVideoFrameRate")
-    activeSurfaceCore?.clearVideoFrameRate()
-    result.success(null)
-  }
-
-  private fun handleRequestAudioFocus(result: MethodChannel.Result) {
-    Log.d(TAG, "requestAudioFocus")
-    val granted = activeSurfaceCore?.requestAudioFocus() ?: false
-    result.success(granted)
-  }
-
-  private fun handleAbandonAudioFocus(result: MethodChannel.Result) {
-    Log.d(TAG, "abandonAudioFocus")
-    activeSurfaceCore?.abandonAudioFocus()
-    result.success(null)
   }
 
   private fun handleObserveProperty(call: MethodCall, result: MethodChannel.Result) {
