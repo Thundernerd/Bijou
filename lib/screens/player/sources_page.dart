@@ -30,7 +30,7 @@ import '../../widgets/common.dart';
 import '../../widgets/dialogs/link_qr.dart';
 import '../../widgets/dialogs/p2p_consent.dart';
 import '../../widgets/section_chrome.dart' show NetImage;
-import 'player_episodes.dart' show EpisodeStore;
+import '../../data/catalog/episode_source.dart';
 import 'player_page.dart';
 import '../profile/profile_page.dart';
 import '../../core/interface_scale.dart' show InterfaceScale;
@@ -335,7 +335,7 @@ class _SourcesPageState extends State<SourcesPage> {
       );
     }
     if (ep != null) {
-      final eps = await EpisodeStore(_m).seasonOf(ep).catchError((Object _) => const <Never>[]);
+      final eps = await ShowEpisodes(_m).seasonOf(ep).catchError((Object _) => const <Never>[]);
       final e = eps.where((x) => x.season == ep.season && x.number == ep.number).firstOrNull;
       return _Info(
         title: e?.name ?? ep.name ?? 'Episode ${ep.number}',

@@ -6,6 +6,8 @@
 import 'package:clock/clock.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:vyse_tv/data/anime/anilist.dart' show Anime, AnimeTarget;
+import 'package:vyse_tv/data/catalog/episode_source.dart';
 import 'package:vyse_tv/data/catalog/tmdb.dart';
 import 'package:vyse_tv/data/discord/discord_status.dart';
 import 'package:vyse_tv/data/playback/intro_db.dart';
@@ -15,7 +17,6 @@ import 'package:vyse_tv/data/sources/sources.dart';
 import 'package:vyse_tv/data/subtitles/subtitles.dart' as sub;
 import 'package:vyse_tv/mpv/mpv.dart' as pz;
 import 'package:vyse_tv/screens/player/player_controller.dart';
-import 'package:vyse_tv/screens/player/player_episodes.dart' show EpisodeInfo;
 import 'package:vyse_tv/screens/player/player_page.dart' show PlayerEpisode;
 
 import 'fake_player.dart';
@@ -251,11 +252,50 @@ void main() {
     expect(notified, 1);
   });
 
+  group('next and previous episode', () {
+    PlayerController over(EpisodeSource episodes, PlayerEpisode at) =>
+        c = PlayerController(fullScreen: true, media: show, episode: at, player: engine, episodes: episodes);
+
+    test('ask the episode source, over the break between seasons', () async {
+      over(_Episodes(show), const PlayerEpisode(season: 1, number: 2));
+      expect(c.store, isA<_Episodes>());
+      final next = await c.episodeAfter();
+      expect((next?.season, next?.number, next?.name), (2, 1, 'S2E1'));
+      expect((await c.episodeBefore())?.number, 1);
+      c.moveTo(next!);
+      expect(((await c.episodeBefore())?.season, (await c.episodeBefore())?.number), (1, 2));
+    });
+
+    test("none after the last, nor one that isn't out yet; none before the first", () async {
+      over(_Episodes(show), const PlayerEpisode(season: 2, number: 1));
+      expect(await c.episodeAfter(), isNull, reason: 'S2E2 airs later');
+      c.moveTo(const PlayerEpisode(season: 1, number: 1));
+      expect(await c.episodeBefore(), isNull);
+    });
+
+    test("a list that can't be had is no next episode", () async {
+      over(_Episodes(show, fails: true), const PlayerEpisode(season: 1, number: 1));
+      expect(await c.episodeAfter(), isNull);
+      expect(await c.episodeBefore(), isNull);
+    });
+
+    test('an anime opened without a list goes by its count', () async {
+      final anime = AnimeTarget(const Anime(id: 9, english: 'Kite Days', format: 'MOVIE', episodes: 2), episodes: 2, names: const {2: 'Two'});
+      c = PlayerController(fullScreen: true, media: film, episode: const PlayerEpisode(season: 0, number: 1), anime: anime, player: engine);
+      expect(c.store, isNull);
+      final next = await c.episodeAfter();
+      expect((next?.season, next?.number, next?.name), (0, 2, 'Two'));
+      c.moveTo(next!);
+      expect(await c.episodeAfter(), isNull, reason: 'the last of its count');
+      expect(await c.episodeBefore(), isNull);
+    });
+  });
+
   group('what the engine says', () {
     // The rules run on the test's own clock: [now] moves only when a test moves it.
     var now = DateTime(2026, 12, 16, 20);
     final src = StreamSource(url: 'https://x/a.m3u8', server: 'A', quality: '1080p', referrer: '', userAgent: '');
-    const next = EpisodeInfo(1, 2, 'Two', '', null, 40, null);
+    const next = Episode(1, 2, 'Two', '', null, 40, null);
 
     void engineTest(String name, Future<void> Function() body) => test(name, () => withClock(Clock(() => now), body));
 
@@ -483,4 +523,21 @@ void main() {
       expect(notified, 0);
     });
   });
+}
+
+/// Two seasons of two; S2E2 not out yet. [fails]: every season fails to load.
+class _Episodes extends EpisodeSource {
+  _Episodes(super.show, {this.fails = false});
+  final bool fails;
+
+  @override
+  Future<List<Season>> loadSeasons() async => const [Season(1, 'Season 1', 2, null, null), Season(2, 'Season 2', 2, null, null)];
+
+  @override
+  Future<List<Episode>> loadSeason(int n) async {
+    if (fails) throw Exception('offline');
+    return [
+      for (var e = 1; e <= 2; e++) Episode(n, e, 'S${n}E$e', '', null, 40, n == 2 && e == 2 ? DateTime.now().add(const Duration(days: 3)) : DateTime(2026)),
+    ];
+  }
 }

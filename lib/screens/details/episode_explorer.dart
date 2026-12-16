@@ -9,7 +9,7 @@ import '../../core/layout.dart';
 import '../../core/nav_sections.dart' show NavLayout;
 import '../../core/theme.dart';
 import '../../data/app_settings.dart';
-import '../../data/catalog/meta_addons.dart';
+import '../../data/catalog/episode_source.dart';
 import '../../data/catalog/season_layouts.dart';
 import '../../data/catalog/tmdb.dart';
 import '../../data/downloads/episode_batch.dart';
@@ -20,67 +20,27 @@ import '../../widgets/common.dart';
 import '../../widgets/section_chrome.dart' show NetImage;
 import '../../widgets/watched_marks.dart';
 
-const _still = 'https://image.tmdb.org/t/p/w780';
-const _thumb = 'https://image.tmdb.org/t/p/w300';
 const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-/// An episode as the explorer shows it (from TMDB, or for anime from AniList's sources).
-class ExplorerEpisode {
-  const ExplorerEpisode(this.number, this.name, this.overview, this.still, this.thumb, this.aired, this.runtime, this.rating, {this.notOut, this.own});
-  final int number;
-
-  /// TMDB's own season and number for it, in a split that isn't TMDB's own: what it is played and
-  /// marked by (season_layouts.dart).
-  final EpisodeSpot? own;
-  final String name;
-  final String overview;
-  final String? still; // full-size image URL
-  final String? thumb; // small image URL
-  final DateTime? aired;
-  final int? runtime;
-  final double rating;
-  final bool? notOut; // known to be (or not be) out yet; null: go by the air date
-
-  /// [number]: its place in a split that isn't TMDB's own.
-  factory ExplorerEpisode.fromTmdb(Map<String, dynamic> j, {int? number}) {
-    final still = j['still_path'] as String?;
-    final n = number ?? j['episode_number'] as int;
-    return ExplorerEpisode(
-      n,
-      (j['name'] as String?)?.trim().isNotEmpty == true ? j['name'] as String : 'Episode $n',
-      (j['overview'] as String?) ?? '',
-      still == null ? null : '$_still$still',
-      still == null ? null : '$_thumb$still',
-      DateTime.tryParse((j['air_date'] as String?) ?? ''),
-      (j['runtime'] as num?)?.toInt(),
-      (j['vote_average'] as num?)?.toDouble() ?? 0,
-      own: number == null ? null : SeasonLayout.ownSpot(j),
-    );
-  }
-
-  /// The season and number it is played and marked by, in [season] of the list.
-  EpisodeSpot at(int season) => own ?? (season, number);
-
-  bool get upcoming => notOut ?? (aired != null && aired!.isAfter(DateTime.now()));
-}
 
 /// Seasons as a typographic index; episodes as stops on a timeline you scrub like a seek bar,
 /// with the episode under your pointer previewed live above it. Long seasons are seen through a
 /// window (12 stops on phones, up to 30 on wide screens) that slides along, and "Go to #" glides
 /// it to any episode.
 class EpisodeExplorer extends StatefulWidget {
-  const EpisodeExplorer({super.key, required Media this.show, required this.seasons}) : episodes = null, backdrop = null, onPlay = null, marks = null;
+  /// A show's [seasons], each season's episodes asked of [source] as it is picked.
+  const EpisodeExplorer({super.key, required EpisodeSource this.source, required this.seasons}) : episodes = null, backdrop = null, onPlay = null, marks = null;
 
   /// One run of episodes with no seasons (anime, numbered straight through), played by [onPlay]
   /// and marked watched under [marks].
-  const EpisodeExplorer.list({super.key, required Future<List<ExplorerEpisode>> this.episodes, this.backdrop, this.onPlay, this.marks})
-    : show = null,
+  const EpisodeExplorer.list({super.key, required Future<List<Episode>> this.episodes, this.backdrop, this.onPlay, this.marks})
+    : source = null,
       seasons = const [];
 
-  final Media? show;
+  final EpisodeSource? source;
+  Media? get show => source?.show;
   final List<Season> seasons;
-  final Future<List<ExplorerEpisode>>? episodes;
-  final void Function(ExplorerEpisode episode)? onPlay;
+  final Future<List<Episode>>? episodes;
+  final void Function(Episode episode)? onPlay;
 
   /// Shown for episodes without their own still (list mode).
   final String? backdrop;
@@ -93,10 +53,8 @@ class EpisodeExplorer extends StatefulWidget {
 }
 
 class _EpisodeExplorerState extends State<EpisodeExplorer> with SingleTickerProviderStateMixin {
-  static final _cache = <String, Future<List<ExplorerEpisode>>>{};
-
   late Season? _season = widget.seasons.isEmpty ? null : widget.seasons.firstWhere((s) => s.number == 1, orElse: () => widget.seasons.first);
-  late Future<List<ExplorerEpisode>> _episodes = widget.episodes ?? _load(_season!);
+  late Future<List<Episode>> _episodes = widget.episodes ?? _load(_season!);
   int _picked = 0; // episode index in the season
   int _start = 0; // first episode shown on the timeline (long seasons are viewed through a window)
   int _size = 1 << 30; // episodes per window, worked out from the width
@@ -153,29 +111,9 @@ class _EpisodeExplorerState extends State<EpisodeExplorer> with SingleTickerProv
     if (start != _start) _moveTo(start);
   }
 
-  /// One request per season, shared; a failed one is forgotten so reopening retries.
-  Future<List<ExplorerEpisode>> _load(Season s) async {
-    final show = widget.show!;
-    if (await SeasonLayouts.of(show) case final l?) {
-      return [for (final (i, e) in l.episodes(s.number).indexed) ExplorerEpisode.fromTmdb(e, number: i + 1)];
-    }
-    // a title from a metadata addon: the episodes its details list (kept with them)
-    if (show.isAddon) {
-      return MetaAddons.meta(show)
-          .then((m) => [
-                for (final v in m.season(s.number))
-                  ExplorerEpisode(v.episode, v.name, v.overview, v.thumbnail, v.thumbnail, v.released, v.runtime, 0),
-              ])
-          .catchError((Object _) => const <ExplorerEpisode>[]);
-    }
-    final key = '${show.id}/${s.number}';
-    return _cache[key] ??= Tmdb.get('/tv/${show.id}/season/${s.number}')
-        .then((json) => (json['episodes'] as List).cast<Map<String, dynamic>>().map(ExplorerEpisode.fromTmdb).toList())
-        .catchError((Object _) {
-          _cache.remove(key);
-          return const <ExplorerEpisode>[];
-        });
-  }
+  /// A season's episodes, from the show's source (which asks once, and asks again after a
+  /// failure). One that fails shows as a season with none listed; picking it again retries.
+  Future<List<Episode>> _load(Season s) => widget.source!.season(s.number).catchError((Object _) => const <Episode>[]);
 
   void _pickSeason(Season s) {
     if (s == _season) return;
@@ -199,7 +137,7 @@ class _EpisodeExplorerState extends State<EpisodeExplorer> with SingleTickerProv
     super.dispose();
   }
 
-  KeyEventResult _onKey(FocusNode _, KeyEvent e, List<ExplorerEpisode> eps) {
+  KeyEventResult _onKey(FocusNode _, KeyEvent e, List<Episode> eps) {
     if (e is! KeyDownEvent && e is! KeyRepeatEvent) return KeyEventResult.ignored;
     final count = eps.length;
     final from = _picked.clamp(0, count - 1);
@@ -280,7 +218,7 @@ class _EpisodeExplorerState extends State<EpisodeExplorer> with SingleTickerProv
             ),
           );
 
-    final stage = FutureBuilder<List<ExplorerEpisode>>(
+    final stage = FutureBuilder<List<Episode>>(
       future: _episodes,
       builder: (context, snap) {
         final eps = snap.data;
@@ -302,15 +240,14 @@ class _EpisodeExplorerState extends State<EpisodeExplorer> with SingleTickerProv
           );
         }
         final i = _picked.clamp(0, eps.length - 1);
-        _counted('${_season?.number}/${eps[i].number}');
+        _counted('${_season?.number}/${eps[i].shownNumber}');
         final title = widget.show ?? widget.marks;
-        final sn = _season?.number ?? 0;
         return ValueListenableBuilder<List<WatchEntry>>(
           valueListenable: WatchProgress.entries,
           builder: (context, _, _) {
             final entry = title == null ? null : WatchProgress.find(title);
-            bool seen(ExplorerEpisode e) => entry?.seen(WatchProgress.itemKey(season: e.at(sn).$1, episode: e.at(sn).$2)) ?? false;
-            EpisodeMark mark(ExplorerEpisode e) => (season: e.at(sn).$1, number: e.at(sn).$2, name: e.name, runtime: e.runtime);
+            bool seen(Episode e) => entry?.seen(WatchProgress.itemKey(season: e.season, episode: e.number)) ?? false;
+            EpisodeMark mark(Episode e) => (season: e.season, number: e.number, name: e.name, runtime: e.runtime);
             final out = [for (final e in eps) if (!e.upcoming) e];
             final seenOut = out.where(seen).length;
             final whole = seenOut == out.length;
@@ -335,7 +272,7 @@ class _EpisodeExplorerState extends State<EpisodeExplorer> with SingleTickerProv
                 layoutBuilder: (current, previous) =>
                     Stack(alignment: Alignment.topLeft, children: [...previous, ?current]),
                 child: _Preview(
-                  key: ValueKey('${_season?.number}/${eps[i].number}'),
+                  key: ValueKey('${_season?.number}/${eps[i].shownNumber}'),
                   show: widget.show,
                   season: _season,
                   episode: eps[i],
@@ -373,7 +310,7 @@ class _EpisodeExplorerState extends State<EpisodeExplorer> with SingleTickerProv
                     shift: shift,
                     picked: i,
                     onPick: pick,
-                    seen: {for (final e in eps) if (seen(e)) e.number},
+                    seen: {for (final e in eps) if (seen(e)) e.shownNumber},
                   );
                   if (!long) return timeline;
                   return Column(
@@ -639,9 +576,9 @@ class _Preview extends StatelessWidget {
   /// Marks it watched or unwatched (null: it can't be: not out yet, or nothing to mark it under).
   final VoidCallback? onMark;
   final Season? season; // null: numbered straight through
-  final ExplorerEpisode episode;
+  final Episode episode;
   final String? backdrop;
-  final void Function(ExplorerEpisode episode)? onPlay;
+  final void Function(Episode episode)? onPlay;
   final bool compact;
 
   @override
@@ -649,9 +586,9 @@ class _Preview extends StatelessWidget {
     final e = episode;
     final s = season, show = this.show;
     final code = s == null
-        ? 'EPISODE ${e.number.toString().padLeft(2, '0')}'
-        : 'S${s.number.toString().padLeft(2, '0')}  ·  E${e.number.toString().padLeft(2, '0')}';
-    final art = e.still ?? show?.backdrop() ?? backdrop;
+        ? 'EPISODE ${e.shownNumber.toString().padLeft(2, '0')}'
+        : 'S${s.number.toString().padLeft(2, '0')}  ·  E${e.shownNumber.toString().padLeft(2, '0')}';
+    final art = e.stillUrl('w780') ?? show?.backdrop() ?? backdrop;
     final still = AspectRatio(
       aspectRatio: 16 / 9,
       child: Container(
@@ -680,7 +617,7 @@ class _Preview extends StatelessWidget {
               right: 14,
               bottom: -6,
               child: Text(
-                e.number.toString().padLeft(2, '0'),
+                e.shownNumber.toString().padLeft(2, '0'),
                 style: TextStyle(
                   fontSize: compact ? 64 : 96,
                   height: 1,
@@ -750,17 +687,17 @@ class _Preview extends StatelessWidget {
           // wrong, two episodes come out together, and the sources may have it already)
           _PlayEpisode(
             focusNode: playNode,
-            label: e.upcoming ? 'Try E${e.number}' : 'Play E${e.number}',
+            label: e.upcoming ? 'Try E${e.shownNumber}' : 'Play E${e.shownNumber}',
             enabled: true,
             onTap: () => openPlayer(
               context,
               show,
-              episode: PlayerEpisode(season: e.at(s.number).$1, number: e.at(s.number).$2, name: e.name, runtime: e.runtime),
+              episode: PlayerEpisode(season: e.season, number: e.number, name: e.name, runtime: e.runtime),
             ),
           ),
         ] else if (onPlay != null) ...[
           const SizedBox(height: 18),
-          _PlayEpisode(focusNode: playNode, label: e.upcoming ? 'Try E${e.number}' : 'Play E${e.number}', enabled: true, onTap: () => onPlay!(e)),
+          _PlayEpisode(focusNode: playNode, label: e.upcoming ? 'Try E${e.shownNumber}' : 'Play E${e.shownNumber}', enabled: true, onTap: () => onPlay!(e)),
         ],
         // under Play, not beside it: Left and Right from Play change the episode
         if (onMark != null) ...[
@@ -896,12 +833,12 @@ Future<void> _downloadSeasonBatch(
   BuildContext context,
   Media show,
   Season season,
-  List<ExplorerEpisode> episodes,
-  bool Function(ExplorerEpisode) seen,
+  List<Episode> episodes,
+  bool Function(Episode) seen,
 ) async {
-  final unwatched = {for (final e in episodes) if (!seen(e)) e.number};
-  final selected = unwatched.isNotEmpty ? {...unwatched} : {for (final e in episodes) e.number};
-  final confirmed = await showDialog<List<ExplorerEpisode>>(
+  final unwatched = {for (final e in episodes) if (!seen(e)) e.shownNumber};
+  final selected = unwatched.isNotEmpty ? {...unwatched} : {for (final e in episodes) e.shownNumber};
+  final confirmed = await showDialog<List<Episode>>(
     context: context,
     useRootNavigator: true,
     builder: (ctx) => StatefulBuilder(
@@ -918,7 +855,7 @@ Future<void> _downloadSeasonBatch(
                 spacing: 8,
                 runSpacing: 6,
                 children: [
-                  ActionChip(label: const Text('All'), onPressed: () => setState(() => selected.addAll(episodes.map((e) => e.number)))),
+                  ActionChip(label: const Text('All'), onPressed: () => setState(() => selected.addAll(episodes.map((e) => e.shownNumber)))),
                   if (unwatched.isNotEmpty)
                     ActionChip(label: const Text('Unwatched'), onPressed: () => setState(() => selected..clear()..addAll(unwatched))),
                   ActionChip(label: const Text('Clear'), onPressed: () => setState(selected.clear)),
@@ -930,12 +867,12 @@ Future<void> _downloadSeasonBatch(
                   itemCount: episodes.length,
                   itemBuilder: (_, idx) {
                     final e = episodes[idx];
-                    final on = selected.contains(e.number);
+                    final on = selected.contains(e.shownNumber);
                     return CheckboxListTile(
                       dense: true,
                       value: on,
-                      onChanged: (v) => setState(() => v == true ? selected.add(e.number) : selected.remove(e.number)),
-                      title: Text('E${e.number.toString().padLeft(2, '0')} · ${e.name}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5)),
+                      onChanged: (v) => setState(() => v == true ? selected.add(e.shownNumber) : selected.remove(e.shownNumber)),
+                      title: Text('E${e.shownNumber.toString().padLeft(2, '0')} · ${e.name}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5)),
                     );
                   },
                 ),
@@ -946,7 +883,7 @@ Future<void> _downloadSeasonBatch(
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           FilledButton(
-            onPressed: selected.isEmpty ? null : () => Navigator.pop(ctx, [for (final e in episodes) if (selected.contains(e.number)) e]),
+            onPressed: selected.isEmpty ? null : () => Navigator.pop(ctx, [for (final e in episodes) if (selected.contains(e.shownNumber)) e]),
             child: Text('Download ${selected.length}'),
           ),
         ],
@@ -957,11 +894,11 @@ Future<void> _downloadSeasonBatch(
   showToast(context, Text('Finding streams for ${confirmed.length} episode(s)…', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)), icon: Icons.download_rounded);
   // (a season of the list can hold episodes of several of TMDB's)
   var res = (queued: 0, skipped: 0, failed: 0);
-  for (final own in {for (final e in confirmed) e.at(season.number).$1}) {
+  for (final own in {for (final e in confirmed) e.season}) {
     final r = await queueEpisodeDownloads(
       show,
       own,
-      [for (final e in confirmed) if (e.at(season.number).$1 == own) (number: e.at(season.number).$2, name: e.name, runtime: e.runtime)],
+      [for (final e in confirmed) if (e.season == own) (number: e.number, name: e.name, runtime: e.runtime)],
     );
     res = (queued: res.queued + r.queued, skipped: res.skipped + r.skipped, failed: res.failed + r.failed);
   }
@@ -1034,7 +971,7 @@ class _Timeline extends StatefulWidget {
 
   /// The episodes in view; [offset] is the season index of the first one. [picked] and [onPick]
   /// use season indexes, so the chosen episode may sit outside the window.
-  final List<ExplorerEpisode> episodes;
+  final List<Episode> episodes;
   final int offset;
   final int picked;
   final ValueChanged<int> onPick;
@@ -1131,12 +1068,12 @@ class _TimelineState extends State<_Timeline> {
                         child: Opacity(
                           opacity: _edgeFade(xOf(i), w, slots),
                           child: _Stop(
-                            number: eps[i].number,
+                            number: eps[i].shownNumber,
                             picked: i == rel,
                             passed: i < rel,
                             hovered: i == hover,
                             upcoming: eps[i].upcoming,
-                            seen: widget.seen.contains(eps[i].number),
+                            seen: widget.seen.contains(eps[i].shownNumber),
                             showNumber: !dense || i == rel || i == hover || i == 0 || i == n - 1,
                           ),
                         ),
@@ -1395,7 +1332,7 @@ class _Stop extends StatelessWidget {
 
 class _HoverCard extends StatelessWidget {
   const _HoverCard({required this.episode});
-  final ExplorerEpisode episode;
+  final Episode episode;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -1413,11 +1350,11 @@ class _HoverCard extends StatelessWidget {
           child: SizedBox(
             width: 56,
             height: 32,
-            child: episode.thumb == null
+            child: episode.stillUrl() == null
                 ? ColoredBox(color: VyseColors.surfaceHi)
                 : CachedNetworkImage(
-                    imageUrl: episode.thumb!,
-                    httpHeaders: NetImage.effectiveHeaders(episode.thumb!),
+                    imageUrl: episode.stillUrl()!,
+                    httpHeaders: NetImage.effectiveHeaders(episode.stillUrl()!),
                     fit: BoxFit.cover,
                     memCacheWidth: NetImage.decodeWidthFor(context, 56),
                     fadeInDuration: Duration.zero,
@@ -1430,7 +1367,7 @@ class _HoverCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text('Episode ${episode.number}', style: TextStyle(fontSize: 10, color: VyseColors.textFaint)),
+              Text('Episode ${episode.shownNumber}', style: TextStyle(fontSize: 10, color: VyseColors.textFaint)),
               Text(
                 episode.name,
                 maxLines: 1,

@@ -9,7 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../anime/anime_page.dart';
-import '../player/player_episodes.dart' show AnimeEpisodeStore, EpisodeInfo, EpisodeStore;
+import '../../data/catalog/episode_source.dart';
 import '../home/up_next.dart';
 import '../player/player_page.dart';
 
@@ -215,7 +215,7 @@ class _DetailsPageState extends ConsumerState<DetailsPage> {
           Padding(
             padding: EdgeInsets.fromLTRB(inset, 6, right, 34),
             // (a new list for another split of the episodes)
-            child: EpisodeExplorer(key: ValueKey(d.seasons), show: d.media, seasons: [for (final s in d.seasons) if (s.episodes > 0) s]),
+            child: EpisodeExplorer(key: ValueKey(d.seasons), source: ref.watch(episodesProvider(d.media)), seasons: [for (final s in d.seasons) if (s.episodes > 0) s]),
           ),
         ),
       if (d.cast.isNotEmpty && !d.media.isAddon)
@@ -853,18 +853,18 @@ class _Body extends StatelessWidget {
 
 // ───────────────────────── Actions ─────────────────────────
 
-class _Actions extends StatelessWidget {
+class _Actions extends ConsumerWidget {
   const _Actions({required this.media, required this.details, this.centered = false});
   final Media media;
   final MediaDetails? details;
   final bool centered;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     // "Mark all watched" marks the real seasons (not specials), or an addon's run with no seasons
     final real = [for (final s in details?.seasons ?? const <Season>[]) if (s.number > 0 && s.episodes > 0) s];
     final marked = real.isNotEmpty || !media.isAddon ? real : [for (final s in details?.seasons ?? const <Season>[]) if (s.episodes > 0) s];
-    final store = EpisodeStore(media);
+    final store = ref.watch(episodesProvider(media));
     return Wrap(
       alignment: centered ? WrapAlignment.center : WrapAlignment.start,
       spacing: tvLook ? 12 : 8,
@@ -898,17 +898,13 @@ class _Actions extends StatelessWidget {
                   unawaited(openPlayer(context, films.where((p) => !(WatchProgress.find(p)?.finished ?? false)).firstOrNull ?? films.first));
                   return;
                 }
-                // Shows otherwise start at episode 1 of the first real season (season 0 is usually
-                // specials; an addon's run with no seasons is season 0).
-                final first = details?.seasons.where((s) => s.number > 0 && s.episodes > 0).firstOrNull ??
-                    (media.isAddon ? details?.seasons.where((s) => s.episodes > 0).firstOrNull : null);
-                // (in a split other than TMDB's own: the first episode there)
-                final opening = at == null ? (await SeasonLayouts.of(media))?.order.firstOrNull : null;
+                // Shows otherwise start at the first episode (EpisodeSource.first).
+                final episode = media.isTv ? at ?? await store.first : null;
                 if (!context.mounted) return;
                 unawaited(openPlayer(
                   context,
                   media,
-                  episode: media.isTv ? at ?? PlayerEpisode(season: opening?.$1 ?? first?.number ?? 1, number: opening?.$2 ?? 1) : null,
+                  episode: episode,
                   runtime: details?.runtime,
                 ));
               },
@@ -941,7 +937,7 @@ class _RandomEpisode extends StatefulWidget {
 
   /// The seasons to pick from (a TMDB show's specials left out).
   final List<Season> seasons;
-  final EpisodeStore store;
+  final EpisodeSource store;
 
   @override
   State<_RandomEpisode> createState() => _RandomEpisodeState();
@@ -954,10 +950,10 @@ class _RandomEpisodeState extends State<_RandomEpisode> {
     if (_busy) return;
     _busy = true;
     final media = widget.media;
-    (Season, EpisodeInfo)? pick;
+    (Season, Episode)? pick;
     try {
       // out: aired by today (a TMDB episode with no date has not aired; an addon's often has none)
-      pick = await randomEpisode<EpisodeInfo>(widget.seasons, widget.store.season, (e) => !e.upcoming && (e.aired != null || media.isAddon));
+      pick = await randomEpisode<Episode>(widget.seasons, widget.store.season, (e) => !e.upcoming && (e.aired != null || media.isAddon));
     } catch (_) {}
     _busy = false;
     if (!mounted) return;
