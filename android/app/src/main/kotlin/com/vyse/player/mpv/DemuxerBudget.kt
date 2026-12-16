@@ -1,6 +1,7 @@
 package com.vyse.player.mpv
 
 import android.content.ComponentCallbacks2
+import java.util.Locale
 
 // mpv's fixed 150+50 MiB demuxer cache crowds 1 GB TV boxes until the LMK kills the app, so it is tiered by heap class.
 // Android never says when pressure ends, so the core polls and widens one rung at a time.
@@ -28,7 +29,25 @@ data class DemuxerBudget(val aheadBytes: Long, val backBytes: Long) {
     return availMemBytes - threshold >= RESTORE_HEADROOM_FACTOR * (next.totalBytes - totalBytes)
   }
 
+  fun describe(): String = "demuxer budget -> ${aheadBytes / (1024 * 1024)}MB ahead, " +
+    "${backBytes / (1024 * 1024)}MB back"
+
+  fun describe(streamByteRate: Long): String {
+    val bounds = describe()
+    if (streamByteRate <= 0L) return "$bounds (stream byte rate unknown)"
+    return bounds + " (%.1fs at %.1f MB/s)".format(
+      Locale.ROOT,
+      aheadBytes.toDouble() / streamByteRate,
+      streamByteRate / 1_000_000.0
+    )
+  }
+
   companion object {
+    private val FORWARD_CACHE_BYTES = Regex("\"fw-bytes\"\\s*:\\s*(\\d+)")
+
+    /** mpv has no scalar for forward bytes, only the JSON `demuxer-cache-state`. */
+    fun forwardCacheBytes(state: String?): Long = FORWARD_CACHE_BYTES.find(state ?: return 0L)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+
     private const val MIB = 1024L * 1024L
 
     private const val TIGHT_TIER_MAX_MB = 256

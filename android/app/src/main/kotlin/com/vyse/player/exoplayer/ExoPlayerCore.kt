@@ -5,12 +5,7 @@ import android.app.ActivityManager
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
-import android.media.AudioDeviceInfo
-import android.media.AudioFormat
-import android.media.AudioManager
 import android.media.AudioTrack
-import android.media.MediaCodecInfo
-import android.media.MediaCodecList
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -24,7 +19,6 @@ import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import androidx.annotation.OptIn
-import androidx.annotation.RequiresApi
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
@@ -41,11 +35,8 @@ import androidx.media3.common.text.Cue
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.StuckPlayerException
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.common.util.Util
 import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
-import androidx.media3.datasource.cronet.CronetDataSource
 import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -53,7 +44,6 @@ import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.RenderersFactory
 import androidx.media3.exoplayer.analytics.AnalyticsListener
-import androidx.media3.exoplayer.audio.AudioCapabilities
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -69,7 +59,6 @@ import androidx.media3.extractor.ts.TsExtractor
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.SubtitleView
-import com.edde746.mpv.MediaCodecQuery
 import com.vyse.player.AndroidRuntimeDiagnostics
 import com.vyse.libass.media.AssHandler
 import com.vyse.libass.media.parser.AssSubtitleParserFactory
@@ -80,10 +69,7 @@ import com.vyse.player.shared.FlutterOverlayHelper
 import com.vyse.player.shared.FrameRateManager
 import com.vyse.player.shared.PlayerSurfaceHost
 import com.vyse.player.shared.SurfacePlayerCore
-import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
-import org.chromium.net.CronetEngine
-import org.chromium.net.CronetProvider
 
 interface ExoPlayerDelegate : com.vyse.player.shared.PlayerDelegate {
 
@@ -115,13 +101,6 @@ class ExoPlayerCore(private val activity: Activity) :
     private const val FPS_SAMPLE_COUNT = 8
     private const val AUDIO_BOUNCE_TIMEOUT_MS = 1000L
 
-    /** Fallback for stacks that only stringify the status instead of raising
-     *  [HttpDataSource.InvalidResponseCodeException]. */
-    private val RESPONSE_CODE_PATTERN = Regex("""\bResponse code: (\d{3})\b""")
-
-    private val ADDRESS_PATTERN = Regex("""[a-zA-Z][a-zA-Z0-9+.-]*://[^\s,;)\]}"']+""")
-    private const val MAX_DETAIL_CHARS = 400
-
     private val REPORT_KEYS = setOf(
       "videoCodec", "videoMimeType", "videoWidth", "videoHeight", "videoFps", "videoBitrate", "videoDecoderName",
       "videoRenderedFrames", "videoDroppedFrames", "colorTransfer", "hdrStaticInfo",
@@ -145,47 +124,6 @@ class ExoPlayerCore(private val activity: Activity) :
     private const val TS_TIMESTAMP_SEARCH_PACKETS = 1800
     private val DV_CODEC_PROFILE_REGEX = Regex("""(?:^|,)\s*dvh[1e]\.(\d{2})""")
 
-    // Codec capability caches — codec support doesn't change at runtime
-    private val hwAudioDecoderCache = HashMap<String, Boolean>()
-    private val tunneledPlaybackCache = HashMap<String, Boolean>()
-
-    @Volatile private var cronetEngine: CronetEngine? = null
-
-    @Volatile private var cronetUnavailable = false
-    private fun getCronetEngine(context: Context): CronetEngine? {
-      cronetEngine?.let { return it }
-      if (cronetUnavailable) return null
-      return synchronized(this) {
-        cronetEngine?.let { return@synchronized it }
-        if (cronetUnavailable) return@synchronized null
-
-        val providers = try {
-          CronetProvider.getAllProviders(context.applicationContext)
-            .filter { it.isEnabled && it.name != CronetProvider.PROVIDER_NAME_FALLBACK }
-            .sortedBy { if (it.name == CronetProvider.PROVIDER_NAME_APP_PACKAGED) 0 else 1 }
-        } catch (t: Throwable) {
-          Log.w(TAG, "Cronet provider discovery failed", t)
-          cronetUnavailable = true
-          return@synchronized null
-        }
-
-        for (provider in providers) {
-          try {
-            return@synchronized provider.createBuilder()
-              .enableHttp2(true)
-              .enableQuic(true)
-              .build()
-              .also { cronetEngine = it }
-          } catch (t: Throwable) {
-            Log.w(TAG, "Cronet provider ${provider.name} failed", t)
-          }
-        }
-
-        cronetUnavailable = true
-        null
-      }
-    }
-    private val cronetExecutor by lazy { Executors.newSingleThreadExecutor() }
   }
 
   private var surfaceView: SurfaceView? = null
@@ -381,34 +319,6 @@ class ExoPlayerCore(private val activity: Activity) :
   // External subtitle to select once the reload lists it; left to Media3, an earlier one could win.
   private var pendingExternalSubtitleIndex: Int? = null
 
-  private data class PendingTrackRestore(
-    val audio: TrackRestoreIdentity?,
-    val subtitle: TrackRestoreIdentity?,
-    val subtitleDisabled: Boolean
-  )
-
-  private data class TrackRestoreIdentity(
-    val type: Int,
-    val groupIndex: Int,
-    val trackIndex: Int,
-    val formatId: String?,
-    val label: String?,
-    val language: String?,
-    val sampleMimeType: String?,
-    val codecs: String?,
-    val channelCount: Int,
-    val sampleRate: Int,
-    val selectionFlags: Int
-  )
-
-  private data class TrackRestoreMatch(
-    val group: Tracks.Group,
-    val trackGroup: TrackGroup,
-    val trackIndex: Int,
-    val format: Format,
-    val score: Int
-  )
-
   private data class DvPlaybackInfo(
     val sourceProfile: Int,
     val path: String,
@@ -471,40 +381,10 @@ class ExoPlayerCore(private val activity: Activity) :
   var fallbackKind: String = "error"
     private set
 
-  // The hand-over in full for the report card. Never an address: see scrubbed().
+  // The hand-over in full for the report card. Never an address: see PlaybackErrorText.scrubbed().
   @Volatile
   var fallbackDetail: String = ""
     private set
-
-  /** [text] with every address cut down to its host: links carry tokens and sign-ins. */
-  private fun scrubbed(text: String): String = ADDRESS_PATTERN.replace(text) { m ->
-    runCatching { Uri.parse(m.value).host }.getOrNull()?.takeIf { it.isNotEmpty() } ?: "(address)"
-  }.take(MAX_DETAIL_CHARS)
-
-  private fun fallbackKindFor(error: PlaybackException, rendererMimeType: String?): String = when (error.errorCode) {
-    in 2000..2999 -> "stream"
-    in 3000..3999 -> "format"
-    in 4000..4999 -> when {
-      rendererMimeType?.startsWith("video/") == true -> "video"
-      rendererMimeType?.startsWith("audio/") == true -> "audio"
-      else -> "error"
-    }
-    in 5000..5999 -> "audio"
-    else -> "error"
-  }
-
-  private fun playerErrorDetail(error: PlaybackException, httpStatus: Int?): String {
-    var root: Throwable? = error.cause
-    while (root?.cause != null) root = root.cause
-    val rootText = root?.let { "${it.javaClass.name.substringAfterLast('.')}: ${it.message}" }
-    return listOfNotNull(
-      "${PlaybackException.getErrorCodeName(error.errorCode)} (${error.errorCode})",
-      httpStatus?.let { "HTTP $it" },
-      error.message?.takeIf { it.isNotBlank() },
-      rootText,
-      slowLinkPolicy.lastGivenUp?.takeIf { error.errorCode in 2000..2999 }
-    ).joinToString(" · ")
-  }
 
   private fun requestFormatFallback(
     mediaGeneration: Int,
@@ -524,7 +404,7 @@ class ExoPlayerCore(private val activity: Activity) :
       return true
     }
     fallbackKind = if (tooBig != null) "video-too-big" else kind
-    fallbackDetail = scrubbed(detail)
+    fallbackDetail = PlaybackErrorText.scrubbed(detail)
     val handled = delegate?.onFormatUnsupported(
       mediaGeneration = mediaGeneration,
       uri = uri,
@@ -553,7 +433,7 @@ class ExoPlayerCore(private val activity: Activity) :
   private fun stepDownInsteadOfFallback(mediaGeneration: Int, format: Format, detail: String) {
     val support = selectedVideoSupport
     fallbackKind = "video-too-big"
-    fallbackDetail = scrubbed(detail)
+    fallbackDetail = PlaybackErrorText.scrubbed(detail)
     emitLog(
       "warn",
       "video",
@@ -584,26 +464,6 @@ class ExoPlayerCore(private val activity: Activity) :
     durationMs = lastDuration,
     isLive = currentMediaIsLive
   )
-
-  private fun redactUri(uri: String): String {
-    return try {
-      val parsed = Uri.parse(uri)
-      val params = parsed.queryParameterNames
-      if (params.isEmpty()) return uri
-      val builder = parsed.buildUpon().clearQuery()
-      for (name in params) {
-        val lower = name.lowercase()
-        if (lower.contains("token") || lower.contains("key") || lower.contains("auth")) {
-          builder.appendQueryParameter(name, "[REDACTED]")
-        } else {
-          builder.appendQueryParameter(name, parsed.getQueryParameter(name))
-        }
-      }
-      builder.build().toString()
-    } catch (_: Exception) {
-      uri
-    }
-  }
 
   private fun ensureFlutterOverlayOnTop() {
     if (disposing) return
@@ -748,7 +608,7 @@ class ExoPlayerCore(private val activity: Activity) :
         )
       }
 
-      val audioAttributes = buildMovieAudioAttributes()
+      val audioAttributes = AudioRouteProbe.buildMovieAudioAttributes()
 
       val renderersFactory = VyseRenderersFactory(activity).apply {
         audioDiagnosticsLogger = { level, prefix, message -> emitLog(level, prefix, message) }
@@ -772,36 +632,7 @@ class ExoPlayerCore(private val activity: Activity) :
       this.renderersFactory = renderersFactory
       updateAudioDecoderPolicy("initialize")
 
-      // Prefer Cronet for HTTP/2 multiplexing; fall back when a device's provider crashes during init.
-      val cronetEngine = getCronetEngine(activity)
-      val dataSourceLabel: String
-      val httpFactory: HttpDataSource.Factory
-      if (cronetEngine != null) {
-        dataSourceLabel = "Cronet"
-        httpFactory = CronetDataSource.Factory(cronetEngine, cronetExecutor)
-          .setConnectionTimeoutMs(15_000)
-          .setReadTimeoutMs(10_000)
-      } else {
-        dataSourceLabel = "DefaultHttp"
-        httpFactory = DefaultHttpDataSource.Factory()
-          .setConnectTimeoutMs(15_000)
-          .setReadTimeoutMs(10_000)
-          // Stream hosts and TV providers redirect between http and https.
-          .setAllowCrossProtocolRedirects(true)
-      }
-      // Direct video file requests go over plain HTTP/1.1, as mpv fetches them (DirectFileHttpFactory).
-      val routedFactory: HttpDataSource.Factory = if (cronetEngine != null) {
-        DirectFileHttpFactory(
-          cronet = httpFactory,
-          plain = DefaultHttpDataSource.Factory()
-            .setConnectTimeoutMs(15_000)
-            .setReadTimeoutMs(10_000)
-            .setAllowCrossProtocolRedirects(true)
-        )
-      } else {
-        httpFactory
-      }
-      val dnsFactory = EncryptedDnsHttpFactory(routedFactory)
+      val (dataSourceLabel, dnsFactory) = ExoHttpStack.build(activity)
       httpDataSourceFactory = dnsFactory
       dataSourceFactory = DefaultDataSource.Factory(activity, dnsFactory)
       slowLinkPolicy.onBusy = { status, waitMs, wait, of ->
@@ -979,22 +810,7 @@ class ExoPlayerCore(private val activity: Activity) :
           emitLog(
             "info",
             "ass-sync",
-            "frames=$assSyncFrameCount swaps=${assView.swapCount} late=${assView.lateSwapCount} " +
-              "phaseLeadMs=${assView.phaseLeadMs} swapLeadMs=${assView.swapLeadMs} frameOffMs=${videoLatencyUs / 1000} sleepMs=${assView.lastScheduledSleepMs} " +
-              "headroomMs=${assView.lastSwapHeadroomMs} leadMs=${assView.lastSwapLeadMs} " +
-              "minLeadMs=${assView.minLeadChangedMs?.toString() ?: "n/a"} " +
-              "present=${assView.presentSource} " +
-              "presentErrMs=${assView.lastPresentErrorMs?.toString() ?: "n/a"} " +
-              "worstPresentMs=${assView.worstPresentErrorMs?.toString() ?: "n/a"} " +
-              "presentHist=${assView.presentErrorHistogram.joinToString(",")} " +
-              "presentMeasured=${assView.presentMeasuredCount} " +
-              "presentInvalid=${assView.presentInvalidCount} presentDropped=${assView.presentDroppedCount} " +
-              "render=${assView.changedRenderCount}/${assView.renderCount} " +
-              "libassMs=${assView.lastLibassMs}/${assView.maxLibassMs} libassHist=${assView.libassMsHistogram.joinToString(",")} " +
-              "spec=${assView.specHits}/${assView.specMisses}/${assView.specSkips} " +
-              "prefetch=${assView.prefetchCount} blankClears=${assView.blankClearCount} " +
-              "coalesced=${assView.coalescedRequestCount} stale=${assView.staleGenerationCount}/${assView.staleBeforeSwapCount} " +
-              "superseded=${assView.supersededBeforeSwapCount}"
+            AssSubtitleDiagnostics.syncLine(assView, assSyncFrameCount, videoLatencyUs)
           )
         }
         if (ASS_FRAME_LOGS) {
@@ -1353,7 +1169,7 @@ class ExoPlayerCore(private val activity: Activity) :
 
     // An HTTP status is not a codec problem: MPV would fail identically, so report it instead.
     // Keep these tags in sync with PlayerError.serverHttp500/404 in Dart.
-    val httpStatus = resolveHttpStatus(error, causeChain)
+    val httpStatus = PlaybackErrorText.resolveHttpStatus(error, causeChain)
     val statusCause = when (httpStatus) {
       // Shared-user bandwidth/transcoding limit set by the server owner.
       500 -> "server-http-500"
@@ -1395,8 +1211,8 @@ class ExoPlayerCore(private val activity: Activity) :
         positionMs = effectivePosition,
         playWhenReady = exoPlayer?.playWhenReady ?: true,
         errorMessage = error.message ?: "Unknown error",
-        kind = fallbackKindFor(error, rendererFormat?.sampleMimeType),
-        detail = playerErrorDetail(error, httpStatus),
+        kind = PlaybackErrorText.fallbackKindFor(error, rendererFormat?.sampleMimeType),
+        detail = PlaybackErrorText.playerErrorDetail(error, httpStatus, slowLinkPolicy.lastGivenUp),
         decoderFailed = isVideoRenderer && error.errorCode in 4000..4999,
         videoFormat = rendererFormat?.takeIf { isVideoRenderer }
       )
@@ -1407,15 +1223,6 @@ class ExoPlayerCore(private val activity: Activity) :
   }
 
   /** HTTP status of the failed request, or null; [causeChain] is the fallback for stringified stacks. */
-  private fun resolveHttpStatus(error: PlaybackException, causeChain: String): Int? {
-    var cause: Throwable? = error
-    while (cause != null) {
-      if (cause is HttpDataSource.InvalidResponseCodeException) return cause.responseCode
-      cause = cause.cause
-    }
-    return RESPONSE_CODE_PATTERN.find(causeChain)?.groupValues?.get(1)?.toIntOrNull()
-      ?: error.message?.let { RESPONSE_CODE_PATTERN.find(it)?.groupValues?.get(1)?.toIntOrNull() }
-  }
 
   /**
    * STUCK_PLAYING_NOT_ENDING with no picture left is the end of the file (#1673); a player still
@@ -1651,7 +1458,7 @@ class ExoPlayerCore(private val activity: Activity) :
     val doviTrack = activeDoviTrackOutput()
     val conversionActive = doviTrack?.conversionActive == true
     val sourceProfile = if (conversionActive) 7 else (dolbyVisionProfile(format) ?: return null)
-    val decoder = decoderName ?: decoderInitName ?: getVideoDecoderInfo(format) ?: "unknown"
+    val decoder = decoderName ?: decoderInitName ?: CodecSupport.videoDecoderName(format) ?: "unknown"
     val mimeType = format?.sampleMimeType
 
     val (path, reason) = when {
@@ -1903,36 +1710,9 @@ class ExoPlayerCore(private val activity: Activity) :
       if (containerWidth == 0 || containerHeight == 0) return@runOnUiThread
 
       val videoAspect = (vs.width * shapedPixelRatio(vs.width, vs.height, vs.pixelWidthHeightRatio)) / vs.height
-      val containerAspect = containerWidth.toFloat() / containerHeight
       val resizeMode = videoAspectContainer?.resizeMode ?: AspectRatioFrameLayout.RESIZE_MODE_FIT
-
-      // Mirror AspectRatioFrameLayout.onMeasure: aspect mismatches <= 1% are
-      // absorbed by stretching to the container instead of resizing.
-      val (baseWidth, baseHeight) = if (kotlin.math.abs(videoAspect / containerAspect - 1f) <= 0.01f) {
-        containerWidth.toFloat() to containerHeight.toFloat()
-      } else {
-        when (resizeMode) {
-          AspectRatioFrameLayout.RESIZE_MODE_ZOOM ->
-            if (videoAspect > containerAspect) {
-              containerHeight * videoAspect to containerHeight.toFloat()
-            } else {
-              containerWidth.toFloat() to containerWidth / videoAspect
-            }
-          AspectRatioFrameLayout.RESIZE_MODE_FILL ->
-            containerWidth.toFloat() to containerHeight.toFloat()
-          else -> SubtitleViewLayout.letterbox(containerWidth, containerHeight, videoAspect)
-        }
-      }
-
-      // videoAspectContainer is centered and zoom-scaled about its center.
-      val videoWidth = Math.round(baseWidth * videoZoomScale)
-      val videoHeight = Math.round(baseHeight * videoZoomScale)
-      val left = (containerWidth - videoWidth) / 2
-      val top = (containerHeight - videoHeight) / 2
-      val right = containerWidth - videoWidth - left
-      val bottom = containerHeight - videoHeight - top
-
-      val margins = intArrayOf(top, bottom, left, right)
+      val margins = SubtitleViewLayout.assMargins(containerWidth, containerHeight, videoAspect, resizeMode, videoZoomScale)
+      val (top, bottom, left, right) = margins
       if (lastAssMargins?.contentEquals(margins) == true) return@runOnUiThread
       lastAssMargins = margins
       handler.setMargins(top, bottom, left, right)
@@ -2116,60 +1896,6 @@ class ExoPlayerCore(private val activity: Activity) :
     return PendingTrackRestore(audio, subtitle, subtitleDisabled)
   }
 
-  private fun captureSelectedTrackIdentity(tracks: Tracks, type: Int): TrackRestoreIdentity? {
-    var typeGroupIndex = 0
-    for (group in tracks.groups) {
-      if (group.type != type) continue
-      val trackIndex = selectedTrackIndex(group)
-      if (trackIndex != null) {
-        return buildTrackRestoreIdentity(type, typeGroupIndex, trackIndex, group.mediaTrackGroup.getFormat(trackIndex))
-      }
-      typeGroupIndex++
-    }
-    return null
-  }
-
-  private fun captureMappedTrackIdentity(
-    trackId: String?,
-    trackMap: Map<String, TrackGroup>,
-    type: Int
-  ): TrackRestoreIdentity? {
-    if (trackId == null || trackId == "no") return null
-    val trackGroup = trackMap[trackId] ?: return null
-    if (trackGroup.length == 0) return null
-    val groupIndex = trackId.substringAfter('_', "").toIntOrNull() ?: -1
-    return buildTrackRestoreIdentity(type, groupIndex, 0, trackGroup.getFormat(0))
-  }
-
-  private fun selectedTrackIndex(group: Tracks.Group): Int? {
-    if (!group.isSelected) return null
-    for (trackIndex in 0 until group.mediaTrackGroup.length) {
-      if (group.isTrackSelected(trackIndex)) return trackIndex
-    }
-    return if (group.mediaTrackGroup.length > 0) 0 else null
-  }
-
-  private fun buildTrackRestoreIdentity(
-    type: Int,
-    groupIndex: Int,
-    trackIndex: Int,
-    format: Format
-  ): TrackRestoreIdentity = TrackRestoreIdentity(
-    type = type,
-    groupIndex = groupIndex,
-    trackIndex = trackIndex,
-    formatId = normalizedText(format.id),
-    label = normalizedText(format.label),
-    language = normalizedLanguage(format.language),
-    sampleMimeType = normalizedText(format.sampleMimeType),
-    codecs = normalizedText(format.codecs),
-    channelCount = format.channelCount,
-    sampleRate = format.sampleRate,
-    selectionFlags = format.selectionFlags
-  )
-
-  private fun hasSelectedTextTrack(tracks: Tracks): Boolean = tracks.groups.any { it.type == C.TRACK_TYPE_TEXT && it.isSelected }
-
   private fun selectPendingExternalSubtitle(tracks: Tracks): Boolean {
     val index = pendingExternalSubtitleIndex ?: return false
     if (trackSelector == null) return false
@@ -2252,101 +1978,8 @@ class ExoPlayerCore(private val activity: Activity) :
     return selectionWillChange
   }
 
-  private fun shouldWaitForRestoreTracks(pending: PendingTrackRestore, tracks: Tracks): Boolean {
-    val hasAudioGroups = tracks.groups.any { it.type == C.TRACK_TYPE_AUDIO }
-    val hasTextGroups = tracks.groups.any { it.type == C.TRACK_TYPE_TEXT }
-    return (pending.audio != null && !hasAudioGroups) ||
-      (pending.subtitle != null && !hasTextGroups)
-  }
-
-  private fun findTrackRestoreMatch(tracks: Tracks, identity: TrackRestoreIdentity): TrackRestoreMatch? {
-    var bestMatch: TrackRestoreMatch? = null
-    var typeGroupIndex = 0
-    for (group in tracks.groups) {
-      if (group.type != identity.type) continue
-      val trackGroup = group.mediaTrackGroup
-      for (trackIndex in 0 until trackGroup.length) {
-        val format = trackGroup.getFormat(trackIndex)
-        val score = scoreTrackRestoreMatch(identity, format, typeGroupIndex, trackIndex)
-        if (bestMatch == null || score > bestMatch.score) {
-          bestMatch = TrackRestoreMatch(group, trackGroup, trackIndex, format, score)
-        }
-      }
-      typeGroupIndex++
-    }
-
-    val minimumScore = if (identity.type == C.TRACK_TYPE_AUDIO) 35 else 30
-    return bestMatch?.takeIf { it.score >= minimumScore }
-  }
-
-  private fun scoreTrackRestoreMatch(
-    identity: TrackRestoreIdentity,
-    format: Format,
-    groupIndex: Int,
-    trackIndex: Int
-  ): Int {
-    var score = 0
-    val candidateId = normalizedText(format.id)
-    if (identity.formatId != null && candidateId != null) {
-      score += if (identity.formatId == candidateId) 100 else -15
-    }
-    val candidateLabel = normalizedText(format.label)
-    if (identity.label != null && candidateLabel != null && identity.label == candidateLabel) score += 40
-    val candidateLanguage = normalizedLanguage(format.language)
-    if (identity.language != null && candidateLanguage != null && identity.language == candidateLanguage) score += 30
-    val candidateMime = normalizedText(format.sampleMimeType)
-    if (identity.sampleMimeType != null && candidateMime != null && identity.sampleMimeType == candidateMime) score += 12
-    val candidateCodecs = normalizedText(format.codecs)
-    if (identity.codecs != null && candidateCodecs != null && identity.codecs == candidateCodecs) score += 8
-    if (identity.channelCount != Format.NO_VALUE && identity.channelCount == format.channelCount) score += 6
-    if (identity.sampleRate != Format.NO_VALUE && identity.sampleRate == format.sampleRate) score += 4
-    if (identity.selectionFlags == format.selectionFlags) score += 3
-    if (identity.groupIndex == groupIndex) score += 20
-    if (identity.trackIndex == trackIndex) score += 5
-    return score
-  }
-
-  private fun TrackRestoreMatch.isSelected(): Boolean = group.isSelected && group.isTrackSelected(trackIndex)
-
-  private fun TrackRestoreIdentity.describe(): String {
-    val parts = mutableListOf<String>()
-    language?.let { parts.add("lang=$it") }
-    label?.let { parts.add("label=$it") }
-    sampleMimeType?.let { parts.add("mime=$it") }
-    codecs?.let { parts.add("codecs=$it") }
-    if (channelCount != Format.NO_VALUE) parts.add("channels=$channelCount")
-    if (sampleRate != Format.NO_VALUE) parts.add("rate=$sampleRate")
-    formatId?.let { parts.add("id=$it") }
-    parts.add("group=$groupIndex")
-    return parts.joinToString(",")
-  }
-
-  private fun Format.describeTrackFormat(): String {
-    val parts = mutableListOf<String>()
-    normalizedLanguage(language)?.let { parts.add("lang=$it") }
-    normalizedText(label)?.let { parts.add("label=$it") }
-    normalizedText(sampleMimeType)?.let { parts.add("mime=$it") }
-    normalizedText(codecs)?.let { parts.add("codecs=$it") }
-    if (channelCount != Format.NO_VALUE) parts.add("channels=$channelCount")
-    if (sampleRate != Format.NO_VALUE) parts.add("rate=$sampleRate")
-    normalizedText(id)?.let { parts.add("id=$it") }
-    return parts.joinToString(",")
-  }
-
-  private fun normalizedText(value: String?): String? = value?.trim()?.takeIf { it.isNotEmpty() }
-
-  private fun normalizedLanguage(value: String?): String? = normalizedText(value)?.lowercase()?.takeUnless { it == "und" }
-
-  private data class TrueHdDirectOutputDecision(
-    val blockDirectOutput: Boolean,
-    val decisionSource: String,
-    val platformProbe: String,
-    val media3Probe: String,
-    val routeSummary: String
-  )
-
   private fun shouldBlockDirectTrueHd(format: Format, reason: String): Boolean {
-    val decision = evaluateTrueHdDirectOutput(format)
+    val decision = AudioRouteProbe.evaluateTrueHdDirectOutput(activity, format)
     logTrueHdDirectOutputDecision(reason, format, decision)
     return decision.blockDirectOutput
   }
@@ -2375,7 +2008,7 @@ class ExoPlayerCore(private val activity: Activity) :
 
   private fun updateAudioDecoderPolicy(reason: String, format: Format? = null) {
     if (format != null && format.sampleMimeType != MimeTypes.AUDIO_TRUEHD) return
-    val decision = evaluateTrueHdDirectOutput(format)
+    val decision = AudioRouteProbe.evaluateTrueHdDirectOutput(activity, format)
     logTrueHdDirectOutputDecision(reason, format, decision)
   }
 
@@ -2392,8 +2025,8 @@ class ExoPlayerCore(private val activity: Activity) :
     // normally while rendering silence (#1995).
     val forceDts = shouldForceFfmpegDtsDecode(
       mimeType,
-      directOutputBlocked = { shouldBlockDirectAudioOutput(dtsProbeFormat(mimeType), "decoder selection") },
-      routeCanBitstreamDts = { routeCanBitstreamDts(mimeType) }
+      directOutputBlocked = { shouldBlockDirectAudioOutput(AudioRouteProbe.dtsProbeFormat(mimeType), "decoder selection") },
+      routeCanBitstreamDts = { AudioRouteProbe.routeCanBitstreamDts(activity, mimeType) }
     )
     if (forceDts && loggedDtsAppDecoderMimes.add(mimeType)) {
       emitLog("info", "decoder", "Using app decoder for $mimeType; the stream will decode and platform DTS decoders render silence on license-gated devices")
@@ -2401,63 +2034,7 @@ class ExoPlayerCore(private val activity: Activity) :
     return forceDts
   }
 
-  private fun evaluateTrueHdDirectOutput(format: Format?): TrueHdDirectOutputDecision {
-    val probeFormat = trueHdProbeFormat(format)
-    val audioAttributes = buildMovieAudioAttributes()
-    val platformAttributes = audioAttributes.getPlatformAudioAttributes()
-
-    var platformSupported: Boolean? = null
-    val platformProbe = try {
-      when {
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> {
-          val platformFormat = buildTrueHdAudioFormat(probeFormat)
-          val support = AudioManager.getDirectPlaybackSupport(platformFormat, platformAttributes)
-          val bitstream = (support and AudioManager.DIRECT_PLAYBACK_BITSTREAM_SUPPORTED) != 0
-          platformSupported = bitstream
-          "api=${Build.VERSION.SDK_INT}, direct=${describeDirectPlaybackSupport(support)}, bitstream=$bitstream"
-        }
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> {
-          val platformFormat = buildTrueHdAudioFormat(probeFormat)
-          val direct = isDirectPlaybackSupportedApi29(platformFormat, platformAttributes)
-          platformSupported = direct
-          "api=${Build.VERSION.SDK_INT}, direct=$direct"
-        }
-        else -> "api=${Build.VERSION.SDK_INT}, direct=unknown"
-      }
-    } catch (e: Exception) {
-      "api=${Build.VERSION.SDK_INT}, direct=error(${e.javaClass.simpleName}: ${e.message})"
-    }
-
-    var media3Supported: Boolean? = null
-    val media3Probe = try {
-      media3Supported = AudioCapabilities
-        .getCapabilities(activity, audioAttributes, null)
-        .isPassthroughPlaybackSupported(probeFormat, audioAttributes)
-      "media3Passthrough=$media3Supported"
-    } catch (e: Exception) {
-      "media3Passthrough=error(${e.javaClass.simpleName}: ${e.message})"
-    }
-
-    // Match the Media3 sink selection path first; Android's direct bitstream flag can
-    // disagree on TV routes and incorrectly force TrueHD/Atmos to decoded PCM.
-    val (blockDirectOutput, decisionSource) = when {
-      media3Supported == true -> false to "media3-passthrough"
-      media3Supported == false -> true to "media3-passthrough"
-      platformSupported == true -> false to "platform-direct"
-      platformSupported == false -> true to "platform-direct"
-      else -> false to "unknown-allow"
-    }
-
-    return TrueHdDirectOutputDecision(
-      blockDirectOutput = blockDirectOutput,
-      decisionSource = decisionSource,
-      platformProbe = platformProbe,
-      media3Probe = media3Probe,
-      routeSummary = summarizeAudioOutputRoutes(audioAttributes)
-    )
-  }
-
-  private fun logTrueHdDirectOutputDecision(reason: String, format: Format?, decision: TrueHdDirectOutputDecision) {
+  private fun logTrueHdDirectOutputDecision(reason: String, format: Format?, decision: AudioRouteProbe.TrueHdDirectOutputDecision) {
     val key = listOf(
       decision.blockDirectOutput,
       decision.decisionSource,
@@ -2475,134 +2052,9 @@ class ExoPlayerCore(private val activity: Activity) :
       "info",
       "audio",
       "TrueHD direct output ${if (decision.blockDirectOutput) "disabled (decoded PCM fallback)" else "allowed"} " +
-        "(reason=$reason, decision=${decision.decisionSource}, format=${formatAudioSummary(trueHdProbeFormat(format))}, " +
+        "(reason=$reason, decision=${decision.decisionSource}, format=${formatAudioSummary(AudioRouteProbe.trueHdProbeFormat(format))}, " +
         "${decision.platformProbe}, ${decision.media3Probe}, route=${decision.routeSummary})"
     )
-  }
-
-  private fun trueHdProbeFormat(format: Format?): Format = if (format?.sampleMimeType == MimeTypes.AUDIO_TRUEHD) {
-    format
-  } else {
-    Format.Builder()
-      .setSampleMimeType(MimeTypes.AUDIO_TRUEHD)
-      .setChannelCount(8)
-      .setSampleRate(48_000)
-      .build()
-  }
-
-  private fun buildMovieAudioAttributes(): androidx.media3.common.AudioAttributes = androidx.media3.common.AudioAttributes.Builder()
-    .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
-    .setUsage(C.USAGE_MEDIA)
-    .build()
-
-  private fun buildTrueHdAudioFormat(format: Format): AudioFormat {
-    val channelCount = if (format.channelCount > 0) format.channelCount else 8
-    val channelMask = Util.getAudioTrackChannelConfig(channelCount).takeIf { it != 0 }
-      ?: AudioFormat.CHANNEL_OUT_7POINT1_SURROUND
-    val sampleRate = if (format.sampleRate > 0) format.sampleRate else 48_000
-    return AudioFormat.Builder()
-      .setEncoding(AudioFormat.ENCODING_DOLBY_TRUEHD)
-      .setChannelMask(channelMask)
-      .setSampleRate(sampleRate)
-      .build()
-  }
-
-  /** Whether the route can bitstream [mimeType] at all (direct or IEC carrier); if not, it decodes regardless of passthrough. */
-  private fun routeCanBitstreamDts(mimeType: String): Boolean {
-    if (mimeType == MimeTypes.AUDIO_DTS_HD && supportsDtsHdIecCarrier(activity)) return true
-    val audioAttributes = buildMovieAudioAttributes()
-    return try {
-      AudioCapabilities
-        .getCapabilities(activity, audioAttributes, null)
-        .isPassthroughPlaybackSupported(dtsProbeFormat(mimeType), audioAttributes)
-    } catch (e: Exception) {
-      // Unanswerable probes bias toward FFmpeg decode: a wrong "can" leaves the silent platform decoder reachable.
-      false
-    }
-  }
-
-  private fun dtsProbeFormat(mimeType: String): Format = Format.Builder()
-    .setSampleMimeType(mimeType)
-    .setChannelCount(6)
-    .setSampleRate(48_000)
-    .build()
-
-  @RequiresApi(Build.VERSION_CODES.Q)
-  @Suppress("DEPRECATION")
-  private fun isDirectPlaybackSupportedApi29(
-    audioFormat: AudioFormat,
-    audioAttributes: android.media.AudioAttributes
-  ): Boolean = AudioTrack.isDirectPlaybackSupported(audioFormat, audioAttributes)
-
-  private fun describeDirectPlaybackSupport(support: Int): String {
-    if (support == AudioManager.DIRECT_PLAYBACK_NOT_SUPPORTED) return "none"
-    val parts = mutableListOf<String>()
-    if ((support and AudioManager.DIRECT_PLAYBACK_BITSTREAM_SUPPORTED) != 0) parts.add("bitstream")
-    if ((support and AudioManager.DIRECT_PLAYBACK_OFFLOAD_SUPPORTED) != 0) parts.add("offload")
-    if ((support and AudioManager.DIRECT_PLAYBACK_OFFLOAD_GAPLESS_SUPPORTED) != 0) parts.add("offload-gapless")
-    if (parts.isEmpty()) parts.add("0x${support.toString(16)}")
-    return parts.joinToString("+")
-  }
-
-  private fun summarizeAudioOutputRoutes(audioAttributes: androidx.media3.common.AudioAttributes): String = try {
-    val audioManager = activity.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-    val routedDevices = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-      audioManager.getAudioDevicesForAttributes(audioAttributes.getPlatformAudioAttributes())
-    } else {
-      emptyList()
-    }
-    val devices = if (routedDevices.isNotEmpty()) {
-      routedDevices
-    } else {
-      audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).toList()
-    }
-    val source = if (routedDevices.isNotEmpty()) "routed" else "outputs"
-    if (devices.isEmpty()) {
-      "$source=none"
-    } else {
-      val extra = if (devices.size > 3) ";+${devices.size - 3}" else ""
-      "$source=${devices.take(3).joinToString(";") { describeAudioDevice(it) }}$extra"
-    }
-  } catch (e: Exception) {
-    "error(${e.javaClass.simpleName}: ${e.message})"
-  }
-
-  private fun describeAudioDevice(device: AudioDeviceInfo): String {
-    val encodings = device.encodings.takeIf { it.isNotEmpty() }
-      ?.joinToString("|") { audioEncodingName(it) }
-      ?: "any/unknown"
-    val channels = device.channelCounts.takeIf { it.isNotEmpty() }
-      ?.joinToString("|")
-      ?: "unknown"
-    val name = device.productName?.toString()?.take(32) ?: "unknown"
-    return "${audioDeviceTypeName(device.type)}($name,enc=$encodings,ch=$channels)"
-  }
-
-  private fun audioEncodingName(encoding: Int): String = when (encoding) {
-    AudioFormat.ENCODING_PCM_16BIT -> "pcm16"
-    AudioFormat.ENCODING_PCM_FLOAT -> "pcm-float"
-    AudioFormat.ENCODING_AC3 -> "ac3"
-    AudioFormat.ENCODING_E_AC3 -> "eac3"
-    AudioFormat.ENCODING_E_AC3_JOC -> "eac3-joc"
-    AudioFormat.ENCODING_DTS -> "dts"
-    AudioFormat.ENCODING_DTS_HD -> "dts-hd"
-    AudioFormat.ENCODING_DOLBY_TRUEHD -> "truehd"
-    else -> encoding.toString()
-  }
-
-  private fun audioDeviceTypeName(type: Int): String = when (type) {
-    AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "speaker"
-    AudioDeviceInfo.TYPE_HDMI -> "hdmi"
-    AudioDeviceInfo.TYPE_HDMI_ARC -> "hdmi-arc"
-    AudioDeviceInfo.TYPE_HDMI_EARC -> "hdmi-earc"
-    AudioDeviceInfo.TYPE_LINE_DIGITAL -> "line-digital"
-    AudioDeviceInfo.TYPE_LINE_ANALOG -> "line-analog"
-    AudioDeviceInfo.TYPE_USB_DEVICE -> "usb-device"
-    AudioDeviceInfo.TYPE_USB_HEADSET -> "usb-headset"
-    AudioDeviceInfo.TYPE_BLUETOOTH_A2DP -> "bt-a2dp"
-    AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> "bt-sco"
-    AudioDeviceInfo.TYPE_UNKNOWN -> "unknown"
-    else -> "type-$type"
   }
 
   private fun isEac3MimeType(mimeType: String): Boolean = mimeType == MimeTypes.AUDIO_E_AC3 || mimeType == MimeTypes.AUDIO_E_AC3_JOC
@@ -2610,45 +2062,7 @@ class ExoPlayerCore(private val activity: Activity) :
   private fun hasHardwareAudioDecoder(mimeType: String): Boolean {
     // Keep tunneling decisions aligned with the MediaCodecSelector exclusions.
     if (shouldForceAppAudioDecoder(mimeType)) return false
-    hwAudioDecoderCache[mimeType]?.let { return it }
-    val result = try {
-      val decoder = MediaCodecQuery.findHardwareDecoder(mimeType)
-      if (decoder == null) {
-        Log.d(TAG, "No hardware audio decoder for $mimeType — app decoder may handle it")
-        false
-      } else {
-        Log.d(TAG, "Found hardware audio decoder for $mimeType: ${decoder.name}")
-        true
-      }
-    } catch (e: Exception) {
-      Log.w(TAG, "Failed to query audio decoders for $mimeType: ${e.message}")
-      false
-    }
-    hwAudioDecoderCache[mimeType] = result
-    return result
-  }
-
-  private fun videoCodecSupportsTunneledPlayback(mimeType: String): Boolean {
-    tunneledPlaybackCache[mimeType]?.let { return it }
-    val result = try {
-      val decoder = MediaCodecQuery.findHardwareDecoder(mimeType) { info, type ->
-        info.getCapabilitiesForType(type).isFeatureSupported(
-          MediaCodecInfo.CodecCapabilities.FEATURE_TunneledPlayback
-        )
-      }
-      if (decoder != null) {
-        Log.d(TAG, "Hardware video decoder ${decoder.name} supports tunneled playback for $mimeType")
-        true
-      } else {
-        Log.d(TAG, "No hardware video decoder supports tunneled playback for $mimeType")
-        false
-      }
-    } catch (e: Exception) {
-      Log.w(TAG, "Failed to query video decoders for tunneling support ($mimeType): ${e.message}")
-      false
-    }
-    tunneledPlaybackCache[mimeType] = result
-    return result
+    return CodecSupport.hasHardwareAudioDecoder(mimeType)
   }
 
   private fun evaluateVideoCodecForTunneling() {
@@ -2660,7 +2074,7 @@ class ExoPlayerCore(private val activity: Activity) :
     val format = selectedVideoGroup.mediaTrackGroup.getFormat(0)
     val mimeType = format.sampleMimeType ?: return
 
-    val newDisabled = !videoCodecSupportsTunneledPlayback(mimeType)
+    val newDisabled = !CodecSupport.videoCodecSupportsTunneledPlayback(mimeType)
     if (newDisabled != tunnelingDisabledForVideoCodec) {
       tunnelingDisabledForVideoCodec = newDisabled
       emitLog("info", "tunneling", "Video codec ${format.codecs} ($mimeType): tunneling ${if (newDisabled) "DISABLED (no tunneling support)" else "enabled"}")
@@ -3578,7 +2992,7 @@ class ExoPlayerCore(private val activity: Activity) :
         .setId(ExternalSubtitleIds.idFor(index))
         .setLabel(title ?: "External")
         .setLanguage(language)
-        .setMimeType(mimeType ?: subtitleMimeTypeForCodec(codec) ?: detectSubtitleMimeType(subUri))
+        .setMimeType(mimeType ?: SubtitleMimeTypes.forCodec(codec) ?: SubtitleMimeTypes.fromUri(subUri))
         .setSelectionFlags(selectionFlags)
         .build()
       externalSubtitles.add(config)
@@ -3624,7 +3038,7 @@ class ExoPlayerCore(private val activity: Activity) :
     emitLog(
       "info",
       "media",
-      "Opened $sourceLabel: ${redactUri(uri)}, startPosition: ${startPositionMs}ms, autoPlay: $autoPlay, " +
+      "Opened $sourceLabel: ${PlaybackErrorText.redactUri(uri)}, startPosition: ${startPositionMs}ms, autoPlay: $autoPlay, " +
         "contentFps=${if (contentFrameRate > 0f) contentFrameRate.toString() else "unknown"}, " +
         "sessionTunneling=$currentTunneledPlayback, userTunneling=$tunnelingUserEnabled, " +
         "tunnelingStatus=${exoPlayer?.let(::getTunnelingStatus) ?: "n/a"}"
@@ -3983,7 +3397,7 @@ class ExoPlayerCore(private val activity: Activity) :
         .setId(formatId)
         .setLabel(title ?: "External")
         .setLanguage(language)
-        .setMimeType(mimeType ?: detectSubtitleMimeType(uri))
+        .setMimeType(mimeType ?: SubtitleMimeTypes.fromUri(uri))
         .setSelectionFlags(selectionFlags)
         .build()
       externalSubtitles.add(subtitleConfig)
@@ -4035,26 +3449,6 @@ class ExoPlayerCore(private val activity: Activity) :
     }
 
     if (isNew) emitTrackList()
-  }
-
-  private fun detectSubtitleMimeType(uri: String): String {
-    // Strip query params before checking extension (some URLs have ?token=...)
-    val path = Uri.parse(uri).path?.lowercase() ?: uri.lowercase()
-    return when {
-      path.endsWith(".srt") -> MimeTypes.APPLICATION_SUBRIP
-      path.endsWith(".ass") || path.endsWith(".ssa") -> MimeTypes.TEXT_SSA
-      path.endsWith(".vtt") -> MimeTypes.TEXT_VTT
-      path.endsWith(".ttml") -> MimeTypes.APPLICATION_TTML
-      else -> MimeTypes.APPLICATION_SUBRIP
-    }
-  }
-
-  private fun subtitleMimeTypeForCodec(codec: String?): String? = when (codec?.lowercase()) {
-    "srt", "subrip" -> MimeTypes.APPLICATION_SUBRIP
-    "ass", "ssa" -> MimeTypes.TEXT_SSA
-    "webvtt", "vtt" -> MimeTypes.TEXT_VTT
-    "ttml" -> MimeTypes.APPLICATION_TTML
-    else -> null
   }
 
   override fun setVisible(visible: Boolean) {
@@ -4242,7 +3636,7 @@ class ExoPlayerCore(private val activity: Activity) :
     val audioFormat = player.audioFormat ?: lastAudioFormat
     val audioTrackConfig = lastAudioTrackConfig
 
-    val videoDecoderInfo = getVideoDecoderInfo(videoFormat)
+    val videoDecoderInfo = CodecSupport.videoDecoderName(videoFormat)
     val videoDecoderName = decoderInitName ?: videoDecoderInfo
     val dvPlaybackInfo = buildDvPlaybackInfo(videoFormat, videoDecoderName) ?: lastDvPlaybackInfo
 
@@ -4257,45 +3651,7 @@ class ExoPlayerCore(private val activity: Activity) :
       "videoDroppedFrames" to player.videoDecoderCounters?.droppedBufferCount,
       "videoRenderedFrames" to player.videoDecoderCounters?.renderedOutputBufferCount,
       "videoResumeStallRecoveries" to resumeStallRecoveryCount,
-      // ASS overlay swap timing (vsync-pinned; late = past the swap-time budget)
-      "subSwapCount" to assSubtitleView?.swapCount,
-      "subLateSwaps" to assSubtitleView?.lateSwapCount,
-      "subMaxLateMs" to assSubtitleView?.maxLateMs,
-      // ASS libass render cost (changed renders rewrite the atlas; histogram
-      // buckets: ≤10/≤25/≤42/≤84/>84 ms)
-      "subRenderCount" to assSubtitleView?.renderCount,
-      "subChangedRenders" to assSubtitleView?.changedRenderCount,
-      "subOverflows" to assSubtitleView?.overflowCount,
-      "subLibassLastMs" to assSubtitleView?.lastLibassMs,
-      "subLibassMaxMs" to assSubtitleView?.maxLibassMs,
-      "subLibassHist" to assSubtitleView?.libassMsHistogram,
-      // ASS render-ahead: hits = served from a pre-rendered frame (GL-only path);
-      // minLead ≥ 0 means changed content reached the queue before the video
-      // frame's vsync — the frame-perfection signal.
-      "subSpecHits" to assSubtitleView?.specHits,
-      "subSpecMisses" to assSubtitleView?.specMisses,
-      "subSpecSkips" to assSubtitleView?.specSkips,
-      "subPrefetches" to assSubtitleView?.prefetchCount,
-      "subBlankClears" to assSubtitleView?.blankClearCount,
-      "subCoalesced" to assSubtitleView?.coalescedRequestCount,
-      "subStaleGeneration" to assSubtitleView?.staleGenerationCount,
-      "subSupersededBeforeSwap" to assSubtitleView?.supersededBeforeSwapCount,
-      "subStaleBeforeSwap" to assSubtitleView?.staleBeforeSwapCount,
-      "subMinLeadMs" to assSubtitleView?.minLeadChangedMs,
-      "subPhaseLeadMs" to assSubtitleView?.phaseLeadMs,
-      "subLastLeadMs" to assSubtitleView?.lastSwapLeadMs,
-      "subLastHeadroomMs" to assSubtitleView?.lastSwapHeadroomMs,
-      "subLastSleepMs" to assSubtitleView?.lastScheduledSleepMs,
-      // Actual on-screen present time vs the video frame's release target (ground
-      // truth for frame-perfection; null/false on emulator + pre-29 devices).
-      "subPresentTimingEnabled" to assSubtitleView?.presentTimingEnabled,
-      "subPresentSource" to assSubtitleView?.presentSource,
-      "subPresentErrMs" to assSubtitleView?.lastPresentErrorMs,
-      "subWorstPresentErrMs" to assSubtitleView?.worstPresentErrorMs,
-      "subPresentMeasured" to assSubtitleView?.presentMeasuredCount,
-      "subPresentInvalid" to assSubtitleView?.presentInvalidCount,
-      "subPresentDropped" to assSubtitleView?.presentDroppedCount,
-      "subPresentErrHist" to assSubtitleView?.presentErrorHistogram,
+      *AssSubtitleDiagnostics.stats(assSubtitleView),
       "colorSpace" to videoFormat?.colorInfo?.colorSpace,
       "colorRange" to videoFormat?.colorInfo?.colorRange,
       "colorTransfer" to videoFormat?.colorInfo?.colorTransfer,
@@ -4336,7 +3692,7 @@ class ExoPlayerCore(private val activity: Activity) :
       "networkPatienceMs" to slowLinkPolicy.patienceMs,
       "videoTrackSupport" to videoTrackSupportText,
       "videoDecoderLimit" to videoDecoderLimitText,
-      "httpStack" to httpStackLabel(),
+      "httpStack" to ExoHttpStack.label(httpDataSourceFactory),
       "serverBusy" to slowLinkPolicy.lastBusy,
       "dvAutoMode" to dvAutoDecision?.mode?.name,
       "dvAutoReason" to dvAutoDecision?.reason,
@@ -4365,26 +3721,8 @@ class ExoPlayerCore(private val activity: Activity) :
     )
   }
 
-  private fun httpStackLabel(): String = when (val f = httpDataSourceFactory) {
-    is EncryptedDnsHttpFactory -> f.label
-    is DirectFileHttpFactory -> f.label
-    is CronetDataSource.Factory -> "Cronet"
-    else -> "HTTP/1.1"
-  }
-
   /** Taken as this player gives the video up: it is disposed straight after and mpv cannot see what Media3 saw. */
   fun reportSnapshot(): Map<String, Any?> = runCatching { getStats().filterKeys { it in REPORT_KEYS } }.getOrDefault(emptyMap())
-
-  private fun getVideoDecoderInfo(videoFormat: androidx.media3.common.Format?): String? {
-    if (videoFormat == null) return null
-    val mimeType = videoFormat.sampleMimeType ?: return null
-
-    return try {
-      MediaCodecQuery.findHardwareDecoder(mimeType, MediaCodecList.ALL_CODECS)?.name ?: "Software"
-    } catch (e: Exception) {
-      null
-    }
-  }
 
   private fun getTunnelingStatus(player: ExoPlayer): String {
     if (currentTunneledPlayback) return "Active"
