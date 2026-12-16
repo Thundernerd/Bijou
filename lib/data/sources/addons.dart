@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import '../anime/anilist.dart';
 import '../anime/anime_tmdb.dart';
 import '../app_settings.dart';
+import 'addon_source.dart';
 import 'badges.dart';
 import 'debrid/utils/parse_torrent_title.dart';
 import 'source_utils.dart' show getTmdbMetadata, fetchText, HttpError;
@@ -232,8 +233,10 @@ class Addon {
       meta && (metaTypes.isEmpty || metaTypes.contains(type)) && (metaPrefixes.isEmpty || metaPrefixes.any(id.startsWith));
 
   String get base => manifestUrl.replaceFirst(RegExp(r'/manifest\.json$'), '');
-  /// URL for opening the addon's web configure page when supported.
-  String? get configureUrl => configurable && !plugins ? '$base/configure' : null;
+
+  /// What it is asked through, whatever kind it is: its streams, catalogs and details, and what
+  /// you may do with it (addon_source.dart).
+  AddonSource get source => AddonSource.of(this);
 
   /// Human-readable category tags inferred from declared stream/catalog types and generic metadata
   /// (e.g., `18+`, `Anime`, `Asian Drama`, `Movies`, `Series`).
@@ -657,10 +660,7 @@ class AddonTarget {
     final probe = (s.filename?.trim().isNotEmpty == true ? s.filename! : firstDesc).trim();
     if (probe.isEmpty) return true;
 
-    // (plugins are asked for a show from TMDB by TMDB's numbers, and name their links by them)
-    final byTmdb = raw == null && anilist == null && s.addon.plugins;
-    final wantSeason = byTmdb ? season : imdbSeason ?? season;
-    final wantEpisode = byTmdb ? episode : imdbEpisode ?? episode;
+    final (wantSeason, wantEpisode) = s.addon.source.linkNumbers(this);
     if (isSeriesType && wantSeason != null && wantEpisode != null && !anime) {
       final matches = _explicitSeRe.allMatches(probe).toList();
       if (matches.isNotEmpty) {
@@ -1159,7 +1159,8 @@ class Addons {
   static final health = ValueNotifier<Map<String, AddonHealth>>(const {});
   static bool _started = false;
 
-  static void _setHealth(String manifestUrl, AddonHealth status) {
+  /// [manifestUrl]'s addon answered, or didn't ([AddonSource.streams], [refresh]).
+  static void setHealth(String manifestUrl, AddonHealth status) {
     if (health.value[manifestUrl] == status) return;
     health.value = {...health.value, manifestUrl: status};
   }
@@ -1208,16 +1209,13 @@ class Addons {
     final fresh = <String, Addon>{};
     await Future.wait([
       for (final a in list.value)
-        if (!a.builtIn)
+        if (a.source.actions.remote)
           () async {
             try {
-              // a plugin repository: its plugins whose version changed are downloaded again
-              fresh[a.manifestUrl] = a.plugins
-                  ? Addon.ofPlugins(await PluginRepos.install(a.manifestUrl), browse: a.browse)
-                  : Addon.fromManifest(a.manifestUrl, await _manifest(a.manifestUrl));
-              _setHealth(a.manifestUrl, AddonHealth.ok);
+              fresh[a.manifestUrl] = await a.source.reread();
+              setHealth(a.manifestUrl, AddonHealth.ok);
             } catch (_) {
-              _setHealth(a.manifestUrl, AddonHealth.unreachable);
+              setHealth(a.manifestUrl, AddonHealth.unreachable);
             }
           }(),
     ]);
@@ -1246,19 +1244,13 @@ class Addons {
   /// browse. Kept as it was if that fails.
   static Future<void> _readAgain(Addon old) async {
     try {
-      final fresh = Addon.fromManifest(old.manifestUrl, await _manifest(old.manifestUrl));
+      final fresh = await old.source.reread();
       final l = [...list.value];
       final i = l.indexWhere((x) => x.manifestUrl == old.manifestUrl);
       if (i < 0) return;
       l[i] = fresh.copyWith(enabled: l[i].enabled, catalogsOff: l[i].catalogsOff);
       _save(l);
     } catch (_) {}
-  }
-
-  static Future<Map<String, dynamic>> _manifest(String url) async {
-    final r = await netClient.get(Uri.parse(url), headers: {'User-Agent': _ua, 'Accept': 'application/json'}).timeout(const Duration(seconds: 20));
-    if (r.statusCode != 200) throw StateError('HTTP ${r.statusCode}');
-    return json.decode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
   }
 
   /// [saved] with the built-in addons in it: each stays where you put it and on or off as you
@@ -1343,7 +1335,7 @@ class Addons {
     final url = normalize(input);
     final Map<String, dynamic> j;
     try {
-      j = await _manifest(url);
+      j = await StremioSource.manifest(url);
     } catch (_) {
       throw "Couldn't read that addon. Check the link (it ends in manifest.json).";
     }
@@ -1418,11 +1410,12 @@ class Addons {
     _save(l);
   }
 
-  /// (A built-in addon stays: it is turned off instead. A plugin repository's scripts leave this
-  /// device with it.)
+  /// (A built-in addon stays: it is turned off instead. What this device keeps of it, a plugin
+  /// repository's scripts, leaves with it.)
   static void remove(Addon a) {
-    if (a.builtIn) return setEnabled(a, false);
-    if (a.plugins) unawaited(PluginRepos.remove(a.manifestUrl));
+    final s = a.source;
+    if (!s.actions.remove) return setEnabled(a, false);
+    unawaited(s.forget());
     _save([for (final x in list.value) if (x.manifestUrl != a.manifestUrl) x]);
   }
   static void setEnabled(Addon a, bool on) => _save([for (final x in list.value) x.manifestUrl == a.manifestUrl ? x.copyWith(enabled: on) : x]);
@@ -1503,131 +1496,11 @@ class Addons {
 
   /// [a]'s playable streams for [t], and how many torrents it offered that only a debrid
   /// service set up in the addon could turn into links. Null when it doesn't cover this kind of
-  /// title; throws on failure.
+  /// title; throws on failure ([AddonSource.streams]).
   /// [onSome]: a plugin repository's streams so far, each time one of its plugins finds some (it
   /// asks many sites, some slow); other addons answer all at once.
-  static Future<({List<AddonStream> streams, int torrents})?> streams(Addon a, AddonTarget t, {void Function(List<AddonStream> soFar)? onSome}) async {
-    if (a.plugins) return _pluginStreams(a, t, onSome);
-    if (a.builtIn) return null;
-    final id = t.idFor(a.streamPrefixes);
-    if (id == null || !t.typeOk(a.streamTypes)) return null;
-    try {
-      final r = await netClient
-          .get(Uri.parse('${a.base}/stream/${t.type}/$id.json'), headers: {'User-Agent': _ua, 'Accept': 'application/json'})
-          .timeout(const Duration(seconds: 30));
-      if (r.statusCode != 200) throw StateError('HTTP ${r.statusCode}');
-      _setHealth(a.manifestUrl, AddonHealth.ok);
-      final j = await decodeJsonBytes(r.bodyBytes);
-      final list = (j is Map ? (j['streams'] as List?) ?? const [] : const []).whereType<Map<String, dynamic>>().toList();
-      return (
-        streams: [for (final s in list) ?AddonStream.parse(a, s)],
-        torrents: Torrents.supported ? 0 : list.where((s) => s['infoHash'] != null && s['url'] == null).length,
-      );
-    } catch (_) {
-      _setHealth(a.manifestUrl, AddonHealth.unreachable);
-      rethrow;
-    }
-  }
-
-  /// What a plugin repository's plugins found for [t]. They look titles up by name (and TMDB and
-  /// IMDb ids), so a title needs one; a show, a season and an episode. Null when not covered.
-  static Future<({List<AddonStream> streams, int torrents})?> _pluginStreams(Addon a, AddonTarget t, void Function(List<AddonStream>)? onSome) async {
-    if (!t.typeOk(a.streamTypes)) return null;
-    final ask = await _pluginAsk(a.manifestUrl, t);
-    if (ask == null) return null;
-    List<AddonStream> streams(List<PluginHit> hits) => [
-      for (final h in hits) pluginStream(a, h),
-    ];
-    // one of its plugins' own titles: that plugin alone, asked for it by its own id
-    final hits = ask.plugin != null
-        ? await PluginRepos.findFor(a.manifestUrl, ask.query, only: ask.plugin)
-        : await PluginRepos.find(a.manifestUrl, ask.query, onSome: onSome == null ? null : (l) => onSome(streams(l)));
-    return (streams: streams(hits), torrents: 0);
-  }
-
-  /// What the plugins of the repository at [repo] are asked for [t]: one of its plugins' own
-  /// titles (from its catalogs) by its own id, that plugin alone ([plugin]); anything else as
-  /// [pluginQuery] says, every plugin. Null when it can't be asked.
-  static Future<({Map<String, Object?> query, String? plugin})?> _pluginAsk(String repo, AddonTarget t) async {
-    // (an episode of its own goes by its own id; a show of its own whose episodes came from TMDB,
-    // by the show's and TMDB's numbers)
-    final own = PluginCatalogs.unwrap(repo, t.video) ?? PluginCatalogs.unwrap(repo, t.raw);
-    final shorts = t.type == 'shorts' || t.type == 'short';
-    if (own != null) {
-      final series = t.isSeriesType;
-      return (
-        query: <String, Object?>{
-          'ownId': own.own,
-          'type': series ? 'tv' : 'movie',
-          'isTv': series,
-          'isShorts': shorts,
-          'season': series ? t.season : null,
-          'episode': series ? t.episode : null,
-          'title': t.title,
-          'year': t.year,
-          'tmdbId': t.tmdb,
-          'imdbId': t.imdb,
-        },
-        plugin: own.plugin,
-      );
-    }
-    final q = await pluginQuery(t);
-    return q == null ? null : (query: q, plugin: null);
-  }
-
-  /// What plugins are asked for [t] (the plugin contract's query: plugins/README.md). Null when
-  /// it can't be asked: no title known, or a show's episode without its numbers.
-  @visibleForTesting
-  static Future<Map<String, Object?>?> pluginQuery(AddonTarget t) async {
-    final series = t.isSeriesType;
-    final shorts = t.type == 'shorts' || t.type == 'short';
-    // (an addon title's episode: where IMDb counts it, which sites go by, when known)
-    // (an anime from AniList: where TMDB does, whose id goes with them)
-    // (a show from TMDB: by its own numbers, which are TMDB's)
-    final (season, episode) = t.anilist != null
-        ? (t.tmdbSeason, t.tmdbEpisode)
-        : t.raw == null
-        ? (t.season, t.episode)
-        : (t.imdbSeason ?? t.season, t.imdbEpisode ?? t.episode);
-    if (series && (season == null || episode == null)) return null;
-    final meta = t.tmdb == null ? null : await getTmdbMetadata('${t.tmdb}', series);
-    final title = meta != null && meta.title.isNotEmpty ? meta.title : t.title;
-    if (title == null || title.trim().isEmpty) return null;
-    return {
-      'tmdbId': t.tmdb,
-      'imdbId': meta?.imdbId ?? t.imdb,
-      'type': series ? 'tv' : 'movie',
-      'isTv': series,
-      'isShorts': shorts,
-      'title': title,
-      'originalTitle': meta != null && meta.originalTitle.isNotEmpty ? meta.originalTitle : title,
-      'titles': meta != null && meta.titles.isNotEmpty ? meta.titles : [title],
-      'isAnime': t.anilist != null || (meta?.isAnime ?? t.anime),
-      'year': meta?.year ?? t.year,
-      'season': series ? season : null,
-      'episode': series ? episode : null,
-    };
-  }
-
-  /// A plugin's link as a stream: the plugin's name, then its quality, server and language.
-  @visibleForTesting
-  static AddonStream pluginStream(Addon a, PluginHit h) {
-    final s = h.stream;
-    final what = [if (s.quality != 'Auto') s.quality, if (s.server != 'Server') s.server, ?s.audio].join(' · ');
-    final description = [if (what.isNotEmpty) what, if (s.label case final l? when l.trim().isNotEmpty) l.trim()].join('\n');
-    return AddonStream(
-      addon: a,
-      url: s.url,
-      text: '${h.plugin.name}\n$description',
-      name: h.plugin.name,
-      description: description,
-      headers: s.headers,
-      subtitles: s.subtitles,
-      qualities: s.qualities,
-      thumbsVtt: s.thumbsVtt,
-      hls: s.type == 'hls',
-    );
-  }
+  static Future<AddonStreams?> streams(Addon a, AddonTarget t, {void Function(List<AddonStream> soFar)? onSome}) =>
+      a.source.streams(t, onSome: onSome);
 
   /// Every subtitle addon's files for [t], together. [filename] and [size]: the video's, when
   /// the stream playing says (Stremio sends them so an addon can match the exact release).

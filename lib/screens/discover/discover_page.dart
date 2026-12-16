@@ -12,7 +12,6 @@ import '../../data/catalog/meta_addons.dart';
 import '../../data/catalog/tmdb.dart';
 import '../../data/catalog/tmdb_reach.dart';
 import '../../data/sources/addons.dart';
-import '../../data/sources/plugins/plugin_catalogs.dart' show PluginCatalogs;
 import '../../dpad/dpad_traversal.dart' show DpadRail;
 import '../../widgets/common.dart';
 import '../../widgets/dialogs/tmdb_help.dart' show installTmdbHelp;
@@ -74,27 +73,7 @@ class DiscoverCatalogGroup {
     final buckets = <String, ({String label, Addon addon, List<({CatalogRef ref, String feed})> items})>{};
     final order = <String>[];
     for (final r in catalogs) {
-      final isPlugin = r.addon.plugins && r.catalog.id.contains('/');
-      final String key;
-      final String groupLabel;
-      final String feedLabel;
-      if (isPlugin) {
-        final pluginId = r.catalog.id.substring(0, r.catalog.id.indexOf('/'));
-        key = '${r.addon.manifestUrl}|plugin:$pluginId';
-        final sep = r.catalog.name.indexOf(' · ');
-        if (sep > 0) {
-          groupLabel = r.catalog.name.substring(0, sep).trim();
-          feedLabel = r.catalog.name.substring(sep + 3).trim();
-        } else {
-          final plain = PluginCatalogs.plainName(r.catalog.name);
-          groupLabel = plain.isNotEmpty ? plain : r.addon.name;
-          feedLabel = r.catalog.name.isNotEmpty ? r.catalog.name : MetaAddons.typeLabel(r.catalog.type);
-        }
-      } else {
-        key = '${r.addon.manifestUrl}|addon';
-        groupLabel = r.addon.name;
-        feedLabel = r.catalog.name.isNotEmpty ? r.catalog.name : MetaAddons.typeLabel(r.catalog.type);
-      }
+      final (:key, label: groupLabel, feed: feedLabel) = r.addon.source.catalogGroup(r.catalog);
       final existing = buckets[key];
       if (existing == null) {
         order.add(key);
@@ -125,9 +104,8 @@ class DiscoverCatalogGroup {
           ),
       ]..sort((a, c) => a.rank != c.rank ? a.rank.compareTo(c.rank) : a.index.compareTo(c.index));
 
-      final showNote = distinctRepos > 1 &&
-          b.addon.plugins &&
-          !b.addon.name.toLowerCase().contains(b.label.toLowerCase());
+      // (a group named for one of a repository's plugins: which repository it is from)
+      final showNote = distinctRepos > 1 && !b.addon.name.toLowerCase().contains(b.label.toLowerCase());
       out.add(
         DiscoverCatalogGroup(
           key: key,

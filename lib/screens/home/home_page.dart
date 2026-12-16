@@ -334,7 +334,7 @@ class _HomePageState extends State<HomePage> {
     return [
       if (!l.any((a) => a.manifestUrl == Addon.tmdb.manifestUrl)) Addon.tmdb,
       for (final a in l)
-        if (a.enabled && (a.manifestUrl == Addon.tmdb.manifestUrl || (!a.builtIn && a.catalogs.isNotEmpty)) && HomeLook.rowsOf(a)) a,
+        if (a.enabled && (a.manifestUrl == Addon.tmdb.manifestUrl || a.catalogs.isNotEmpty) && HomeLook.rowsOf(a)) a,
     ];
   }
 
