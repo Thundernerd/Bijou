@@ -14,35 +14,11 @@ import 'package:vyse_tv/data/playback/watch_progress.dart';
 import 'package:vyse_tv/data/sources/sources.dart';
 import 'package:vyse_tv/data/subtitles/subtitles.dart' as sub;
 import 'package:vyse_tv/mpv/mpv.dart' as pz;
-import 'package:vyse_tv/mpv/player/player_stream_controllers.dart';
 import 'package:vyse_tv/screens/player/player_controller.dart';
 import 'package:vyse_tv/screens/player/player_episodes.dart' show EpisodeInfo;
 import 'package:vyse_tv/screens/player/player_page.dart' show PlayerEpisode;
 
-/// An engine that plays nothing and counts what it was asked. What it says (playing, the
-/// position, the end) the test says for it, through its stream controllers.
-class FakePlayer with PlayerStreamControllersMixin implements pz.Player {
-  int stops = 0;
-  int disposes = 0;
-
-  @override
-  late final pz.PlayerStreams streams = createStreams();
-
-  @override
-  String get playerType => 'fake';
-
-  @override
-  Future<void> stop() async => stops++;
-
-  @override
-  Future<void> dispose({bool preserveDisplayMode = false}) async => disposes++;
-
-  @override
-  Future<void> selectAudioTrack(pz.AudioTrack track) async {}
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError('FakePlayer: ${invocation.memberName}');
-}
+import 'fake_player.dart';
 
 final show = Media.fromJson({'id': 2, 'name': 'A Show', 'first_air_date': '2021-01-01'}, tv: true);
 final film = Media.fromJson({'id': 1, 'title': 'A Film', 'release_date': '2020-01-01'}, tv: false);
