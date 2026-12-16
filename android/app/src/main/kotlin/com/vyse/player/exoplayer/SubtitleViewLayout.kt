@@ -82,6 +82,45 @@ internal object SubtitleViewLayout {
     }
   }
 
+  /** Top, bottom, left, right. */
+  fun assMargins(
+    containerWidth: Int,
+    containerHeight: Int,
+    videoAspect: Float,
+    resizeMode: Int,
+    zoomScale: Float
+  ): IntArray {
+    val containerAspect = containerWidth.toFloat() / containerHeight
+
+    // Mirror AspectRatioFrameLayout.onMeasure: aspect mismatches <= 1% are
+    // absorbed by stretching to the container instead of resizing.
+    val (baseWidth, baseHeight) = if (kotlin.math.abs(videoAspect / containerAspect - 1f) <= 0.01f) {
+      containerWidth.toFloat() to containerHeight.toFloat()
+    } else {
+      when (resizeMode) {
+        AspectRatioFrameLayout.RESIZE_MODE_ZOOM ->
+          if (videoAspect > containerAspect) {
+            containerHeight * videoAspect to containerHeight.toFloat()
+          } else {
+            containerWidth.toFloat() to containerWidth / videoAspect
+          }
+        AspectRatioFrameLayout.RESIZE_MODE_FILL ->
+          containerWidth.toFloat() to containerHeight.toFloat()
+        else -> letterbox(containerWidth, containerHeight, videoAspect)
+      }
+    }
+
+    // videoAspectContainer is centered and zoom-scaled about its center.
+    val videoWidth = Math.round(baseWidth * zoomScale)
+    val videoHeight = Math.round(baseHeight * zoomScale)
+    val left = (containerWidth - videoWidth) / 2
+    val top = (containerHeight - videoHeight) / 2
+    val right = containerWidth - videoWidth - left
+    val bottom = containerHeight - videoHeight - top
+
+    return intArrayOf(top, bottom, left, right)
+  }
+
   private fun fit(containerWidth: Int, containerHeight: Int, videoAspect: Float): SubtitleViewDimensions {
     val (width, height) = letterbox(containerWidth, containerHeight, videoAspect)
     return SubtitleViewDimensions(
