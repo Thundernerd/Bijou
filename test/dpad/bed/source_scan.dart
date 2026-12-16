@@ -48,6 +48,8 @@ const _phases = <(String, int)>[
   ('lib/screens/details/anime_details_page.dart', 4),
   ('lib/screens/details/person_page.dart', 4),
   ('lib/screens/details/episode_explorer.dart', 4),
+  ('lib/screens/details/episode_season_controls.dart', 4),
+  ('lib/screens/details/episode_timeline.dart', 4),
   ('lib/screens/player/sources_page.dart', 4),
   ('lib/screens/search/search_page.dart', 4),
   ('lib/screens/search/search_bar.dart', 4),
