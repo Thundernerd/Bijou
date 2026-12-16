@@ -1,0 +1,491 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../../core/theme.dart';
+import '../../data/anime/anilist.dart';
+import '../../data/app_settings.dart';
+import '../../widgets/common.dart';
+import '../../widgets/section_chrome.dart' show GenreChip, GenreLegend;
+
+class AnimeFilters extends StatefulWidget {
+  const AnimeFilters({super.key, required this.query, required this.onChanged});
+  final AnimeQuery query;
+  final void Function(AnimeQuery q, {bool debounce}) onChanged;
+
+  @override
+  State<AnimeFilters> createState() => _AnimeFiltersState();
+}
+
+class _AnimeFiltersState extends State<AnimeFilters> {
+  final _genres = AniList.genres();
+  final _tags = AniList.tags();
+  final _sites = AniList.streamingSites();
+  final _tagSearch = TextEditingController();
+
+  @override
+  void dispose() {
+    _tagSearch.dispose();
+    super.dispose();
+  }
+
+  AnimeQuery get q => widget.query;
+  bool get _adult => AppSettings.animeAdult.value;
+
+  Future<void> _allowAdult() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: VyseColors.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text('Adult anime (18+)', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+        content: SizedBox(
+          width: 380,
+          child: Text(
+            'This shows hentai and other titles AniList marks as adult, including explicit cover art. '
+            "Only turn it on if you're 18 or older. You can turn it off again here.",
+            style: TextStyle(color: VyseColors.textDim, height: 1.5),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: VyseColors.accent, foregroundColor: VyseColors.onAccent),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text("I'm 18 or older", style: TextStyle(fontWeight: FontWeight.w800)),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    AppSettings.animeAdult.set(true);
+    _set(q.copyWith(adult: AdultFilter.include));
+  }
+  void _set(AnimeQuery next, {bool debounce = false}) => widget.onChanged(next, debounce: debounce);
+
+  Set<String> _flip(Set<String> s, String x) => s.contains(x) ? ({...s}..remove(x)) : {...s, x};
+
+  void _cycle(String x) {
+    final inc = q.tags, exc = q.tagsNot;
+    final (Set<String> i, Set<String> e) = inc.contains(x)
+        ? ({...inc}..remove(x), {...exc, x})
+        : (exc.contains(x) ? (inc, {...exc}..remove(x)) : ({...inc, x}, exc));
+    _set(q.copyWith(tags: i, tagsNot: e));
+  }
+
+  int _state(String x) => q.tags.contains(x) ? 1 : (q.tagsNot.contains(x) ? 2 : 0);
+
+  @override
+  Widget build(BuildContext context) {
+    final year = DateTime.now().year + 1;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const _Label('Genres'),
+      const GenreLegend(),
+      const SizedBox(height: 10),
+      _Loaded<List<String>>(
+        future: _genres,
+        builder: (genres) => Wrap(spacing: 6, runSpacing: 6, children: [
+          for (final g in genres)
+            if (_adult || !adultGenres.contains(g)) GenreChip(label: g, mode: q.genreMode(g), onTap: () => _set(q.cycleGenre(g))),
+        ]),
+      ),
+      const _Label('Tags', hint: 'Tap once to include, twice to exclude'),
+      _Loaded<List<AnimeTag>>(
+        future: _tags,
+        builder: (tags) => ValueListenableBuilder<TextEditingValue>(
+          valueListenable: _tagSearch,
+          builder: (context, v, _) {
+            final picked = [...q.tags, ...q.tagsNot];
+            final find = v.text.trim().toLowerCase();
+            final matches = find.isEmpty
+                ? const <AnimeTag>[]
+                : tags.where((t) => !picked.contains(t.name) && (_adult || !t.adult) && (t.name.toLowerCase().contains(find) || t.category.toLowerCase().contains(find))).take(30).toList();
+            return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              TextField(
+                controller: _tagSearch,
+                style: const TextStyle(fontSize: 13),
+                decoration: InputDecoration(
+                  isDense: true,
+                  hintText: 'Find a tag: isekai, time travel, iyashikei…',
+                  hintStyle: TextStyle(color: VyseColors.textFaint, fontSize: 13),
+                  prefixIcon: Icon(Icons.sell_outlined, size: 17, color: VyseColors.textDim),
+                  filled: true,
+                  fillColor: VyseColors.ink.withValues(alpha: .05),
+                  contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
+                ),
+              ),
+              if (picked.isNotEmpty || matches.isNotEmpty) const SizedBox(height: 10),
+              Wrap(spacing: 6, runSpacing: 6, children: [
+                for (final t in picked) _TriChip(label: t, state: _state(t), onTap: () => _cycle(t)),
+                for (final t in matches) _TriChip(label: t.name, state: 0, tooltip: t.description, onTap: () => _cycle(t.name)),
+              ]),
+              if (find.isNotEmpty && matches.isEmpty)
+                Padding(padding: EdgeInsets.only(top: 8), child: Text('No tag by that name', style: TextStyle(fontSize: 12, color: VyseColors.textFaint))),
+              if (picked.isNotEmpty)
+                _Percent(
+                  label: 'Minimum tag relevance',
+                  value: q.tagRank ?? 0,
+                  onChanged: (v) => _set(q.copyWith(tagRank: v == 0 ? null : v), debounce: true),
+                ),
+            ]);
+          },
+        ),
+      ),
+      const _Label('Format'),
+      Wrap(spacing: 6, runSpacing: 6, children: [
+        for (final MapEntry(:key, :value) in animeFormats.entries)
+          _Chip(label: value, selected: q.formats.contains(key), onTap: () => _set(q.copyWith(formats: _flip(q.formats, key)))),
+      ]),
+      const _Label('Airing status'),
+      Wrap(spacing: 6, runSpacing: 6, children: [
+        for (final MapEntry(:key, :value) in animeStatuses.entries)
+          _Chip(label: value, selected: q.statuses.contains(key), onTap: () => _set(q.copyWith(statuses: _flip(q.statuses, key)))),
+      ]),
+      const _Label('Season'),
+      Wrap(spacing: 6, runSpacing: 6, children: [
+        for (final MapEntry(:key, :value) in animeSeasons.entries)
+          _Chip(label: value, selected: q.season == key, onTap: () => _set(q.copyWith(season: q.season == key ? null : key))),
+      ]),
+      const _Label('Year'),
+      Row(children: [
+        Expanded(
+          child: _YearPick(
+            label: q.yearFrom == null ? 'From any year' : 'From ${q.yearFrom}',
+            active: q.yearFrom != null,
+            first: year,
+            onPicked: (y) => _set(q.copyWith(yearFrom: y, yearTo: y != null && q.yearTo != null && q.yearTo! < y ? y : q.yearTo)),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: _YearPick(
+            label: q.yearTo == null ? 'To any year' : 'To ${q.yearTo}',
+            active: q.yearTo != null,
+            first: year,
+            onPicked: (y) => _set(q.copyWith(yearTo: y, yearFrom: y != null && q.yearFrom != null && q.yearFrom! > y ? y : q.yearFrom)),
+          ),
+        ),
+      ]),
+      const _Label('Streaming on'),
+      _Loaded<List<StreamingSite>>(
+        future: _sites,
+        builder: (sites) => Wrap(spacing: 6, runSpacing: 6, children: [
+          for (final s in sites) _Chip(label: s.name, selected: q.streaming.contains(s.name), onTap: () => _set(q.copyWith(streaming: _flip(q.streaming, s.name)))),
+        ]),
+      ),
+      const _Label('Country of origin'),
+      Wrap(spacing: 6, runSpacing: 6, children: [
+        for (final MapEntry(:key, :value) in animeCountries.entries)
+          _Chip(label: value, selected: q.country == key, onTap: () => _set(q.copyWith(country: q.country == key ? null : key))),
+      ]),
+      const _Label('Source material'),
+      Wrap(spacing: 6, runSpacing: 6, children: [
+        for (final MapEntry(:key, :value) in animeSources.entries)
+          _Chip(label: value, selected: q.sources.contains(key), onTap: () => _set(q.copyWith(sources: _flip(q.sources, key)))),
+      ]),
+      _Range(
+        label: 'Episodes',
+        max: AnimeQuery.maxEpisodes,
+        lo: q.episodesMin,
+        hi: q.episodesMax,
+        unit: '',
+        onChanged: (lo, hi) => _set(q.copyWith(episodesMin: lo, episodesMax: hi), debounce: true),
+      ),
+      _Range(
+        label: 'Episode length',
+        max: AnimeQuery.maxDuration,
+        lo: q.durationMin,
+        hi: q.durationMax,
+        unit: ' min',
+        onChanged: (lo, hi) => _set(q.copyWith(durationMin: lo, durationMax: hi), debounce: true),
+      ),
+      _Range(
+        label: 'Average score',
+        max: 100,
+        lo: q.scoreMin,
+        hi: q.scoreMax,
+        unit: '%',
+        onChanged: (lo, hi) => _set(q.copyWith(scoreMin: lo, scoreMax: hi), debounce: true),
+      ),
+      const SizedBox(height: 18),
+      Row(children: [
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Doujin only', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+            SizedBox(height: 2),
+            Text('Self-published, unlicensed works', style: TextStyle(fontSize: 11.5, color: VyseColors.textFaint)),
+          ]),
+        ),
+        Switch(value: q.doujin, activeThumbColor: VyseColors.accent, onChanged: (v) => _set(q.copyWith(doujin: v))),
+      ]),
+      const _Label('Adult content (18+)'),
+      if (!_adult)
+        Row(children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Show adult anime', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+              SizedBox(height: 2),
+              Text('Hentai and other titles AniList marks 18+', style: TextStyle(fontSize: 11.5, color: VyseColors.textFaint)),
+            ]),
+          ),
+          Switch(value: false, activeThumbColor: VyseColors.accent, onChanged: (_) => _allowAdult()),
+        ])
+      else ...[
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          for (final (f, label) in const [(AdultFilter.hide, 'Hide'), (AdultFilter.include, 'Include'), (AdultFilter.only, 'Only adult')])
+            _Chip(label: label, selected: q.adult == f, onTap: () => _set(q.copyWith(adult: f))),
+        ]),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(
+            style: TextButton.styleFrom(padding: EdgeInsets.zero, foregroundColor: VyseColors.textDim),
+            onPressed: () => AppSettings.animeAdult.set(false),
+            child: const Text('Turn adult content off', style: TextStyle(fontSize: 12)),
+          ),
+        ),
+      ],
+    ]);
+  }
+}
+
+class _Loaded<T> extends StatelessWidget {
+  const _Loaded({required this.future, required this.builder});
+  final Future<T> future;
+  final Widget Function(T value) builder;
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<T>(
+        future: future,
+        builder: (context, s) {
+          if (s.hasData) return builder(s.data as T);
+          if (s.hasError) return Text("Couldn't load these from AniList", style: TextStyle(fontSize: 12, color: VyseColors.textFaint));
+          return const Shimmer(child: SkeletonBox(width: double.infinity, height: 64, radius: 8));
+        },
+      );
+}
+
+class _Label extends StatelessWidget {
+  const _Label(this.text, {this.hint});
+  final String text;
+  final String? hint;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 22, bottom: 10),
+        child: Row(children: [
+          Text(text, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: VyseColors.textDim)),
+          if (hint != null) ...[
+            const SizedBox(width: 8),
+            Flexible(child: Text(hint!, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: VyseColors.textFaint))),
+          ],
+        ]),
+      );
+}
+
+class _Chip extends StatelessWidget {
+  const _Chip({required this.label, required this.selected, required this.onTap});
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => _TriChip(label: label, state: selected ? 1 : 0, onTap: onTap);
+}
+
+/// 0 off, 1 included, 2 excluded.
+class _TriChip extends StatelessWidget {
+  const _TriChip({required this.label, required this.state, required this.onTap, this.tooltip});
+  final String label;
+  final int state;
+  final VoidCallback onTap;
+  final String? tooltip;
+
+  @override
+  Widget build(BuildContext context) => Pressable(
+        tooltip: tooltip == null || tooltip!.isEmpty ? null : tooltip,
+        onTap: onTap,
+        builder: (context, hovered, pressed) => AnimatedScale(
+          scale: pressed ? .93 : 1,
+          duration: const Duration(milliseconds: 120),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOutCubic,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(8),
+              color: switch (state) {
+                1 => Colors.white,
+                2 => const Color(0x33FF4D4F),
+                _ => VyseColors.ink.withValues(alpha: hovered ? .12 : .05),
+              },
+              border: Border.all(
+                color: switch (state) {
+                  1 => Colors.white,
+                  2 => const Color(0x99FF4D4F),
+                  _ => VyseColors.ink.withValues(alpha: .06),
+                },
+              ),
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              if (state == 2) ...[const Icon(Icons.remove_circle_outline_rounded, size: 13, color: Color(0xFFFF8A8C)), const SizedBox(width: 4)],
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  decoration: state == 2 ? TextDecoration.lineThrough : null,
+                  decorationColor: const Color(0xFFFF8A8C),
+                  color: switch (state) {
+                    1 => Colors.black,
+                    2 => const Color(0xFFFF8A8C),
+                    _ => hovered ? VyseColors.text : VyseColors.textDim,
+                  },
+                ),
+              ),
+            ]),
+          ),
+        ),
+      );
+}
+
+class _YearPick extends StatelessWidget {
+  const _YearPick({required this.label, required this.active, required this.first, required this.onPicked});
+  final String label;
+  final bool active;
+  final int first;
+  final ValueChanged<int?> onPicked;
+
+  @override
+  Widget build(BuildContext context) => PopupMenuButton<int>(
+        tooltip: '',
+        color: VyseColors.surfaceHi,
+        constraints: const BoxConstraints(maxHeight: 320, minWidth: 140),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: BorderSide(color: VyseColors.stroke)),
+        onSelected: (y) => onPicked(y == 0 ? null : y),
+        itemBuilder: (_) => [
+          const PopupMenuItem(value: 0, height: 34, child: Text('Any year', style: TextStyle(fontSize: 13))),
+          for (var y = first; y >= 1940; y--) PopupMenuItem(value: y, height: 34, child: Text('$y', style: const TextStyle(fontSize: 13))),
+        ],
+        child: Container(
+          height: 36,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(8),
+            color: VyseColors.ink.withValues(alpha: .05),
+            border: Border.all(color: active ? VyseColors.accent.withValues(alpha: .5) : VyseColors.ink.withValues(alpha: .06)),
+          ),
+          child: Row(children: [
+            Expanded(child: Text(label, style: TextStyle(fontSize: 12.5, color: active ? VyseColors.text : VyseColors.textDim))),
+            Icon(Icons.expand_more_rounded, size: 16, color: VyseColors.textFaint),
+          ]),
+        ),
+      );
+}
+
+/// 0 means no minimum.
+class _Percent extends StatefulWidget {
+  const _Percent({required this.label, required this.value, required this.onChanged});
+  final String label;
+  final int value;
+  final ValueChanged<int> onChanged;
+
+  @override
+  State<_Percent> createState() => _PercentState();
+}
+
+class _PercentState extends State<_Percent> {
+  double? _dragging;
+
+  @override
+  Widget build(BuildContext context) {
+    final v = _dragging ?? widget.value.toDouble();
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Padding(
+        padding: const EdgeInsets.only(top: 14),
+        child: Row(children: [
+          Text(widget.label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: VyseColors.textDim)),
+          const Spacer(),
+          Text(v == 0 ? 'Any' : '${v.round()}%+', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: v == 0 ? VyseColors.textFaint : VyseColors.text)),
+        ]),
+      ),
+      SliderTheme(
+        data: SliderTheme.of(context).copyWith(
+          activeTrackColor: VyseColors.accent,
+          inactiveTrackColor: VyseColors.ink.withValues(alpha: .1),
+          thumbColor: Colors.white,
+          overlayColor: VyseColors.accent.withValues(alpha: .15),
+          trackHeight: 3,
+        ),
+        child: Slider(
+          value: v,
+          max: 100,
+          divisions: 20,
+          onChanged: (x) => setState(() => _dragging = x),
+          onChangeEnd: (x) {
+            setState(() => _dragging = null);
+            widget.onChanged(x.round());
+          },
+        ),
+      ),
+    ]);
+  }
+}
+
+/// At its ends a side means no limit.
+class _Range extends StatefulWidget {
+  const _Range({required this.label, required this.max, required this.lo, required this.hi, required this.unit, required this.onChanged});
+  final String label;
+  final int max;
+  final int? lo;
+  final int? hi;
+  final String unit;
+  final void Function(int? lo, int? hi) onChanged;
+
+  @override
+  State<_Range> createState() => _RangeState();
+}
+
+class _RangeState extends State<_Range> {
+  RangeValues? _dragging;
+
+  RangeValues get _values => _dragging ?? RangeValues((widget.lo ?? 0).toDouble(), (widget.hi ?? widget.max).toDouble());
+
+  @override
+  Widget build(BuildContext context) {
+    final v = _values;
+    final lo = v.start.round(), hi = v.end.round();
+    final any = lo == 0 && hi == widget.max;
+    final text = any ? 'Any' : '$lo–${hi == widget.max ? '${widget.max}+' : '$hi'}${widget.unit}';
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Padding(
+        padding: const EdgeInsets.only(top: 22),
+        child: Row(children: [
+          Text(widget.label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: VyseColors.textDim)),
+          const Spacer(),
+          Text(text, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: any ? VyseColors.textFaint : VyseColors.text)),
+        ]),
+      ),
+      SliderTheme(
+        data: SliderTheme.of(context).copyWith(
+          activeTrackColor: VyseColors.accent,
+          inactiveTrackColor: VyseColors.ink.withValues(alpha: .1),
+          thumbColor: Colors.white,
+          overlayColor: VyseColors.accent.withValues(alpha: .15),
+          trackHeight: 3,
+        ),
+        child: RangeSlider(
+          values: v,
+          max: widget.max.toDouble(),
+          divisions: widget.max,
+          onChanged: (r) => setState(() => _dragging = r),
+          onChangeEnd: (r) {
+            setState(() => _dragging = null);
+            final a = r.start.round(), b = r.end.round();
+            widget.onChanged(a == 0 ? null : a, b == widget.max ? null : b);
+          },
+        ),
+      ),
+    ]);
+  }
+}
