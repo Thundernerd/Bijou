@@ -61,43 +61,6 @@ class ExoPlayerPlugin :
 
   // Every Dart observeProperty registration, re-observed on the fallback MPV core.
   private data class ObservedProperty(val id: Int, val format: String)
-  private class MediaOpenRequest(
-    val mediaGeneration: Int,
-    val uri: String,
-    val headers: Map<String, String>?,
-    val startPositionMs: Long,
-    val hasStartPosition: Boolean,
-    /**
-     * Mutable: a play/pause arriving while this request waits behind a backend handover has no player
-     * to reach, so the latest intent is recorded here or the open would undo it.
-     */
-    var autoPlay: Boolean,
-    val isLive: Boolean,
-    val externalSubtitles: List<Map<String, Any?>>?,
-    val contentFrameRate: Float,
-    private val result: MethodChannel.Result?
-  ) {
-    private val completed = AtomicBoolean(false)
-
-    fun success() {
-      if (completed.compareAndSet(false, true)) result?.success(null)
-    }
-
-    fun error(code: String, message: String) {
-      if (completed.compareAndSet(false, true)) result?.error(code, message, null)
-    }
-  }
-
-  private sealed class PendingMpvSignal {
-    data class Property(val id: Int, val value: Any?) : PendingMpvSignal()
-    data class Event(val name: String, val data: Map<String, Any>?) : PendingMpvSignal()
-  }
-
-  private data class MpvSignalGate(
-    val core: MpvPlayerCore,
-    val mediaGeneration: Int,
-    val signals: MutableList<PendingMpvSignal> = mutableListOf()
-  )
 
   private inner class MpvDelegate(private val core: MpvPlayerCore) : PlayerDelegate {
     override fun onPropertyChange(name: String, value: Any?) {
@@ -538,8 +501,8 @@ class ExoPlayerPlugin :
     options.add(if (autoPlay) "pause=no" else "pause=yes")
     options.add("sid=no")
     options.add("secondary-sid=no")
-    appendExternalSubtitleOptions(options, externalSubtitles)
-    appendHttpHeaderOptions(options, headers)
+    MpvLoadOptions.appendExternalSubtitleOptions(options, externalSubtitles)
+    MpvLoadOptions.appendHttpHeaderOptions(options, headers)
     // Relay streams: retry a segment that fails to open (FFmpeg skips it by default), as PlayerNative does for mpv.
     if (uri.startsWith("http://127.0.0.1:") && uri.contains("/hls/")) options.add("demuxer-lavf-o-append=seg_max_retry=3")
     val optionsStr = options.joinToString(",")
@@ -1278,35 +1241,6 @@ class ExoPlayerPlugin :
         "stats" to fallbackStats
       )
     )
-  }
-
-  private fun appendExternalSubtitleOptions(
-    options: MutableList<String>,
-    externalSubtitles: List<Map<String, Any?>>?
-  ) {
-    val escapedUris = externalSubtitles.orEmpty()
-      .mapNotNull { it["uri"] as? String }
-      .filter { it.isNotEmpty() }
-      .distinct()
-      .map(::escapeMpvPathListEntry)
-      .toList()
-
-    if (escapedUris.isEmpty()) return
-
-    val pathList = escapedUris.joinToString(":")
-    options.add("sub-files=%${pathList.toByteArray(Charsets.UTF_8).size}%$pathList")
-  }
-
-  private fun escapeMpvPathListEntry(value: String): String = value.replace("\\", "\\\\").replace(":", "\\:")
-
-  private fun appendHttpHeaderOptions(options: MutableList<String>, headers: Map<String, String>?) {
-    if (headers.isNullOrEmpty()) return
-
-    options.add("http-header-fields-clr=")
-    headers.forEach { (key, value) ->
-      val header = "$key: $value"
-      options.add("http-header-fields-append=%${header.toByteArray(Charsets.UTF_8).size}%$header")
-    }
   }
 
   /**
