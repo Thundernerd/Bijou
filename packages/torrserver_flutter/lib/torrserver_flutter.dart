@@ -13,6 +13,7 @@ export 'src/models/torrserver_settings.dart';
 export 'src/port_finder.dart';
 export 'src/rest_client.dart';
 export 'src/torrserver_controller.dart';
+export 'src/torrserver_controller_ios.dart' show TorrServerControllerIos;
 export 'src/torrserver_controller_subprocess.dart' show TorrServerControllerSubprocess;
 
 /// [inProcessLibrary]: path of libtorrserver.so (tool/go-shim/build-tizen-so.sh) to run in-process.
