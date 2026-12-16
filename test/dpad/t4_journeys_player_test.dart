@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/data/catalog/episode_source.dart';
 import 'package:vyse_tv/dpad/dpad_traversal.dart';
+import 'package:vyse_tv/dpad/focus_chrome.dart';
 import 'package:vyse_tv/dpad/input_mode_tracker.dart';
 import 'package:vyse_tv/screens/shell/floating.dart';
 import 'package:vyse_tv/screens/home/home_page.dart';
@@ -470,6 +471,33 @@ void main() {
       await Bed.left(t);
       await Bed.ok(t);
       expect(played, 2, reason: 'and Left steps back onto the card');
+    }, variant: screen);
+
+    testWidgets('lit while focus rests on the picture: it wears the ring, and focus stays put', (t) async {
+      final picture = FocusNode(debugLabel: 'picture');
+      addTearDown(picture.dispose);
+      await t.pumpWidget(Bed.app(Scaffold(
+        body: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Focus(focusNode: picture, child: const SizedBox(width: 10, height: 10)),
+          SizedBox(
+            width: 440,
+            child: UpNextCard(
+              episode: const Episode(1, 2, 'Kite Season', 'What happens next.', null, 46, null),
+              auto: false,
+              lit: true,
+              onPlay: () {},
+              onDismiss: () {},
+            ),
+          ),
+        ]),
+      )));
+      await t.pump(const Duration(milliseconds: 400));
+      await Bed.dpadMode(t);
+      picture.requestFocus();
+      await Bed.settle(t, rounds: 2);
+      expect(picture.hasPrimaryFocus, isTrue, reason: 'lighting the card takes no focus');
+      final ring = t.renderObject<RenderFocusChrome>(find.descendant(of: find.byType(UpNextCard), matching: find.byType(FocusChrome)).first);
+      expect(ring.shown, greaterThan(0), reason: 'the ring a focused control wears');
     }, variant: screen);
   });
 

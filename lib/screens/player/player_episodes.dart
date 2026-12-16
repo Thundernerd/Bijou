@@ -584,6 +584,7 @@ class UpNextCard extends StatefulWidget {
     required this.onPlay,
     required this.onDismiss,
     this.compact = false,
+    this.lit = false,
     Duration? countdown,
   }) : countdown = countdown ?? const Duration(seconds: 10);
   final Episode episode;
@@ -592,6 +593,9 @@ class UpNextCard extends StatefulWidget {
   final Duration countdown;
   final VoidCallback onPlay;
   final VoidCallback onDismiss;
+
+  /// Focus rests on the picture, where OK plays this episode: the card wears the ring as if focused.
+  final bool lit;
 
   @override
   State<UpNextCard> createState() => _UpNextCardState();
@@ -630,6 +634,7 @@ class _UpNextCardState extends State<UpNextCard> with SingleTickerProviderStateM
     const radius = 20.0;
     return Pressable(
       onTap: widget.onPlay,
+      lit: widget.lit,
       builder: (context, hovered, pressed) => AnimatedScale(
         scale: pressed ? .98 : (hovered ? 1.015 : 1),
         duration: const Duration(milliseconds: 160),
