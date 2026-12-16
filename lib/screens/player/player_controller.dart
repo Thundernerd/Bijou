@@ -18,6 +18,7 @@ import '../../data/sources/last_source.dart';
 import '../../data/sources/source_queue.dart';
 import '../../data/sources/sources.dart';
 import '../../data/sources/torrents.dart';
+import '../../data/catalog/episode_source.dart';
 import '../../data/catalog/season_layouts.dart';
 import '../../data/catalog/tmdb.dart' hide Video;
 import '../../data/discord/discord_status.dart';
@@ -29,7 +30,6 @@ import '../../data/subtitles/sound_listener.dart';
 import '../../data/subtitles/subtitles.dart' as sub;
 import '../../mpv/mpv.dart' as pz;
 import 'engine_settings.dart';
-import 'player_episodes.dart';
 import 'source_recovery.dart';
 import 'stream_opener.dart';
 import 'player_page.dart' show PlayerEpisode;
@@ -87,9 +87,11 @@ class PlayerController extends ChangeNotifier {
     Future<bool> Function(pz.Media media)? openElsewhere,
     SoundListener? ear,
     SubtitleIndexReader? readSubtitleIndex,
+    EpisodeSource? episodes,
   }) : ep = episode,
        _opened = episode,
-       _engine = player {
+       _engine = player,
+       _episodes = episodes {
     queue = SourceQueue(pick: pick, ownLanguage: () => ownLanguage);
     _listen();
     sync = SubtitleSync(this, ear: ear ?? SoundListener(), readIndex: readSubtitleIndex ?? MkvSubtitleIndex.read);
@@ -795,16 +797,19 @@ class PlayerController extends ChangeNotifier {
 
   // ── the next episode, and the parts to skip ──
 
+  /// The episodes handed in (a test's); null: [store] makes the title's own.
+  final EpisodeSource? _episodes;
+
   /// A show's episodes (or the outside player's), for Next, Previous, the episodes list and the
   /// Up next card. Null for a film.
-  late final EpisodeStore? store = server != null
+  late final EpisodeSource? store = server != null
       ? server!.episodes
       : _opened == null || !media.isTv
       ? null
-      : (anime != null ? AnimeEpisodeStore(anime!.anime) : EpisodeStore(media));
+      : _episodes ?? (anime != null ? AnimeEpisodes(anime!.anime) : ShowEpisodes(media));
 
-  EpisodeInfo? upNext;
-  EpisodeInfo? nextInfo; // looked up when an episode starts
+  Episode? upNext;
+  Episode? nextInfo; // looked up when an episode starts
   bool upNextDismissed = false; // put away over the credits
   bool endDismissed = false; // put away once the episode ended
   bool atEnd = false; // the episode has played to its end (the engine said so)
@@ -914,6 +919,31 @@ class PlayerController extends ChangeNotifier {
     upNext = null;
     subOffset = 0;
     changed();
+  }
+
+  /// The episode Next plays: the one after this in [store], once it is out. An anime opened
+  /// without a list of episodes goes by its count instead: the next number, while there is one.
+  /// Null when there is none to play, or the list couldn't be had (the page says it is the
+  /// latest). Moving there is [moveTo]'s.
+  Future<PlayerEpisode?> episodeAfter() async {
+    final store = this.store, ep = this.ep;
+    if (store == null) {
+      final t = anime;
+      final n = (ep?.number ?? 1) + 1;
+      if (t == null || ep == null || (t.episodes != null && n > t.episodes!)) return null;
+      return PlayerEpisode(season: 0, number: n, name: t.names[n]);
+    }
+    if (ep == null) return null;
+    final next = await store.after(ep).catchError((Object _) => null);
+    return next == null || next.upcoming ? null : next.toPlayer();
+  }
+
+  /// The episode Previous plays: the one before this in [store] (from a season's first, the
+  /// last of the season before). Null when there is none, or the list couldn't be had.
+  Future<PlayerEpisode?> episodeBefore() async {
+    final store = this.store, ep = this.ep;
+    if (store == null || ep == null) return null;
+    return (await store.before(ep).catchError((Object _) => null))?.toPlayer();
   }
 
   /// The player is closing: your place is saved (after the page has gone, see [saveProgress]),

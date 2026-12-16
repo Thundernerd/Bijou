@@ -6,6 +6,7 @@ import '../../../data/catalog/tmdb_key.dart' show TmdbKey;
 import 'package:flutter/material.dart';
 
 import '../../../core/theme.dart';
+import '../../../data/settings_catalogue.dart';
 import '../../../widgets/common.dart';
 import 'settings_kit.dart';
 
@@ -24,7 +25,7 @@ class TmdbKeySection extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([TmdbKey.own, TmdbKey.stale]),
     builder: (context, _) {
-      final own = TmdbKey.own.value;
+      final own = SettingsCatalogue.tmdbKey.saved;
       final stale = TmdbKey.stale.value;
       return SettingsSection(
         title: 'TMDB key',
@@ -43,7 +44,7 @@ class TmdbKeySection extends StatelessWidget {
                     runSpacing: 8,
                     children: [
                       SettingsSmallButton(label: 'Change key', icon: Icons.key_rounded, onTap: () => _ask(context)),
-                      SettingsSmallButton(label: 'Remove', icon: Icons.delete_outline_rounded, danger: true, onTap: TmdbKey.remove),
+                      SettingsSmallButton(label: 'Remove', icon: Icons.delete_outline_rounded, danger: true, onTap: SettingsCatalogue.tmdbKey.remove),
                     ],
                   ),
           ),
@@ -80,15 +81,9 @@ class _TmdbKeyDialogState extends State<_TmdbKeyDialog> {
       _busy = true;
       _error = null;
     });
-    var saved = false;
-    var problem = "TMDB didn't accept that key. Check you copied all of it";
-    try {
-      saved = await TmdbKey.save(text);
-    } catch (_) {
-      problem = "Couldn't reach TMDB. Try again in a moment";
-    }
+    final problem = await SettingsCatalogue.tmdbKey.take(text);
     if (!mounted) return;
-    if (saved) return Navigator.pop(context, true);
+    if (problem == null) return Navigator.pop(context, true);
     setState(() {
       _busy = false;
       _error = problem;

@@ -4,14 +4,8 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/foundation.dart';
 
-import '../../core/nav_sections.dart';
-import '../app_settings.dart';
-import '../catalog/tmdb_key.dart' show TmdbKey;
-import '../net.dart' show EncryptedDns;
 import '../settings_catalogue.dart';
 import '../sources/addons.dart';
-import '../sources/debrid/debrid.dart';
-import '../sources/torrents.dart';
 import '../subtitles/subtitle_style.dart';
 
 /// Edit on your phone: the settings catalogue (data/settings_catalogue.dart) drawn for the phone
@@ -184,81 +178,43 @@ class _Action extends _Entry<ActionEntry> {
 
 /// Your trackers, typed on the phone: addresses split by spaces, commas or lines. Empty clears them.
 class _Trackers extends PhoneItem {
-  _Trackers(CustomEntry e) : super(e.id, e.title, 'Added to every torrent. Separate them with spaces');
+  _Trackers(this.entry) : super(entry.id, entry.title, 'Added to every torrent. Separate them with spaces');
+  final TrackersEntry entry;
   @override
   String get kind => 'text';
   @override
-  Map<String, Object?> get fields => {'value': Torrents.yourTrackers.join(' '), 'max': 4000, 'placeholder': 'udp://tracker.example.org:1337/announce'};
+  Map<String, Object?> get fields => {'value': entry.value.join(' '), 'max': TrackersEntry.max, 'placeholder': 'udp://tracker.example.org:1337/announce'};
   @override
-  List<Listenable> get watched => [AppSettings.torrentTrackers];
+  List<Listenable> get watched => entry.watched;
   @override
   Future<PhoneTook?> take(Map<String, Object?> change) async {
     final v = change['v'];
-    if (v is! String || v.length > 4000) return null;
-    final list = Torrents.trackersIn(v);
-    AppSettings.torrentTrackers.set(list.join('\n'));
-    return PhoneTook('Your trackers: ${list.length}');
+    if (v is! String || v.length > TrackersEntry.max) return null;
+    return PhoneTook('Your trackers: ${entry.take(v).saved}');
   }
 }
 
-/// A list in an order of your own, each one on or off: the navbar.
-class _Order<T> extends PhoneItem {
-  _Order(
-    String id,
-    String title, {
-    String? sub,
-    required this.list,
-    required this.idOf,
-    required this.labelOf,
-    required this.isOn,
-    required this.setOrder,
-    required this.setOn,
-    required this.reset,
-    required this.watched,
-    this.minOn = 1,
-  }) : super(id, title, sub);
-  final List<T> Function() list;
-  final String Function(T) idOf;
-  final String Function(T) labelOf;
-  final bool Function(T) isOn;
-  final void Function(List<T>) setOrder;
-  final void Function(T, bool) setOn;
-  final void Function() reset;
-  final int minOn;
-  @override
-  final List<Listenable> watched;
+/// The navbar's sections, in an order of your own, each one on or off.
+class _NavOrder extends _Entry<NavOrderEntry> {
+  _NavOrder(super.entry);
   @override
   String get kind => 'order';
   @override
   Map<String, Object?> get fields => {
-    'items': [for (final x in list()) {'id': idOf(x), 'l': labelOf(x), 'on': isOn(x)}],
-    'minOn': minOn,
+    'items': [for (final x in entry.value) {'id': x.id, 'l': x.label, 'on': entry.isOn(x)}],
+    'minOn': NavOrderEntry.minOn,
     'reset': 'Default order',
   };
   @override
   Future<PhoneTook?> take(Map<String, Object?> change) async {
     if (change['reset'] == true) {
-      reset();
+      entry.reset();
       return PhoneTook('$title: default order');
     }
     final order = change['order'];
     final off = change['off'];
     if (order is! List || off is! List) return null;
-    final now = list();
-    final byId = {for (final x in now) idOf(x): x};
-    final ids = order.whereType<String>().toList();
-    // the same ones, each once: nothing added, nothing lost
-    if (ids.length != now.length || ids.toSet().length != ids.length || !ids.every(byId.containsKey)) return null;
-    final offIds = off.whereType<String>().toSet();
-    if (now.length - offIds.where(byId.containsKey).length < minOn) return null;
-    setOrder([for (final id in ids) byId[id] as T]);
-    // switched on before any goes off, so the last one showing is never the one asked to go
-    for (final x in now) {
-      if (!offIds.contains(idOf(x))) setOn(x, true);
-    }
-    for (final x in now) {
-      if (offIds.contains(idOf(x))) setOn(x, false);
-    }
+    if (!entry.take(order.whereType<String>().toList(), off.whereType<String>().toSet())) return null;
     return PhoneTook('$title: changed');
   }
 }
@@ -310,16 +266,16 @@ class _Addons extends PhoneItem {
 
 /// The debrid key, typed (or pasted) on the phone: checked with the service, then kept in the
 /// TV's keychain like one typed on the TV. It never comes back to the phone.
-class _DebridKey extends PhoneItem {
-  _DebridKey(CustomEntry e) : super(e.id, e.title, e.subtitle);
+class _DebridKey extends _Entry<DebridKeyEntry> {
+  _DebridKey(super.entry);
   @override
   String get kind => 'secret';
   @override
   Map<String, Object?> get fields {
-    final p = Debrid.provider;
+    final p = entry.provider;
     if (p == null) return {'value': '', 'placeholder': 'Pick a service first'};
     return {
-      'value': Debrid.keyed.value.contains(p) ? 'saved' : '',
+      'value': entry.saved ? 'saved' : '',
       'placeholder': 'Paste your ${p.label} API key',
       'href': p.keyPage,
       'hrefLabel': 'Where to find your ${p.label} key',
@@ -328,47 +284,38 @@ class _DebridKey extends PhoneItem {
   }
 
   @override
-  List<Listenable> get watched => [AppSettings.debridProvider, Debrid.keyed];
-  @override
   Future<PhoneTook?> take(Map<String, Object?> change) async {
     final key = change['v'];
-    final p = Debrid.provider;
-    if (key is! String || key.trim().isEmpty || key.length > 500) return null;
-    if (p == null) return const PhoneTook(null, PhoneNote('Pick a service first.', bad: true));
-    final user = await Debrid.verify(p, key.trim());
-    if (user == null) return PhoneTook(null, PhoneNote("${p.label} didn't accept that key. Check you copied all of it.", bad: true));
-    await Debrid.saveKey(p, key.trim());
-    return PhoneTook('Connected to ${p.label}', PhoneNote('Connected to ${p.label}. ${Debrid.describe(user)}'.trim()));
+    // (the phone saves a key; it doesn't remove one)
+    if (key is! String || key.trim().isEmpty || key.length > DebridKeyEntry.max) return null;
+    final p = entry.provider;
+    final r = await entry.take(key);
+    if (r.problem case final problem?) return PhoneTook(null, PhoneNote('$problem.', bad: true));
+    return PhoneTook('Connected to ${p!.label}', PhoneNote('Connected to ${p.label}. ${r.account}'.trim()));
   }
 }
 
 /// Your own TMDB key, pasted on the phone: checked with TMDB, then kept in the TV's keychain like
 /// one typed on the TV, and used instead of VyseTV's. It never comes back to the phone.
-class _TmdbKey extends PhoneItem {
-  _TmdbKey(CustomEntry e) : super(e.id, e.title, e.subtitle);
+class _TmdbKey extends _Entry<TmdbKeyEntry> {
+  _TmdbKey(super.entry);
   @override
   String get kind => 'secret';
   @override
   Map<String, Object?> get fields => {
-    'value': TmdbKey.own.value ? 'saved' : '',
+    'value': entry.saved ? 'saved' : '',
     'placeholder': 'Paste your API key or API Read Access Token',
     'href': 'https://www.themoviedb.org/settings/api',
     'hrefLabel': 'Where to find your TMDB key',
     'button': 'Save',
   };
-
-  @override
-  List<Listenable> get watched => [TmdbKey.own];
   @override
   Future<PhoneTook?> take(Map<String, Object?> change) async {
     final key = change['v'];
-    if (key is! String || key.trim().isEmpty || key.length > 2000) return null;
-    try {
-      if (!await TmdbKey.save(key)) return const PhoneTook(null, PhoneNote("TMDB didn't accept that key. Check you copied all of it.", bad: true));
-      return const PhoneTook('Your TMDB key is used now', PhoneNote('Saved. TMDB is asked with your key now.'));
-    } catch (_) {
-      return const PhoneTook(null, PhoneNote("Couldn't reach TMDB. Try again in a moment.", bad: true));
-    }
+    if (key is! String || key.trim().isEmpty || key.length > TmdbKeyEntry.max) return null;
+    final problem = await entry.take(key);
+    if (problem != null) return PhoneTook(null, PhoneNote('$problem.', bad: true));
+    return const PhoneTook('Your TMDB key is used now', PhoneNote('Saved. TMDB is asked with your key now.'));
   }
 }
 
@@ -376,45 +323,42 @@ class _TmdbKey extends PhoneItem {
 /// server's address first ([_DnsAddress]).
 class _Dns extends PhoneItem {
   // (what it covers here said after what it does: the TV says it under the choices)
-  _Dns(CustomEntry e) : super(e.id, e.title, '${e.subtitle} ${SettingsCatalogue.dnsCoverage}');
+  _Dns(this.entry) : super(entry.id, entry.title, '${entry.subtitle} ${entry.coverage}');
+  final DnsEntry entry;
   @override
   String get kind => 'select';
   @override
   Map<String, Object?> get fields => {
-    'value': EncryptedDns.choice,
-    'options': [for (final c in EncryptedDns.choices) {'v': c, 'l': EncryptedDns.label(c)}],
+    'value': entry.value,
+    'options': [for (final c in entry.options) {'v': c, 'l': entry.label(c)}],
   };
   @override
-  List<Listenable> get watched => [AppSettings.dns, AppSettings.dnsUrl];
+  List<Listenable> get watched => entry.watched;
   @override
   Future<PhoneTook?> take(Map<String, Object?> change) async {
     final v = change['v'];
-    if (v is! String || !EncryptedDns.choices.contains(v)) return null;
-    if (v == EncryptedDns.custom && EncryptedDns.parseAddress(AppSettings.dnsUrl.value) == null) {
-      return const PhoneTook(null, PhoneNote('Type your server\'s address in "Custom DNS server" below first.', bad: true));
-    }
-    AppSettings.dns.set(v);
-    return PhoneTook('Encrypted DNS: ${EncryptedDns.label(v)}');
+    if (v is! String || !entry.options.contains(v)) return null;
+    if (entry.validate(v) case final problem?) return PhoneTook(null, PhoneNote('$problem.', bad: true));
+    entry.take(v);
+    return PhoneTook('Encrypted DNS: ${entry.label(v)}');
   }
 }
 
 /// The Custom DNS-over-HTTPS server, typed on the phone: asked for a name first, then saved and
 /// used, as Check and save does on the TV.
-class _DnsAddress extends PhoneItem {
-  _DnsAddress(CustomEntry e) : super(e.id, e.title, e.subtitle);
+class _DnsAddress extends _Entry<DnsAddressEntry> {
+  _DnsAddress(super.entry);
   @override
   String get kind => 'text';
   @override
-  Map<String, Object?> get fields => {'value': AppSettings.dnsUrl.value, 'max': 500, 'placeholder': 'https://dns.example.com/dns-query'};
-  @override
-  List<Listenable> get watched => [AppSettings.dnsUrl];
+  Map<String, Object?> get fields => {'value': entry.value, 'max': DnsAddressEntry.max, 'placeholder': 'https://dns.example.com/dns-query'};
   @override
   Future<PhoneTook?> take(Map<String, Object?> change) async {
     final v = change['v'];
-    if (v is! String || v.trim().isEmpty || v.length > 500) return null;
-    final problem = await EncryptedDns.chooseCustom(v);
+    if (v is! String || v.trim().isEmpty || v.length > DnsAddressEntry.max) return null;
+    final problem = await entry.take(v);
     if (problem != null) return PhoneTook(null, PhoneNote('$problem.', bad: true));
-    return PhoneTook('Encrypted DNS: your server', PhoneNote('Saved. Names are looked up with ${EncryptedDns.server} now.'));
+    return PhoneTook('Encrypted DNS: your server', PhoneNote('Saved. Names are looked up with ${entry.server} now.'));
   }
 }
 
@@ -443,38 +387,13 @@ PhoneItem _item(CatalogueEntry e, List<SubtitleFontChoice> fonts) => switch (e) 
   RangeEntry() => _Stepper(e),
   TextEntry() => _Text(e),
   ActionEntry() => _Action(e),
-  CustomEntry(custom: CustomKind.dns) => _Dns(e),
-  CustomEntry(custom: CustomKind.dnsAddress) => _DnsAddress(e),
-  CustomEntry(custom: CustomKind.trackers) => _Trackers(e),
-  CustomEntry(custom: CustomKind.subtitleFont) => _Choice<String>(_fontChoice(e, fonts)),
-  CustomEntry(custom: CustomKind.navOrder) => _Order<NavItem>(
-    e.id,
-    e.title,
-    sub: e.subtitle,
-    list: () => NavLayout.all,
-    idOf: (s) => s.id,
-    labelOf: (s) => s.label,
-    isOn: (s) => NavLayout.visible.contains(s),
-    setOrder: NavLayout.setOrder,
-    setOn: NavLayout.setOn,
-    reset: NavLayout.reset,
-    watched: e.watched,
-  ),
+  DnsEntry() => _Dns(e),
+  DnsAddressEntry() => _DnsAddress(e),
+  TrackersEntry() => _Trackers(e),
+  SubtitleFontEntry() => _Choice<String>(e.choiceOf(fonts)),
+  NavOrderEntry() => _NavOrder(e),
+  TmdbKeyEntry() => _TmdbKey(e),
+  DebridKeyEntry() => _DebridKey(e),
   CustomEntry(custom: CustomKind.addons) => _Addons(e),
-  CustomEntry(custom: CustomKind.tmdbKey) => _TmdbKey(e),
-  CustomEntry(custom: CustomKind.debridKey) => _DebridKey(e),
+  CustomEntry() => throw StateError('${e.id}: a custom entry the phone has no way to draw'),
 };
-
-/// The subtitle font, on the phone a list of the fonts this TV has (the TV opens its own picker).
-ChoiceEntry<String> _fontChoice(CustomEntry e, List<SubtitleFontChoice> fonts) => ChoiceEntry<String>(
-  e.section,
-  e.id,
-  e.title,
-  read: () => AppSettings.subtitleFont.value,
-  write: AppSettings.subtitleFont.set,
-  options: () => [for (final f in fonts) f.family == SubtitleStyle.defaultFamily ? '' : f.family],
-  label: (v) => fonts.where((f) => (f.family == SubtitleStyle.defaultFamily ? '' : f.family) == v).firstOrNull?.name ?? v,
-  look: ChoiceLook.list,
-  sub: e.subtitle,
-  watch: e.watched,
-);

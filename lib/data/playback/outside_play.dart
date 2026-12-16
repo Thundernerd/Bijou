@@ -9,7 +9,7 @@ import 'dart:async';
 
 import 'package:http/http.dart' as http;
 
-import '../../screens/player/player_episodes.dart' show EpisodeStore;
+import '../catalog/episode_source.dart';
 import '../../screens/player/player_page.dart' show PlayerEpisode;
 import '../net.dart';
 import '../sources/sources.dart' show StreamSource;
@@ -48,7 +48,7 @@ abstract class OutsidePlayback {
   PlayerEpisode? get episode;
 
   /// A show's seasons and episodes, for the player's episode list and Up next.
-  EpisodeStore? get episodes;
+  EpisodeSource? get episodes;
 
   /// Its name in the player's sources list ("Link", "Downloaded").
   String get label;
@@ -124,7 +124,7 @@ class DirectPlayback implements OutsidePlayback {
   @override
   PlayerEpisode? get episode => null;
   @override
-  EpisodeStore? get episodes => null;
+  EpisodeSource? get episodes => null;
   @override
   String? get logo => null;
 

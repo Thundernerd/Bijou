@@ -8,6 +8,7 @@ import 'package:vyse_tv/data/catalog/tmdb.dart';
 import 'package:vyse_tv/data/playback/stream_proxy.dart';
 import 'package:vyse_tv/data/sources/addons.dart';
 import 'package:vyse_tv/data/sources/last_source.dart';
+import 'package:vyse_tv/data/catalog/episode_source.dart';
 import 'package:vyse_tv/screens/player/player_episodes.dart';
 import 'package:vyse_tv/screens/player/player_page.dart';
 
@@ -18,17 +19,17 @@ const _addon = Addon(
   streams: true,
 );
 
-class _FakeEpisodeStore extends EpisodeStore {
-  _FakeEpisodeStore(super.show);
+class _FakeEpisodeSource extends EpisodeSource {
+  _FakeEpisodeSource(super.show);
 
   @override
-  Future<List<Season>> get seasons => Future.value(const [Season(1, 'Season 1', 2, '2026-01-01', null)]);
+  Future<List<Season>> loadSeasons() async => const [Season(1, 'Season 1', 2, '2026-01-01', null)];
 
   @override
-  Future<List<EpisodeInfo>> season(int n) => Future.value(const [
-        EpisodeInfo(1, 1, 'Ep 1', 'First', null, 45, null),
-        EpisodeInfo(1, 2, 'Ep 2', 'Second', null, 45, null),
-      ]);
+  Future<List<Episode>> loadSeason(int n) async => const [
+        Episode(1, 1, 'Ep 1', 'First', null, 45, null),
+        Episode(1, 2, 'Ep 2', 'Second', null, 45, null),
+      ];
 }
 
 void main() {
@@ -163,7 +164,7 @@ void main() {
 
   testWidgets('EpisodesPanel exposes Previous episode action when onPrevious is provided', (tester) async {
     var tapped = false;
-    final store = _FakeEpisodeStore(const Media(id: 99, title: 'Sample Show', isTv: true));
+    final store = _FakeEpisodeSource(const Media(id: 99, title: 'Sample Show', isTv: true));
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(

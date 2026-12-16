@@ -40,7 +40,7 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage> {
   final _scroll = ScrollController();
   late Future<Anime> _details = AniList.details(widget.anime.id);
   late final Future<AnimeExtras> _extras = AnimeExtras.of(widget.anime.id);
-  Future<List<ExplorerEpisode>>? _episodes;
+  Future<List<Episode>>? _episodes;
   String? _section;
   double? _blockH;
 
@@ -62,12 +62,10 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage> {
   }
 
   /// Every episode, worked out once the full details are in.
-  Future<List<ExplorerEpisode>> _episodesOf(Anime a) => _episodes ??= AnimeExtras.episodesOf(a).then((list) {
-        _names = {for (final e in list) if (e.title != 'Episode ${e.number}') e.number: e.title};
+  Future<List<Episode>> _episodesOf(Anime a) => _episodes ??= AnimeEpisodes(a).season(0).then((list) {
+        _names = {for (final e in list) if (e.name != 'Episode ${e.number}') e.number: e.name};
         _out = list.where((e) => !e.upcoming).length;
-        return [
-          for (final e in list) ExplorerEpisode(e.number, e.title, e.overview, e.image, e.image, e.aired, e.runtime, e.rating, notOut: e.upcoming),
-        ];
+        return list;
       });
   Map<int, String> _names = const {};
   int? _out; // episodes out, once the list is in
@@ -84,17 +82,12 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage> {
   /// "Random episode": any episode out so far, played as the episode list plays one.
   Future<void> _playRandom() async {
     Anime? a;
-    (Season, ExplorerEpisode)? pick;
+    (Season, Episode)? pick;
     try {
       // (the list is worked out from the full details: pressed before they are in, it waits)
       a = await _details;
       final eps = await _episodesOf(a);
-      final now = DateTime.now();
-      pick = await randomEpisode<ExplorerEpisode>(
-        [Season(0, 'Episodes', eps.length, null, null)],
-        (_) async => eps,
-        (e) => !(e.notOut ?? (e.aired?.isAfter(now) ?? false)),
-      );
+      pick = await randomEpisode<Episode>([Season(0, 'Episodes', eps.length, null, null)], (_) async => eps, (e) => !e.upcoming);
     } catch (_) {}
     if (!mounted) return;
     if (a == null || pick == null) {
@@ -652,7 +645,7 @@ class _AnimeBody extends StatelessWidget {
                 SeriesWatchedButton(
                   media: a.media,
                   seasons: [Season(0, 'Episodes', a.episodes ?? 0, null, null)],
-                  episodes: (_) async => [for (final e in await AnimeEpisodeStore(a).season(0)) if (!e.upcoming) e.toMark()],
+                  episodes: (_) async => [for (final e in await AnimeEpisodes(a).season(0)) if (!e.upcoming) e.toMark()],
                 ),
               if (onRandom != null) _RoundAction(icon: Icons.shuffle_rounded, tooltip: 'Random episode', onTap: onRandom!),
               _RoundAction(icon: Icons.open_in_new_rounded, tooltip: 'Open on AniList', onTap: () => _open(context, link)),

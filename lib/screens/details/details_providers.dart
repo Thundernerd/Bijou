@@ -26,6 +26,7 @@ library;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../data/catalog/episode_source.dart';
 import '../../data/catalog/franchise.dart';
 import '../../data/catalog/season_layouts.dart';
 import '../../data/catalog/tmdb.dart';
@@ -66,6 +67,16 @@ final detailsProvider = FutureProvider.autoDispose.family<MediaDetails, Media>((
   ref.watch(seasonLayoutProvider(media));
   return HomeFeed.instance.details(media);
 }, retry: noRetry);
+
+/// A show's seasons and episodes (episode_source.dart), shared by its Episodes tab and its
+/// buttons (Play, Mark all watched, Random episode) while its page is open: each season is
+/// fetched once for all of them. Made again for another split of the seasons. Its episodes are
+/// asked for as they are needed, so this is no FutureProvider: how a failure shows is up to
+/// each one that asks.
+final episodesProvider = Provider.autoDispose.family<EpisodeSource, Media>((ref, media) {
+  ref.watch(seasonLayoutProvider(media));
+  return ShowEpisodes(media);
+});
 
 /// A film's whole series (Settings > Appearance > Complete franchise): its Franchise tab, once
 /// its details are in and the series is worked out. Null: it has none. Only fetched for a page

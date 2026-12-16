@@ -169,7 +169,8 @@ abstract final class EncryptedDns {
     return v.path.isEmpty || v.path == '/' ? v.replace(path: '/dns-query') : v;
   }
 
-  /// What is wrong with [server], asked for a test name as Check and save does. Null: it answered
+  /// What is wrong with [server], asked for a test name as Check and save does
+  /// (SettingsCatalogue.dnsAddress, which saves it then). Null: it answered
   /// with an address.
   static Future<String?> problemWith(Uri server, {String name = 'example.com'}) async {
     try {
@@ -184,18 +185,6 @@ abstract final class EncryptedDns {
     } catch (_) {
       return "Couldn't reach that server. Check the address, or try again in a moment";
     }
-  }
-
-  /// Checks [raw] ([problemWith]) and, when it answers, saves it as the Custom server and turns
-  /// Custom on. Null when done; else what went wrong, for the dialog and the phone page.
-  static Future<String?> chooseCustom(String raw) async {
-    final u = parseAddress(raw);
-    if (u == null) return "That isn't a DNS-over-HTTPS address. It looks like https://dns.example.com/dns-query";
-    final problem = await problemWith(u);
-    if (problem != null) return problem;
-    AppSettings.dnsUrl.set(u.toString());
-    AppSettings.dns.set(custom);
-    return null;
   }
 
   /// [InternetAddress.lookup] with this setting: the chosen

@@ -6,6 +6,7 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vyse_tv/data/catalog/episode_source.dart';
 import 'package:vyse_tv/dpad/dpad_traversal.dart';
 import 'package:vyse_tv/dpad/input_mode_tracker.dart';
 import 'package:vyse_tv/screens/shell/floating.dart';
@@ -471,7 +472,7 @@ void main() {
           child: SizedBox(
             width: 440,
             child: UpNextCard(
-              episode: const EpisodeInfo(1, 2, 'Kite Season', 'What happens next.', null, 46, null),
+              episode: const Episode(1, 2, 'Kite Season', 'What happens next.', null, 46, null),
               auto: false,
               onPlay: () => played++,
               onDismiss: () => dismissed++,

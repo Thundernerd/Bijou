@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../core/interface_scale.dart' show InterfaceScale;
 import '../core/lean.dart';
-import '../core/nav_sections.dart' show NavLayout;
+import '../core/nav_sections.dart' show NavItem, NavLayout;
 import '../core/platform/device_performance.dart' show DevicePerformance;
 import '../core/platform/platform_detector.dart' show PlatformDetector;
 import '../core/platform/smooth_motion.dart' show SmoothMotion;
@@ -13,6 +13,7 @@ import '../dpad/gamepad.dart' show Gamepad;
 import '../mpv/mpv.dart' show Upscaler;
 import '../screens/home/home_look.dart' show HomeCardSize, HomeCards, HomeLook;
 import 'app_settings.dart';
+import 'catalog/tmdb_key.dart' show TmdbKey;
 import 'catalog/unreleased.dart' show Unreleased, UnreleasedMode;
 import 'net.dart' show EncryptedDns;
 import 'playback/intro_db.dart' show SegmentKind;
@@ -305,7 +306,10 @@ class ActionEntry extends CatalogueEntry {
   CatalogueKind get kind => CatalogueKind.action;
 }
 
-/// The special ones: each adapter draws them its own way.
+/// The special ones. Each adapter draws them its own way, and collects what is typed or picked;
+/// what the value is, what is refused (in the words shown) and what taking a value does is the
+/// entry's, said once in its class below. A refusal's words end without a full stop: the TV
+/// shows them as they are, the phone as a sentence.
 enum CustomKind { dns, dnsAddress, trackers, subtitleFont, navOrder, addons, tmdbKey, debridKey }
 
 class CustomEntry extends CatalogueEntry {
@@ -313,6 +317,218 @@ class CustomEntry extends CatalogueEntry {
   final CustomKind custom;
   @override
   CatalogueKind get kind => CatalogueKind.custom;
+}
+
+/// Encrypted DNS (EncryptedDns, data/net.dart): off, a preset, or Custom, which needs its
+/// server's address first ([DnsAddressEntry]).
+class DnsEntry extends CustomEntry {
+  DnsEntry(CatalogueSection section, String id, String title, {super.sub, super.watch}) : super(section, CustomKind.dns, id, title);
+
+  /// The choice in force, one of [options].
+  String get value => EncryptedDns.choice;
+  List<String> get options => EncryptedDns.choices;
+  String label(String choice) => EncryptedDns.label(choice);
+
+  /// What Encrypted DNS covers here, said under it.
+  String get coverage => EncryptedDns.coverage(media3: PlayerEngine.isMedia3, tvPlayer: LinuxTv.isTv);
+
+  /// Custom with no usable address saved: the address is asked for first (the TV opens its box,
+  /// the phone says so).
+  bool needsAddress(String choice) => choice == EncryptedDns.custom && EncryptedDns.parseAddress(AppSettings.dnsUrl.value) == null;
+
+  /// Why [choice] can't be taken now; null when it can.
+  String? validate(String choice) => !options.contains(choice)
+      ? "That isn't one of the choices"
+      : needsAddress(choice)
+      ? 'Type your server\'s address in "Custom DNS server" below first'
+      : null;
+
+  /// Takes [choice] when [validate] has nothing against it. False: nothing changed.
+  bool take(String choice) {
+    if (validate(choice) != null) return false;
+    AppSettings.dns.set(choice);
+    return true;
+  }
+}
+
+/// The Custom DNS-over-HTTPS server: checked by asking it for a name, then saved and used.
+class DnsAddressEntry extends CustomEntry {
+  DnsAddressEntry(CatalogueSection section, String id, String title, {super.sub, super.watch}) : super(section, CustomKind.dnsAddress, id, title);
+
+  /// The longest address taken.
+  static const max = 500;
+
+  /// The address saved (as typed, once it was checked).
+  String get value => AppSettings.dnsUrl.value;
+
+  /// The server asked now: null when off, or Custom with no usable address.
+  Uri? get server => EncryptedDns.server;
+
+  /// How a server is checked (EncryptedDns.problemWith); a test's stand-in in its place.
+  @visibleForTesting
+  Future<String?> Function(Uri server)? debugCheck;
+
+  /// Why [raw] isn't an address at all; null when it is one (whether it answers is [take]'s).
+  String? validate(String raw) =>
+      EncryptedDns.parseAddress(raw) == null ? "That isn't a DNS-over-HTTPS address. It looks like https://dns.example.com/dns-query" : null;
+
+  /// Checks [raw] and, when it answers, saves it as the Custom server and turns Custom on. Null
+  /// when done; else why not, and nothing changed.
+  Future<String?> take(String raw) async {
+    final u = EncryptedDns.parseAddress(raw);
+    if (u == null) return validate(raw);
+    final problem = await (debugCheck ?? EncryptedDns.problemWith)(u);
+    if (problem != null) return problem;
+    AppSettings.dnsUrl.set(u.toString());
+    AppSettings.dns.set(EncryptedDns.custom);
+    return null;
+  }
+}
+
+/// Trackers of your own, added to every torrent: addresses split by spaces, commas or lines.
+class TrackersEntry extends CustomEntry {
+  TrackersEntry(CatalogueSection section, String id, String title, {super.liveSub, super.watch}) : super(section, CustomKind.trackers, id, title);
+
+  /// The most text taken at once.
+  static const max = 4000;
+
+  List<String> get value => Torrents.yourTrackers;
+
+  /// Saves the trackers in [text]; what isn't one is left out, and empty clears them. How many
+  /// were [saved], and how many words were [leftOut].
+  ({int saved, int leftOut}) take(String text) {
+    final list = Torrents.trackersIn(text);
+    AppSettings.torrentTrackers.set(list.join('\n'));
+    final words = text.split(RegExp(r'[\s,]+')).where((w) => w.isNotEmpty).toSet();
+    return (saved: list.length, leftOut: words.length - list.length);
+  }
+}
+
+/// The subtitle font, one of the fonts this device has (SubtitleStyle.available()).
+class SubtitleFontEntry extends CustomEntry {
+  SubtitleFontEntry(CatalogueSection section, String id, String title, {super.sub, super.when, super.watch})
+    : super(section, CustomKind.subtitleFont, id, title);
+
+  /// The family saved: '' is the bundled default.
+  String get value => AppSettings.subtitleFont.value;
+
+  /// How [family] is saved: as it is, the bundled default as ''.
+  static String valueOf(String family) => family == SubtitleStyle.defaultFamily ? '' : family;
+
+  void take(String family) => AppSettings.subtitleFont.set(valueOf(family));
+
+  /// This entry as a list of [fonts] to pick from, for a page that draws it as a choice.
+  ChoiceEntry<String> choiceOf(List<SubtitleFontChoice> fonts) => ChoiceEntry<String>(
+    section,
+    id,
+    title,
+    read: () => value,
+    write: take,
+    options: () => [for (final f in fonts) valueOf(f.family)],
+    label: (v) => fonts.where((f) => valueOf(f.family) == v).firstOrNull?.name ?? v,
+    look: ChoiceLook.list,
+    sub: subtitle,
+    watch: watched,
+  );
+}
+
+/// The navbar's sections (NavLayout): in an order of your own, each on or off; one stays on.
+class NavOrderEntry extends CustomEntry {
+  NavOrderEntry(CatalogueSection section, String id, String title, {super.sub, super.watch}) : super(section, CustomKind.navOrder, id, title);
+
+  /// The fewest sections showing.
+  static const minOn = 1;
+
+  List<NavItem> get value => NavLayout.all;
+  bool isOn(NavItem s) => NavLayout.visible.contains(s);
+
+  /// Takes a whole layout: [order], the ids of [value] each once, with [off] hidden. False, and
+  /// nothing changed, for one that adds or loses a section or leaves fewer than [minOn] showing.
+  bool take(List<String> order, Set<String> off) {
+    final now = value;
+    final byId = {for (final x in now) x.id: x};
+    if (order.length != now.length || order.toSet().length != order.length || !order.every(byId.containsKey)) return false;
+    if (now.length - off.where(byId.containsKey).length < minOn) return false;
+    NavLayout.setOrder([for (final id in order) byId[id]!]);
+    // switched on before any goes off, so the last one showing is never the one asked to go
+    for (final x in now) {
+      if (!off.contains(x.id)) NavLayout.setOn(x, true);
+    }
+    for (final x in now) {
+      if (off.contains(x.id)) NavLayout.setOn(x, false);
+    }
+    return true;
+  }
+
+  /// The default order, everything showing.
+  void reset() => NavLayout.reset();
+}
+
+/// Your own TMDB key: checked with TMDB, then kept in the keychain and used instead of Bijou's.
+class TmdbKeyEntry extends CustomEntry {
+  TmdbKeyEntry(CatalogueSection section, String id, String title, {super.sub, super.watch}) : super(section, CustomKind.tmdbKey, id, title);
+
+  /// The longest key taken.
+  static const max = 2000;
+
+  /// Whether a key of your own is saved.
+  bool get saved => TmdbKey.own.value;
+
+  /// Checks [key] with TMDB and keeps it when TMDB takes it. Null when done; else why not, and
+  /// nothing changed.
+  Future<String?> take(String key) async {
+    try {
+      return await TmdbKey.save(key) ? null : "TMDB didn't accept that key. Check you copied all of it";
+    } catch (_) {
+      return "Couldn't reach TMDB. Try again in a moment";
+    }
+  }
+
+  /// Forgets yours: Bijou's is used again.
+  Future<void> remove() => TmdbKey.remove();
+}
+
+/// The key of the debrid service picked: checked with the service, kept in the keychain.
+class DebridKeyEntry extends CustomEntry {
+  DebridKeyEntry(CatalogueSection section, String id, String title, {super.liveTitle, super.sub, super.watch})
+    : super(section, CustomKind.debridKey, id, title);
+
+  /// The longest key taken.
+  static const max = 500;
+
+  /// The service picked; null for none.
+  DebridProvider? get provider => Debrid.provider;
+
+  /// Whether the service picked has its key saved.
+  bool get saved => Debrid.keyed.value.contains(provider);
+
+  /// The key saved for [p] ('' for none).
+  Future<String> keyOf(DebridProvider p) async => await Debrid.keyOf(p) ?? '';
+
+  /// Whose account [key] is with [p] (Debrid.describe); null when [p] doesn't take it.
+  Future<String?> accountOf(DebridProvider p, String key) async {
+    final user = await Debrid.verify(p, key);
+    return user == null ? null : Debrid.describe(user);
+  }
+
+  /// Said when the key saved for [p] isn't taken any more.
+  String savedRefused(DebridProvider p) => "${p.label} didn't accept the saved key. Paste a new one";
+
+  /// Takes [key] for the service picked: checked with it, then saved; empty removes the saved
+  /// one. [problem] when refused (nothing changed); else whose [account] it is (null: removed).
+  Future<({String? problem, String? account})> take(String key) async {
+    final p = provider;
+    if (p == null) return (problem: 'Pick a service first', account: null);
+    final k = key.trim();
+    if (k.isEmpty) {
+      await Debrid.saveKey(p, '');
+      return (problem: null, account: null);
+    }
+    final account = await accountOf(p, k);
+    if (account == null) return (problem: "${p.label} didn't accept that key. Check you copied all of it", account: null);
+    await Debrid.saveKey(p, k);
+    return (problem: null, account: account);
+  }
 }
 
 String _tenths(int n) => (n / 10).toStringAsFixed(n % 10 == 0 ? 0 : 1);
@@ -503,21 +719,16 @@ abstract final class SettingsCatalogue {
   static List<ToggleEntry> get skips => [skipIntro, skipRecap, skipPreview, skipCredits];
 
   static final network = GroupEntry(_playback, 'Network');
-  static final dns = CustomEntry(
+  static final dns = DnsEntry(
     _playback,
-    CustomKind.dns,
     AppSettings.dns.key,
     'Encrypted DNS',
     sub: "Look up the sites Bijou uses over HTTPS with the service you pick, instead of your network's DNS. "
         "It gets past DNS blocks and keeps the lookups private. Off: your network's DNS",
     watch: [AppSettings.dns, AppSettings.dnsUrl],
   );
-
-  /// What Encrypted DNS covers here, said under it.
-  static String get dnsCoverage => EncryptedDns.coverage(media3: PlayerEngine.isMedia3, tvPlayer: LinuxTv.isTv);
-  static final dnsAddress = CustomEntry(
+  static final dnsAddress = DnsAddressEntry(
     _playback,
-    CustomKind.dnsAddress,
     AppSettings.dnsUrl.key,
     'Custom DNS server',
     sub: 'Its DNS-over-HTTPS address. Checked, then used. An IP address alone becomes https://<that address>/dns-query.',
@@ -591,9 +802,8 @@ abstract final class SettingsCatalogue {
     'Public trackers',
     sub: 'Add well-known public trackers to every torrent, to find more peers',
   );
-  static final trackers = CustomEntry(
+  static final trackers = TrackersEntry(
     _torrents,
-    CustomKind.trackers,
     AppSettings.torrentTrackers.key,
     'Your trackers',
     liveSub: () {
@@ -746,9 +956,8 @@ abstract final class SettingsCatalogue {
     sub: "Lines downloaded subtitles up with the video's own, or with the voices in it",
   );
   static final captionStyle = GroupEntry(_subtitles, 'Caption style');
-  static final subtitleFont = CustomEntry(
+  static final subtitleFont = SubtitleFontEntry(
     _subtitles,
-    CustomKind.subtitleFont,
     AppSettings.subtitleFont.key,
     'Font',
     sub: 'Go Noto covers every language. Other fonts fall back to it for letters they lack.',
@@ -1108,9 +1317,8 @@ abstract final class SettingsCatalogue {
     },
     when: () => defaultTargetPlatform == TargetPlatform.android,
   );
-  static final navOrder = CustomEntry(
+  static final navOrder = NavOrderEntry(
     _appearance,
-    CustomKind.navOrder,
     'nav',
     'Navigation',
     sub: 'The sections in the navbar, in order. Switch one off to hide it. Bijou opens on the first one showing.',
@@ -1135,12 +1343,12 @@ abstract final class SettingsCatalogue {
     'Auto-update addons & repos on launch',
     sub: 'Checks installed addon manifests and plugin repositories once a day automatically',
   );
-  static final tmdbKey = CustomEntry(
+  static final tmdbKey = TmdbKeyEntry(
     _addons,
-    CustomKind.tmdbKey,
     'tmdb.key',
     'TMDB key',
     sub: "Your own key from themoviedb.org, used instead of Bijou's. Kept in this TV's keychain; it never goes to your Bijou account.",
+    watch: [TmdbKey.own],
   );
   static final addons = CustomEntry(_addons, CustomKind.addons, 'addons', 'Your addons', sub: 'Paste a Stremio addon link to install it on the TV.');
 
@@ -1154,9 +1362,8 @@ abstract final class SettingsCatalogue {
     label: (id) => DebridProvider.values.where((p) => p.id == id).firstOrNull?.label ?? 'None',
     sub: 'A debrid service downloads the torrent on its own servers and streams it to you over HTTPS. Nothing is shared peer to peer from your device.',
   );
-  static final debridKey = CustomEntry(
+  static final debridKey = DebridKeyEntry(
     _debrid,
-    CustomKind.debridKey,
     'debrid.key',
     'Key',
     liveTitle: () => Debrid.provider == null ? 'Key' : '${Debrid.provider!.label} key',

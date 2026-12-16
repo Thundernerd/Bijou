@@ -6,9 +6,8 @@ import 'package:flutter/material.dart';
 
 import '../../core/layout.dart';
 import '../../core/theme.dart';
-import '../../data/anime/anilist.dart';
 import '../../data/app_settings.dart';
-import '../../data/catalog/meta_addons.dart';
+import '../../data/catalog/episode_source.dart';
 import '../../data/catalog/season_layouts.dart';
 import '../../data/catalog/tmdb.dart';
 import '../../data/playback/watch_progress.dart';
@@ -19,146 +18,14 @@ import 'player_menus.dart';
 import 'player_page.dart' show PlayerEpisode;
 import 'tv_menus.dart';
 
-class EpisodeInfo {
-  const EpisodeInfo(this.season, this.number, this.name, this.overview, this.still, this.runtime, this.aired, {this.shown});
-  final int season;
-  final int number;
-  final String name;
-  final String overview;
-  final String? still;
-  final int? runtime;
-  final DateTime? aired;
-
-  /// Where the show's layout has it, when that isn't TMDB's own split (season_layouts.dart).
-  final EpisodeSpot? shown;
-
-  /// Its number in the list it's shown in.
-  int get shownNumber => shown?.$2 ?? number;
-
-  factory EpisodeInfo.fromJson(int season, Map<String, dynamic> j, {EpisodeSpot? shown}) => EpisodeInfo(
-    season,
-    j['episode_number'] as int,
-    (j['name'] as String?)?.trim().isNotEmpty == true ? j['name'] as String : 'Episode ${j['episode_number']}',
-    (j['overview'] as String?) ?? '',
-    j['still_path'] as String?,
-    (j['runtime'] as num?)?.toInt(),
-    DateTime.tryParse((j['air_date'] as String?) ?? ''),
-    shown: shown,
-  );
-
-  bool get upcoming => aired != null && aired!.isAfter(DateTime.now());
-  String? stillUrl([String size = 'w300']) => still == null ? null : (still!.startsWith('http') ? still : 'https://image.tmdb.org/t/p/$size$still');
-  PlayerEpisode toPlayer() => PlayerEpisode(season: season, number: number, name: name, runtime: runtime);
-  EpisodeMark toMark() => (season: season, number: number, name: name, runtime: runtime);
-}
-
-/// Seasons and episodes of one show, fetched once per player.
-class EpisodeStore {
-  EpisodeStore(this.show);
-  final Media show;
-  final _seasons = <int, Future<List<EpisodeInfo>>>{};
-
-  /// How the show's episodes are split, when that isn't TMDB's own way. [seasons] and [season]
-  /// go by it; an episode's own season and number are TMDB's either way.
-  late final Future<SeasonLayout?> _layout = SeasonLayouts.of(show);
-
-  /// Real seasons first, specials (season 0) last.
-  late final Future<List<Season>> seasons = _layout.then((l) async {
-    final list = [for (final s in l?.seasons ?? (await HomeFeed.instance.details(show)).seasons) if (s.episodes > 0) s];
-    list.sort((a, b) => a.number == 0 ? 1 : (b.number == 0 ? -1 : a.number.compareTo(b.number)));
-    return list;
-  });
-
-  /// The episodes of season [n] of [seasons].
-  Future<List<EpisodeInfo>> season(int n) => _seasons.putIfAbsent(n, () async {
-    try {
-      if (await _layout case final l?) {
-        return [for (final (i, e) in l.episodes(n).indexed) EpisodeInfo.fromJson(SeasonLayout.ownSpot(e).$1, e, shown: (n, i + 1))];
-      }
-      // a title from a metadata addon: the episodes its details list
-      if (show.isAddon) {
-        return [for (final v in (await MetaAddons.meta(show)).season(n)) EpisodeInfo(n, v.episode, v.name, v.overview, v.thumbnail, v.runtime, v.released)];
-      }
-      final j = await Tmdb.get('/tv/${show.id}/season/$n');
-      return [for (final e in (j['episodes'] as List? ?? const [])) EpisodeInfo.fromJson(n, e as Map<String, dynamic>)];
-    } catch (_) {
-      // ignore: unawaited_futures (drops a cached future; nothing to wait for)
-      _seasons.remove(n); // try again next time
-      rethrow;
-    }
-  });
-
-  /// The season [e] is in, as [season] has it.
-  Future<List<EpisodeInfo>> seasonOf(PlayerEpisode e) async => season((await _layout)?.shown((e.season, e.number))?.$1 ?? e.season);
-
-  /// The episode [by] places along from [e] in the layout [l].
-  Future<EpisodeInfo?> _along(SeasonLayout l, PlayerEpisode e, int by) async {
-    final at = l.order.indexOf((e.season, e.number));
-    if (at < 0 || at + by < 0 || at + by >= l.order.length) return null;
-    final own = l.order[at + by];
-    return (await season(l.shown(own)!.$1)).where((x) => (x.season, x.number) == own).firstOrNull;
-  }
-
-  /// The episode after [e]: the next in its season, else the first of the next season.
-  Future<EpisodeInfo?> after(PlayerEpisode e) async {
-    if (await _layout case final l?) return _along(l, e, 1);
-    final eps = await season(e.season);
-    final i = eps.indexWhere((x) => x.number == e.number);
-    if (i >= 0 && i + 1 < eps.length) return eps[i + 1];
-    if (e.season == 0) return null;
-    final later = (await seasons).where((s) => s.number > e.season).toList();
-    if (later.isEmpty) return null;
-    final next = await season(later.first.number);
-    return next.isEmpty ? null : next.first;
-  }
-
-  /// The episode before [e]: the one before it in its season, else the last of the season
-  /// before (specials have none before them).
-  Future<EpisodeInfo?> before(PlayerEpisode e) async {
-    if (await _layout case final l?) return _along(l, e, -1);
-    final eps = await season(e.season);
-    final i = eps.indexWhere((x) => x.number == e.number);
-    if (i > 0) return eps[i - 1];
-    if (e.season == 0) return null;
-    final earlier = (await seasons).where((s) => s.number > 0 && s.number < e.season).toList();
-    if (earlier.isEmpty) return null;
-    final prev = await season(earlier.last.number);
-    return prev.isEmpty ? null : prev.last;
-  }
-
-  /// The episodes the panel lists out of a season's [all].
-  List<EpisodeInfo> shown(List<EpisodeInfo> all, PlayerEpisode current) => all;
-}
-
-/// An anime's episodes (AniList's count, ani.zip's titles and stills) as one run, season 0. The
-/// panel lists all of them, from episode 1, and opens on the one playing (only the rows on
-/// screen are built, so a run of hundreds is fine).
-class AnimeEpisodeStore extends EpisodeStore {
-  AnimeEpisodeStore(this.anime) : super(anime.media);
-  final Anime anime;
-
-  late final Future<List<EpisodeInfo>> _all = AnimeExtras.episodesOf(anime).then((list) => [
-    for (final e in list)
-      EpisodeInfo(0, e.number, e.title, e.overview, e.image, e.runtime,
-          // not out yet, even when the date isn't known
-          e.upcoming ? (e.aired ?? DateTime.now().add(const Duration(days: 7))) : e.aired),
-  ]);
-
-  @override
-  Future<List<Season>> get seasons => Future.value([Season(0, 'Episodes', anime.episodes ?? 0, anime.year?.toString(), null)]);
-
-  @override
-  Future<List<EpisodeInfo>> season(int n) => _all;
-}
-
 // ───────────────────────── Episodes panel ─────────────────────────
 
 /// Right-hand season and episode picker, in the same rail style as subtitle sync.
 class EpisodesPanel extends StatefulWidget {
   const EpisodesPanel({super.key, required this.store, required this.current, required this.onPick, required this.onClose, this.onPrevious});
-  final EpisodeStore store;
+  final EpisodeSource store;
   final PlayerEpisode current;
-  final ValueChanged<EpisodeInfo> onPick;
+  final ValueChanged<Episode> onPick;
   final VoidCallback onClose;
   final VoidCallback? onPrevious;
 
@@ -200,10 +67,10 @@ class _EpisodesPanelState extends State<EpisodesPanel> {
   }
 
 
-  bool _seen(EpisodeInfo e) => WatchProgress.isSeen(widget.store.show, season: e.season, episode: e.number);
+  bool _seen(Episode e) => WatchProgress.isSeen(widget.store.show, season: e.season, episode: e.number);
 
   /// Marks [e] watched, or unwatched when it is.
-  void _mark(EpisodeInfo e) => setEpisodesWatched(context, widget.store.show, [e.toMark()], watched: !_seen(e));
+  void _mark(Episode e) => setEpisodesWatched(context, widget.store.show, [e.toMark()], watched: !_seen(e));
 
   Widget _prev(double size) => Pressable(
     tooltip: 'Previous episode',
@@ -320,7 +187,7 @@ class _EpisodesPanelState extends State<EpisodesPanel> {
         ),
   );
 
-  Widget _tvEpisodes(double width, String title) => FutureBuilder<List<EpisodeInfo>>(
+  Widget _tvEpisodes(double width, String title) => FutureBuilder<List<Episode>>(
     key: ValueKey(_season),
     future: widget.store.season(_season),
     builder: (context, snap) {
@@ -331,9 +198,8 @@ class _EpisodesPanelState extends State<EpisodesPanel> {
           children: [MenuRow(title: "Couldn't load episodes", detail: 'OK tries again', start: true, onTap: () => setState(() {}))],
         );
       }
-      final all = snap.data;
-      if (all == null) return TvRail(title: title, width: width, children: const [TvNote('Loading…', busy: true)]);
-      final eps = widget.store.shown(all, widget.current);
+      final eps = snap.data;
+      if (eps == null) return TvRail(title: title, width: width, children: const [TvNote('Loading…', busy: true)]);
       // (as in the panel: it opens on the episode after the one playing)
       final at = eps.indexWhere((e) => e.season == widget.current.season && e.number == widget.current.number);
       final start = at < 0 ? null : (at + 1 < eps.length && !eps[at + 1].upcoming ? eps[at + 1] : (at > 0 ? eps[at - 1] : null));
@@ -440,7 +306,7 @@ class _EpisodesPanelState extends State<EpisodesPanel> {
                 ],
                 SizedBox(height: short ? 2 : 8),
                 Expanded(
-                  child: FutureBuilder<List<EpisodeInfo>>(
+                  child: FutureBuilder<List<Episode>>(
                     key: ValueKey(_season),
                     future: widget.store.season(_season),
                     builder: (context, snap) {
@@ -449,13 +315,12 @@ class _EpisodesPanelState extends State<EpisodesPanel> {
                           child: TextButton(onPressed: () => setState(() {}), child: const Text("Couldn't load episodes · Retry")),
                         );
                       }
-                      final all = snap.data;
-                      if (all == null) {
+                      final eps = snap.data;
+                      if (eps == null) {
                         return const Center(
                           child: SizedBox.square(dimension: 26, child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.white)),
                         );
                       }
-                      final eps = widget.store.shown(all, widget.current);
                       // With a D-pad the list opens on the episode after the one playing (the
                       // one before it at a season's end): the playing row does nothing, so it
                       // is not a stop, and the next episode is what the list is mostly opened for.
@@ -599,7 +464,7 @@ class _EpisodeRow extends StatelessWidget {
     this.seen = false,
     this.onMark,
   });
-  final EpisodeInfo episode;
+  final Episode episode;
   final bool playing;
 
   /// Watched: a green tick at its end. [onMark] marks it watched or unwatched: the tick under a
@@ -622,7 +487,7 @@ class _EpisodeRow extends StatelessWidget {
     final w = short ? 100.0 : (compact ? 116.0 : 148.0);
     final meta = [
       'Episode ${e.shownNumber}',
-      if (e.upcoming && e.aired != null) 'Out ${e.aired!.day}/${e.aired!.month}/${e.aired!.year}' else if (e.runtime != null) '${e.runtime} min',
+      if (e.due case final d?) 'Out ${d.day}/${d.month}/${d.year}' else if (e.runtime != null) '${e.runtime} min',
     ].join('  ·  ');
     return Opacity(
       opacity: onTap == null && !playing ? .45 : 1,
@@ -755,7 +620,7 @@ class UpNextCard extends StatefulWidget {
     this.compact = false,
     Duration? countdown,
   }) : countdown = countdown ?? const Duration(seconds: 10);
-  final EpisodeInfo episode;
+  final Episode episode;
   final bool auto;
   final bool compact;
   final Duration countdown;

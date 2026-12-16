@@ -190,7 +190,7 @@ class _FontButton extends StatelessWidget {
   static Future<void> _pickFont(BuildContext context) async {
     final picked = await showDialog<String>(context: context, builder: (_) => const _FontDialog());
     if (picked == null) return;
-    AppSettings.subtitleFont.set(picked == SubtitleStyle.defaultFamily ? '' : picked);
+    _C.subtitleFont.take(picked);
   }
 }
 

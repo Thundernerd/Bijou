@@ -13,6 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/data/app_settings.dart';
 import 'package:vyse_tv/data/net.dart';
 import 'package:vyse_tv/data/phone_edit/phone_settings.dart';
+import 'package:vyse_tv/data/settings_catalogue.dart' show SettingsCatalogue;
 import 'package:vyse_tv/data/subtitles/subtitle_style.dart' show SubtitleStyle;
 
 // A certificate authority and a server certificate (good.test, doh.test and 127.0.0.1) made for
@@ -503,15 +504,15 @@ void main() {
   }, skip: _macTrust);
 
   test('Check and save: a server that answers is saved and used; one that does not, is not', () async {
-    expect(await EncryptedDns.chooseCustom('https://127.0.0.1:${doh.port}/dns-query'), isNull);
+    expect(await SettingsCatalogue.dnsAddress.take('https://127.0.0.1:${doh.port}/dns-query'), isNull);
     expect(AppSettings.dns.value, EncryptedDns.custom);
     expect(AppSettings.dnsUrl.value, 'https://127.0.0.1:${doh.port}/dns-query');
     expect(dohAsked, ['example.com A']);
 
     AppSettings.dns.value = EncryptedDns.off;
     AppSettings.dnsUrl.value = '';
-    expect(await EncryptedDns.chooseCustom('https://127.0.0.1:${doh.port}/not-dns'), isNotNull);
-    expect(await EncryptedDns.chooseCustom('http://127.0.0.1:${doh.port}/dns-query'), startsWith("That isn't"));
+    expect(await SettingsCatalogue.dnsAddress.take('https://127.0.0.1:${doh.port}/not-dns'), isNotNull);
+    expect(await SettingsCatalogue.dnsAddress.take('http://127.0.0.1:${doh.port}/dns-query'), startsWith("That isn't"));
     expect(AppSettings.dns.value, EncryptedDns.off);
     expect(AppSettings.dnsUrl.value, '');
   }, skip: _macTrust);
