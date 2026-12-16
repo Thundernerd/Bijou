@@ -10,6 +10,7 @@ import '../../data/anime/anilist.dart';
 import '../../data/app_settings.dart';
 import '../../dpad/dpad_root.dart' show backBindings;
 import '../../dpad/dpad_traversal.dart';
+import '../../widgets/back_link.dart';
 import '../../widgets/common.dart';
 import '../../widgets/voice_search.dart';
 import '../../widgets/media_rows.dart';
@@ -331,7 +332,7 @@ class _AnimePageState extends State<AnimePage> {
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       if (Navigator.of(context).canPop()) ...[
-                        Transform.translate(offset: const Offset(-8, 0), child: _BackLink(onTap: () => Navigator.of(context).maybePop())),
+                        Transform.translate(offset: const Offset(-8, 0), child: BackLink(onTap: () => Navigator.of(context).maybePop())),
                         const SizedBox(height: 10),
                       ],
                       Text(widget.title, style: TextStyle(fontSize: phone ? 28 : 32, fontWeight: FontWeight.w800, letterSpacing: -1, height: 1.05)),
@@ -675,28 +676,6 @@ class _MaybeHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => tag == null ? child : Hero(tag: tag!, child: child);
-}
-
-class _BackLink extends StatelessWidget {
-  const _BackLink({required this.onTap});
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Pressable(
-        onTap: onTap,
-        builder: (context, hovered, _) => AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
-          padding: const EdgeInsets.fromLTRB(6, 5, 12, 5),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(8),
-            color: hovered ? VyseColors.ink.withValues(alpha: .1) : Colors.transparent,
-          ),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(Icons.chevron_left_rounded, size: 20, color: hovered ? VyseColors.text : VyseColors.textDim),
-            Text('Back', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: hovered ? VyseColors.text : VyseColors.textDim)),
-          ]),
-        ),
-      );
 }
 
 class _Message extends StatelessWidget {
