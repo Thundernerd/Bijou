@@ -141,43 +141,77 @@ List<String> interfaceFiles([List<String> roots = interfaceRoots]) {
 /// word inside a comment or a message is never taken for code.
 String _codeOnly(String src) {
   final out = StringBuffer();
-  var i = 0;
-  while (i < src.length) {
-    final c = src[i];
-    final two = i + 1 < src.length ? src.substring(i, i + 2) : '';
-    if (two == '//') {
-      while (i < src.length && src[i] != '\n') {
-        out.write(' ');
-        i++;
-      }
-    } else if (two == '/*') {
-      while (i < src.length && !(src[i] == '*' && i + 1 < src.length && src[i + 1] == '/')) {
-        out.write(src[i] == '\n' ? '\n' : ' ');
-        i++;
-      }
-      out.write('  ');
-      i += 2;
-    } else if (c == "'" || c == '"') {
-      final triple = i + 2 < src.length && src[i + 1] == c && src[i + 2] == c;
-      final end = triple ? c * 3 : c;
-      out.write(end);
-      i += end.length;
-      while (i < src.length && !src.startsWith(end, i)) {
-        if (src[i] == r'\' && i + 1 < src.length) {
-          out.write('  ');
-          i += 2;
-          continue;
-        }
-        out.write(src[i] == '\n' ? '\n' : ' ');
-        i++;
-      }
-      out.write(end);
-      i += end.length;
-    } else {
-      out.write(c);
-      i++;
+  void blank(String s) {
+    for (final ch in s.split('')) {
+      out.write(ch == '\n' ? '\n' : ' ');
     }
   }
+
+  void put(String s, bool hide) => hide ? blank(s) : out.write(s);
+
+  late int Function(int, bool) string;
+  int code(int i, bool hide, bool interpolation) {
+    var depth = 0;
+    while (i < src.length) {
+      final c = src[i];
+      if (src.startsWith('//', i)) {
+        final nl = src.indexOf('\n', i);
+        final end = nl < 0 ? src.length : nl;
+        blank(src.substring(i, end));
+        i = end;
+      } else if (src.startsWith('/*', i)) {
+        final close = src.indexOf('*/', i + 2);
+        final end = close < 0 ? src.length : close + 2;
+        blank(src.substring(i, end));
+        i = end;
+      } else if (c == "'" || c == '"') {
+        i = string(i, hide);
+      } else {
+        if (interpolation) {
+          if (c == '{') {
+            depth++;
+          } else if (c == '}') {
+            if (depth == 0) return i;
+            depth--;
+          }
+        }
+        put(c, hide);
+        i++;
+      }
+    }
+    return i;
+  }
+
+  string = (int i, bool hide) {
+    final raw = i > 0 && src[i - 1] == 'r';
+    final q = src[i];
+    final end = src.startsWith(q * 3, i) ? q * 3 : q;
+    put(end, hide);
+    i += end.length;
+    while (i < src.length && !src.startsWith(end, i)) {
+      if (!raw && src[i] == r'\' && i + 1 < src.length) {
+        blank(src.substring(i, i + 2));
+        i += 2;
+      } else if (!raw && src.startsWith(r'${', i)) {
+        blank(r'${');
+        i = code(i + 2, true, true);
+        if (i < src.length) {
+          blank('}');
+          i++;
+        }
+      } else {
+        blank(src[i]);
+        i++;
+      }
+    }
+    if (i < src.length) {
+      put(end, hide);
+      i += end.length;
+    }
+    return i;
+  };
+
+  code(0, false, false);
   return out.toString();
 }
 
