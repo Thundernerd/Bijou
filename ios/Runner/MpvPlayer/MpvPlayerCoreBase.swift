@@ -43,7 +43,17 @@ enum MpvLog {
 protocol MpvPlayerDelegate: AnyObject {
   func onPropertyChange(name: String, value: Any?, sourceId: Int64?)
   func onEvent(name: String, data: [String: Any]?)
+  #if os(macOS)
+  /// The player hides its video right after this; a delegate that moves it into PiP must do it here.
+  func playerWindowHidden()
+  #endif
 }
+
+#if os(macOS)
+extension MpvPlayerDelegate {
+  func playerWindowHidden() {}
+}
+#endif
 
 class MpvVideoLayer: AVSampleBufferDisplayLayer {}
 
