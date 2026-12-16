@@ -185,7 +185,7 @@ abstract final class VariantChoice {
   }
 }
 
-/// What [StreamOpener] needs from the screen it plays on.
+/// What [StreamOpener] needs from the player it opens for (SourceRecovery, source_recovery.dart).
 abstract interface class StreamHost {
   /// The screen is still up.
   bool get alive;
@@ -230,7 +230,7 @@ class StreamOpener {
   final StreamProxy _proxy;
   final String Function() _want;
 
-  /// Set by the screen before the first [open].
+  /// Set by the player (PlayerController) before the first [open].
   late StreamHost host;
 
   StreamSource? _src;

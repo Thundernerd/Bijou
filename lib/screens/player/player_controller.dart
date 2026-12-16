@@ -29,6 +29,7 @@ import '../../data/subtitles/sound_listener.dart';
 import '../../data/subtitles/subtitles.dart' as sub;
 import '../../mpv/mpv.dart' as pz;
 import 'player_episodes.dart';
+import 'source_recovery.dart';
 import 'stream_opener.dart';
 import 'player_page.dart' show PlayerEpisode;
 import 'subtitle_sync.dart';
@@ -62,10 +63,15 @@ import 'subtitle_sync_panel.dart' show SyncCue;
 /// taken once (see "what the engine says" below). The page hears the moments it still reacts
 /// to from [positions], [bufferingChanges], [playingChanges], [firstFrames] and [ends].
 ///
-/// Moved out of player_page.dart a piece at a time. Still in the page: the source fallback
-/// (the swap armed on a stall, the page's StreamHost, the engine's errors), the report card,
-/// the embedded subtitles scan, the picture (its size, shape and style), picture-in-picture,
-/// the sleep timer and the content warning. What has no action yet the page still reads and
+/// What to try when a source doesn't play is its [recovery] (source_recovery.dart): it opens
+/// sources through [stream], moves on from one that never starts, stalls or fails by what
+/// [queue] lines up, steps a picture too big for the decoder down, and tells the page what
+/// became of them. The page hands in what only it can do: asking you about peer to peer
+/// ([askP2p] in the constructor) and opening a video in another app ([openElsewhere]).
+///
+/// Moved out of player_page.dart a piece at a time. Still in the page: the report card, the
+/// embedded subtitles scan, the picture (its size, shape and style), picture-in-picture, the
+/// sleep timer and the content warning. What has no action yet the page still reads and
 /// writes through its `_c`, inside its own setState.
 class PlayerController extends ChangeNotifier {
   PlayerController({
@@ -76,6 +82,8 @@ class PlayerController extends ChangeNotifier {
     AddonPick? pick,
     this.server,
     pz.Player? player,
+    Future<bool> Function()? askP2p,
+    Future<bool> Function(pz.Media media)? openElsewhere,
     SoundListener? ear,
     SubtitleIndexReader? readSubtitleIndex,
   }) : ep = episode,
@@ -84,6 +92,8 @@ class PlayerController extends ChangeNotifier {
     queue = SourceQueue(pick: pick, ownLanguage: () => ownLanguage);
     _listen();
     sync = SubtitleSync(this, ear: ear ?? SoundListener(), readIndex: readSubtitleIndex ?? MkvSubtitleIndex.read);
+    recovery = SourceRecovery(this, askP2p: askP2p, openElsewhere: openElsewhere);
+    stream.host = recovery;
   }
 
   /// The automatic subtitle sync (subtitle_sync.dart), from when the player is made until
@@ -216,6 +226,10 @@ class PlayerController extends ChangeNotifier {
   // one doesn't.
 
   late final SourceQueue queue;
+
+  /// Opens sources and moves on from one that doesn't play (source_recovery.dart); [stream]'s
+  /// host.
+  late final SourceRecovery recovery;
 
   // ── a load: the film or episode [ep] is (re)started from scratch ──
 
@@ -680,6 +694,18 @@ class PlayerController extends ChangeNotifier {
     }
   }
 
+  /// The picture's brightness (Settings > Playback > Player) on mpv, which draws it itself, on
+  /// the GPU: mostly gamma, so black bars stay black, and a little brightness when dimming.
+  Future<void> mpvBrightness() async {
+    final b = AppSettings.videoBrightness.value.clamp(50, 200);
+    final gamma = ((b - 100) * .5).round().clamp(-50, 50);
+    final bright = b < 100 ? ((b - 100) * .2).round() : 0;
+    try {
+      await player.setProperty('gamma', '$gamma');
+      await player.setProperty('brightness', '$bright');
+    } catch (_) {}
+  }
+
   static String secs(Duration d) => '${(d.inMilliseconds / 1000).toStringAsFixed(2)}s';
 
   // ── progress: Continue watching and History, the trackers, Discord ──
@@ -1041,6 +1067,7 @@ class PlayerController extends ChangeNotifier {
     }
     subCheckTimer?.cancel();
     sync.dispose();
+    recovery.dispose();
     for (final c in [_positions, _bufferingChanges, _playingChanges, _firstFrames, _ends]) {
       unawaited(c.close());
     }
