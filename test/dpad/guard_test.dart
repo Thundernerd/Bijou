@@ -67,7 +67,7 @@ const autofocus = <Reviewed>[
   Reviewed('lib/screens/details/details_page.dart', 'autofocus: true,', 1,
       'The page-wide key handler (Escape and Backspace leave the page) holding focus while a mouse is in charge. It is not a focus stop: in D-pad mode focus goes to Play.'),
   Reviewed('lib/screens/details/anime_details_page.dart', 'autofocus: true,', 1, 'The same handler on an anime\'s page.'),
-  Reviewed('lib/screens/details/details_page.dart', '? TvButton(icon: icon, label: label, onTap: onTap, autofocus: true, minWidth: 96)', 1,
+  Reviewed('lib/screens/details/details_actions.dart', '? TvButton(icon: icon, label: label, onTap: onTap, autofocus: true, minWidth: 96)', 1,
       'Play in the TV look (TV M3\'s button, a Pressable): a title\'s page starts on Play, as _Pill\'s own autofocus does elsewhere.'),
   Reviewed('lib/screens/details/person_page.dart', 'autofocus: true,', 2,
       'The same handler on a person\'s page, and the photo viewer\'s (Left and Right turn photos, Escape closes).'),
