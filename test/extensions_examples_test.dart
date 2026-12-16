@@ -7,7 +7,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/data/catalog/meta_addons.dart';
 import 'package:vyse_tv/data/sources/addons.dart';
-import 'package:vyse_tv/data/sources/source_utils.dart' show sdkUA;
+import 'package:vyse_tv/data/net.dart' show browserUserAgent;
 import 'package:vyse_tv/data/sources/plugins/js_plugins.dart';
 import 'package:vyse_tv/data/sources/plugins/plugin_catalogs.dart';
 
@@ -65,7 +65,7 @@ Future<(int, String)> _probe(String url) async {
     final rq = await c.getUrl(Uri.parse(url));
     rq.headers
       ..set(HttpHeaders.rangeHeader, 'bytes=0-2047')
-      ..set(HttpHeaders.userAgentHeader, sdkUA);
+      ..set(HttpHeaders.userAgentHeader, browserUserAgent);
     final rs = await rq.close().timeout(const Duration(seconds: 40));
     final type = rs.headers.contentType?.mimeType ?? '';
     await rs.listen((_) {}).cancel();

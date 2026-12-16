@@ -1,6 +1,6 @@
+import '../net.dart' show browserUserAgent;
 import '../subtitles/subtitles.dart' show SubtitleTrack, subtitleTrack;
 import 'addon_models.dart';
-import 'addon_source.dart';
 import 'badges.dart';
 import 'sources.dart' show StreamSource;
 import 'torrents.dart';
@@ -270,7 +270,7 @@ class AddonStream {
     server: addon.name,
     quality: quality,
     referrer: headers['Referer'] ?? headers['referer'] ?? '',
-    userAgent: headers['User-Agent'] ?? headers['user-agent'] ?? stremioAddonUserAgent,
+    userAgent: headers['User-Agent'] ?? headers['user-agent'] ?? browserUserAgent,
     headers: headers,
     hls: hls ?? url.contains('.m3u8'),
     qualities: qualities,

@@ -6,8 +6,6 @@ import '../catalog/tmdb_key.dart';
 import '../net.dart';
 import '../subtitles/subtitles.dart' show SubtitleTrack;
 
-const sdkUA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
-
 class FoundStream {
   // ignore: prefer_initializing_formals
   const FoundStream({
