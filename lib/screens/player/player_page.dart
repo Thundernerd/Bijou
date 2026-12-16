@@ -544,17 +544,14 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     if (SubLog.enabled) unawaited(_c.player.setLogLevel('info').catchError((Object _) {}));
     _poke();
     _c.scheduleUpNext();
+    // (the engine's playing, buffering, position, duration, end and tracks are the controller's:
+    // the page hears from it what it still draws or acts on)
     _subs
-      ..add(_c.player.streams.playing.listen((v) {
+      ..add(_c.playingChanges.listen((v) {
         if (_pipOk) unawaited(pz.Pip.setAutoReady(v && !widget.mini, width: _c.videoW > 0 ? _c.videoW : 16, height: _c.videoH > 0 ? _c.videoH : 9));
-        if (mounted) setState(() => _c.playing = v);
-        if (!v) _c.saveProgress();
-        if (v) _c.track(playing: true);
-        if (v) _c.discord();
       }))
-      ..add(_c.player.streams.buffering.listen((v) {
+      ..add(_c.bufferingChanges.listen((v) {
         if (!mounted) return;
-        setState(() => _c.buffering = v);
         // the film comes first: it has stopped to load while its sound was being listened to
         if (v && _earAtWork && _c.started && !_c.reopening && DateTime.now().difference(_c.seekAt) > const Duration(seconds: 3)) _earGivesWay();
         // the report card counts a stop to load again (a seek's own loading is not one)
@@ -568,62 +565,23 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
           });
         }
       }))
-      ..add(_c.player.streams.position.listen((p) {
-        if (_c.reopening) return;
-        final target = _c.seekTarget;
-        if (target != null) {
-          // mpv reports the old spot for a moment after a seek; keep the bar on the target
-          final landed = (p - target).abs() < const Duration(milliseconds: 1500);
-          if (!landed && DateTime.now().difference(_c.seekAt) < const Duration(seconds: 15)) return;
-          _c.seekTarget = null;
-          _c.position.value = p; // land the bar right away
-          _c.discord(); // (Discord's bar too)
-        }
+      ..add(_c.positions.listen((p) {
         final secs = p.inMilliseconds / 1000;
         _autoSync?.position(secs);
         _applySyncMap(secs);
         if (_veil && !_c.buffering && mounted) setState(() => _veil = false);
-        // mpv reports the position every frame; the bar only needs a few updates a second,
-        // and each update rebuilds it
-        if ((p - _c.position.value).abs() >= const Duration(milliseconds: 200)) _c.position.value = p;
-        _c.checkUpNext(p);
-        _c.checkSegment(p);
-        if (DateTime.now().difference(_c.savedAt) > const Duration(seconds: 10)) _c.saveProgress();
-        if (!_c.started && !_c.buffering && p > Duration.zero && mounted) {
-          setState(() => _c.started = true);
-          _c.discord();
-          _showWarning();
-          // (Where it played from, for picking it up again)
-          final pick = _c.pick;
-          if (pick != null) LastSource.remember(widget.media, pick.stream, season: _c.ep?.season, episode: _c.ep?.number);
-        }
       }))
-      ..add(_c.player.streams.duration.listen((d) {
-        if (!_c.reopening && d > Duration.zero) _c.duration.value = _c.stream.filmDuration(d);
+      ..add(_c.firstFrames.listen((_) {
+        if (mounted) _showWarning();
+      }))
+      ..add(_c.ends.listen((_) {
+        if (_c.sleepMinutes == -1) _sleepNow();
       }))
       ..add(_c.player.videoSize.listen(_onVideoSize))
-      ..add(_c.player.streams.completed.listen((done) {
-        if (done && _c.sleepMinutes == -1) _sleepNow();
-        // (the position stops moving at the end: the card for the end is looked for here)
-        _c.atEnd = done;
-        if (done) _c.checkUpNext(_c.position.value);
-      }))
-      ..add(_c.player.streams.buffer.listen((b) => _c.buffered.value = b))
-      ..add(_c.player.streams.tracks.listen((t) {
-        final audio = t.audio.where((a) => a.id != 'auto' && a.id != 'no').toList();
-        if (mounted) setState(() => _c.audioTracks = audio);
-        _c.audioByLanguage(audio);
+      ..add(_c.player.streams.tracks.listen((_) {
         _scanTimer?.cancel();
         _scanTimer = Timer(const Duration(milliseconds: 300), _scanEmbedded);
-        // after every load (a reopen for a seek, a quality or server switch), make sure the
-        // subtitle you picked is the one showing
-        // (on Media3 always: it turns a file's default track on by itself, also with subtitles off)
-        if (_c.subPath != null || _c.embeddedSid != null || _c.media3) {
-          _c.subCheckTimer?.cancel();
-          _c.subCheckTimer = Timer(const Duration(milliseconds: 700), () => _c.checkSubs('tracks changed'));
-        }
       }))
-      ..add(_c.player.streams.track.listen((t) { if (mounted) setState(() => _c.audioNow = t.audio); }))
       ..add(_c.player.streams.log.listen(_mpvLog))
       ..add(_c.player.streams.log.listen(_watchForDroppedPart))
       ..add(_c.player.streams.log.listen(_watchForBusyServer))

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../core/logs/sub_log.dart';
@@ -13,6 +14,7 @@ import '../../data/playback/player_engine.dart';
 import '../../data/playback/stream_proxy.dart';
 import '../../data/sources/addons.dart';
 import '../../data/sources/badges.dart';
+import '../../data/sources/last_source.dart';
 import '../../data/sources/source_queue.dart';
 import '../../data/sources/sources.dart';
 import '../../data/sources/torrents.dart';
@@ -44,9 +46,19 @@ import 'subtitle_sync_panel.dart' show SyncCue;
 /// [clearSubOffset], [dropAutoOffsetFor]) and [leave]. The engine can be handed in (a test's
 /// fake); left out, the real one is made.
 ///
-/// Moved out of player_page.dart a piece at a time. What has no action yet (the source
-/// fallback, opening and seeking a stream, the subtitle sync) the page still reads and writes
-/// through its `_c`, inside its own setState.
+/// It listens to its engine itself, from when it is made until [dispose]: whether it plays or
+/// loads, the position, the length, the end, the tracks. What follows from those is decided
+/// here: progress saved every 10 seconds and on pause, the trackers and Discord told, the Up
+/// next card and the skippable parts looked at, a seek's target held, a load's first frame
+/// taken once (see "what the engine says" below). The page hears the moments it still reacts
+/// to from [positions], [bufferingChanges], [playingChanges], [firstFrames] and [ends].
+///
+/// Moved out of player_page.dart a piece at a time. Still in the page: the automatic subtitle
+/// sync (it follows [positions], and gives way on [bufferingChanges]), the source fallback
+/// (the swap armed on a stall, the page's StreamHost, the engine's errors), the report card,
+/// the embedded subtitles scan, the picture (its size, shape and style), picture-in-picture,
+/// the sleep timer and the content warning. What has no action yet the page still reads and
+/// writes through its `_c`, inside its own setState.
 class PlayerController extends ChangeNotifier {
   PlayerController({
     required this.fullScreen,
@@ -60,6 +72,7 @@ class PlayerController extends ChangeNotifier {
        _opened = episode,
        _engine = player {
     queue = SourceQueue(pick: pick, ownLanguage: () => ownLanguage);
+    _listen();
   }
 
   /// The engine handed in (a test's fake); null: [player] makes the real one.
@@ -178,7 +191,7 @@ class PlayerController extends ChangeNotifier {
   int get openSeq => stream.openSeq; // the newest open; an older one that finishes late is ignored
 
   Duration? seekTarget; // where the bar stays until the player catches up
-  DateTime seekAt = DateTime.now();
+  DateTime seekAt = clock.now();
 
   // ── the addon source playing, and the ones lined up behind it ──
   // "Autoplay the best source" (Settings → Playback) never plays anything by itself. You pick
@@ -316,7 +329,7 @@ class PlayerController extends ChangeNotifier {
 
   void holdAt(Duration t) {
     seekTarget = t;
-    seekAt = DateTime.now();
+    seekAt = clock.now();
     position.value = t;
   }
 
@@ -731,7 +744,7 @@ class PlayerController extends ChangeNotifier {
     final server = this.server;
     if (server != null) {
       server.progress(this.position.value, d, paused: !playing);
-      savedAt = DateTime.now();
+      savedAt = clock.now();
       return;
     }
     final ep = this.ep;
@@ -753,7 +766,7 @@ class PlayerController extends ChangeNotifier {
     } else {
       record();
     }
-    savedAt = DateTime.now();
+    savedAt = clock.now();
     // an anime episode (or film) watched to VyseTV's "finished" point: AniList
     // hear about it
     final anime = this.anime;
@@ -897,10 +910,142 @@ class PlayerController extends ChangeNotifier {
     if (torrent case final t?) unawaited(Torrents.release(t)); // stop downloading it
   }
 
-  /// Lets go of the engine. The page calls it from its own dispose, where it let go of it before.
+  // ── what the engine says: listened to here, from the start to [dispose] ──
+  //
+  // The rules for when things happen live here: progress saved every 10 seconds of playing and
+  // on every pause, the trackers and Discord told on play, the Up next card and the skippable
+  // parts looked at as the position moves, a seek's target held until the player gets there,
+  // and a load's first frame ([started]) taken once. The page hears the moments it still draws
+  // or acts on from the streams below, each told after what it says is set here (so [playing],
+  // [buffering], [started] already say so) and before the rules that follow from it run.
+
+  final _engineSubs = <StreamSubscription<Object?>>[];
+  final _positions = StreamController<Duration>.broadcast(sync: true);
+  final _bufferingChanges = StreamController<bool>.broadcast(sync: true);
+  final _playingChanges = StreamController<bool>.broadcast(sync: true);
+  final _firstFrames = StreamController<void>.broadcast(sync: true);
+  final _ends = StreamController<void>.broadcast(sync: true);
+
+  /// Each position the engine reports that counts: none while a reopen swaps streams
+  /// ([reopening]), nor while the bar holds on a seek's target that the player hasn't reached
+  /// (it lands, or 15 seconds go by). Every report, not the bar's few a second: the automatic
+  /// subtitle sync follows the film by it.
+  Stream<Duration> get positions => _positions.stream;
+
+  /// The engine stopped to load (true) or went on (false); [buffering] already says so. The
+  /// page's own reactions hang off it: the report card's rebuffer count, the sound listened to
+  /// giving way, and the source swap armed for a stall.
+  Stream<bool> get bufferingChanges => _bufferingChanges.stream;
+
+  /// The engine started (true) or paused (false); [playing] already says so.
+  Stream<bool> get playingChanges => _playingChanges.stream;
+
+  /// A load's first frame has shown, once per load ([startLoad] starts the count again);
+  /// [started] is already true.
+  Stream<void> get firstFrames => _firstFrames.stream;
+
+  /// The video played to its end. Told before the Up next card for the end is looked for.
+  Stream<void> get ends => _ends.stream;
+
+  void _listen() {
+    final s = player.streams;
+    _engineSubs
+      ..add(s.playing.listen(_onPlaying))
+      ..add(s.buffering.listen(_onBuffering))
+      ..add(s.position.listen(_onPosition))
+      ..add(s.duration.listen((d) {
+        if (!reopening && d > Duration.zero) duration.value = stream.filmDuration(d);
+      }))
+      ..add(s.completed.listen(_onCompleted))
+      ..add(s.buffer.listen((b) => buffered.value = b))
+      ..add(s.tracks.listen(_onTracks))
+      ..add(s.track.listen((t) {
+        audioNow = t.audio;
+        changed();
+      }));
+  }
+
+  void _onPlaying(bool v) {
+    playing = v;
+    changed();
+    _playingChanges.add(v);
+    if (v) {
+      track(playing: true);
+      discord();
+    } else {
+      saveProgress();
+    }
+  }
+
+  void _onBuffering(bool v) {
+    buffering = v;
+    changed();
+    _bufferingChanges.add(v);
+  }
+
+  void _onPosition(Duration p) {
+    if (reopening) return;
+    final target = seekTarget;
+    if (target != null) {
+      // mpv reports the old spot for a moment after a seek; keep the bar on the target
+      final landed = (p - target).abs() < const Duration(milliseconds: 1500);
+      if (!landed && clock.now().difference(seekAt) < const Duration(seconds: 15)) return;
+      seekTarget = null;
+      position.value = p; // land the bar right away
+      discord(); // (Discord's bar too)
+    }
+    _positions.add(p);
+    if (_disposed) return;
+    // mpv reports the position every frame; the bar only needs a few updates a second,
+    // and each update rebuilds it
+    if ((p - position.value).abs() >= const Duration(milliseconds: 200)) position.value = p;
+    checkUpNext(p);
+    checkSegment(p);
+    if (clock.now().difference(savedAt) > const Duration(seconds: 10)) saveProgress();
+    if (!started && !buffering && p > Duration.zero) {
+      started = true;
+      changed();
+      discord();
+      _firstFrames.add(null);
+      // (where it played from, for picking it up again)
+      final pick = this.pick, ep = this.ep;
+      if (pick != null) LastSource.remember(media, pick.stream, season: ep?.season, episode: ep?.number);
+    }
+  }
+
+  void _onCompleted(bool done) {
+    if (done) _ends.add(null);
+    // (the position stops moving at the end: the card for the end is looked for here)
+    atEnd = done;
+    if (done) checkUpNext(position.value);
+  }
+
+  void _onTracks(pz.Tracks t) {
+    final audio = t.audio.where((a) => a.id != 'auto' && a.id != 'no').toList();
+    audioTracks = audio;
+    changed();
+    audioByLanguage(audio);
+    // after every load (a reopen for a seek, a quality or server switch), make sure the
+    // subtitle you picked is the one showing
+    // (on Media3 always: it turns a file's default track on by itself, also with subtitles off)
+    if (subPath != null || embeddedSid != null || media3) {
+      subCheckTimer?.cancel();
+      subCheckTimer = Timer(const Duration(milliseconds: 700), () => checkSubs('tracks changed'));
+    }
+  }
+
+  /// Lets go of the engine, and stops listening to it. The page calls it from its own dispose,
+  /// where it let go of it before.
   @override
   void dispose() {
     _disposed = true;
+    for (final s in _engineSubs) {
+      unawaited(s.cancel());
+    }
+    subCheckTimer?.cancel();
+    for (final c in [_positions, _bufferingChanges, _playingChanges, _firstFrames, _ends]) {
+      unawaited(c.close());
+    }
     player.dispose();
     DiscordStatus.video.hide(this);
     position.dispose();
