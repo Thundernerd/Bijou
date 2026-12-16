@@ -2686,6 +2686,8 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                             duration: _c.duration,
                             compact: phone,
                             onTap: _skipSegment,
+                            // OK on the picture presses it (see _okOnPicture): show the remote where it is.
+                            lit: _picture.onPicture,
                           ),
                   ),
                 ),

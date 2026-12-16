@@ -42,6 +42,7 @@ class Pressable extends StatefulWidget {
     this.focusColor,
     this.focusBorderWidth,
     this.onFocusChange,
+    this.lit = false,
   });
 
   final Widget Function(BuildContext context, bool hovered, bool pressed) builder;
@@ -76,6 +77,10 @@ class Pressable extends StatefulWidget {
 
   final ValueChanged<bool>? onFocusChange;
 
+  /// With a D-pad, wears the ring (and [builder] sees hover) though focus rests elsewhere: for the
+  /// control OK presses from there, such as the player's Skip intro while focus is on the picture.
+  final bool lit;
+
   @override
   State<Pressable> createState() => _PressableState();
 }
@@ -104,7 +109,7 @@ class _PressableState extends State<Pressable> {
   @override
   Widget build(BuildContext context) {
     final keys = InputModeTracker.isKeyboardMode(context);
-    final focusShown = _focused && keys;
+    final focusShown = (_focused || widget.lit) && keys;
     Widget child = FocusableWrapper(
       focusNode: widget.focusNode,
       autofocus: widget.autofocus,
@@ -126,6 +131,7 @@ class _PressableState extends State<Pressable> {
       useFocusGlow: widget.focusGlow,
       focusColor: widget.focusColor,
       focusBorderWidth: widget.focusBorderWidth,
+      lit: widget.lit,
       child: MouseRegion(
         cursor: widget.onTap == null ? MouseCursor.defer : SystemMouseCursors.click,
         onEnter: (_) => setState(() => _hovered = true),
