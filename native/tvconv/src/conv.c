@@ -40,7 +40,7 @@ typedef struct {
   int stream;
   int bitmap;
   enum AVCodecID codec;
-  AVCodecContext *dec; /* pictures */
+  AVCodecContext *dec;
   sub_cue *cues;
   int n, cap;
   char *header;
@@ -61,12 +61,11 @@ struct conv {
   int thread_started;
   input *in;
 
-  /* the plan */
   int vidx, aidx;
-  int ac3;           /* the sound is turned into AC3 (else copied) */
+  int ac3;
   int ac3_channels, ac3_bitrate;
-  int strip_dovi;    /* Dolby Vision's extra layer and metadata left out */
-  int annexb_bsf;    /* the picture goes through mp4toannexb */
+  int strip_dovi;
+  int annexb_bsf;
   sub_track *subs;
   int nsubs;
   int nseg;
@@ -74,12 +73,12 @@ struct conv {
   int64_t *bound_us; /* segment n's start on the film's clock (µs); bound_us[nseg] = its end */
   int indexed, by_dts;
   int make_dts;      /* the container keeps no decode times (Matroska, AVI): they are made here */
-  int64_t origin_us; /* the film's clock starts here (its first timestamp) */
+  int64_t origin_us;
   double duration;
   double max_seg;
   char audio_desc[160];
   char video_desc[160];
-  uint8_t tables[4 * 188]; /* the TS's own tables (SDT, PAT, PMT), as a segment starts with them */
+  uint8_t tables[4 * 188]; /* SDT, PAT, PMT */
   size_t tables_len;
 
   /* shared, under lock */
@@ -89,16 +88,16 @@ struct conv {
   } cache[CACHE_MAX];
   int ncache;
   size_t cache_bytes;
-  int want;        /* the segment last asked for */
-  int making;      /* the segment being made, -1 none */
-  int fail_n;      /* a segment that could not be made */
+  int want;
+  int making;      /* -1: none */
+  int fail_n;
   char error[256];
   int closing;
   int64_t produced, seeks, bytes_out, sub_lines;
-  int64_t asked_ms; /* when a segment was last asked for */
+  int64_t asked_ms;
 
   /* the producer's own */
-  int pos;         /* the segment an open run goes on with, -1: none open */
+  int pos;         /* -1: no run open */
   AVFormatContext *oc;
   AVIOContext *oio;
   segbuf *cur;
@@ -109,7 +108,7 @@ struct conv {
   int swr_in_fmt, swr_in_rate;
   AVAudioFifo *fifo;
   int64_t grid;          /* the next AC3 frame's start, in samples at the encoder's rate (-1 unset) */
-  int64_t audio_from_us; /* sound before this is dropped (after a seek) */
+  int64_t audio_from_us;
   int waiting_key;
   qitem *carry, *carry_tail;
   size_t carry_bytes;
@@ -119,8 +118,6 @@ struct conv {
   int64_t frame_dur; /* a video frame's length, in the video's time base */
   int eof;
 };
-
-/* ── small helpers ── */
 
 static int64_t us_of(conv *c, int stream, int64_t ts) {
   if (ts == AV_NOPTS_VALUE) return AV_NOPTS_VALUE;
@@ -208,8 +205,6 @@ static void set_failure(conv *c, const char *fmt, ...) {
   vlog("%s: %s", c->id, msg);
 }
 
-/* ── the segment plan ── */
-
 static int plan_segments(conv *c, double target, int64_t index_budget) {
   AVFormatContext *f = c->in->fmt;
   AVStream *vs = f->streams[c->vidx];
@@ -231,17 +226,14 @@ static int plan_segments(conv *c, double target, int64_t index_budget) {
     for (int i = 0; i < nk; i++) {
       if (n == 0 || k[i] - c->bound_ts[n - 1] >= target_ts) c->bound_ts[n++] = k[i];
     }
-    /* (a last piece shorter than a second joins the one before) */
     while (n > 1 && dur_us - us_of(c, c->vidx, c->bound_ts[n - 1]) < AV_TIME_BASE) n--;
     c->nseg = n;
     for (int i = 0; i < n; i++) c->bound_us[i] = i == 0 ? 0 : us_of(c, c->vidx, c->bound_ts[i]);
     c->bound_us[n] = dur_us;
   } else {
-    /* no index to cut by: even pieces, each starting at the first keyframe at or after its time */
     c->indexed = 0;
     int n = (int)ceil(dur_us / (target * AV_TIME_BASE));
     if (n < 1) n = 1;
-    /* (a last piece shorter than a second joins the one before) */
     if (n > 1 && dur_us - (int64_t)((n - 1) * target * AV_TIME_BASE) < AV_TIME_BASE) n--;
     c->bound_ts = malloc(sizeof *c->bound_ts * (size_t)n);
     c->bound_us = malloc(sizeof *c->bound_us * (size_t)(n + 1));
@@ -264,8 +256,6 @@ static int plan_segments(conv *c, double target, int64_t index_budget) {
   }
   return 0;
 }
-
-/* ── the output: an MPEG-TS muxer writing into the segment being made ── */
 
 static void close_muxer(conv *c) {
   if (c->oc) {
@@ -298,7 +288,7 @@ static int open_muxer(conv *c) {
   r = avcodec_parameters_copy(vo->codecpar, c->bsf ? c->bsf->par_out : vin->codecpar);
   if (r < 0) return r;
   vo->codecpar->codec_tag = 0;
-  /* (the TV has no Dolby Vision: nothing tells it the picture is one) */
+  /* the TV has no Dolby Vision decoder */
   if (c->strip_dovi) {
     av_packet_side_data_remove(vo->codecpar->coded_side_data, &vo->codecpar->nb_coded_side_data, AV_PKT_DATA_DOVI_CONF);
   }
@@ -315,28 +305,21 @@ static int open_muxer(conv *c) {
     if (lang) av_dict_set(&ao->metadata, "language", lang->value, 0);
   }
   AVDictionary *opts = NULL;
-  /* (no service description: the TV doesn't need one, and it costs a packet a segment) */
   av_dict_set(&opts, "mpegts_flags", "+resend_headers", 0);
   r = avformat_write_header(c->oc, &opts);
   av_dict_free(&opts);
   return r < 0 ? r : 0;
 }
 
-/* ── the picture ── */
-
-/* Leaves out of an Annex B access unit Dolby Vision's metadata (NAL type 62), its enhancement
- * layer (type 63) and anything of a layer above the base: what's left is the plain HDR10 (or
- * SDR) picture underneath, which is all a TV with no Dolby Vision decoder can use. */
+/* Drops Dolby Vision RPU (NAL 62), EL (63) and nuh_layer_id > 0, leaving the HDR10/SDR base layer. */
 static void strip_dovi_nals(AVPacket *pkt) {
   uint8_t *d = pkt->data;
   int n = pkt->size, w = 0, i = 0;
-  /* find each start code */
   while (i < n) {
     int sc = 0;
     if (i + 3 <= n && d[i] == 0 && d[i + 1] == 0 && d[i + 2] == 1) sc = 3;
     else if (i + 4 <= n && d[i] == 0 && d[i + 1] == 0 && d[i + 2] == 0 && d[i + 3] == 1) sc = 4;
     if (!sc) {
-      /* not at a start code: copy through (malformed data stays as it was) */
       d[w++] = d[i++];
       continue;
     }
@@ -357,17 +340,12 @@ static void strip_dovi_nals(AVPacket *pkt) {
   pkt->size = w;
 }
 
-/* Writes a video packet (its decode time made when the file has none), through the window of
- * DTS_LOOK packets that decode times are worked out over. [flush]: write the whole window. */
 static int write_video_pkt(conv *c, AVPacket *pkt);
 
 static int emit_video(conv *c, int count) {
-  /* decode time of the oldest packets: the smallest presentation time among the window, less
-   * a few frames, never above its own presentation time, never going back */
   while (count-- > 0 && c->nvwin > 0) {
     AVPacket *p = c->vwin[0];
-    /* (what FFmpeg gives as a Matroska packet's decode time is its presentation time again,
-     * which goes back at every B-frame: made here instead) */
+    /* FFmpeg reports a Matroska packet's DTS as its PTS, which goes back at every B-frame */
     if (p->dts == AV_NOPTS_VALUE || c->make_dts) {
       int64_t m = p->pts;
       for (int i = 1; i < c->nvwin; i++)
@@ -377,7 +355,7 @@ static int emit_video(conv *c, int count) {
       if (c->last_dts != AV_NOPTS_VALUE && dts <= c->last_dts) dts = c->last_dts + 1;
       p->dts = dts;
     } else if (c->last_dts != AV_NOPTS_VALUE && p->dts <= c->last_dts) {
-      /* (a file's own decode times that stand still or go back: never to the muxer like that) */
+      /* the muxer rejects non-increasing DTS */
       p->dts = c->last_dts + 1;
     }
     if (p->pts == AV_NOPTS_VALUE) p->pts = p->dts;
@@ -436,8 +414,6 @@ static int video_packet(conv *c, AVPacket *pkt) {
   return r == AVERROR(EAGAIN) || r == AVERROR_EOF ? 0 : r;
 }
 
-/* ── the sound ── */
-
 static int write_audio_out(conv *c, AVPacket *pkt, AVRational tb) {
   AVStream *ao = c->oc->streams[1];
   pkt->pts = av_rescale_q(out_ts(c, c->aidx, pkt->pts, tb), OUT_TB, ao->time_base);
@@ -477,8 +453,7 @@ static int open_decoder(conv *c) {
   if (r < 0) return r;
   c->adec->pkt_timebase = as->time_base;
   AVDictionary *o = NULL;
-  /* DTS: the core only (5.1 at most, a fraction of the work of the lossless part); TrueHD: its
-   * 5.1 part only (it carries one for this) */
+  /* DTS core only and TrueHD's embedded 5.1 substream: far cheaper than the lossless parts */
   if (as->codecpar->codec_id == AV_CODEC_ID_DTS) av_dict_set(&o, "core_only", "1", 0);
   if (as->codecpar->codec_id == AV_CODEC_ID_TRUEHD || as->codecpar->codec_id == AV_CODEC_ID_MLP) av_dict_set(&o, "downmix", "5.1(side)", 0);
   r = avcodec_open2(c->adec, dec, &o);
@@ -486,7 +461,6 @@ static int open_decoder(conv *c) {
   return r;
 }
 
-/* Encodes whole AC3 frames out of the FIFO ([drain]: what's left too, padded with silence). */
 static int encode_fifo(conv *c, int drain, int64_t end_us, int *done) {
   int fs = c->aenc->frame_size > 0 ? c->aenc->frame_size : 1536;
   for (;;) {
@@ -513,8 +487,6 @@ static int encode_fifo(conv *c, int drain, int64_t end_us, int *done) {
     AVPacket *pkt = av_packet_alloc();
     if (!pkt) return AVERROR(ENOMEM);
     while ((r = avcodec_receive_packet(c->aenc, pkt)) >= 0) {
-      /* (the encoder numbers its packets 0, the picture's number in the film: carried over to
-       * the next segment as that, an AC3 frame was taken for a keyframe far ahead) */
       pkt->stream_index = c->aidx;
       int64_t t = av_rescale_q(pkt->pts, c->aenc->time_base, AV_TIME_BASE_Q) - c->origin_us;
       if (*done || (end_us != INT64_MAX && t >= end_us)) {
@@ -553,7 +525,6 @@ static int resample_into_fifo(conv *c, AVFrame *f, int skip) {
   int got = swr_convert(c->swr, out, outn, (const uint8_t **)f->extended_data, f->nb_samples);
   if (got > skip) {
     if (skip > 0) {
-      /* (the first samples are before where the segment starts: left out) */
       int bps = av_get_bytes_per_sample(c->aenc->sample_fmt);
       for (int ch = 0; ch < c->aenc->ch_layout.nb_channels; ch++) memmove(out[ch], out[ch] + (size_t)skip * bps, (size_t)(got - skip) * bps);
     }
@@ -566,11 +537,10 @@ static int resample_into_fifo(conv *c, AVFrame *f, int skip) {
   return r < 0 ? r : 0;
 }
 
-/* One packet of the sound to turn into AC3. */
 static int audio_transcode(conv *c, AVPacket *pkt, int64_t end_us, int *done) {
   int r = avcodec_send_packet(c->adec, pkt);
   if (r < 0 && r != AVERROR(EAGAIN) && r != AVERROR_INVALIDDATA) return r;
-  if (r == AVERROR_INVALIDDATA) return 0; /* (a broken frame: the sound skips it) */
+  if (r == AVERROR_INVALIDDATA) return 0;
   AVFrame *f = av_frame_alloc();
   if (!f) return AVERROR(ENOMEM);
   AVStream *as = c->in->fmt->streams[c->aidx];
@@ -589,7 +559,6 @@ static int audio_transcode(conv *c, AVPacket *pkt, int64_t end_us, int *done) {
         start_us = c->audio_from_us;
       }
     }
-    /* the AC3 clock: from this frame's time, when it is unset or the sound jumped */
     if (start_us != AV_NOPTS_VALUE) {
       int64_t at = av_rescale(start_us + c->origin_us, c->aenc->sample_rate, AV_TIME_BASE);
       int64_t expect = c->grid + av_audio_fifo_size(c->fifo);
@@ -629,8 +598,6 @@ static int audio_flush_all(conv *c, int64_t end_us, int *done) {
   return r < 0 ? r : 0;
 }
 
-/* ── subtitles ── */
-
 static sub_track *sub_for(conv *c, int stream) {
   for (int i = 0; i < c->nsubs; i++)
     if (c->subs[i].stream == stream) return &c->subs[i];
@@ -642,8 +609,7 @@ static void cue_free(sub_cue *q) {
   free(q->png);
 }
 
-/* Where a line goes among the sorted lines; -1 when the same line is there already (read again
- * after a seek). */
+/* -1 when the same line is already there (re-read after a seek). */
 static int cue_place(sub_track *t, int64_t start, const char *text) {
   int lo = 0, hi = t->n;
   while (lo < hi) {
@@ -678,7 +644,6 @@ static size_t bitmap_bytes(conv *c) {
   return s;
 }
 
-/* Keeps the subtitle pictures to a budget: the ones furthest from [now_ms] go first. */
 static void trim_bitmaps(conv *c, int64_t now_ms) {
   size_t have = bitmap_bytes(c);
   while (have > BITMAP_BYTES) {
@@ -742,7 +707,6 @@ static void subtitle_bitmap(conv *c, sub_track *t, AVPacket *pkt) {
   int64_t at = us_of(c, t->stream, pkt->pts) / 1000;
   int64_t start = at + sub.start_display_time;
   int64_t end = sub.end_display_time > sub.start_display_time && sub.end_display_time != UINT32_MAX ? at + sub.end_display_time : -1;
-  /* the box round every picture of the line */
   int x0 = INT32_MAX, y0 = INT32_MAX, x1 = 0, y1 = 0;
   for (unsigned i = 0; i < sub.num_rects; i++) {
     AVSubtitleRect *r = sub.rects[i];
@@ -753,7 +717,7 @@ static void subtitle_bitmap(conv *c, sub_track *t, AVPacket *pkt) {
     if (r->y + r->h > y1) y1 = r->y + r->h;
   }
   pthread_mutex_lock(&c->lock);
-  /* (a line ends where the next starts, when it doesn't say: PGS ends a line with an empty set) */
+  /* a line without an end ends where the next starts (PGS ends a line with an empty set) */
   for (int i = t->n - 1; i >= 0; i--) {
     if (t->cues[i].start_ms < start) {
       if (t->cues[i].end_ms < 0 || t->cues[i].end_ms > start) t->cues[i].end_ms = start;
@@ -823,8 +787,6 @@ static void subtitle_packet(conv *c, AVPacket *pkt) {
   else subtitle_text(c, t, pkt);
 }
 
-/* ── making segments ── */
-
 static void reset_run(conv *c) {
   close_muxer(c);
   carry_clear(c);
@@ -841,11 +803,8 @@ static void reset_run(conv *c) {
     if (c->subs[i].dec) avcodec_flush_buffers(c->subs[i].dec);
 }
 
-/* A film with no index, to segment [n]: FFmpeg would find the time by reading the film from
- * its last known keyframe on (for a torrent, the whole film up to there). Sought by bytes
- * instead, as far into the file as the time is into the film, a few seconds early, and further
- * back when the first picture found is already past the segment's start. What was read to see
- * where it landed is kept for the segment (the carry), which skips to its keyframe. */
+/* Without an index FFmpeg seeks by reading from the last known keyframe (for a torrent, the
+ * whole film), so seek by proportional byte offset instead, backing off until landing early. */
 static int seek_unindexed(conv *c, int n) {
   AVFormatContext *f = c->in->fmt;
   int64_t size = http_src_size(c->in->src);
@@ -861,7 +820,6 @@ static int seek_unindexed(conv *c, int n) {
     AVPacket *pkt = av_packet_alloc();
     if (!pkt) return AVERROR(ENOMEM);
     int64_t first_v = AV_NOPTS_VALUE;
-    /* (up to the first picture packet with a time: where it landed) */
     for (int k = 0; k < 4096 && r >= 0; k++) {
       r = av_read_frame(f, pkt);
       if (r < 0) break;
@@ -882,16 +840,14 @@ static int seek_unindexed(conv *c, int n) {
       return 0;
     }
   }
-  /* (near the start, or never landing early enough: from the start, the slow way) */
   carry_clear(c);
   return av_seek_frame(f, c->vidx, c->bound_ts[n], AVSEEK_FLAG_BACKWARD);
 }
 
-/* Starts a run at segment [n]: the film sought to its first keyframe, a new muxer. */
 static int fresh(conv *c, int n) {
   reset_run(c);
   if (c->ac3) {
-    int r = open_encoder(c); /* (AC3's encoder can't be flushed and go on: a new one) */
+    int r = open_encoder(c); /* AC3's encoder can't be flushed and reused */
     if (r < 0) return r;
   }
   c->in->jump = 0;
@@ -911,9 +867,8 @@ static int fresh(conv *c, int n) {
   return 0;
 }
 
-/* The next packet: one the last segment carried over ([pending], taken over from c->carry as the
- * segment starts, so what this segment carries on goes to a list of its own and is never taken
- * again here), or a new one read. */
+/* [pending] is taken from c->carry when the segment starts, so what this segment carries on
+ * goes to a fresh list and is never read again here. */
 static int next_packet(conv *c, qitem **pending, AVPacket *pkt, int *encoded) {
   *encoded = 0;
   if (*pending) {
@@ -943,7 +898,7 @@ static int make_segment(conv *c, int n, segbuf **out) {
       return FAILED;
     }
   } else {
-    /* (going on from the last segment: its tables again at the start of this one) */
+    /* every segment must start with PAT/PMT */
     av_opt_set(c->oc->priv_data, "mpegts_flags", "+resend_headers", 0);
   }
   c->cur = segbuf_new();
@@ -955,14 +910,11 @@ static int make_segment(conv *c, int n, segbuf **out) {
   AVPacket *pkt = av_packet_alloc();
   if (!pkt) return FAILED;
   int result = MADE;
-  /* (what the last segment carried over is this one's to go through first; what this one
-   * carries over starts a new list) */
   qitem *pending = c->carry;
   c->carry = c->carry_tail = NULL;
   c->carry_bytes = 0;
-  /* (a segment that takes long says how far it got, every few seconds: what it waits on) */
   int64_t began = now_ms(), told = began, pkts = 0, last_v = AV_NOPTS_VALUE, last_a = AV_NOPTS_VALUE;
-  int broken = 0; /* broken packets left out of this segment */
+  int broken = 0;
   for (;;) {
     int encoded = 0;
     if (now_ms() - told > 5000) {
@@ -989,7 +941,6 @@ static int make_segment(conv *c, int n, segbuf **out) {
       }
       break;
     }
-    /* (sound already made AC3 is the sound, whatever number its packet carries) */
     int s = encoded ? c->aidx : pkt->stream_index;
     if (s == c->vidx) {
       int64_t t = c->by_dts ? (pkt->dts != AV_NOPTS_VALUE ? pkt->dts : pkt->pts) : (pkt->pts != AV_NOPTS_VALUE ? pkt->pts : pkt->dts);
@@ -1039,8 +990,8 @@ static int make_segment(conv *c, int n, segbuf **out) {
       r = 0;
     }
     av_packet_unref(pkt);
-    /* (a broken packet, a film's cut-off last sound frame among them, is left out: the TV's
-     * decoder rides over one missing frame, where a segment given up on stops the film) */
+    /* skip broken packets (e.g. a cut-off last sound frame): the TV rides over a missing frame,
+     * but a failed segment stops playback */
     if (r == AVERROR_INVALIDDATA && broken < 64) {
       if (!broken++) vlog("%s: segment %d: a broken packet of stream %d left out", c->id, n, s);
       r = 0;
@@ -1053,7 +1004,7 @@ static int make_segment(conv *c, int n, segbuf **out) {
       break;
     }
     if (vdone && adone) break;
-    /* (a file whose sound runs far from its picture: don't hold the whole film) */
+    /* a file whose sound runs far from its picture would otherwise buffer the whole film */
     if (c->carry_bytes > CARRY_BYTES) {
       vlog("%s: segment %d ends early (%zu bytes waiting for the next)", c->id, n, c->carry_bytes);
       break;
@@ -1068,8 +1019,7 @@ static int make_segment(conv *c, int n, segbuf **out) {
     }
   }
   av_packet_free(&pkt);
-  /* (what was carried over and not gone through, the segment having ended first, goes on to the
-   * next, after what this one carried: it was read later than all of that) */
+  /* unconsumed carry goes after this segment's own carry: it was read later */
   if (pending) {
     if (result == MADE) {
       size_t bytes = 0;
@@ -1109,9 +1059,8 @@ static int make_segment(conv *c, int n, segbuf **out) {
     reset_run(c);
     return result;
   }
-  /* (the stream's tables, kept from the first segment that has them: a segment that came out
-   * empty, a film without sound whose keyframes are further apart than its segments, is sent
-   * as them alone, never as nothing) */
+  /* an empty segment (no sound, keyframes further apart than segments) is sent as the tables
+   * alone, never as nothing */
   if (!c->tables_len && c->cur->len >= 188) {
     size_t k = 0;
     while (k + 188 <= c->cur->len && k < sizeof c->tables && c->cur->data[k] == 0x47) {
@@ -1133,8 +1082,6 @@ static int make_segment(conv *c, int n, segbuf **out) {
   return MADE;
 }
 
-/* ── the cache and the producer ── */
-
 static int cached(conv *c, int n) {
   for (int i = 0; i < c->ncache; i++)
     if (c->cache[i].n == n) return i;
@@ -1147,7 +1094,6 @@ static void evict(conv *c, int i) {
   c->cache[i] = c->cache[--c->ncache];
 }
 
-/* Keeps what the player is about to ask for: from one behind the last asked to AHEAD after. */
 static void store(conv *c, int n, segbuf *b) {
   for (int i = c->ncache - 1; i >= 0; i--)
     if (c->cache[i].n < c->want - 1 || c->cache[i].n > c->want + AHEAD + 1) evict(c, i);
@@ -1163,8 +1109,6 @@ static void store(conv *c, int n, segbuf *b) {
   c->cache_bytes += b->len;
 }
 
-/* The segment to make next, or -1: the one asked for if it isn't made, else the next ones up to
- * AHEAD while there is room. */
 static int pick(conv *c) {
   if (c->want < 0) return -1;
   if (c->want < c->nseg && cached(c, c->want) < 0 && c->fail_n != c->want) return c->want;
@@ -1200,7 +1144,6 @@ static void *producer(void *arg) {
     } else if (r == STOPPED) {
       break;
     }
-    /* (JUMPED: the player asked for somewhere else; pick sees where) */
     pthread_cond_broadcast(&c->cond);
   }
   pthread_cond_broadcast(&c->cond);
@@ -1219,11 +1162,9 @@ segbuf *conv_segment(conv *c, int n, int timeout_ms, char *why, size_t whylen) {
   if (c->want != n) {
     c->want = n;
     if (c->fail_n != n) c->fail_n = -1;
-    /* the producer is making something that doesn't lead to this soon (the player jumped, or
-     * went back): it stops for this */
+    /* interrupt the producer if what it is making won't lead here soon */
     if (c->making >= 0 && cached(c, n) < 0 && !(c->making == n || (c->making < n && n - c->making <= AHEAD))) c->in->jump = 1;
   } else if (c->fail_n == n) {
-    /* (asked again after it failed: one more try) */
     c->fail_n = -1;
   }
   pthread_cond_broadcast(&c->cond);
@@ -1271,8 +1212,6 @@ void conv_segment_done(conv *c, segbuf *b) {
   pthread_mutex_unlock(&c->lock);
 }
 
-/* ── opening ── */
-
 static void conv_destroy(conv *c) {
   reset_run(c);
   av_bsf_free(&c->bsf);
@@ -1307,7 +1246,6 @@ void conv_unref(conv *c) {
   pthread_mutex_lock(&c->lock);
   int left = --c->refs;
   if (left == 0) {
-    /* (the last one out stops the producer, if nobody closed it, and waits for it) */
     c->closing = 1;
     c->in->stop = 1;
     pthread_cond_broadcast(&c->cond);
@@ -1364,7 +1302,6 @@ conv *conv_open(const char *id, const char *url, const jv *plan, char **err) {
   pthread_mutex_init(&c->lock, NULL);
   pthread_cond_init(&c->cond, NULL);
 
-  /* the request lines the plan's headers make */
   sbuf hdr;
   sb_init(&hdr);
   const jv *h = jv_get(plan, "headers");
@@ -1390,7 +1327,6 @@ conv *conv_open(const char *id, const char *url, const jv *plan, char **err) {
     *err = json_error("no audio stream %d", c->aidx);
     goto fail;
   }
-  /* (only what is used is read: everything else is dropped by the demuxer itself) */
   for (unsigned i = 0; i < f->nb_streams; i++) f->streams[i]->discard = AVDISCARD_ALL;
   f->streams[c->vidx]->discard = AVDISCARD_DEFAULT;
   if (c->aidx >= 0) f->streams[c->aidx]->discard = AVDISCARD_DEFAULT;
@@ -1400,7 +1336,6 @@ conv *conv_open(const char *id, const char *url, const jv *plan, char **err) {
   c->frame_dur = fr.num && fr.den ? av_rescale_q(1, av_inv_q(fr), vs->time_base) : av_rescale_q(40000, AV_TIME_BASE_Q, vs->time_base);
   if (c->frame_dur < 1) c->frame_dur = 1;
 
-  /* the picture: Annex B for MPEG-TS, Dolby Vision's layers out */
   enum AVCodecID vc = vs->codecpar->codec_id;
   c->strip_dovi = jv_bool(plan, "strip_dovi", 1) && vc == AV_CODEC_ID_HEVC;
   if ((vc == AV_CODEC_ID_H264 || vc == AV_CODEC_ID_HEVC) && vs->codecpar->extradata_size > 0 && vs->codecpar->extradata[0] == 1) {
@@ -1426,7 +1361,6 @@ conv *conv_open(const char *id, const char *url, const jv *plan, char **err) {
              media_dovi(vs) && c->strip_dovi ? ", Dolby Vision layer left out" : "");
   }
 
-  /* the sound */
   if (c->aidx >= 0) {
     AVStream *as = f->streams[c->aidx];
     const char *mode = jv_str(plan, "audio_mode", "copy");
@@ -1457,7 +1391,6 @@ conv *conv_open(const char *id, const char *url, const jv *plan, char **err) {
     snprintf(c->audio_desc, sizeof c->audio_desc, "none");
   }
 
-  /* the subtitle tracks whose lines are read for the app */
   const jv *subs = jv_get(plan, "subtitles");
   int ns = 0;
   if (subs && subs->type == JV_ARR)
@@ -1511,7 +1444,7 @@ conv *conv_open(const char *id, const char *url, const jv *plan, char **err) {
     const char *fmt = f->iformat ? f->iformat->name : "";
     c->make_dts = strstr(fmt, "matroska") != NULL || strstr(fmt, "avi") != NULL;
   }
-  /* (where the index was loaded from: back to the start for the first segment) */
+  /* loading the index moved the read position */
   av_seek_frame(f, c->vidx, vs->start_time != AV_NOPTS_VALUE ? vs->start_time : 0, AVSEEK_FLAG_BACKWARD);
   c->pos = -1;
   vlog("%s: %s; %s; %d segments of ~%.1f s (%s), %d subtitle tracks read", c->id, c->video_desc, c->audio_desc, c->nseg, target,
@@ -1527,8 +1460,6 @@ fail:
   conv_destroy(c);
   return NULL;
 }
-
-/* ── what it says ── */
 
 char *conv_playlist(conv *c) {
   sbuf b;

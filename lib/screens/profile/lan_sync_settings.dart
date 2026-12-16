@@ -22,7 +22,6 @@ import '../../widgets/tv.dart' show TvButton;
 
 String? _activeOfferDialogKey;
 
-/// Displays a 1-click D-pad approval modal when a nearby phone/PC sends a bubble invite to this TV/device.
 Future<void> showBubbleOfferDialogIfPending(BuildContext context, LanBubbleNode node) async {
   final offer = node.pendingPairOffer.value;
   if (offer == null || offer.isExpired(DateTime.now().millisecondsSinceEpoch)) return;
@@ -151,7 +150,6 @@ class _BubbleOfferDialogState extends State<_BubbleOfferDialog> {
   );
 }
 
-/// Reusable settings panel for household LAN Bubble Sync (desktop, phone, and TV D-pad ready).
 class LanSyncSettingsView extends StatefulWidget {
   const LanSyncSettingsView({super.key, this.node, this.canScanQrOverride});
 
@@ -1257,7 +1255,6 @@ class _LanRow extends StatelessWidget {
   );
 }
 
-/// A text box of these settings: filled, rounded, no underline (as the app's other boxes).
 InputDecoration _lanField(String label) => InputDecoration(
   labelText: label,
   isDense: true,
@@ -1267,9 +1264,6 @@ InputDecoration _lanField(String label) => InputDecoration(
   border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
 );
 
-/// A button of these settings, drawn as Settings draws its own (a small pill, the main one
-/// filled; TV M3's or Material 3's button in those looks). While something is under way
-/// ([onTap] null) a press does nothing.
 class _LanButton extends StatelessWidget {
   const _LanButton({required this.label, required this.icon, required this.onTap, this.primary = false});
   final String label;

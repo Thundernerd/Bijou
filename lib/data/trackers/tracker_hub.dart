@@ -25,35 +25,28 @@ import 'tracker.dart';
 import 'tracker_keys.dart';
 import 'watched_sync.dart';
 
-/// One player's live session with the scrobbling services.
 class _Session {
   _Session(this.ref, this.startPct, this.length, {required this.already}) : furthest = startPct, pct = startPct;
   final MediaRef ref;
-  final double startPct; // where it opened (a resume near the end isn't a new watch)
-  final bool already; // carrying on with a watch the services were already told of
+  final double startPct; // a resume near the end isn't a new watch
+  final bool already;
   Duration length;
   double pct;
   double furthest;
-  Duration played = Duration.zero; // actually played in this session (not jumped over)
-  bool told = false; // a start has gone out
-  bool playingThere = false; // the services think it's playing
+  Duration played = Duration.zero; // not jumped over
+  bool told = false;
+  bool playingThere = false;
   bool finishedQueued = false;
   Timer? timer;
-  // for noticing a seek: where it was at the last update, and when
   Duration lastPos = Duration.zero;
   DateTime? lastAt;
   bool lastPlaying = false;
 
-  /// Something the services hear about at all: not the rest of a watch already counted, and
-  /// not a look at the end of something finished.
   bool get watch => !already && startPct < TrackerHub.finishedPct;
 
-  /// Where this session counts as a watch: the services' watched point, or, opened past it
-  /// (watched that far on another device, say), VyseTV's own end.
   double get goal => startPct < TrackerHub.watchedPct ? TrackerHub.watchedPct : TrackerHub.finishedPct;
 
-  /// Counts as watched on the services: got to [goal], and at least half the way there was
-  /// played rather than jumped over (a jump to the end to see how it finishes isn't a watch).
+  /// At least half the way to [goal] must have been played, not jumped over.
   bool get counted {
     if (!watch || furthest < goal || length <= Duration.zero) return false;
     final playedPct = played.inMilliseconds / length.inMilliseconds * 100;
@@ -61,35 +54,23 @@ class _Session {
   }
 }
 
-/// Keeps your lists on other sites up to date with what you watch in VyseTV.
-///
-/// Only what you do on this device reaches a service: what the player plays, and the My List and
-/// History changes you make here. Changes arriving from your other devices (through Vyse Sync)
-/// never go out again from here, and nothing read from one service is ever sent to another.
-/// Each service's sign-in stays on this device. Updates wait in an [Outbox] while offline or
-/// signed out, and go when they can.
+/// Only what's done on this device goes out: changes from Vyse Sync or from another service are never sent on.
 class TrackerHub {
   static final states = ValueNotifier<Map<TrackerId, TrackerState>>({
     for (final id in TrackerId.values) id: TrackerState(configured: _clientId(id).isNotEmpty),
   });
 
-  /// Where a film or an episode played here counts as watched on Simkl and Trakt: their own
-  /// point (both mark a stop at 80% or more watched). VyseTV's own "finished" (95%) left out
-  /// everything closed in the credits: those reached the services only as a pause at 79.9%,
-  /// never as a watch.
+  /// Simkl and Trakt mark a stop at 80%+; using VyseTV's own 95% lost everything closed during the credits.
   static const watchedPct = 80.0;
 
-  /// VyseTV's own "finished": where a session that opened past [watchedPct] counts.
   static const finishedPct = WatchProgress.finishedAt * 100;
 
-  /// Films and episodes counted on the services lately (item key → when, ms), so carrying on
-  /// with one afterwards (counted at 85% tonight, the last minutes watched tomorrow) doesn't
-  /// count it again. Kept on this device for 30 days; a mark as unwatched here clears it.
+  /// So carrying on with a counted watch later doesn't count it again.
   static final _told = <String, int>{};
   static const _toldKey = 'trackers.counted';
   static const _toldFor = Duration(days: 30);
   static const _writeAheadDelay = Duration(hours: 3);
-  static final _finished = <String>{}; // "anilistId:episode" already queued this session
+  static final _finished = <String>{};
   static final _sessions = <Object, _Session>{};
   static Timer? _timer;
   static bool _pumping = false;
@@ -102,8 +83,6 @@ class TrackerHub {
 
   static Future<void> initialize() async {
     await _readAll();
-    // imported watchlists, and what was watched there: what changed since (once the app has
-    // settled), and again whenever the app comes back (each service only when it's due)
     unawaited(Future<void>.delayed(const Duration(seconds: 20), () async {
       await LibraryImport.follow();
       await WatchedSync.pull(on: _watchedOn);
@@ -111,7 +90,6 @@ class TrackerHub {
     _lifecycle ??= AppLifecycleListener(onResume: () => unawaited(WatchedSync.pull(on: _watchedOn)));
   }
 
-  /// The updates waiting, what was counted, and each service's sign-in.
   static Future<void> _readAll() async {
     await Outbox.load();
     await _loadTold();
@@ -135,17 +113,11 @@ class TrackerHub {
 
   static AppLifecycleListener? _lifecycle;
 
-  /// Reads the sign-ins, what was counted and the updates waiting again (another profile's
-  /// are in place).
   static Future<void> reload() async {
     await Outbox.reload();
     await _readAll();
   }
 
-  /// Trakt, Simkl and AniList as a profile's own store (data/profiles/profile_stores.dart):
-  /// everything saved under 'trackers.' (what was counted, imported, watched there), and,
-  /// outside the saved keys, each service's sign-in (in the keychain) and the updates still
-  /// waiting to go out (a file). Loaded once syncing has started.
   static final store = ProfileStore(
     name: 'trackers',
     prefixes: const {'trackers.'},
@@ -179,7 +151,6 @@ class TrackerHub {
     }
   }
 
-  /// Whether watched and unwatched go both ways with [id]: signed in, "Scrobble what I watch" on.
   static bool _watchedOn(TrackerId id) => _scrobblers.contains(id) && _live(id) && _enabled(id);
 
   static void _set(TrackerId id, TrackerState Function(TrackerState s) change) {
@@ -211,7 +182,6 @@ class TrackerHub {
     _ => false,
   };
 
-  /// The services that follow playback live.
   static const _scrobblers = [TrackerId.simkl, TrackerId.trakt];
   static List<TrackerId> get _scrobbling => [for (final id in _scrobblers) if (_live(id) && _enabled(id)) id];
 
@@ -219,10 +189,6 @@ class TrackerHub {
     Outbox.put(OutboxItem(service: id, kind: kind, key: key, data: data, nextAt: at, waitingAuth: states.value[id]?.reconnect ?? false));
   }
 
-  // ── what the player tells us ──
-
-  /// The player watched [episode] of [anime] to the end (VyseTV's own "finished" point). Queued
-  /// for AniList when it's connected, at most once per episode per session.
   static void animeEpisodeFinished(Anime anime, int episode) {
     if (episode <= 0 || !_finished.add('${anime.id}:$episode')) return;
     if (!_live(TrackerId.anilist) || !_enabled(TrackerId.anilist)) return;
@@ -231,13 +197,7 @@ class TrackerHub {
     unawaited(_pump());
   }
 
-  /// Where a player is, as it plays (on play / pause, and every few seconds). [owner] is the
-  /// player; a new episode in it ends the last one's session first.
-  ///
-  /// Simkl and Trakt hear start (after 2 s of playing), pause (after 5 s paused) and stop. A
-  /// jump of 30 s or more tells Trakt the new spot (Simkl works that out itself). Anything
-  /// shorter than 5 minutes is left out (trailers, clips), and so is the rest of a watch
-  /// already counted, and a look at the end of something finished: either would count again.
+  /// Start after 2 s playing, pause after 5 s paused; jumps of 30 s+ go to Trakt; under 5 minutes is ignored (trailers).
   static void playback(Object owner, MediaRef? ref, {required bool playing, required Duration position, required Duration duration}) {
     final services = _scrobbling;
     if (services.isEmpty) return;
@@ -286,7 +246,7 @@ class TrackerHub {
       _counts();
     }
     if (playing && !session.playingThere) {
-      if (session.timer?.isActive ?? false) return; // a start is already on its way
+      if (session.timer?.isActive ?? false) return;
       session.timer = Timer(const Duration(seconds: 2), () {
         session.playingThere = true;
         session.told = true;
@@ -302,24 +262,21 @@ class TrackerHub {
       session.timer?.cancel();
       session.timer = Timer(const Duration(seconds: 2), () => _scrobble('start', session, only: TrackerId.trakt));
     } else if (!(playing && session.playingThere)) {
-      session.timer?.cancel(); // a quick pause-and-play (or play-and-pause) needs nothing
+      session.timer?.cancel();
     }
   }
 
-  /// The player closed, or moved on to another episode. A watch that counts goes as a stop at
-  /// or past [watchedPct] (whether or not a start went out); one that doesn't, as a stop below
-  /// it (a resume point), when the services heard it start.
   static void playerClosed(Object owner) {
     final s = _sessions.remove(owner);
     if (s == null) return;
     s.timer?.cancel();
-    if (!s.watch) return; // nothing went out
+    if (!s.watch) return;
     if (s.finishedQueued || s.counted) {
       // (from where it got to: a seek back before closing isn't an unwatch)
       s.pct = max(max(s.pct, s.furthest), watchedPct + .5);
       _scrobble('stop', s, finished: true);
     } else if (s.told && s.playingThere && s.pct >= 1) {
-      _scrobble('stop', s); // unfinished: kept as a resume point
+      _scrobble('stop', s);
     }
   }
 
@@ -353,7 +310,6 @@ class TrackerHub {
       _set(id, (st) => st.copyWith(reconnect: true));
     } on TrackerSkipException catch (e) {
       if (e.unmatched) {
-        // not on that service: a finished one needn't go through history either
         if (!finished) return;
         final w = Outbox.find(id, 'watched', s.ref.itemKey);
         if (w != null) Outbox.remove(w);
@@ -372,8 +328,7 @@ class TrackerHub {
     }
   }
 
-  /// A counted watch whose stop didn't go through: sent to the service's history instead,
-  /// right away (live calls aren't retried; the outbox retries this one until it's there).
+  /// Live calls aren't retried; the outbox retries this one until it's there.
   static void _viaHistory(TrackerId id, _Session s) {
     final w = Outbox.find(id, 'watched', s.ref.itemKey);
     if (w != null) {
@@ -385,8 +340,6 @@ class TrackerHub {
     unawaited(_pump());
   }
 
-  /// Something didn't reach [id]: said on its row in Settings (until something does) and in
-  /// the app's log, so a service that turns everything away doesn't look as if it were fine.
   static void _failed(TrackerId id, String problem, {required String what, Object? error}) {
     _set(id, (st) => st.copyWith(problem: problem));
     // (the error's kind only: its text can hold a request's address, with the app's client id)
@@ -432,35 +385,23 @@ class TrackerHub {
     } catch (_) {}
   }
 
-  // ── what you change here ──
-
-  /// A film marked watched or unwatched here ([WatchProgress.markFilm]). Simkl and Trakt hear
-  /// (with "Scrobble what I watch" on). False when it already was.
   static bool markFilm(Media m, {required bool watched, int? runtime}) {
     if (!WatchProgress.markFilm(m, watched: watched, runtime: runtime)) return false;
     _marked(m, const [null], watched: watched);
     return true;
   }
 
-  /// Episodes of a show or an anime marked watched or unwatched here
-  /// ([WatchProgress.markEpisodes]). Only the ones that changed go out: Simkl and Trakt hear
-  /// (with "Scrobble what I watch" on), and AniList hears of an anime episode marked watched
-  /// (its progress only ever moves on). Returns the ones that changed.
   static List<EpisodeMark> markEpisodes(Media m, List<EpisodeMark> episodes, {required bool watched}) {
     final changed = WatchProgress.markEpisodes(m, episodes, watched: watched);
     if (changed.isNotEmpty) _marked(m, changed, watched: watched);
     return changed;
   }
 
-  /// Marks are sent as what they are, once: a film or an episode added to the service's history
-  /// at the minute it was marked (so a repeat is the same play), or taken out of it. A mark that
-  /// changes nothing here (already watched) sends nothing, and what came in from a service or
-  /// from another device through Vyse Sync never goes out from here.
+  /// Sent at the minute it was marked, so a repeat is the same play.
   static void _marked(Media m, List<EpisodeMark?> episodes, {required bool watched}) {
     final at = _minute(DateTime.now()).toIso8601String();
     final kind = watched ? 'watched' : 'unwatched';
     final refs = [for (final e in episodes) ?MediaRef.playing(m, season: e?.season, episode: e?.number)];
-    // marked unwatched: watching it again counts again
     if (!watched) _forget([for (final r in refs) r.itemKey]);
     var queued = false;
     for (final id in _scrobbling) {
@@ -490,13 +431,11 @@ class TrackerHub {
     unawaited(_pump());
   }
 
-  /// My List's + / ✓ buttons: toggles it, and tells Simkl / Trakt.
   static void myListToggle(Media m) {
     MyList.toggle(m);
     _listChanged(m, MyList.has(m));
   }
 
-  /// Taking titles off My List here.
   static void myListRemove(Set<String> keys) {
     final gone = [for (final s in MyList.items.value) if (keys.contains(s.media.key)) s.media];
     MyList.removeAll(keys);
@@ -506,8 +445,6 @@ class TrackerHub {
   }
 
   static void _listChanged(Media m, bool added) {
-    // (a title from a metadata addon with neither a TMDB nor an IMDb id: the services
-    // wouldn't know it)
     if (!MediaRef.known(m)) return;
     var queued = false;
     for (final id in _scrobblers) {
@@ -520,7 +457,6 @@ class TrackerHub {
     unawaited(_pump());
   }
 
-  /// A title removed from History here (call after removing it). Only with that switch on.
   static void historyRemoved(Media m) {
     if (!MediaRef.known(m)) return;
     var queued = false;
@@ -533,8 +469,6 @@ class TrackerHub {
     _counts();
     unawaited(_pump());
   }
-
-  // ── sending ──
 
   static Future<void> _pump() async {
     if (_pumping) return;
@@ -567,7 +501,6 @@ class TrackerHub {
     final id = item.service;
     try {
       final ref = MediaRef.fromJson(item.data['ref']);
-      // episodes marked at once travel together
       final refs = [for (final r in (item.data['refs'] is List ? item.data['refs'] as List : [item.data['ref']])) ?MediaRef.fromJson(r)];
       final at = DateTime.tryParse('${item.data['at']}') ?? item.created;
       switch ((id, item.kind)) {
@@ -596,7 +529,7 @@ class TrackerHub {
         case (TrackerId.trakt, 'historyRemove'):
           await TraktTracker.removePlays(item.key);
         case _:
-          break; // nothing this build knows how to send
+          break;
       }
       Outbox.remove(item);
       _set(id, (s) => s.copyWith(lastSync: DateTime.now(), reconnect: false, clearNote: true, clearProblem: true));
@@ -607,8 +540,6 @@ class TrackerHub {
       Outbox.later(item, after: e.after);
       _set(id, (s) => s.copyWith(note: e.message));
     } on TrackerSkipException catch (e) {
-      // can never go through (refused, not there): dropped, and said why unless it just isn't
-      // on that service
       Outbox.remove(item);
       if (e.unmatched) {
         _set(id, (s) => s.copyWith(unmatched: s.unmatched + 1));
@@ -617,7 +548,6 @@ class TrackerHub {
         _failed(id, title.isEmpty ? e.message : '$title: ${e.message}', what: item.kind);
       }
     } catch (e) {
-      // offline, or the connection dropped
       Outbox.later(item);
       _set(id, (s) => s.copyWith(note: 'Offline'));
       appLogger.w('Trackers: ${id.label} ${item.kind} not sent yet (${e.runtimeType})');
@@ -634,8 +564,6 @@ class TrackerHub {
     states.value = all;
   }
 
-  // ── connecting ──
-
   static Future<void> _open(Uri url) async {
     if (Platform.isLinux && Platform.environment.containsKey('APPIMAGE')) {
       final env = Map<String, String>.from(Platform.environment)
@@ -647,7 +575,6 @@ class TrackerHub {
         await Process.start('xdg-open', [url.toString()], environment: env, mode: ProcessStartMode.detached);
         return;
       } catch (_) {
-        // Fall through to url_launcher if xdg-open isn't directly available.
       }
     }
     if (!await launchUrl(url, mode: LaunchMode.externalApplication)) {
@@ -655,13 +582,11 @@ class TrackerHub {
     }
   }
 
-  /// Opens a page in the browser (the Simkl / Trakt code page).
   static Future<void> openPage(Uri url) => _open(url);
 
   static String get _anilistPasteClientId =>
       TrackerKeys.anilistPinClientId.isNotEmpty ? TrackerKeys.anilistPinClientId : TrackerKeys.anilistClientId;
 
-  /// Pulls the `access_token` out of either a raw token or a redirected `#access_token=...` URL.
   static String extractAniListToken(String raw) {
     final trimmed = raw.trim();
     if (trimmed.isEmpty) return '';
@@ -682,7 +607,6 @@ class TrackerHub {
     return trimmed;
   }
 
-  /// Signs in to AniList in the browser; it comes back to the app by itself. Returns the name.
   static Future<String> connectAniList() async {
     final cid = TrackerKeys.anilistClientId;
     final q = await LoopbackAuth.start('anilist', fragment: true, openBrowser: () => _open(AniListTracker.authorizeUrl(cid)));
@@ -691,10 +615,8 @@ class TrackerHub {
     return _connected(TrackerId.anilist, await AniListTracker.finishSignIn(token, cid));
   }
 
-  /// The page where AniList shows a token (or `#access_token=` redirect URL) to copy (for [connectAniListToken]).
   static Future<void> openAniListTokenPage() => _open(AniListTracker.authorizeUrl(_anilistPasteClientId));
 
-  /// Signs in to AniList with a token or redirect URL copied from the browser.
   static Future<String> connectAniListToken(String raw) async {
     final cid = _anilistPasteClientId;
     final token = extractAniListToken(raw);
@@ -703,7 +625,6 @@ class TrackerHub {
   }
 
 
-  /// Simkl: a code to enter at simkl.com/pin ([onCode]), then waits for it to be approved.
   static Future<String> connectSimkl({required void Function(DeviceCode code) onCode, required bool Function() cancelled}) async {
     final code = await SimklTracker.deviceCode();
     onCode(code);
@@ -711,7 +632,6 @@ class TrackerHub {
     return _connected(TrackerId.simkl, t);
   }
 
-  /// Trakt: a code to enter on Trakt's activation page ([onCode]), then waits for approval.
   static Future<String> connectTrakt({required void Function(DeviceCode code) onCode, required bool Function() cancelled}) async {
     final code = await TraktTracker.deviceCode();
     onCode(code);
@@ -733,17 +653,12 @@ class TrackerHub {
       ),
     );
     unawaited(_pump());
-    // what was watched there lately comes in now, not at the next start
     unawaited(WatchedSync.pull(on: _watchedOn, only: id, force: true));
     return t.userName;
   }
 
-  /// Stops a browser sign-in that's waiting.
   static void cancelSignIn() => LoopbackAuth.cancel();
 
-  /// Forgets the sign-in on this device and drops its waiting updates. Simkl's and Trakt's are
-  /// ended on their side too; AniList has no way to do that from an app (it
-  /// can be removed on their site).
   static Future<void> disconnect(TrackerId id) async {
     final t = await TokenStore.read(id);
     if (id == TrackerId.simkl && t != null) unawaited(SimklTracker.revoke(t));

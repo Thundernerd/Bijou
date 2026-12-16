@@ -1,18 +1,9 @@
-// WebCrypto for plugins: what a script's `crypto.subtle` asks (the prelude in js_plugins.dart sends
-// it over the bridge, the way `http()` goes) is done here: AES-GCM, AES-CBC and AES-CTR, SHA
-// digests, HMAC and PBKDF2. A browser has it, and some scrapers decrypt their links with it ("WebCrypto
-// subtle missing — cannot decrypt" in the plugin log before).
-
 import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:pointycastle/export.dart' as pc;
 
-/// One `crypto.subtle` step. [m] holds `op` (encrypt, decrypt, digest, sign, pbkdf2), the
-/// algorithm (`alg`, `hash`, `tagLength`, `iterations`, `length`) and its bytes in base64 (`key`,
-/// `data`, `iv`, `aad`, `salt`). Returns the answer's bytes; throws, with a reason fit for the
-/// plugin's log, on what it can't do (a wrong key or tag included).
 Uint8List webCrypto(Map<String, dynamic> m) {
   Uint8List b(String k) => m[k] == null ? Uint8List(0) : base64Decode('${m[k]}');
   final op = '${m['op']}';

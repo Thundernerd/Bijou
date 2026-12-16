@@ -7,44 +7,20 @@ import '../../dpad/dpad_traversal.dart';
 import '../../widgets/common.dart' show EdgeFade;
 import 'player_menus.dart' show MenuInk, MenuScroll;
 
-/// A TV's player menus.
-///
-/// On a TV a menu is the whole screen. The picture stays where it is and shows through a shade
-/// that is darkest at the left, and the menu stands on the bottom left as columns side by side:
-/// languages, then that language's subtitles, then how they look. Left and Right go between the
-/// columns, Up and Down along one, Back closes the menu. (It was a panel down the right edge
-/// with a list of menus to go through first; the user asked for menus like another TV player's, whose
-/// subtitle menu this follows.)
-///
-/// These are the parts every menu is made of: the shade ([TvMenuShade]), the frame that holds
-/// the title and the columns ([TvMenuFrame]), a column ([TvRail]) and a few of them side by
-/// side ([TvRails]). What goes in the columns is the menus' own rows (MenuRow and its kin), the
-/// same ones the desktop's card and a phone's sheet are made of.
-
-/// Told to everything inside a TV menu: that it is in one, and whether the menu starts in
-/// this part of it (a screen of several menus opens with the ring in the one that was asked
-/// for: Settings opened from Speed starts on the speed in use).
 class TvMenuScope extends InheritedWidget {
   const TvMenuScope({super.key, this.start = true, required super.child});
 
-  /// Whether rows here may be where the menu starts.
   final bool start;
 
   static TvMenuScope? maybeOf(BuildContext context) => context.dependOnInheritedWidgetOfExactType<TvMenuScope>();
 
-  /// Whether [context] is inside a TV menu.
   static bool isIn(BuildContext context) => maybeOf(context) != null;
 
   @override
   bool updateShouldNotify(TvMenuScope old) => old.start != start;
 }
 
-/// The shade a TV menu stands on: the picture shows through, most of all at the right.
-///
-/// One layer, drawn once (a TV pays for every see-through layer the size of its screen, see
-/// core/lean.dart): black at 92% under the first column, about two thirds in the middle of the
-/// screen and 42% at the far edge, which is that TV player's shade (a gradient from the left over a
-/// flat tint) folded into one.
+/// One layer, drawn once: a TV pays for every screen-sized translucent layer (see core/lean.dart).
 class TvMenuShade extends StatelessWidget {
   const TvMenuShade({super.key});
 
@@ -59,9 +35,7 @@ class TvMenuShade extends StatelessWidget {
   );
 }
 
-/// A TV menu's screen: the shade over the picture, and [child] on it. A click on the menu's own
-/// background goes no further (it would reach the picture behind, where a click closes menus);
-/// there is nothing there to press.
+/// Clicks on the menu's background stop here; they would reach the picture behind, which closes menus.
 class TvMenuScreen extends StatelessWidget {
   const TvMenuScreen({super.key, required this.child});
   final Widget child;
@@ -76,21 +50,16 @@ class TvMenuScreen extends StatelessWidget {
   );
 }
 
-/// A TV menu's title and its columns, standing on the bottom left of the screen.
 class TvMenuFrame extends StatelessWidget {
   const TvMenuFrame({super.key, required this.title, this.detail, required this.child});
 
-  /// The menu's name ("Subtitles").
   final String title;
 
-  /// What it has in use, beside its name ("English").
   final String? detail;
 
-  /// The columns: a [TvRail], or [TvRails].
   final Widget child;
 
-  /// How far the menu keeps from the screen's edges (a TV may cut its picture's edge off). More
-  /// at the bottom: that strip is where the film's subtitles are, and they show through.
+  /// TVs may overscan; the bottom margin is larger so the film's subtitles show through.
   static const edge = EdgeInsets.fromLTRB(48, 28, 48, 72);
 
   @override
@@ -130,12 +99,10 @@ class TvMenuFrame extends StatelessWidget {
   }
 }
 
-/// Columns side by side, their tops level.
 class TvRails extends StatelessWidget {
   const TvRails(this.rails, {super.key});
   final List<Widget> rails;
 
-  /// The space between two columns.
   static const gap = 14.0;
 
   @override
@@ -151,10 +118,6 @@ class TvRails extends StatelessWidget {
   );
 }
 
-/// One column of a TV menu: its name, and under it a list that scrolls when it is taller than
-/// the room it has. To a D-pad it is a column of like things (a [DpadRail] running up and
-/// down): Left or Right from any row goes to the column beside it, onto the row that column
-/// marks (the choice in use).
 class TvRail extends StatelessWidget {
   const TvRail({super.key, required this.title, required this.width, required this.children, this.count})
     : itemCount = null,
@@ -162,9 +125,6 @@ class TvRail extends StatelessWidget {
       itemExtent = null,
       startAt = 0;
 
-  /// A column of many rows of one height (a long season's episodes: an anime's can run to
-  /// hundreds, each with a picture). Only the rows on screen are built, and it opens with row
-  /// [startAt] at its top.
   const TvRail.lazy({
     super.key,
     required this.title,
@@ -184,7 +144,6 @@ class TvRail extends StatelessWidget {
   final double? itemExtent;
   final int startAt;
 
-  /// How many it holds, beside its name.
   final int? count;
 
   @override
@@ -223,7 +182,6 @@ class TvRail extends StatelessWidget {
   );
 }
 
-/// [TvRail.lazy]'s list.
 class _LazyRows extends StatefulWidget {
   const _LazyRows({required this.count, required this.extent, required this.startAt, required this.builder});
   final int count;
@@ -236,7 +194,7 @@ class _LazyRows extends StatefulWidget {
 }
 
 class _LazyRowsState extends State<_LazyRows> {
-  // (in place before the first row is built, so the rows built first are the ones wanted)
+  // Set before the first row is built so the rows built first are the ones wanted.
   late final _scroll = ScrollController(initialScrollOffset: math.max(0, widget.startAt) * widget.extent);
 
   @override
@@ -247,7 +205,6 @@ class _LazyRowsState extends State<_LazyRows> {
 
   @override
   Widget build(BuildContext context) => EdgeFade(
-    // (the same soft edges as MenuScroll's)
     shader: (r) => LinearGradient(
       begin: Alignment.topCenter,
       end: Alignment.bottomCenter,
@@ -256,7 +213,7 @@ class _LazyRowsState extends State<_LazyRows> {
     ).createShader(r),
     child: ListView.builder(
       controller: _scroll,
-      shrinkWrap: true, // as tall as its rows, up to the room there is
+      shrinkWrap: true,
       padding: const EdgeInsets.only(bottom: 10),
       itemExtent: widget.extent,
       itemCount: widget.count,
@@ -265,12 +222,10 @@ class _LazyRowsState extends State<_LazyRows> {
   );
 }
 
-/// A count in a small pill: how many subtitles a language has, how many links a source.
 class TvCount extends StatelessWidget {
   const TvCount(this.count, {super.key, this.lit = false});
   final int count;
 
-  /// On the row in use.
   final bool lit;
 
   @override
@@ -287,12 +242,10 @@ class TvCount extends StatelessWidget {
   );
 }
 
-/// A line of plain words in a column: nothing here yet, or why.
 class TvNote extends StatelessWidget {
   const TvNote(this.text, {super.key, this.busy = false});
   final String text;
 
-  /// Still looking: a small spinner before the words.
   final bool busy;
 
   @override

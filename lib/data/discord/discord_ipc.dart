@@ -1,18 +1,10 @@
-// Discord's local RPC, the way its desktop app takes Rich Presence: frames over a named pipe
-// (Windows) or a Unix socket (macOS, Linux), each an 8-byte header (op and length, little-endian)
-// and a JSON body. Plain dart:io, no plugin.
-//
-// Only what a status needs: the handshake with the application's id, SET_ACTIVITY, and PING.
-// Discord answers every frame it is sent, so the pipe is used one request at a time: a frame
-// goes out, its answer is read. Nothing here ever throws past [DiscordRpc]: a Discord that is
-// not running, quits or answers strangely is a closed connection, tried again later.
+// Discord answers every frame it is sent, so the pipe is used one request at a time.
 
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-/// The kinds of frame.
 abstract final class DiscordOp {
   static const handshake = 0;
   static const frame = 1;
@@ -21,7 +13,6 @@ abstract final class DiscordOp {
   static const pong = 4;
 }
 
-/// One frame read off the pipe.
 class DiscordFrame {
   const DiscordFrame(this.op, this.body);
   final int op;
@@ -31,7 +22,6 @@ class DiscordFrame {
   String toString() => 'DiscordFrame($op, $body)';
 }
 
-/// The bytes of a frame: op and length (little-endian), then the JSON.
 Uint8List encodeDiscordFrame(int op, Map<String, dynamic> body) {
   final json = utf8.encode(jsonEncode(body));
   final out = Uint8List(8 + json.length);
@@ -42,13 +32,11 @@ Uint8List encodeDiscordFrame(int op, Map<String, dynamic> body) {
   return out;
 }
 
-/// A frame's op and the length of its body, from its first eight bytes.
 (int, int) decodeDiscordHeader(List<int> header) {
   final b = ByteData.sublistView(Uint8List.fromList(header.sublist(0, 8)));
   return (b.getUint32(0, Endian.little), b.getUint32(4, Endian.little));
 }
 
-/// Discord's end of the connection went away, or said something we can't use.
 class DiscordClosed implements Exception {
   const DiscordClosed(this.reason, {this.code});
   final String reason;
@@ -58,7 +46,6 @@ class DiscordClosed implements Exception {
   String toString() => 'DiscordClosed(${code ?? '-'}: $reason)';
 }
 
-/// Discord refused a command (bad payload and the like). The connection stays open.
 class DiscordRefused implements Exception {
   const DiscordRefused(this.code, this.message);
   final int code;
@@ -68,17 +55,14 @@ class DiscordRefused implements Exception {
   String toString() => 'DiscordRefused($code: $message)';
 }
 
-/// The bytes going both ways: a pipe on Windows, a socket elsewhere, a stand-in in tests.
 abstract class DiscordPipe {
   Future<void> write(Uint8List bytes);
 
-  /// Exactly [n] bytes; [DiscordClosed] once the other end has gone.
   Future<Uint8List> read(int n);
 
   Future<void> close();
 }
 
-/// Where Discord listens on this computer, in the order to try.
 List<String> discordEndpoints({required bool windows, Map<String, String> env = const {}}) {
   // (\\?\pipe\..., as Discord writes it: dart:io takes \\.\pipe\... for a network path and
   // never finds it)
@@ -89,7 +73,6 @@ List<String> discordEndpoints({required bool windows, Map<String, String> env = 
     if (v != null && v.isNotEmpty) bases.add(v.endsWith('/') && v.length > 1 ? v.substring(0, v.length - 1) : v);
   }
   bases.add('/tmp');
-  // Discord itself, then the sandboxed builds one folder deeper (Flatpak, Snap, Vesktop's Flatpak)
   const deeper = [
     '',
     '/app/com.discordapp.Discord',
@@ -111,7 +94,6 @@ List<String> discordEndpoints({required bool windows, Map<String, String> env = 
   return out;
 }
 
-/// Opens the first endpoint Discord answers on, or null when it isn't running.
 typedef DiscordOpener = Future<DiscordPipe?> Function();
 
 Future<DiscordPipe?> openDiscordPipe() async {
@@ -128,14 +110,11 @@ Future<DiscordPipe?> openDiscordPipe() async {
       final s = await Socket.connect(InternetAddress(path, type: InternetAddressType.unix), 0, timeout: const Duration(seconds: 2));
       return SocketDiscordPipe(s);
     } catch (_) {
-      // not this one
     }
   }
   return null;
 }
 
-/// Windows: the named pipe as a file, one operation at a time (dart:io runs each on its own
-/// worker thread, so a slow answer never holds up the app).
 class FileDiscordPipe implements DiscordPipe {
   FileDiscordPipe(this._f);
   final RandomAccessFile _f;
@@ -178,7 +157,6 @@ class FileDiscordPipe implements DiscordPipe {
   }
 }
 
-/// A Unix socket (or any byte stream): what arrives is kept until it is read.
 class SocketDiscordPipe implements DiscordPipe {
   SocketDiscordPipe(this._socket) {
     _sub = _socket.listen(_add, onError: (Object _) => _end(), onDone: _end, cancelOnError: true);
@@ -243,7 +221,6 @@ class SocketDiscordPipe implements DiscordPipe {
   }
 }
 
-/// One connection to Discord: the handshake, then commands one at a time.
 class DiscordRpc {
   DiscordRpc._(this._pipe, this.timeout);
 
@@ -252,13 +229,10 @@ class DiscordRpc {
   bool _open = true;
   int _nonce = 0;
 
-  /// Commands wait their turn: the pipe carries one request and its answer at a time.
   Future<void> _queue = Future.value();
 
   bool get isOpen => _open;
 
-  /// Opens a pipe with [open] and shakes hands as application [clientId]. Null when Discord
-  /// isn't running or won't have us (a wrong id is closed with code 4000).
   static Future<DiscordRpc?> connect(String clientId, {DiscordOpener open = openDiscordPipe, Duration timeout = const Duration(seconds: 6)}) async {
     final DiscordPipe? pipe;
     try {
@@ -279,8 +253,6 @@ class DiscordRpc {
     }
   }
 
-  /// Reads frames until the answer: the first FRAME after a handshake ([nonce] null), else the
-  /// FRAME carrying [nonce]. PINGs are answered on the way.
   Future<Map<String, dynamic>> _readAnswer(String? nonce) async {
     while (true) {
       final f = await _readFrame();
@@ -293,7 +265,6 @@ class DiscordRpc {
         case DiscordOp.frame:
           if (nonce == null || f.body['nonce'] == nonce) return f.body;
         default:
-          // (a PONG, or something newer: not the answer)
       }
     }
   }
@@ -311,8 +282,6 @@ class DiscordRpc {
     return DiscordFrame(op, json is Map<String, dynamic> ? json : <String, dynamic>{});
   }
 
-  /// Sends a command and waits for its answer. [DiscordRefused] when Discord said no to it,
-  /// [DiscordClosed] when the connection is gone (it is then closed here too).
   Future<Map<String, dynamic>> command(String cmd, Map<String, dynamic> args) {
     final done = Completer<Map<String, dynamic>>();
     _queue = _queue.then((_) async {
@@ -340,7 +309,6 @@ class DiscordRpc {
     return done.future;
   }
 
-  /// What shows on the profile; null clears it.
   Future<void> setActivity(Map<String, dynamic>? activity, {int? pid}) => command('SET_ACTIVITY', {'pid': pid ?? _pid, 'activity': activity});
 
   static int get _pid {

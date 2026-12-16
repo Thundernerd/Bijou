@@ -1,30 +1,13 @@
-// VyseTV's focus ring. The ideas are upstream's (lib/focus/focus_chrome.dart,
-// focus_glow_overlay.dart and the paint-only scale in focusable_wrapper.dart, GPL-3.0): the
-// focused control grows without being laid out again, and its glow is lifted above its
-// neighbours through a LayerLink, for the one focused control only. The drawing is VyseTV's:
-//
-// - The ring is painted over the control, inside its own edge. Upstream puts a border around the
-//   child, which makes every control a few pixels smaller while a remote is in use; here
-//   nothing is ever laid out differently, with or without a remote.
-// - One render object does the scale, the ring and the link, and it is always there, so the
-//   widgets under it are never rebuilt from scratch when focus arrives or the input changes
-//   (a poster does not fade in again, a hover animation carries on).
-// - Nothing here uses an opacity or blur layer: the glow fades by its own colour. The video is
-//   a hole through to a native surface, and such layers would paint over it.
-// - While a control has its focus look it paints on a layer of its own, so each frame of the
-//   ring coming and going records that one control again, not the page around it. (Without it
-//   every arrow press recorded the whole page some nine times over, twice: once for the control
-//   left and once for the one arrived at. A TV's processor has no time for that.)
-// - A control whose picture is only part of it (a cast card: the portrait, with the name and the
-//   role under it) marks that part with [FocusRingTarget], and the ring goes round the part.
+// After upstream lib/focus/focus_chrome.dart (GPL-3.0). The ring is painted inside the control so layout never
+// changes with focus. No opacity or blur layers: the video is a hole through to a native surface and they would
+// paint over it. A control with a focus look paints on its own layer so ring animation frames re-record only
+// that control, not the whole page.
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
 import 'focus_theme.dart';
 
-/// Wraps a focusable control and draws its focus look. [progress] runs 0 → 1 as focus arrives;
-/// null means the control has never been focused, and then this paints its child and nothing
-/// else.
+/// A null [progress] means never focused; then only the child is painted.
 class FocusChrome extends SingleChildRenderObjectWidget {
   const FocusChrome({
     super.key,
@@ -44,26 +27,21 @@ class FocusChrome extends SingleChildRenderObjectWidget {
   final Animation<double>? progress;
   final Color color;
 
-  /// The ring's corners. Null takes the control's own (see [ownShape]), or [fallbackRadius]
-  /// when it has none to read.
+  /// Null reads the control's own shape (see [ownShape]), else [fallbackRadius].
   final BorderRadius? radius;
   final BorderRadius fallbackRadius;
 
-  /// Told what shape the ring was last drawn with, so the glow can match it.
   final FocusShape? shape;
 
-  /// How much the control grows at full focus (1 = not at all). Paint only.
+  /// Paint only; 1 = no growth.
   final double scale;
   final double width;
 
-  /// How far inside the control's edges the ring sits. Negative draws it outside, for a
-  /// control with no room of its own (a text link); what is outside can be clipped.
+  /// Negative draws the ring outside, for a text link; what is outside may be clipped.
   final EdgeInsets inset;
 
-  /// A see-through fill instead of a ring (upstream's `useBackgroundFocus`).
   final bool fill;
 
-  /// Set while the glow is up: the glow follows this.
   final LayerLink? link;
 
   @override
@@ -87,8 +65,7 @@ class FocusChrome extends SingleChildRenderObjectWidget {
 }
 
 class RenderFocusChrome extends RenderProxyBox {
-  // (the names are given the long way, not as `this._progress`: the webOS build compiles on
-  // an older Dart, which has no private named parameters)
+  // Named the long way: the webOS build's older Dart has no private named parameters.
   RenderFocusChrome({
     required Animation<double>? progress,
     required Color color,
@@ -119,9 +96,6 @@ class RenderFocusChrome extends RenderProxyBox {
     _ticked();
   }
 
-  /// Whether this control paints on a layer of its own right now: while it has a focus look
-  /// (see the notes at the top). The page is recorded again once as that starts and once as it
-  /// ends, to take the control out of its own picture and to put it back.
   bool _ownLayer = false;
 
   @override
@@ -199,20 +173,15 @@ class RenderFocusChrome extends RenderProxyBox {
 
   final _leader = LayerHandle<LeaderLayer>();
 
-  // (not `layer`: on a layer of its own that one is the framework's)
+  // Not `layer`: with its own layer, that one is the framework's.
   final _grown = LayerHandle<TransformLayer>();
 
-  /// How far the control is into its focus look right now (0 when it has none).
   double get shown => _progress?.value ?? 0;
 
-  /// How far past its box a focused control may draw: it grows, a ring with no room of its own
-  /// goes round it on the outside, and what it draws for itself under focus (a shadow, a lift)
-  /// spills too.
+  /// How far past its box a focused control may draw (growth, an outside ring, its own shadow).
   static const _spill = 40.0;
 
-  /// A layer says how far its picture reaches, and a renderer that redraws only what changed
-  /// goes by that: what a layer draws past its say can be left as it was, cut off at the box.
-  /// So while this is a layer of its own it says more than its box.
+  /// Overstates the paint bounds while on its own layer, or partial repaint would clip the spill at the box.
   @override
   Rect get paintBounds {
     final box = super.paintBounds;
@@ -220,7 +189,6 @@ class RenderFocusChrome extends RenderProxyBox {
     return box.inflate(_spill + (_scale - 1).abs() * box.longestSide / 2);
   }
 
-  /// Whether the control is only text: nothing drawn round it, no padding of its own.
   bool _onlyText() {
     RenderObject? node = child;
     for (var depth = 0; node != null && depth < 16; depth++) {
@@ -240,12 +208,8 @@ class RenderFocusChrome extends RenderProxyBox {
     return false;
   }
 
-  /// How far inside the control's edges its ring sits: what the control asked for, or, for
-  /// one that is only text and asked for nothing, round the text on the outside
-  /// ([FocusTheme.textLinkInset]).
   EdgeInsets get _room => _inset == EdgeInsets.zero && _onlyText() ? FocusTheme.textLinkInset : _inset;
 
-  /// Tests: where this control's ring goes.
   @visibleForTesting
   EdgeInsets get debugRoom => _room;
 
@@ -282,7 +246,6 @@ class RenderFocusChrome extends RenderProxyBox {
     _link?.leaderSize = size;
   }
 
-  /// The part of the control its ring goes round, when the control marks one.
   RenderFocusRingTarget? _target() {
     RenderFocusRingTarget? found;
     var budget = 96;
@@ -292,7 +255,7 @@ class RenderFocusChrome extends RenderProxyBox {
         found = node;
         return;
       }
-      if (node is RenderFocusChrome) return; // (another control's)
+      if (node is RenderFocusChrome) return;
       node.visitChildren(visit);
     }
 
@@ -304,7 +267,6 @@ class RenderFocusChrome extends RenderProxyBox {
   void _ring(Canvas canvas, Rect bounds, double t) {
     final target = _target();
     if (target != null && target.attached && target.hasSize) {
-      // round the part, where it is drawn now (it may be scaled, as a portrait grows under focus)
       final part = _inset.deflateRect(MatrixUtils.transformRect(target.getTransformTo(this), Offset.zero & target.size));
       final radius = _radius ?? ownShape(target, target.size)?.radius ?? _fallbackRadius;
       shape
@@ -321,8 +283,6 @@ class RenderFocusChrome extends RenderProxyBox {
     }
     final own = _radius == null ? ownShape(child, size) : null;
     final radius = _radius ?? own?.radius ?? _fallbackRadius;
-    // A control that grows or shrinks itself (a card lifting under the pointer, a button
-    // giving under a press) takes its ring with it.
     final moved = own?.transform;
     final room = own == null ? _room : _inset;
     shape
@@ -349,7 +309,6 @@ class RenderFocusChrome extends RenderProxyBox {
     final t = shown;
     final link = _link;
     if (t == 0 && link == null) {
-      // the usual case, and the only one a mouse or a finger ever meets
       _grown.layer = null;
       _leader.layer = null;
       super.paint(context, offset);
@@ -380,7 +339,6 @@ class RenderFocusChrome extends RenderProxyBox {
       linked(context, offset);
       return;
     }
-    // about the centre: layout, hit testing and semantics stay where they were
     final transform = Matrix4.identity()
       ..setEntry(0, 0, s)
       ..setEntry(1, 1, s)
@@ -389,9 +347,7 @@ class RenderFocusChrome extends RenderProxyBox {
   }
 }
 
-/// The glow around the focused control. It goes in an [OverlayEntry], above everything on the
-/// page, and follows [link] (the control's [FocusChrome]); a glow drawn in place would be cut
-/// off by the row it scrolls in and covered by the next card.
+/// In an OverlayEntry following [link]: drawn in place it would be clipped by its row and covered by the next card.
 class FocusGlow extends StatelessWidget {
   const FocusGlow({super.key, required this.link, required this.progress, required this.color, required this.shape});
 
@@ -399,7 +355,6 @@ class FocusGlow extends StatelessWidget {
   final Animation<double> progress;
   final Color color;
 
-  /// The shape the control's ring was drawn with (its [FocusChrome] keeps it up to date).
   final FocusShape shape;
 
   @override
@@ -442,8 +397,7 @@ class _GlowPainter extends CustomPainter {
   bool shouldRepaint(_GlowPainter old) => old.link != link || old.progress != progress || old.color != color || old.shape != shape;
 }
 
-/// The glow around [shape], at strength [t]. Outside the shape only: the control itself hides
-/// the rest, and a see-through control (a glass button) would otherwise be tinted.
+/// Outside the shape only, or a see-through control (a glass button) would be tinted.
 void paintFocusGlow(Canvas canvas, RRect shape, Color color, double t) {
   final reach = FocusTheme.focusGlowExtent;
   canvas.save();
@@ -459,13 +413,10 @@ void paintFocusGlow(Canvas canvas, RRect shape, Color color, double t) {
   canvas.restore();
 }
 
-/// The ring itself: [width] of [color] just inside [shape], with a hair of shadow inside that
-/// so it stays readable on a picture of its own colour.
+/// The inner hair of shadow keeps the ring readable over a picture of its own colour.
 void paintFocusRing(Canvas canvas, RRect shape, Color color, double t, {double width = FocusTheme.focusBorderWidth}) {
-  // no ring at all (a control that shows focus by its colour, as the TV look's buttons do): not
-  // even the hair of shadow
   if (color.a == 0) return;
-  width *= FocusTheme.ringBoost; // (as thick on an LG's screen as on an Android TV's)
+  width *= FocusTheme.ringBoost;
   canvas.drawRRect(
     shape.deflate(width + .5),
     Paint()
@@ -482,10 +433,6 @@ void paintFocusRing(Canvas canvas, RRect shape, Color color, double t, {double w
   );
 }
 
-/// Marks the part of a control its focus ring goes round, when that is not all of it: the
-/// portrait of a cast card, with the name and the role under it. The ring takes the part's
-/// corners and follows it as it grows or shrinks; the glow goes with it. What a mouse or a
-/// finger can press is the whole control, as before.
 class FocusRingTarget extends SingleChildRenderObjectWidget {
   const FocusRingTarget({super.key, super.child});
 
@@ -495,34 +442,25 @@ class FocusRingTarget extends SingleChildRenderObjectWidget {
 
 class RenderFocusRingTarget extends RenderProxyBox {}
 
-/// A ring's corners, and how the control has scaled itself, written by the control's
-/// [FocusChrome] each time it paints and read by its glow.
 class FocusShape {
   BorderRadius radius = const BorderRadius.all(Radius.circular(FocusTheme.defaultBorderRadius));
   Matrix4? transform;
   EdgeInsets inset = EdgeInsets.zero;
 }
 
-/// What [ownShape] found.
 class OwnShape {
   const OwnShape(this.radius, this.transform);
   final BorderRadius radius;
 
-  /// The transforms between the control's edge and the shape (a hover scale, a press scale),
-  /// or null when there are none.
   final Matrix4? transform;
 }
 
-/// The corners of what a control draws: those of the first box under [root] that fills
-/// [size] and has a shape of its own (a decoration, a clip, a Material shape). Null when
-/// there is nothing to read. This is how a ring matches a pill, a circle or a card without
-/// every one of the app's buttons having to say what it is.
+/// Lets a ring match a pill, circle or card without every button declaring its shape.
 OwnShape? ownShape(RenderObject? root, Size size) {
   var node = root;
   Matrix4? transform;
   for (var depth = 0; node != null && depth < 16; depth++) {
     if (node is! RenderBox || !node.hasSize) return null;
-    // only boxes that fill the control: a smaller one is something inside it
     if ((node.size.width - size.width).abs() > 1 || (node.size.height - size.height).abs() > 1) return null;
     final found = _shapeOf(node);
     if (found != null) return OwnShape(found, transform);
@@ -539,9 +477,7 @@ OwnShape? ownShape(RenderObject? root, Size size) {
   return null;
 }
 
-/// The same for a control this kit does not wrap (a Material button): its shape is drawn by
-/// what it sits in (the button's Material), so look outwards first, as far as boxes of the
-/// same size go, then inwards.
+/// A Material button's shape is drawn by its ancestor Material, so look outwards first, then inwards.
 BorderRadius? shapeAround(RenderBox box) {
   RenderObject? node = box.parent;
   for (var depth = 0; node is RenderBox && node.hasSize && depth < 10; depth++) {
@@ -568,7 +504,6 @@ BorderRadius? _shapeOf(RenderBox box) {
       if (d.shape == BoxShape.circle) return round();
       final r = d.borderRadius;
       if (r != null) return r.resolve(TextDirection.ltr);
-      // painted, with square corners
       if (d.color != null || d.border != null || d.gradient != null || d.image != null) return BorderRadius.zero;
     } else if (d is ShapeDecoration) {
       return ofBorder(d.shape);
@@ -577,7 +512,6 @@ BorderRadius? _shapeOf(RenderBox box) {
   if (box is RenderClipRRect) return box.borderRadius.resolve(TextDirection.ltr);
   if (box is RenderClipOval) return round();
   if (box is RenderClipPath) {
-    // Container with a clip, and Material's see-through kind, clip to their shape this way
     final clipper = box.clipper;
     if (clipper is ShapeBorderClipper) return ofBorder(clipper.shape);
   }

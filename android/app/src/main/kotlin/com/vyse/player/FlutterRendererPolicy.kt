@@ -10,7 +10,6 @@ internal enum class FlutterRenderer(
   IMPELLER("Impeller", null)
 }
 
-/** Selects the Flutter UI renderer before the engine starts. */
 internal object FlutterRendererPolicy {
   private const val ANDROID_12_API = 31
 
@@ -47,27 +46,15 @@ internal object FlutterRendererPolicy {
   }
 }
 
-/**
- * VyseTV: the renderer picked by hand on an Android TV (Settings > Appearance > Interface,
- * lib/data/app_settings.dart `device.renderer`: "" for [FlutterRendererPolicy]'s own choice,
- * "skia" or "impeller"). Read from the app's settings file before the engine starts, so a
- * change applies at the next start.
- *
- * Impeller is slower than Skia on some TV graphics chips (Mali and PowerVR ones in Flutter's own
- * reports) and faster on others; which one a given TV is, only that TV can say. A renderer that
- * cannot start on a TV would close the app before Settings could be reached again, so a choice
- * that differs from the automatic one counts its starts until the app says it drew its first
- * frames ([confirm]); after two starts that never got that far it is dropped and the automatic
- * choice is back.
- */
+// A manual renderer that can't start would lock the user out of Settings, so it is dropped after
+// two starts that never reached [confirm].
 internal object RendererChoice {
-  private const val SETTINGS = "FlutterSharedPreferences" // (Dart's SharedPreferences)
+  private const val SETTINGS = "FlutterSharedPreferences"
   private const val KEY = "flutter.device.renderer"
   private const val GUARD = "vyse_renderer"
   private const val UNCONFIRMED = "unconfirmedStarts"
   private const val MOST_UNCONFIRMED = 2
 
-  /** What this start uses: the choice in Settings when there is one and it is not on probation. */
   fun resolve(context: Context, automatic: FlutterRenderer): FlutterRenderer {
     val settings = context.getSharedPreferences(SETTINGS, Context.MODE_PRIVATE)
     val chosen = when (runCatching { settings.getString(KEY, "") }.getOrNull()) {
@@ -79,7 +66,6 @@ internal object RendererChoice {
     val guard = context.getSharedPreferences(GUARD, Context.MODE_PRIVATE)
     val unconfirmed = guard.getInt(UNCONFIRMED, 0)
     if (unconfirmed >= MOST_UNCONFIRMED) {
-      // it never drew: back to the automatic choice, and Settings shows Automatic again
       settings.edit().remove(KEY).commit()
       guard.edit().putInt(UNCONFIRMED, 0).commit()
       return automatic
@@ -88,7 +74,6 @@ internal object RendererChoice {
     return chosen
   }
 
-  /** The app drew its first frames with this start's renderer. */
   fun confirm(context: Context) {
     context.getSharedPreferences(GUARD, Context.MODE_PRIVATE).edit().putInt(UNCONFIRMED, 0).apply()
   }

@@ -6,9 +6,6 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.extractor.text.CuesWithTiming
 import androidx.media3.extractor.text.SubtitleParser
 
-/**
- * No operation subtitle parser.
- */
 @UnstableApi
 class AssNoOpSubtitleParser : SubtitleParser {
   override fun parse(

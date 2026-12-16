@@ -41,10 +41,6 @@ import 'floating.dart';
 import '../profile/profile_page.dart';
 import '../search/search_page.dart';
 
-/// What each sidebar entry shows, by its id (the sections themselves are in core/nav_sections.dart;
-/// their place in the navbar is the user's to change). Movies / TV / Anime / Top Rated are
-/// Discover with presets.
-/// The update box is on its way up by itself (or has been) this run of the app: once per start.
 bool _updateOffered = false;
 
 Widget _tabRoot(NavItem item) => switch (item.id) {
@@ -79,9 +75,6 @@ class AppShell extends StatefulWidget {
   @override
   State<AppShell> createState() => _AppShellState();
 
-  /// For a page over the shell (the sources page, the player: they open on the app's own
-  /// navigator) that opens a page belonging beside the rail: the navigator of the tab on screen,
-  /// once what covers the shell has closed. Null when there's no shell.
   static NavigatorState? uncover() {
     final s = _AppShellState._live;
     if (s == null || !s.mounted) return null;
@@ -94,7 +87,6 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   static _AppShellState? _live;
 
-  /// The route the shell is on (the intro may be under it).
   ModalRoute<Object?>? _route;
 
   @override
@@ -103,32 +95,22 @@ class _AppShellState extends State<AppShell> {
     _route = ModalRoute.of(context);
   }
 
-  /// The section on screen, by id. The app opens on the first one the navbar shows.
   String _current = NavLayout.visible.first.id;
 
-  /// Tabs that have been opened at least once in this session, kept alive across tab switches.
   late final List<String> _visited = [_current];
 
-  /// Whether that section has been in the navbar since it opened. One that never was (hidden,
-  /// opened from elsewhere) stays until you leave it; one that was and got switched
-  /// off in Settings is left for the first section (see [_settle]).
   bool _inBar = true;
 
-  /// Settings pages open inside each tab's navigator, keyed by section id.
   final _settingsCounts = <String, int>{};
   int get _settingsOpen => _settingsCounts[_current] ?? 0;
   bool _railOpen = false;
-  /// A newer version turned up (the check runs by itself after start-up): the update box comes
-  /// up once, when nothing else is over the app. Over a player or another box it waits.
   void _updateChanged() {
     final u = Updater.instance.newer;
     if (u == null || Updater.instance.stage != UpdateStage.available || _updateOffered || !Updater.instance.shouldOffer(u)) return;
     _updateOffered = true;
     void offer([int tries = 0]) {
-      // opened from Settings in the meantime, or no longer on offer: nothing to bring up
       if (!mounted || Updater.instance.shownThisRun || Updater.instance.newer == null || Updater.instance.busy) return;
       if (Navigator.of(context, rootNavigator: true).canPop()) {
-        // something is open on top (the player, a dialog): look again in a while
         if (tries < 40) Timer(const Duration(minutes: 3), () => offer(tries + 1));
         return;
       }
@@ -165,30 +147,22 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
-  // ── D-pad: the shell's three regions (see lib/dpad/dpad_traversal.dart) ──
-  // Arrows stay inside the navbar, the page or the window buttons; these say how to cross.
   late final _navRegion = DpadRegionNode(debugLabel: 'navbar', onExit: _leaveNav);
   late final _pageRegion = DpadRegionNode(debugLabel: 'page', onExit: _leavePage);
   late final _windowRegion = DpadRegionNode(debugLabel: 'window buttons', onExit: _leaveWindow);
 
-  /// One focus node per navbar entry (by section id, and 'profile'), so focus can be put on
-  /// the entry of the section on screen.
   final _navNodes = <String, FocusNode>{};
   FocusNode _navNode(String id) => _navNodes.putIfAbsent(id, () => FocusNode(debugLabel: 'navbar: $id'));
 
-  /// The section on screen, for the tab navigators: the one fading out gives up focus at once.
   late final _section = ValueNotifier<String>(_current);
 
   bool get _phone => Layout.isPhone(context);
   bool get _dpad => InputModeTracker.currentMode == InputMode.keyboard;
 
-  /// Off the page: Left reaches the rail (Down reaches the bottom bar on a phone).
   bool _leavePage(TraversalDirection d) {
     return d == (_phone ? TraversalDirection.down : TraversalDirection.left) && _focusNav();
   }
 
-  /// Off the navbar: Right (Up on a phone) is back to the page, where you left it. Up from
-  /// the top of the rail reaches the window buttons.
   bool _leaveNav(TraversalDirection d) {
     if (d == (_phone ? TraversalDirection.up : TraversalDirection.right)) return _focusPage();
     if (!_phone && d == TraversalDirection.up) return Dpad.enter(_windowRegion);
@@ -197,7 +171,6 @@ class _AppShellState extends State<AppShell> {
 
   bool _leaveWindow(TraversalDirection d) => (d == TraversalDirection.down || d == TraversalDirection.left) && _focusNav();
 
-  /// Focus onto the navbar: the entry of the section on screen, when the bar shows it.
   bool _focusNav() => Dpad.enter(_navRegion, prefer: _navNodes[_current]);
 
   bool _focusPage() => Dpad.enter(_pageRegion);
@@ -206,11 +179,9 @@ class _AppShellState extends State<AppShell> {
   void initState() {
     super.initState();
     _live = this;
-    DiscordStatus.section.value = _current; // ("Browsing Home" on a computer's Discord status)
-    // the minimized player lives over every page from here on
+    DiscordStatus.section.value = _current;
     WidgetsBinding.instance.addPostFrameCallback((_) => FloatingLayer.attach());
     NavLayout.changes.addListener(_layoutChanged);
-    // (to the navbar entry it was entered from, which the navbar remembers)
     FloatingLayer.onLeave = () => Dpad.enter(_navRegion);
     Updater.instance.addListener(_updateChanged);
     LanBubbleSync.instance.pendingPairOffer.addListener(_pairOfferChanged);
@@ -252,14 +223,11 @@ class _AppShellState extends State<AppShell> {
     super.dispose();
   }
 
-  /// One navigator per tab, so details pages open beside the rail instead of over it.
   final _navigators = <String, GlobalKey<NavigatorState>>{};
   GlobalKey<NavigatorState> _nav(String id) => _navigators.putIfAbsent(id, GlobalKey<NavigatorState>.new);
 
-  /// Apple TV: at the top (the first section, its navbar entry focused, nothing open over it)
-  /// the remote's Menu goes to the system and the Apple TV's home screen comes up, as in any
-  /// Apple TV app; anywhere else it is the app's Back ([_onSystemBack]). Asked again whenever
-  /// focus moves, which it does whenever any of those changes.
+  /// Apple TV: at the top (first section, its navbar entry focused, nothing open) the remote's Menu
+  /// goes to the system; anywhere else it is the app's Back ([_onSystemBack]).
   void _menuToSystem() {
     if (!mounted) return;
     final top =
@@ -301,27 +269,21 @@ class _AppShellState extends State<AppShell> {
 
   void _select(String id) {
     if (id == _current) {
-      // Tapping the current tab again returns to its root (e.g. Home from a details page).
       _nav(id).currentState?.popUntil((r) => r.isFirst);
     } else {
       _go(id);
     }
-    // With a D-pad, choosing a section is also going to it: focus moves onto its page (and
-    // the rail closes), as the pointer moves off the rail after a click.
     if (_dpad) _focusPage();
   }
 
-  /// The navbar changed (Settings → Appearance, or another device through the account): the
-  /// rail and the bottom bar redraw, and the section on screen is checked.
   void _layoutChanged() {
     if (!mounted) return;
     setState(() {});
     _settle();
   }
 
-  /// The section on screen was switched off: go to the first one still showing. Not while
-  /// Settings is open inside it, or the page with the switch would vanish under the hand that
-  /// flipped it; that case is settled when Settings closes.
+  /// The section on screen was switched off: go to the first one still showing. Not while Settings is
+  /// open inside it, or the page with the switch would vanish; that case is settled when Settings closes.
   void _settle() {
     if (!mounted) return;
     if (NavLayout.shows(_current)) {
@@ -331,12 +293,11 @@ class _AppShellState extends State<AppShell> {
     }
   }
 
-  /// A Settings page opened or closed in the navigator of section [id].
   void _settingsRoute(String id, bool opened) {
     final prev = _settingsCounts[id] ?? 0;
     final next = opened ? prev + 1 : (prev > 0 ? prev - 1 : 0);
     _settingsCounts[id] = next;
-    if (id != _current) return; // the tab is offstage
+    if (id != _current) return;
     if (!opened) {
       // after the pop that reported it has finished
       scheduleMicrotask(_settle);
@@ -344,7 +305,6 @@ class _AppShellState extends State<AppShell> {
     DiscordStatus.inSettings.value = next > 0;
   }
 
-  /// Profile & settings open inside the current tab, so Back returns to where you were.
   void _openProfile() {
     final nav = _nav(_current).currentState;
     if (nav == null) return;
@@ -357,22 +317,15 @@ class _AppShellState extends State<AppShell> {
     if (_dpad) _focusPage();
   }
 
-  /// Back, whoever sent it: the system (Android's button or gesture) or a key (Escape, a
-  /// remote's Back, a controller's B, which DpadRoot turns into this). One press, one thing:
-  /// leave the page that is open in this section; else, with a D-pad, step from the page to
-  /// the navbar; else go to the first section; else leave the app (not on a desktop, where
-  /// Escape must never close the window).
+  /// Back from the system or a key. Never leaves the app on a desktop, where Escape must not close the window.
   void _onSystemBack() {
     final byKey = BackKeyCoordinator.consumeIfHandled();
-    // out of the mini player: back to the navbar, where it is entered
     if (byKey && FloatingLayer.region.hasFocus) {
       Dpad.enter(_navRegion);
       return;
     }
-    // a page with pages of its own inside it (Settings) goes back one of those first
     if (DpadBackScope.handle()) return;
     final nav = _nav(_current).currentState;
-    // home is the first section the navbar shows, whichever that is
     final home = NavLayout.visible.first.id;
     if (nav != null && nav.canPop()) {
       nav.pop();
@@ -394,9 +347,8 @@ class _AppShellState extends State<AppShell> {
             }));
       }
     } else if (!isDesktopNative) {
-      // An LG or a Samsung TV asks first: there Back is the remote's busiest key, and one press
-      // too many closed the app (an LG tester, 2026-11-27: "Add a confirmation prompt when
-      // exiting the app via the back button").
+      // An LG or a Samsung TV asks first: there Back is the remote's busiest key, and one press too many
+      // closed the app.
       if (LinuxTv.isTv) {
         unawaited(_askToLeave());
       } else {
@@ -407,7 +359,6 @@ class _AppShellState extends State<AppShell> {
 
   bool _asking = false;
 
-  /// "Leave VyseTV?", with Stay where Enter lands. Back closes it, staying.
   Future<void> _askToLeave() async {
     if (_asking) return;
     _asking = true;
@@ -439,9 +390,7 @@ class _AppShellState extends State<AppShell> {
     final phone = Layout.isPhone(context);
     final id = _current;
 
-    // Keep visited tabs mounted in an IndexedStack so switching tabs preserves
-    // scroll position, pushed pages, filters, and open forms; keyed by section id
-    // so navbar reordering never resets a tab.
+    // Visited tabs stay mounted, keyed by section id, so reordering the navbar never resets a tab.
     final activeIndex = _visited.indexOf(id);
     final page = IndexedStack(
       index: activeIndex < 0 ? 0 : activeIndex,
@@ -468,7 +417,6 @@ class _AppShellState extends State<AppShell> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _onSystemBack();
       },
-      // while the player or a dialog is over the shell, nothing in it can take focus (R7)
       child: CoveredRouteFocusBoundary(child: _scaffold(context, phone, page)),
     );
   }
@@ -476,13 +424,11 @@ class _AppShellState extends State<AppShell> {
   Widget _scaffold(BuildContext context, bool phone, Widget page) {
     // read above the Scaffold: inside it, the keyboard's height is already taken out
     final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
-    // the navbar's sections: the user's order, without the ones they hid
     final sections = NavLayout.visible;
     return Scaffold(
       backgroundColor: VyseColors.bg,
       body: Stack(children: [
         Positioned.fill(
-          // what the shell's own furniture covers: a focused control is scrolled clear of it
           child: DpadInsets(
             insets: EdgeInsets.only(
               top: Layout.windowChrome(context),
@@ -495,8 +441,6 @@ class _AppShellState extends State<AppShell> {
         // its own layer: the page scrolling underneath doesn't repaint it
         const Positioned.fill(child: RepaintBoundary(child: _AmbientGlow())),
         if (!phone) ...[
-          // Darkens the page behind the labels while the rail is open; tapping outside on touch
-          // foldables/tablets dismisses focus so the rail closes again.
           Positioned.fill(
             child: IgnorePointer(
               ignoring: !_railOpen,
@@ -507,13 +451,11 @@ class _AppShellState extends State<AppShell> {
                   opacity: _railOpen ? 1 : 0,
                   duration: const Duration(milliseconds: 300),
                   curve: Curves.easeOut,
-                  // (the page's colour all the way across the open rail, then fading: it faded from the start,
-                  // and a bright poster behind the labels drowned the ring on them, a Samsung
-                  // tester, 2026-11-27)
+                  // (the page's colour across the open rail, then fading: a bright poster behind the labels
+                  // drowned the focus ring on them)
                   child: LayoutBuilder(builder: (context, c) {
                     final w = c.maxWidth <= 0 ? 1.0 : c.maxWidth;
                     final rail = (Layout.railExpanded / w).clamp(.1, .6).toDouble();
-                    // (on a TV from a strip of itself, core/baked_gradient.dart)
                     return GradientBox(
                       gradient: LinearGradient(
                         colors: [VyseColors.bg.withValues(alpha: .95), VyseColors.bg.withValues(alpha: .9), VyseColors.bg.withValues(alpha: 0)],
@@ -562,7 +504,6 @@ class _AppShellState extends State<AppShell> {
   }
 }
 
-/// The Appearance theme's light, laid softly over the top of every page.
 class _AmbientGlow extends StatelessWidget {
   const _AmbientGlow();
 
@@ -574,10 +515,7 @@ class _AmbientGlow extends StatelessWidget {
             final t = AppSettings.theme;
             return AnimatedSwitcher(
               duration: const Duration(milliseconds: 500),
-              // (not on the weakest TV boxes, core/lean.dart: it is the whole screen blended
-              // through a round gradient for every frame of every page. On other TVs from a
-              // picture of itself: core/baked_gradient.dart)
-              // (VyseTV's own style only: the Solid one is the theme's colours, no light)
+              // (not on the weakest TV boxes, core/lean.dart: a full-screen gradient blend every frame)
               child: !t.glow || Lean.weak || AppSettings.solidStyle
                   ? const SizedBox.expand()
                   : GradientBox(
@@ -599,14 +537,11 @@ class _AmbientGlow extends StatelessWidget {
 class _TabNavigator extends StatefulWidget {
   const _TabNavigator({super.key, required this.id, required this.current, required this.navigatorKey, required this.root, required this.onSettings});
 
-  /// This tab's section, and the section on screen. While they differ this tab is the one
-  /// fading out, and nothing in it can hold or take focus.
   final String id;
   final ValueListenable<String> current;
   final GlobalKey<NavigatorState> navigatorKey;
   final Widget root;
 
-  /// A Settings page opened (true) or closed (false) in this tab.
   final ValueChanged<bool> onSettings;
 
   @override
@@ -636,8 +571,6 @@ class _TabNavigatorState extends State<_TabNavigator> {
       );
 }
 
-/// Tells the shell when Settings (any route named [ProfilePage.route]) enters or leaves a tab:
-/// hiding the section you're in waits for it to close.
 class _SettingsWatch extends NavigatorObserver {
   _SettingsWatch(this.onChange);
   final ValueChanged<bool> onChange;
@@ -662,8 +595,6 @@ class _SettingsWatch extends NavigatorObserver {
   }
 }
 
-// ───────────────────────── Desktop / tablet: icon rail ─────────────────────────
-
 class SideRail extends StatefulWidget {
   const SideRail({
     super.key,
@@ -676,16 +607,12 @@ class SideRail extends StatefulWidget {
     this.focusNodeFor,
   });
 
-  /// The rail's focus region: the rail opens while focus is in it, as it does under the mouse.
   final FocusScopeNode? region;
 
-  /// The focus node for an entry (a section id, or 'profile').
   final FocusNode Function(String id)? focusNodeFor;
 
-  /// The sections to show, in order (Settings → Appearance → Navigation).
   final List<NavItem> items;
 
-  /// The id of the section on screen. It may be one the navbar hides: then nothing is lit.
   final String selected;
   final ValueChanged<String> onSelect;
   final ValueChanged<bool> onOpenChanged;
@@ -705,7 +632,6 @@ class _SideRailState extends State<SideRail> {
     widget.onOpenChanged(v);
   }
 
-  /// Open under the mouse, or while a D-pad's focus is in it.
   void _sync() {
     if (!mounted) return;
     _setOpen(_hovered || ((widget.region?.hasFocus ?? false) && InputModeTracker.currentMode == InputMode.keyboard));
@@ -732,7 +658,6 @@ class _SideRailState extends State<SideRail> {
     super.dispose();
   }
 
-  // VyseTV's own look (Settings > Appearance > Style); Material 3's, or the TV look's, in _m3
   @override
   Widget build(BuildContext context) => classicLook ? _vyse(context) : _m3(context);
 
@@ -814,7 +739,6 @@ class _SideRailState extends State<SideRail> {
               child: SingleChildScrollView(
                 physics: const ClampingScrollPhysics(),
                 child: Stack(children: [
-                  // Soft lit capsule that glides behind the selected item.
                   if (at >= 0)
                   AnimatedPositioned(
                     duration: const Duration(milliseconds: 380),
@@ -862,7 +786,6 @@ class _RailBrand extends StatelessWidget {
   const _RailBrand({required this.open});
   final bool open;
 
-  /// The circle's size: TV M3's drawer header is smaller than the desktop rail's.
   static double get _mark => tvLook ? 28 : 34;
 
   @override
@@ -899,8 +822,6 @@ class _RailItem extends StatelessWidget {
   final VoidCallback onTap;
   final FocusNode? focusNode;
 
-  // the ring sits where the lit capsule of the selected entry sits
-  // VyseTV's own look (Settings > Appearance > Style); Material 3's, or the TV look's, in _newLook
   @override
   Widget build(BuildContext context) => classicLook ? _vyse(context) : _newLook(context);
 
@@ -965,9 +886,6 @@ class _RailItem extends StatelessWidget {
         },
       );
 
-  /// Phone and PC: M3's `NavigationRail`. The selected section's icon sits in a 56 x 32 pill;
-  /// opened (under the mouse, or with focus in it) the rail is extended and the pill takes the
-  /// label in as well.
   Widget _m3(BuildContext context) {
     final s = Theme.of(context).colorScheme;
     final pill = (height - 8).clamp(32.0, 56.0);
@@ -1023,7 +941,6 @@ class _RailProfile extends StatelessWidget {
   final VoidCallback onTap;
   final FocusNode? focusNode;
 
-  // VyseTV's own look (Settings > Appearance > Style); Material 3's, or the TV look's, in _m3
   @override
   Widget build(BuildContext context) => classicLook ? _vyse(context) : _m3(context);
 
@@ -1098,8 +1015,6 @@ class _RailProfile extends StatelessWidget {
       );
 }
 
-/// D-pad only: the way to the mini player, while it is up. It floats over every page and never
-/// takes focus by itself; this entry is how a remote gets to it. A mouse just clicks them, so it never sees this.
 class _RailFloating extends StatelessWidget {
   const _RailFloating({required this.open});
   final bool open;
@@ -1182,33 +1097,21 @@ class Avatar extends StatelessWidget {
       );
 }
 
-// ───────────────────────── Phone: flush bottom bar ─────────────────────────
-
-// Not a section: always the last thing in the bar, whatever the navbar hides.
 const _profileItem = NavItem('profile', 'Profile', Icons.person_outline_rounded, Icons.person_rounded);
 
-// The way to the sections the bar has no room for (M3: three to five destinations).
 const _moreItem = NavItem('more', 'More', Icons.more_horiz_rounded, Icons.more_horiz_rounded);
 
-/// Phone: M3's NavigationBar. The first sections (in the order set in Settings → Appearance), More for
-/// the rest, and Profile.
 class BottomBar extends StatefulWidget {
   const BottomBar({super.key, required this.items, required this.selected, required this.onSelect, required this.onProfile, this.focusNodeFor});
 
-  /// The focus node for an entry (a section id, 'more' or 'profile').
   final FocusNode Function(String id)? focusNodeFor;
 
-  /// The sections to show, in order (Settings → Appearance → Navigation).
   final List<NavItem> items;
 
-  /// The id of the section on screen. It may be one the navbar hides: then nothing is lit.
   final String selected;
   final ValueChanged<String> onSelect;
   final VoidCallback onProfile;
 
-  /// With More (Settings > Appearance > Navigation > Phone navbar): how many destinations the
-  /// bar holds, Profile included (Material 3's NavigationBar takes three to five). More sections
-  /// than fit go behind More.
   static const most = 5;
 
   @override
@@ -1216,12 +1119,9 @@ class BottomBar extends StatefulWidget {
 }
 
 class _BottomBarState extends State<BottomBar> {
-  // ── the sliding bar: every section, in a bar that slides sideways ──
-
   static const _itemW = 74.0;
   final _scroll = ScrollController();
 
-  /// Where the section on screen sits in the bar, -1 when the bar doesn't have it.
   static int _place(BottomBar w) => w.items.indexWhere((s) => s.id == w.selected);
 
   bool get _sliding => AppSettings.phoneNav.value != 'more';
@@ -1236,7 +1136,6 @@ class _BottomBarState extends State<BottomBar> {
   @override
   void didUpdateWidget(BottomBar old) {
     super.didUpdateWidget(old);
-    // another tab, or the same one moved by a reorder
     if (_place(old) != _place(widget)) WidgetsBinding.instance.addPostFrameCallback((_) => _reveal());
   }
 
@@ -1265,9 +1164,6 @@ class _BottomBarState extends State<BottomBar> {
     }
   }
 
-  // ── with More: the first sections, and the rest in a sheet ──
-
-  /// The sections in the bar itself; the rest are behind More.
   List<NavItem> get _shown {
     final all = widget.items;
     return all.length <= BottomBar.most - 1 ? all : all.take(BottomBar.most - 2).toList();
@@ -1291,7 +1187,6 @@ class _BottomBarState extends State<BottomBar> {
                 child: _BottomItem(
                   item: item,
                   active: widget.selected == item.id,
-                  // with a D-pad the sheet opens on the section on screen, or the first
                   autofocusFallback: widget.selected == item.id || (i == 0 && !more.any((m) => m.id == widget.selected)),
                   onTap: () {
                     Navigator.of(sheet).pop();
@@ -1345,7 +1240,6 @@ class _BottomBarState extends State<BottomBar> {
     final bottom = MediaQuery.paddingOf(context).bottom;
     final shown = _shown;
     final more = _more;
-    // Material 3's NavigationBar: 80 dp on surfaceContainer, the destinations sharing its width
     return Container(
       padding: EdgeInsets.only(bottom: bottom),
       color: Theme.of(context).colorScheme.surfaceContainer.withValues(alpha: lightEffects ? 1 : .9),
@@ -1372,8 +1266,6 @@ class _BottomBarState extends State<BottomBar> {
   }
 }
 
-/// A section in the sliding bar: its icon and name, a short line of the accent over the one on
-/// screen.
 class _SlideItem extends StatelessWidget {
   const _SlideItem({required this.item, required this.active, required this.onTap, this.focusNode});
   final NavItem item;
@@ -1422,8 +1314,6 @@ class _BottomItem extends StatelessWidget {
   final FocusNode? focusNode;
   final bool autofocusFallback;
 
-  // M3's NavigationBar destination: the icon in a 64 x 32 pill (filled when it is the section on
-  // screen), the label under it
   @override
   Widget build(BuildContext context) {
     final s = Theme.of(context).colorScheme;
@@ -1463,12 +1353,6 @@ class _BottomItem extends StatelessWidget {
   }
 }
 
-// ───────────────────────── Desktop window chrome ─────────────────────────
-
-/// The window's bar: a strip to drag the window by and, on Windows and Linux, its buttons. A page
-/// that places one itself (the shell and the players) owns its route's bar from then
-/// on, shown or not (a player in full screen); every other page over the whole window gets
-/// [WindowBarLayer]'s.
 class WindowBar extends StatefulWidget {
   const WindowBar({super.key}) : _layer = false;
   const WindowBar._layer() : _layer = true;
@@ -1516,18 +1400,12 @@ class _WindowBarState extends State<WindowBar> {
       );
 }
 
-/// Over the app's pages on Windows and Linux (never a Mac): the window's bar for the page on top when that page has
-/// none of its own (2026-12-11, the user: "why do some pages not have a title bar": Sources,
-/// Profiles and others pushed over the whole window had no way to move, shrink or close it).
-/// Not in full screen, and not over a dialog's page that has its own.
 class WindowBarLayer extends StatefulWidget {
   const WindowBarLayer({super.key, required this.child});
   final Widget child;
 
-  /// On the app's navigator: the pages in it, the top one last (dialogs, sheets and menus left out).
   static final pages = _WindowPages();
 
-  /// The pages that place their own [WindowBar].
   static final _owners = <Route<dynamic>>{};
 
   static void _own(Route<dynamic>? route) {
@@ -1610,14 +1488,11 @@ class _WindowBarLayerState extends State<WindowBarLayer> {
 
   @override
   Widget build(BuildContext context) {
-    // (a Mac: its own title bar and traffic lights, as they were)
     if (!hasCustomWindowButtons) return widget.child;
     final top = WindowBarLayer.pages.top;
     final show = top != null && !WindowBarLayer._owners.contains(top) && !windowFullScreen.value;
     return Stack(fit: StackFit.expand, children: [
       widget.child,
-      // (for the mouse: a remote's focus stays in the page's own route, and those pages had no
-      // bar to reach before either)
       if (show) const Positioned(top: 0, left: 0, right: 0, child: ExcludeFocus(child: WindowBar._layer())),
     ]);
   }
@@ -1643,8 +1518,6 @@ class _WinButton extends StatelessWidget {
         ),
       );
 }
-
-// ───────────────────────── Placeholder for the pages we haven't built ─────────────────────────
 
 class _PlaceholderPage extends StatelessWidget {
   const _PlaceholderPage({required this.item});

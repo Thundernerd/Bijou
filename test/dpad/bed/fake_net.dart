@@ -1,5 +1,3 @@
-// The test bed's network: every HTTP request the app makes in a test is answered from here, and
-// every poster and backdrop is a small picture made on the spot. Nothing leaves the machine.
 // ignore_for_file: depend_on_referenced_packages
 import 'dart:async';
 import 'dart:convert';
@@ -9,7 +7,6 @@ import 'dart:typed_data';
 import 'package:file/memory.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 
-/// What a fake answer is made of.
 class FakeReply {
   const FakeReply(this.status, this.body, {this.type = 'application/json; charset=utf-8', this.ranged = false});
   FakeReply.json(Object data, {int status = 200}) : this(status, utf8.encode(jsonEncode(data)));
@@ -19,15 +16,11 @@ class FakeReply {
   final List<int> body;
   final String type;
 
-  /// A file a request can ask part of ("Range: bytes=…"), as a video host answers: 206 and the
-  /// part asked for.
   final bool ranged;
 }
 
-/// Decides the answer for one request. Return null for "no such page" (a 404).
 typedef FakeRoute = FakeReply? Function(String method, Uri uri);
 
-/// Installed as [HttpOverrides.global]: every `HttpClient` the app makes is a [_Client].
 class FakeHttp extends HttpOverrides {
   FakeHttp(this.route);
 
@@ -37,14 +30,10 @@ class FakeHttp extends HttpOverrides {
   /// own clock, so the test decides when it arrives. Null or zero: at once.
   Duration Function(Uri uri)? delay;
 
-  /// Every request seen, oldest first ("GET https://…").
   final seen = <String>[];
 
-  /// Requests nothing answered.
   final missed = <String>[];
 
-  /// The headers the latest request to each address went out with, by "GET https://…" (names in
-  /// lower case). There before the route is asked, so a route can answer by a cookie.
   final sent = <String, Map<String, String>>{};
 
   @override
@@ -82,7 +71,6 @@ class _Client implements HttpClient {
   @override
   void close({bool force = false}) {}
 
-  // timeouts, proxies, the connection factory: accepted and ignored
   @override
   dynamic noSuchMethod(Invocation invocation) => null;
 }
@@ -210,17 +198,12 @@ class _Response extends Stream<List<int>> implements HttpClientResponse {
   dynamic noSuchMethod(Invocation invocation) => null;
 }
 
-// ───────────────────────── Pictures ─────────────────────────
-
-/// A small PNG that fades from one colour to another, both picked from [seed]: a stand-in for a
-/// poster or a backdrop. Stretched over a card it reads as a soft gradient, different per title.
 Uint8List fakePicture(String seed, {int width = 12, int height = 12}) {
   var h = 0x811c9dc5;
   for (final c in seed.codeUnits) {
     h = ((h ^ c) * 0x01000193) & 0xffffffff;
   }
   List<int> colour(int hue, double light) {
-    // hue 0..359 on a muted wheel
     double ch(int n) {
       final k = (n + hue / 30) % 12;
       final a = .45 * (light < .5 ? light : 1 - light);
@@ -277,14 +260,12 @@ int _crc(List<int> bytes) {
   return c ^ 0xffffffff;
 }
 
-/// Stands in for cached_network_image's cache: each address gets a [fakePicture], held in
-/// memory. No disk, no network, no timers, and nothing that waits: a picture made during one
-/// test is handed to the next as a finished value, never as a Future from the earlier test.
+/// Pictures are finished values, never Futures: one made in an earlier test must not be awaited in
+/// the next.
 class FakeImages implements BaseCacheManager {
   final _files = MemoryFileSystem();
   final _made = <String, FileInfo>{};
 
-  /// Every picture asked for.
   final seen = <String>{};
 
   FileInfo _picture(String url) {

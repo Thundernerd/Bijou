@@ -55,7 +55,6 @@ class AboutTab extends StatelessWidget {
                 ),
               ),
               CatalogueRow(SettingsCatalogue.updateAuto),
-              // (only where there is a server to count: a build of someone else's has none)
               if (UsageCount.available)
                 SettingsRow(
                   title: 'Count this device',

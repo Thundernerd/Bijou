@@ -20,16 +20,9 @@ import '../dpad/input_mode_tracker.dart';
 import 'm3.dart';
 import 'tv.dart' show TvButton;
 
-/// Extra HTTP headers required by hotlink-protected media/image hosts.
 Map<String, String>? netImageHeaders(String u) => learnedHotlinkHeaders(u);
 
-/// Hover + press state for any tappable surface, with a pointer cursor.
-///
-/// It is also what a D-pad lands on: every enabled Pressable is a focus stop. In D-pad mode
-/// (a remote, a controller, the keyboard's arrows) the focused one wears the app's ring, OK
-/// does what a tap does, and [builder] is told it is hovered, so whatever a control shows
-/// under the mouse it shows under focus too. With a mouse or a finger in charge none of this
-/// is seen or does anything.
+/// A tappable surface that is also a D-pad focus stop: the focused one wears the ring, OK taps, and [builder] sees focus as hover.
 class Pressable extends StatefulWidget {
   const Pressable({
     super.key,
@@ -55,49 +48,32 @@ class Pressable extends StatefulWidget {
   final VoidCallback? onTap;
   final String? tooltip;
 
-  /// What holding OK, or the Menu key, does: give it whatever a long press or a right click on
-  /// this control does. Keys only; pointer gestures stay with whoever handles them now.
   final VoidCallback? onLongPress;
 
-  /// To move focus here from code. Left alone, the Pressable keeps its own.
   final FocusNode? focusNode;
 
-  /// Take focus when first shown, if nothing else has it.
   final bool autofocus;
 
-  /// Where a D-pad lands when the page opens and nothing on it has [autofocus]: the selected
-  /// tab of a tab strip, whose content may name a better place.
   final bool autofocusFallback;
 
-  /// Where a D-pad lands when it comes into this control's row from across it (the showing tab
-  /// of a strip of tabs), on a page that starts somewhere else. Needs a DpadRail round the row.
   final bool railEntry;
 
-  /// False for something a D-pad should pass over (a decoration that happens to take taps, a
-  /// button that is on screen but hidden). With no [onTap] it is passed over anyway.
   final bool focusable;
 
-  /// The ring's corner radius. Left out, the ring takes the shape of what [builder] draws
-  /// (a pill, a circle, a card).
   final double? focusRadius;
 
-  /// How much the control grows while focused (1 = not at all; cards use about 1.03). Paint
-  /// only: nothing around it moves.
+  /// Paint-only growth while focused (1 = none; cards use about 1.03).
   final double focusScale;
 
-  /// How far inside the control's edges the ring sits; negative draws it outside, for a
-  /// control with no room of its own (a text link).
+  /// How far inside the control's edges the ring sits; negative draws it outside.
   final EdgeInsets focusInset;
 
-  /// The soft glow around the ring.
   final bool focusGlow;
 
-  /// The ring's colour (transparent: no ring, for a control whose colour shows its focus) and
-  /// width. Null: the theme's.
+  /// Transparent: no ring, for a control whose colour shows its focus. Null: the theme's.
   final Color? focusColor;
   final double? focusBorderWidth;
 
-  /// Told when focus arrives or leaves (whether or not a D-pad is in charge).
   final ValueChanged<bool>? onFocusChange;
 
   @override
@@ -116,7 +92,6 @@ class _PressableState extends State<Pressable> {
     super.dispose();
   }
 
-  /// OK was pressed: the pressed look for a moment, as under a finger, then the tap.
   void _select() {
     _keyPress?.cancel();
     setState(() => _pressed = true);
@@ -128,7 +103,6 @@ class _PressableState extends State<Pressable> {
 
   @override
   Widget build(BuildContext context) {
-    // focus only shows, and only counts as hover, while a D-pad is in charge
     final keys = InputModeTracker.isKeyboardMode(context);
     final focusShown = _focused && keys;
     Widget child = FocusableWrapper(
@@ -165,9 +139,8 @@ class _PressableState extends State<Pressable> {
           onTapUp: (_) => setState(() => _pressed = false),
           onTapCancel: () => setState(() => _pressed = false),
           onTap: widget.onTap,
-          // While a D-pad is in charge a pointer lights nothing up. A mouse parked on the
-          // screen (a remote with a touchpad, an air mouse) left the card under it lit, beside
-          // the one the remote was really on: "a white border ... like a shadow".
+          // While a D-pad is in charge a pointer lights nothing up: a parked air mouse or touchpad left the
+          // card under it lit beside the one the remote was on.
           child: widget.builder(context, keys ? focusShown : _hovered, _pressed),
         ),
       ),
@@ -177,8 +150,6 @@ class _PressableState extends State<Pressable> {
   }
 }
 
-/// Every placeholder button lands here until the real screen exists.
-/// VyseTV's Discord, opened in the browser (About in Settings, and the foot of Home).
 const discordInvite = 'https://discord.gg/4y9bnav8hx';
 
 Future<void> openDiscord(BuildContext context) async {
@@ -199,13 +170,10 @@ void comingSoon(BuildContext context, String what) => showToast(
       ),
     );
 
-/// Puts the on-screen keyboard away. A text box takes it as its "tapped outside" handler, so
-/// touching anything that isn't the box closes the keyboard (an iPhone has no key or gesture of
-/// its own for that).
+/// Puts the on-screen keyboard away; a text box's "tapped outside" handler (an iPhone has no key or
+/// gesture of its own for that).
 void dismissKeyboard([PointerDownEvent? _]) => FocusManager.instance.primaryFocus?.unfocus();
 
-/// [onTap]: the toast can be pressed, and stays up longer for it.
-/// [stay]: how long it stays up, for one with more to read than a few words.
 void showToast(BuildContext context, Widget message, {IconData icon = Icons.auto_awesome_rounded, VoidCallback? onTap, Duration? stay}) {
   // A snack bar is drawn by the page's Scaffold, and only the main pages have one: from the
   // player or a dialog it would come up underneath, unseen. There the toast goes
@@ -263,8 +231,6 @@ void showToast(BuildContext context, Widget message, {IconData icon = Icons.auto
 OverlayEntry? _toastEntry;
 Timer? _toastTimer;
 
-/// The toast for places without a Scaffold (see [showToast]): a pill at the top of the window,
-/// over the player and anything else. One at a time; a new one replaces the last.
 void _toastAbove(OverlayState overlay, Widget message, {required IconData icon, VoidCallback? onTap, Duration? stay}) {
   void clear() {
     _toastTimer?.cancel();
@@ -335,7 +301,6 @@ void _toastAbove(OverlayState overlay, Widget message, {required IconData icon, 
   });
 }
 
-/// Frosted panel used by the rail, bottom bar and floating controls.
 class Glass extends StatelessWidget {
   const Glass({
     super.key,
@@ -355,8 +320,7 @@ class Glass extends StatelessWidget {
   final double blur;
   final Color? borderColor;
 
-  /// The no-blur look (as on Android). For panels over the video: the player draws it on a
-  /// native surface behind Flutter, where a BackdropFilter can't see it.
+  /// No blur: over video, which is a native surface behind Flutter that a BackdropFilter can't see.
   final bool solid;
 
   @override
@@ -367,7 +331,6 @@ class Glass extends StatelessWidget {
       padding: padding,
       decoration: BoxDecoration(
         borderRadius: r,
-        // without the blur behind it, a denser tint keeps text just as readable
         color: VyseColors.surface.withValues(alpha: light ? (opacity + .35).clamp(0, .96) : opacity),
         border: Border.all(color: borderColor ?? VyseColors.stroke),
       ),
@@ -381,15 +344,11 @@ class Glass extends StatelessWidget {
   }
 }
 
-/// Android: skip live background blurs. Re-blurring everything behind a panel on every frame is
-/// cheap on a desktop GPU but one of the costliest things a phone does while scrolling.
+/// Android: no live background blurs; re-blurring behind a panel every frame is costly on a phone.
 final bool lightEffects = !kIsWeb && (defaultTargetPlatform == TargetPlatform.android || LinuxTv.isTv); // (an LG or a Samsung TV's chip is a phone's too)
 
-/// A gradient of the page's colour over a picture, from one edge, clear from its last stop on.
-///
-/// It is laid only as far as it reaches. A gradient over the whole picture is the whole picture
-/// blended again for every frame, and most of it blends nothing: the pixels are the same, there
-/// are just fewer of them.
+/// A gradient of the page's colour over a picture, laid only as far as it reaches: a gradient over
+/// the whole picture re-blends all of it every frame.
 class Scrim extends StatelessWidget {
   const Scrim.left({super.key, required this.alphas, required this.stops, this.color})
     : _from = Alignment.centerLeft,
@@ -401,14 +360,10 @@ class Scrim extends StatelessWidget {
     : _from = Alignment.topCenter,
       _to = Alignment.bottomCenter;
 
-  /// How much of [color] at each of [stops]; the last is 0.
   final List<double> alphas;
 
-  /// Where each of [alphas] sits, as a fraction of the whole box from the scrim's edge. The
-  /// last one is how far the scrim reaches.
   final List<double> stops;
 
-  /// The page's colour unless given.
   final Color? color;
   final Alignment _from, _to;
 
@@ -421,7 +376,6 @@ class Scrim extends StatelessWidget {
       alignment: _from,
       widthFactor: across ? reach : null,
       heightFactor: across ? null : reach,
-      // (on a TV from a strip of itself made once, not a gradient shader every frame)
       child: GradientBox(
         gradient: LinearGradient(
           begin: _from,
@@ -434,29 +388,19 @@ class Scrim extends StatelessWidget {
   }
 }
 
-/// A picture as a soft wash of its colours behind a page: what a heavy blur of it looks like.
-///
-/// A real blur (ImageFiltered) draws the picture into an off-screen buffer and blurs that again
-/// for every frame the page draws, which a desktop doesn't notice and a TV box cannot afford.
-/// This decodes the picture a few dozen pixels wide and lets the stretch do the blurring: one
-/// draw, and a picture in memory a thousand times smaller. For the lean interface
-/// (core/lean.dart).
+/// A picture as a soft wash of its colours: decoded a few dozen pixels wide and stretched, instead of
+/// a real ImageFiltered blur that redraws off-screen every frame (too costly on a TV box).
 class ArtWash extends StatelessWidget {
   const ArtWash({super.key, required this.url, this.sigma = 40, this.filter, this.alignment = Alignment.center});
   final String? url;
 
-  /// The blur this stands in for: a heavier one is decoded smaller.
   final double sigma;
 
-  /// Painted with the picture, in the same draw: a dim, a tint.
   final ColorFilter? filter;
   final Alignment alignment;
 
-  /// [color] laid over the picture, as a filter for [filter]: what a see-through box of that
-  /// colour over it comes to (and, over a page of that colour, the picture at 1 - alpha).
   static ColorFilter veil(Color color) => ColorFilter.mode(color, BlendMode.srcOver);
 
-  /// The colour matrix [m] (as for ColorFilter.matrix) and then a veil of [color], as one filter.
   static ColorFilter matrixThenVeil(List<double> m, Color color) {
     final a = color.a, k = 1 - a;
     final add = [color.r, color.g, color.b];
@@ -488,17 +432,8 @@ class ArtWash extends StatelessWidget {
   }
 }
 
-/// The dim over a backdrop picture, as one colour to paint the picture with (its colour
-/// filter): [base] with the page at its top.
-///
-/// Lean (a TV, core/lean.dart): it also deepens as [scroll] moves down, where the page used to
-/// lay a see-through box over the whole screen: that box was the whole screen blended again
-/// for every frame the page stood scrolled, which on a TV is most of the time. (Veils of one
-/// colour come to the same picture in any order, so nothing looks different.) It deepens in
-/// steps too small to see, so the picture is built again a few dozen times over the first
-/// stretch of a scroll and not for every pixel of it.
-///
-/// Elsewhere it stays at [base] and the page lays its box as before.
+/// The dim over a backdrop picture, as a colour filter. Lean (a TV): it also deepens with [scroll], in
+/// steps too small to see, replacing a full-screen see-through box that re-blended every frame.
 class ScrollVeil extends StatefulWidget {
   const ScrollVeil({super.key, required this.scroll, required this.base, required this.builder});
   final ScrollController scroll;
@@ -554,10 +489,8 @@ class _ScrollVeilState extends State<ScrollVeil> {
   }
 }
 
-/// A scrolling list that melts away at its ends rather than being cut, through [shader].
-///
-/// The melt is an off-screen copy of the whole list, drawn again for every frame. Lean (a TV,
-/// core/lean.dart): the list alone, cut at its edge.
+/// A scrolling list that melts away at its ends ([shader]). Lean (a TV): cut at its edge, as the melt
+/// is an off-screen copy of the whole list every frame.
 class EdgeFade extends StatelessWidget {
   const EdgeFade({super.key, required this.shader, required this.child});
   final ShaderCallback shader;
@@ -599,14 +532,12 @@ class VyseWordmark extends StatelessWidget {
       );
 }
 
-/// Fades and lifts its child in once, after [delay]. Used for staggered row entrances.
 class FadeSlideIn extends StatefulWidget {
   const FadeSlideIn({super.key, required this.child, this.delay = Duration.zero, this.offset = 18, this.dx = 0});
   final Widget child;
   final Duration delay;
   final double offset;
 
-  /// Horizontal travel, for panels that slide in from the side.
   final double dx;
 
   @override
@@ -652,7 +583,6 @@ class _FadeSlideInState extends State<FadeSlideIn> with SingleTickerProviderStat
       );
 }
 
-/// Moving sheen over skeleton blocks while rows load.
 class Shimmer extends StatefulWidget {
   const Shimmer({super.key, required this.child});
   final Widget child;
@@ -722,7 +652,6 @@ class SkeletonBox extends StatelessWidget {
       );
 }
 
-/// Small round icon button on glass, used in the hero and top bar.
 class GlassIconButton extends StatelessWidget {
   const GlassIconButton({super.key, required this.icon, required this.label, this.onTap, this.size = 44});
   final IconData icon;
@@ -752,7 +681,6 @@ class GlassIconButton extends StatelessWidget {
       );
 }
 
-/// Pill button: solid white for primary, glass for secondary.
 class PillButton extends StatelessWidget {
   const PillButton({
     super.key,
@@ -768,15 +696,11 @@ class PillButton extends StatelessWidget {
   final IconData icon;
   final bool primary;
 
-  /// VyseTV's own look: a primary pill in this colour instead of white.
   final Color? accent;
 
-  /// As wide as it is given (phone and PC).
   final bool expand;
   final VoidCallback? onTap;
 
-  // filled for the main one; outlined (TV) or tonal (phone and PC) for the rest
-  // VyseTV's own look (Settings > Appearance > Style); Material 3's, or the TV look's, in _m3
   @override
   Widget build(BuildContext context) => classicLook ? _vyse(context) : _m3(context);
 

@@ -41,14 +41,13 @@ class ExoPlayerPlugin :
   private fun runOnMain(block: () -> Unit) = channels.runOnMain(block)
   private var playerCore: ExoPlayerCore? = null
 
-  // The Dart instanceId that created the current core. A `dispose` carrying a
-  // different token lost the ownership race to a successor and must not tear
-  // down that successor's session; it is acknowledged without touching it.
+  // The Dart instanceId that created the current core: a `dispose` with another token lost the
+  // ownership race and must not tear down its successor.
   private var coreInstanceId: Long? = null
-  private var mpvCore: MpvPlayerCore? = null // MPV fallback player
+  private var mpvCore: MpvPlayerCore? = null
   private var usingMpvFallback: Boolean = false
 
-  /** VyseTV: may a video ExoPlayer can't play be handed to MPV? Said by Flutter after each initialize. */
+  /** Whether Flutter allows handing unplayable videos to MPV; set after each initialize. */
   @Volatile
   private var allowMpvFallback: Boolean = true
   private var fallbackInProgress: Boolean = false
@@ -56,13 +55,10 @@ class ExoPlayerPlugin :
   private var activity: Activity? = null
   private var activityBinding: ActivityPluginBinding? = null
 
-  /** Whichever core currently owns the surface; both expose [SurfacePlayerCore] identically. */
   private val activeSurfaceCore: SurfacePlayerCore?
     get() = if (usingMpvFallback) mpvCore else playerCore
 
-  // Every Dart observeProperty registration, kept so an ExoPlayer→MPV
-  // fallback can re-observe exactly what Dart asked for instead of
-  // maintaining a parallel hard-coded list.
+  // Every Dart observeProperty registration, re-observed on the fallback MPV core.
   private data class ObservedProperty(val id: Int, val format: String)
   private class MediaOpenRequest(
     val mediaGeneration: Int,
@@ -71,10 +67,8 @@ class ExoPlayerPlugin :
     val startPositionMs: Long,
     val hasStartPosition: Boolean,
     /**
-     * Whether to start playing once open. Mutable because a play or pause arriving while this
-     * request is queued behind a backend handover has no player to reach — the outgoing core is
-     * being disposed and the replacement does not exist yet — so the latest intent is recorded here
-     * instead. Without that, a pause the caller was told succeeded is silently undone by the open.
+     * Mutable: a play/pause arriving while this request waits behind a backend handover has no player
+     * to reach, so the latest intent is recorded here or the open would undo it.
      */
     var autoPlay: Boolean,
     val isLive: Boolean,
@@ -138,11 +132,8 @@ class ExoPlayerPlugin :
   }
   private var debugLoggingEnabled: Boolean = false
 
-  // mpv properties set while ExoPlayer is active (including before
-  // initialize — Dart queues its startup properties first), replayed into a
-  // fallback MPV core. Keyed by property name (last write wins) and cleared
-  // only at real session boundaries so settings can be replayed if a
-  // superseded load requires a fresh MPV core.
+  // mpv properties set while ExoPlayer is active (Dart queues startup ones before initialize),
+  // replayed into a fallback MPV core. Cleared only at real session boundaries.
   private val pendingMpvProperties = LinkedHashMap<String, String>()
 
   // Audio passthrough is a request, not a queued mpv property: mpv force-passthroughs
@@ -156,8 +147,6 @@ class ExoPlayerPlugin :
   // last configured value or it loses the fork's P7/P5 handling entirely.
   private var dvConversionMode = "auto"
   private var currentExternalSubtitles: List<Map<String, Any?>>? = null
-
-  // FlutterPlugin
 
   override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
     channels.attach(binding)
@@ -223,8 +212,6 @@ class ExoPlayerPlugin :
     fallbackCore?.dispose(preserveDisplayMode = true)
   }
 
-  // ActivityAware
-
   override fun onAttachedToActivity(binding: ActivityPluginBinding) {
     activity = binding.activity
     activityBinding = binding
@@ -243,14 +230,11 @@ class ExoPlayerPlugin :
   }
 
   override fun onDetachedFromActivityForConfigChanges() {
-    // Upstream's activity owns a self-created engine which is destroyed with the old
-    // Activity. There is no cached-engine transfer contract, so retaining an
-    // Activity-bound core here would orphan its views and native resources.
+    // Upstream's engine dies with its Activity and there is no cached-engine transfer, so retaining
+    // an Activity-bound core would orphan its views and native resources.
     teardownSession(clearActivity = true)
     Log.d(TAG, "Detached from activity for config changes")
   }
-
-  // EventChannel.StreamHandler
 
   override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
     channels.listen(events)
@@ -259,8 +243,6 @@ class ExoPlayerPlugin :
   override fun onCancel(arguments: Any?) {
     channels.cancel()
   }
-
-  // MethodChannel.MethodCallHandler
 
   override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
     when (call.method) {
@@ -295,12 +277,10 @@ class ExoPlayerPlugin :
         allowMpvFallback = call.argument<Boolean>("allow") ?: true
         result.success(null)
       }
-      // VyseTV: Settings > Playback > Video decoding (SoftwareVideo)
       "setVideoDecoding" -> {
         SoftwareVideo.mode = call.argument<String>("mode") ?: SoftwareVideo.AUTO
         result.success(null)
       }
-      // VyseTV: Settings > Playback > Network > Encrypted DNS, from the next video (EncryptedDns)
       "setEncryptedDns" -> {
         EncryptedDns.url = call.argument<String>("url") ?: ""
         result.success(null)
@@ -364,14 +344,12 @@ class ExoPlayerPlugin :
     val audioPassthroughEnabled = call.argument<Boolean>("audioPassthroughEnabled") ?: false
     val assVideoLatencyFrames = call.argument<Int>("assVideoLatencyFrames") ?: 0
     val subtitleRenderScale = call.argument<Double>("subtitleRenderScale")?.toFloat() ?: 1.0f
-    // ExoPlayer-only: mpv's read-ahead is owned by the mpv.conf editor, so there is no
-    // fallback replay for this one. Resolved in the core; unrecognised means Auto (#1816).
+    // ExoPlayer-only: mpv's read-ahead is owned by the mpv.conf editor, so there is no fallback replay.
     val bufferTier = call.argument<String>("bufferTier") ?: "auto"
     // Seed the request here rather than waiting for Dart's separate setAudioPassthrough
     // call, so a fallback raised before that arrives still derives audio-spdif correctly.
     audioPassthroughRequested = audioPassthroughEnabled
-    // Global libass overlay render scale — set before the player/handler is built below so the
-    // first frame-size apply already uses it.
+    // Set before the player/handler is built so the first frame-size apply already uses it.
     AssHandler.setRenderScale(subtitleRenderScale)
 
     currentActivity.runOnUiThread {
@@ -380,9 +358,8 @@ class ExoPlayerPlugin :
         return@runOnUiThread
       }
       ++sessionGeneration
-      // Do NOT clear pendingMpvProperties here: Dart queues its startup
-      // properties (sub-ass, subtitle fonts, ...) before initialize, and the
-      // fallback replay in setupMpvFallback needs them. Dispose/detach clear.
+      // Do NOT clear pendingMpvProperties here: Dart queues its startup properties before initialize
+      // and setupMpvFallback replays them. Dispose/detach clear.
 
       if (mpvCore != null || fallbackInProgress) {
         mpvCore?.dispose(preserveDisplayMode = true)
@@ -391,9 +368,8 @@ class ExoPlayerPlugin :
         fallbackInProgress = false
       }
 
-      // An initialize without an intervening dispose would otherwise orphan the previous core
-      // along with its ExoPlayer, audio sink, codecs and surface views — nothing else holds a
-      // reference, so they would never be released.
+      // An initialize without an intervening dispose would otherwise orphan the previous core and its
+      // ExoPlayer, audio sink, codecs and surface views.
       playerCore?.let { stale ->
         playerCore = null
         stale.dispose()
@@ -419,10 +395,8 @@ class ExoPlayerPlugin :
         if (core.setDebugDvConversionMode(dvConversionMode) != true) {
           Log.w(TAG, "Invalid DV conversion mode during initialize: $dvConversionMode")
         }
-        // Seed from this device's persisted calibration, falling back to the Dart perf-tier proxy.
         core.seedAssVideoLatencyFrames(assVideoLatencyFrames)
-        // VyseTV: the app sets `network-timeout` just before it opens a video, which on a
-        // player's first video is before this core exists
+        // The app sets `network-timeout` before the first video, i.e. before this core exists.
         core.setNetworkPatience(pendingMpvProperties["network-timeout"])
         core.setVisible(false)
 
@@ -461,10 +435,7 @@ class ExoPlayerPlugin :
     val autoPlay = call.argument<Boolean>("autoPlay") ?: true
     val isLive = call.argument<Boolean>("isLive") ?: false
     val externalSubtitles = call.argument<List<Map<String, Any?>>>("externalSubtitles")
-    // Server-reported frame rate for this item; -1 when the metadata did not carry one.
     val contentFrameRate = call.argument<Number>("contentFrameRate")?.toFloat() ?: -1f
-    // VyseTV: the app has a smaller quality of this video to go to, should its picture be too
-    // big for this device's decoder (ExoPlayerCore.stepDownInsteadOfFallback)
     val lowerQuality = call.argument<Boolean>("lowerQuality") ?: false
 
     if (uri == null) {
@@ -491,7 +462,7 @@ class ExoPlayerPlugin :
     )
     terminalEventGeneration = null
     currentExternalSubtitles = request.externalSubtitles
-    openedAtMs = SystemClock.elapsedRealtime() // VyseTV: a hand-over says how long after this it came
+    openedAtMs = SystemClock.elapsedRealtime()
 
     if (fallbackInProgress) {
       pendingOpen?.let(::completeSupersededOpen)
@@ -573,8 +544,7 @@ class ExoPlayerPlugin :
     options.add("secondary-sid=no")
     appendExternalSubtitleOptions(options, externalSubtitles)
     appendHttpHeaderOptions(options, headers)
-    // VyseTV: a stream through the app's relay: a piece that fails to open is asked again
-    // (FFmpeg's default is to skip it), as PlayerNative does for the mpv engine
+    // Relay streams: retry a segment that fails to open (FFmpeg skips it by default), as PlayerNative does for mpv.
     if (uri.startsWith("http://127.0.0.1:") && uri.contains("/hls/")) options.add("demuxer-lavf-o-append=seg_max_retry=3")
     val optionsStr = options.joinToString(",")
     core.command(arrayOf("loadfile", uri, "replace", "-1", optionsStr), onComplete)
@@ -927,9 +897,8 @@ class ExoPlayerPlugin :
   }
 
   private fun handlePause(result: MethodChannel.Result) {
-    // See handlePlay. This direction matters more: the caller is told the pause succeeded, and a
-    // queued open that still carried autoPlay would start playing anyway — on a car, that is
-    // playback after the vehicle said no.
+    // See handlePlay. Matters more here: the caller was told the pause succeeded, and a queued open
+    // still carrying autoPlay would start playing anyway.
     pendingOpen?.autoPlay = false
     if (usingMpvFallback) {
       handleFallbackMpvProperty("pause", "yes", result)
@@ -985,7 +954,7 @@ class ExoPlayerPlugin :
       return
     }
     activity?.runOnUiThread {
-      playerCore?.setVolume(volume / 100f) // Convert 0-100 to 0-1
+      playerCore?.setVolume(volume / 100f)
       result.success(null)
     } ?: result.success(null)
   }
@@ -1017,7 +986,7 @@ class ExoPlayerPlugin :
     }
 
     if (usingMpvFallback) {
-      // After fallback, track IDs come from mpv's track-list (already 1-indexed)
+      // After fallback, track IDs come from mpv's track-list (already 1-indexed).
       handleFallbackMpvProperty("aid", trackId, result)
       return
     }
@@ -1030,7 +999,6 @@ class ExoPlayerPlugin :
   private fun handleSelectSubtitleTrack(call: MethodCall, result: MethodChannel.Result) {
     val trackId = call.argument<String>("trackId")
 
-    // trackId can be null or "no" to disable subtitles
     if (usingMpvFallback) {
       handleFallbackMpvProperty("sid", trackId ?: "no", result)
       return
@@ -1156,7 +1124,6 @@ class ExoPlayerPlugin :
     val anchorToScreen = call.argument<Boolean>("anchorToScreen") ?: false
 
     if (usingMpvFallback) {
-      // MPV fallback handles styling via setProperty, no-op here
       result.success(null)
       return
     }
@@ -1171,9 +1138,7 @@ class ExoPlayerPlugin :
       result.error("INVALID_ARGS", "Missing 'mode'", null)
       return
     }
-    // The MPV-property side (panscan / sub-ass-force-margins / video-aspect-override)
-    // is driven from Dart via setProperty and routed through setMpvProperty, which
-    // already handles both the fallback and pendingMpvProperties cases.
+    // The MPV-property side is driven from Dart via setProperty → setMpvProperty.
     if (usingMpvFallback) {
       result.success(null)
       return
@@ -1302,18 +1267,14 @@ class ExoPlayerPlugin :
       return
     }
 
-    // Apply sync offsets to ExoPlayer when active
     when (name) {
       "audio-delay" -> playerCore?.setAudioDelay(value.toDoubleOrNull() ?: 0.0)
       "sub-delay" -> playerCore?.setSubtitleDelay(value.toDoubleOrNull() ?: 0.0)
-      // mpv semantics mirrored on the libass overlay: anchor non-positioned ASS
-      // events to the visible screen (Dart sets 'yes' for cover mode / zoom > 1)
+      // Dart sets 'yes' for cover mode / zoom > 1.
       "sub-ass-force-margins" -> playerCore?.setAssForceMargins(value == "yes")
       "force-seekable" -> playerCore?.setForceSeekable(value == "yes")
-      // VyseTV: the picture's shape the viewer forced (16:9, 4:3, 21:9), mpv's own way of saying it
       "video-aspect-override" -> playerCore?.setAspectOverride(value)
-      // VyseTV: how long the app has mpv wait for a link that sends nothing is how long ExoPlayer
-      // waits too (kept below with the rest, so a core started later is told as it starts)
+      // ExoPlayer waits as long as mpv would; kept below too, so a core started later gets it.
       "network-timeout" -> playerCore?.setNetworkPatience(value)
     }
 
@@ -1343,22 +1304,13 @@ class ExoPlayerPlugin :
     }
   }
 
-  /**
-   * Get playback stats from MPV when in fallback mode.
-   * Queries relevant MPV properties and returns them in a map format
-   * compatible with the performance overlay.
-   */
   private fun getMpvStats(): Map<String, Any?> = mpvCore?.getStats() ?: mapOf("playerType" to "mpv")
-
-  // PiP Mode handling
 
   fun onPipModeChanged(isInPipMode: Boolean) {
     activity?.runOnUiThread {
       activeSurfaceCore?.onPipModeChanged(isInPipMode)
     }
   }
-
-  // ExoPlayerDelegate
 
   override fun onPropertyChange(name: String, value: Any?) {
     val propId = observedProperties[name]?.id ?: return
@@ -1369,12 +1321,9 @@ class ExoPlayerPlugin :
     channels.emitEvent(name, data)
   }
 
-  // VyseTV: what the hand-over is for, sent with "backend-switched" (ExoPlayerCore.fallbackKind).
   private var fallbackKind: String = "error"
   private var fallbackReason: String = ""
 
-  // VyseTV: and for the app's report card: the same in full (ExoPlayerCore.fallbackDetail), how
-  // long after the open it came, and what Media3 knew of the video as it gave it up.
   private var fallbackDetail: String = ""
   private var fallbackAfterMs: Long = 0L
   private var fallbackStats: Map<String, Any?> = emptyMap()
@@ -1423,21 +1372,13 @@ class ExoPlayerPlugin :
   }
 
   /**
-   * Decode intent for a fallback mpv core, read from the `hwdec` value Dart
-   * already wrote for this session. It picks the core's initial vo chain
-   * ([MpvPlayerCore.initialVideoOutput]), so a software-decoding session must
-   * not inherit the hardware default: only gpu-next applies Dolby Vision RPU
-   * reshaping, and a session that asked for software decode is usually the
-   * one that needs it.
+   * Decode intent for a fallback mpv core, read from Dart's `hwdec`. A software-decoding session
+   * must not inherit the hardware vo default: only gpu-next applies Dolby Vision RPU reshaping, and
+   * those sessions usually need it.
    */
   private fun fallbackHardwareDecoding(): Boolean = pendingMpvProperties["hwdec"]?.let { it != "no" } ?: true
 
-  /**
-   * Configure a freshly initialized MPV fallback core: replay the properties
-   * and observers Dart registered against the ExoPlayer session, then resume
-   * the media at the handoff position. Runs in MpvPlayerCore.initialize's
-   * completion callback on the main thread.
-   */
+  /** Replays Dart's properties and observers into the fallback core and resumes at the handoff position. */
   private fun prepareMpvFallback(core: MpvPlayerCore) {
     val pendingProps = pendingMpvProperties.filterKeys { it != "audio-spdif" }.toList()
     val observedProps = observedProperties.toList()
@@ -1538,13 +1479,13 @@ class ExoPlayerPlugin :
       return true
     }
     if (!allowMpvFallback) {
-      // VyseTV: the hand-over to MPV is switched off: say it did not play (false), the player reports the error
+      // Returning false lets the player report the error.
       Log.i(TAG, "ExoPlayer cannot play this and the hand-over to MPV is off: $errorMessage")
       return false
     }
 
     val currentActivity = activity ?: return false
-    // VyseTV (read now: the core is disposed below)
+    // Read now: the core is disposed below.
     fallbackKind = playerCore?.fallbackKind ?: "error"
     fallbackReason = errorMessage
     fallbackDetail = playerCore?.fallbackDetail?.takeIf { it.isNotEmpty() } ?: errorMessage

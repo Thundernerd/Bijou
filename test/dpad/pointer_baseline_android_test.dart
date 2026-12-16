@@ -1,5 +1,3 @@
-// T6: nothing changes for mouse and touch. Every big page, as touch sees it on an Android phone and at a TV's size,
-// compared pixel for pixel with the picture taken before the D-pad work began.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

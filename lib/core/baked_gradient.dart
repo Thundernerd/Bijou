@@ -5,21 +5,14 @@ import 'package:flutter/widgets.dart';
 
 import 'platform/platform_detector.dart' show PlatformDetector;
 
-/// A box filled with [gradient]. On a TV it is painted from a picture of the gradient made once
-/// ([BakedGradient]); elsewhere it is the BoxDecoration it always was.
-///
-/// A gradient is a little arithmetic for every pixel it covers, on every frame (a radial one
-/// more, and the gradient is dithered too). A TV's graphics chip is a phone's from years back
-/// behind a screen of two million pixels, and Flutter on Android draws the whole screen again
-/// for every frame: upstream measured, on a Mali-G31 box, the two scrims over its spotlight at
-/// about 20 ms of a 27 ms frame, where a stretched picture costs about what a flat fill does.
-/// Home's hero has more than a screen of them.
+/// On a TV, painted from a cached picture: the gradient shaders cost about 20 ms of a 27 ms
+/// frame on a Mali-G31 box.
 class GradientBox extends StatelessWidget {
   const GradientBox({super.key, required this.gradient, this.shape = BoxShape.rectangle, this.child});
   final Gradient gradient;
 
-  /// As BoxDecoration has it. A circle filled with a gradient that is clear at its edge (a soft
-  /// glow) looks the same as its square, which is what the picture fills.
+  /// A circle whose gradient is clear at its edge looks the same as its square, which is what the
+  /// picture fills.
   final BoxShape shape;
   final Widget? child;
 
@@ -29,31 +22,17 @@ class GradientBox extends StatelessWidget {
       : DecoratedBox(decoration: BoxDecoration(gradient: gradient, shape: shape), child: child);
 }
 
-/// [gradient] painted, behind [child], from a picture of itself ([GradientBox]).
-///
-/// A gradient along one side (a scrim) becomes a strip 1024 pixels long and one wide, drawn
-/// stretched over the box: the same colours at every pixel, give or take one level, and the
-/// same strip for a box of any size. Any other gradient (a round glow) becomes a picture of at
-/// most 512 pixels on its longer side, in the box's shape, stretched with smoothing: a soft
-/// glow loses nothing by it. Gradients that repeat, are turned, or have a focal point keep the
-/// shader. (Measured against the shader at a TV's size: no pixel more than 2 levels of 255
-/// apart, most of them none or one, which is the shader's own dithering.)
-///
-/// The pictures are made by the graphics chip in the frame that first needs them (no waiting:
-/// the first frame already has them) and kept for the next boxes that want the same gradient.
+/// Side-to-side gradients become a 1024x1 strip, others a picture of at most 512 px; repeating,
+/// transformed or focal gradients keep the shader.
 class BakedGradient extends SingleChildRenderObjectWidget {
   const BakedGradient({super.key, required this.gradient, super.child});
   final Gradient gradient;
 
-  /// Whether gradients are painted from pictures: on a TV.
   static bool get on => debugOn ?? PlatformDetector.isTV();
 
-  /// Tests: stands in for [on].
   @visibleForTesting
   static bool? debugOn;
 
-  /// Whether [image] is one of the pictures (the tests' cost meter counts those as gradients
-  /// drawn from a picture, not as photos).
   @visibleForTesting
   static bool debugIsBaked(ui.Image image) => _Bakes.cache.values.any(image.isCloneOf);
 
@@ -105,8 +84,6 @@ class RenderBakedGradient extends RenderProxyBox {
   }
 }
 
-/// The pictures, the most recently used last. Strips are 4 KB; a glow's picture is at most
-/// 1 MB, and only the few on screen are wanted at a time.
 abstract final class _Bakes {
   static final cache = <_Key, ui.Image>{}; // (in the order used)
   static int _bytes = 0;
@@ -123,13 +100,13 @@ abstract final class _Bakes {
       try {
         image = _make(g, key.width, key.height, td);
       } catch (_) {
-        return null; // (the shader, then)
+        return null;
       }
       _bytes += key.bytes;
     }
     cache[key] = image;
     while (cache.length > 1 && (cache.length > _most || _bytes > _mostBytes)) {
-      // (a picture already drawn stays alive in what drew it: only this handle goes)
+      // Only drops this handle: a picture already drawn stays alive in what drew it.
       final oldest = cache.keys.first;
       cache.remove(oldest)!.dispose();
       _bytes -= oldest.bytes;
@@ -137,20 +114,18 @@ abstract final class _Bakes {
     return image;
   }
 
-  /// The picture's size, or null where the shader stays.
   static Size? _shape(Gradient g, Size box, TextDirection? td) {
     if (box.width < 1 || box.height < 1 || !box.isFinite) return null;
     if (g is LinearGradient) {
       if (g.tileMode != TileMode.clamp || g.transform != null) return null;
       final a = g.begin.resolve(td), b = g.end.resolve(td);
-      if (a.y == b.y) return const Size(_strip * 1.0, 1); // across
-      if (a.x == b.x) return const Size(1, _strip * 1.0); // up and down
+      if (a.y == b.y) return const Size(_strip * 1.0, 1);
+      if (a.x == b.x) return const Size(1, _strip * 1.0);
     } else if (g is RadialGradient) {
       if (g.tileMode != TileMode.clamp || g.transform != null || g.focal != null) return null;
     } else {
       return null;
     }
-    // (a glow, or a slanted gradient: the box's shape, smaller)
     final long = box.longestSide;
     final scale = long > _side ? _side / long : 1.0;
     return Size(

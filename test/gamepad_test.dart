@@ -1,8 +1,3 @@
-// Game controllers as the remote's keys (lib/dpad/gamepad.dart): the left stick's dead zone and
-// axis lock, each button's key, held buttons repeating and coming up, Android's own controller
-// keys, and the runners' messages, with this test playing the runners. The last two send the
-// keys into the app the way it does: a bare focus tree, then the D-pad kit as main.dart mounts
-// it. Timers run on the test's clock (testWidgets).
 import 'dart:ui' show KeyEventDeviceType;
 
 import 'package:flutter/material.dart';
@@ -36,7 +31,6 @@ void main() {
       expect(stick.held, GamepadButton.right);
       expect(stick.move(.3, 0), (GamepadButton.right, null));
       expect(stick.held, isNull);
-      // and up and down the same way, +y being up
       expect(stick.move(0, -.9), (null, GamepadButton.down));
       expect(stick.move(.1, -.2), (GamepadButton.down, null));
       expect(stick.move(-.1, .7), (null, GamepadButton.up));
@@ -45,13 +39,10 @@ void main() {
     test('the axis a push set off along is kept across the diagonal until the other clearly leads', () {
       final stick = GamepadStick();
       expect(stick.move(.7, .2), (null, GamepadButton.right));
-      // drifting past the diagonal: still right
       expect(stick.move(.65, .75), (null, null));
       expect(stick.move(.6, .85), (null, null));
       expect(stick.held, GamepadButton.right);
-      // the other axis half again as far out: it takes over, the first comes up as it goes down
       expect(stick.move(.5, .9), (GamepadButton.right, GamepadButton.up));
-      // and now up is the one kept
       expect(stick.move(.8, .7), (null, null));
       expect(stick.held, GamepadButton.up);
     });
@@ -158,7 +149,6 @@ void main() {
         (KeyUpEvent, LogicalKeyboardKey.arrowLeft),
         (KeyDownEvent, LogicalKeyboardKey.arrowRight),
       ]);
-      // the D-pad's left coming up later is no second release
       pad.press(GamepadButton.left, down: false);
       expect(sent, hasLength(3));
       pad.press(GamepadButton.right, down: false);
@@ -189,12 +179,10 @@ void main() {
       pad.handle('connected', 'Xbox controller');
       expect(pad.connected.value, 'Xbox controller');
       expect(pad.held, {GamepadButton.left}, reason: 'a second controller coming changes nothing held');
-      // the window went behind another: everything up, the stick back in the middle
       pad.handle('reset', null);
       expect(edges().last, (KeyUpEvent, LogicalKeyboardKey.arrowLeft));
       pad.handle('stick', {'x': -.9, 'y': 0});
       expect(edges().last, (KeyDownEvent, LogicalKeyboardKey.arrowLeft), reason: 'pressed afresh after the reset');
-      // the last controller went
       pad.handle('connected', null);
       expect(pad.connected.value, isNull);
       expect(pad.held, isEmpty);
@@ -202,7 +190,6 @@ void main() {
     });
 
     testWidgets('Android\'s own keys for Y, Start and the shoulders become the players\' keys', (t) async {
-      // (the physical key is Android's; only the logical one matters here)
       const physical = PhysicalKeyboardKey.gameButtonY;
       KeyEvent down(LogicalKeyboardKey key) => KeyDownEvent(physicalKey: physical, logicalKey: key, timeStamp: Duration.zero);
       KeyEvent repeat(LogicalKeyboardKey key) => KeyRepeatEvent(physicalKey: physical, logicalKey: key, timeStamp: Duration.zero);
@@ -222,7 +209,6 @@ void main() {
         (KeyDownEvent, LogicalKeyboardKey.mediaTrackNext),
         (KeyUpEvent, LogicalKeyboardKey.mediaTrackNext),
       ]);
-      // A, B and X are the kit's own keys already; a keyboard's keys are nothing to do with this
       expect(pad.nativeKey(down(LogicalKeyboardKey.gameButtonA)), isFalse);
       expect(pad.nativeKey(down(LogicalKeyboardKey.arrowUp)), isFalse);
       // a trigger Android sends both as a key and as motion is one press

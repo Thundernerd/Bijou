@@ -1,6 +1,3 @@
-// Watched and unwatched by hand (lib/data/playback/watch_progress.dart), and the rules for when
-// two copies meet: this device's and the account's, or a watch from Trakt or Simkl. Also what
-// the tracker outbox does with a mark and its undo (lib/data/trackers/outbox.dart).
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/data/catalog/tmdb.dart';
 import 'package:vyse_tv/data/playback/watch_progress.dart';
@@ -162,7 +159,7 @@ void main() {
     test('applyWatched puts them in History, newest first, and counts what changed', () {
       WatchProgress.markFilm(film, watched: true, at: at(0));
       final n = WatchProgress.applyWatched([
-        (media: film, items: {WatchProgress.film: at(50)}, runtime: null), // already watched: no change
+        (media: film, items: {WatchProgress.film: at(50)}, runtime: null),
         (media: show, items: {'S1E1': at(20)}, runtime: null),
       ]);
       expect(n, 1);

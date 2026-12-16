@@ -1,6 +1,3 @@
-// A show's page with its episodes split as one of TMDB's episode groups
-// (data/catalog/season_layouts.dart): its Seasons group by itself, another from the menu over the
-// list, and back to TMDB's own.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/core/platform/platform_detector.dart';
@@ -75,7 +72,6 @@ void main() {
       expect(find.text('2 seasons'), findsOneWidget);
       expect(using('Seasons'), findsOneWidget);
 
-      // (a remote walks the menu, which opens on the split in use; a finger taps it)
       if (OnScreens.current == Screens.tv) {
         await Bed.focus(t, menu);
         await Bed.ok(t);

@@ -1,21 +1,12 @@
 #!/usr/bin/env bash
-# Builds VyseTV's Samsung TV packages (.tpk), after tool/tizen/setup.sh.
-#
-# One package for each Tizen version Samsung's player plugin carries a library for, as its
-# README says to: 6.0 (2021 TVs), 6.5 (Tizen 6.5 to 9.0: 2022 to 2025 TVs) and 10.0 (2026 TVs).
-# Each is built in its own copy of the app (tool/tizen/stage.py), and looked inside
-# (tool/tizen/look_inside.py) before it is called built.
-#
-#   bash tool/tizen/build.sh [6.0] [6.5] [10.0]      (none named: all three)
-#
-# The packages land in build/tizen/, named VyseTV-<version>-tizen<api>.tpk.
+# Builds the Samsung TV .tpk packages after tool/tizen/setup.sh: bash tool/tizen/build.sh [6.0]
+# [6.5] [10.0] (none named: all three)
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 TOOLS="${VYSE_TIZEN_TOOLS:-$HOME/.cache/vysetv-tizen}"
 STAGES="${VYSE_TIZEN_STAGE:-$TOOLS/stage}"
 export PATH="$TOOLS/flutter-tizen/bin:$PATH:$HOME/tizen-studio/tools/ide/bin"
-# (setup.sh's signing profile)
 PROFILE="vysetv"
 PASSWORD="vysetv-ci"
 
@@ -25,7 +16,6 @@ version="$(sed -n 's/^version: *\([0-9][0-9.]*\).*/\1/p' "$REPO/pubspec.yaml" | 
 out="$REPO/build/tizen"
 mkdir -p "$out"
 
-# the TV's own libraries (the JavaScript engine, the torrent engine): one build for every package
 native="$TOOLS/native-libs"
 bash "$REPO/tool/tizen/native.sh" "$native"
 

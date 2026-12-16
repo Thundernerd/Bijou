@@ -1,6 +1,3 @@
-// The lean interface for TVs (lib/core/lean.dart): who gets it, its switch in Settings and on
-// the phone page, and the plain pieces that stand in for the heavier drawing. What it saves is
-// measured in tv_cost_test.dart.
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -137,8 +134,6 @@ void main() {
     expect(g.colors.last.a, 0);
   });
 
-  // lib/core/baked_gradient.dart: on a TV a gradient is drawn from a picture of itself made once
-  // (a strip for a scrim, a small picture for a glow), not by a gradient shader every frame
   testWidgets('on a TV a gradient is drawn from a picture of itself, and looks the same', (t) async {
     const bg = Color(0xFF07080F);
     final gradients = <Gradient>[
@@ -232,9 +227,6 @@ void main() {
     await t.pumpWidget(framed(const SizedBox()));
   });
 
-  // Every page the bed can open that draws a blurred picture, a masked list or a backdrop,
-  // opened as a TV draws it: it builds (these are paths no other test takes), and it holds no
-  // live blur and no mask.
   final pages = <String, Future<void> Function(WidgetTester)>{
     'My List': (t) async {
       await Bed.pumpShell(t);
@@ -263,10 +255,7 @@ void main() {
         await Bed.dpadMode(t);
         await Bed.down(t, times: 3);
         await Bed.settle(t, rounds: 2);
-        // (The sources page is 19 points too wide for a TV's 960: its two columns are sized
-        // from the screen and the TV's side margins are not taken off. A release build draws
-        // it into the margin and nothing is cut; it was so before the lean interface, and it
-        // is on the follow-up list, not this test's business.)
+        // The sources page is 19 pt too wide at a TV's 960 (known, on the follow-up list).
         final error = t.takeException();
         if (error != null && !(page.key == 'the sources of a film' && '$error'.contains('overflowed by 19 pixels'))) fail('$error');
         expect(find.byType(ImageFiltered), findsNothing);

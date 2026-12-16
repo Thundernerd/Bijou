@@ -4,31 +4,18 @@
   import FlutterMacOS
 #endif
 
-/// Flutter plugin for the dedicated audio-only mpv core.
-///
-/// Registers `vyse/mpv_audio_listener` + `/events` and delegates all
-/// generic property/command/observe traffic to the shared [MpvPluginShared]
-/// handlers. There is no render layer, so the visual hooks are no-ops and
-/// `setVisible`/`updateFrame` succeed without doing anything. Shared across
-/// iOS, tvOS, and macOS — unlike the video plugin there is nothing
-/// platform-specific beyond the messenger accessor.
 class MpvAudioPlayerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, MpvPluginShared {
-
   private var playerCore: MpvAudioPlayerCore?
   var eventSink: FlutterEventSink?
   var nameToId: [String: Int] = [:]
 
-  // MpvPluginShared conformance — the audio core has no visual surface.
   var coreBase: MpvPlayerCoreBase? { playerCore }
   func setPlayerVisible(_ visible: Bool, restoreOnWindowVisible _: Bool) {}
   func updatePlayerFrame() {}
   func setPlayerVideoZoom(_: Double) {}
   func didSetPauseProperty(value _: String) {}
 
-  // MARK: - FlutterPlugin Registration
-
-  /// VyseTV: this core plays nothing out loud: it decodes stretches of a video's sound to a file
-  /// (ao=pcm) for subtitle sync by ear.
+  /// Plays nothing out loud: decodes stretches of a video's sound to a file (ao=pcm) for subtitle sync by ear.
   static func register(with registrar: FlutterPluginRegistrar) {
     let channel = "vyse/mpv_audio_listener"
     #if os(macOS)
@@ -51,8 +38,6 @@ class MpvAudioPlayerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, MpvPl
     eventChannel.setStreamHandler(instance)
   }
 
-  // MARK: - FlutterStreamHandler
-
   func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink)
     -> FlutterError?
   {
@@ -64,8 +49,6 @@ class MpvAudioPlayerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, MpvPl
     self.eventSink = nil
     return nil
   }
-
-  // MARK: - FlutterPlugin Method Handler
 
   func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
     switch call.method {

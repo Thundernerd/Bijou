@@ -1,6 +1,4 @@
-// VyseTV stand-in for upstream's `utils/app_logger.dart`, which the copied
-// player imports. Same call shape (`appLogger.d/i/w/e(message, error:,
-// stackTrace:)`), printed through debugPrint so release builds stay quiet.
+// Stand-in for upstream's utils/app_logger.dart, printed through debugPrint so release builds stay quiet.
 
 import 'package:flutter/foundation.dart';
 

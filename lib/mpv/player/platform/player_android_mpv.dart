@@ -1,12 +1,7 @@
 import '../player_native.dart';
 import '../video_rect_support.dart';
 
-/// VyseTV addition: upstream's Android mpv backend, plus [VideoRectSupport].
-///
-/// Upstream only plays full screen, so its Android video container always fills
-/// the window. VyseTV also shows video inside a tile (the minimized player), so the
-/// container is moved to the [Video] widget's bounds (`setVideoRect` in
-/// MpvPlayerCore.kt / MpvPlayerPlugin.kt, marked "VyseTV").
+/// Upstream only plays full screen; VyseTV also shows video in a tile, so the container follows the [Video] bounds.
 class PlayerAndroidMpv extends PlayerNative with VideoRectSupport {
   PlayerAndroidMpv({super.hardwareDecoding});
 }

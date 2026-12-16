@@ -22,20 +22,6 @@ import 'sources/debrid/debrid.dart';
 import 'sources/torrents.dart';
 import 'subtitles/subtitle_style.dart';
 
-/// Every setting Bijou shows, said once: which section it is in, its words, what kind of control
-/// it is, its options or range and how a value is written, and when this device offers it.
-///
-/// Two adapters draw from it: the TV's Settings pages (screens/profile/settings/catalogue_rows.dart,
-/// placed by the tab files) and Edit on your phone (data/phone_edit/phone_settings.dart, in the
-/// catalogue's own order). Neither has words, options or platform rules of its own for a setting
-/// that is here. Settings are read and written through the [AppSettings] they belong to.
-///
-/// Words that follow the value (a subtitle that says what the pick does) are live: read
-/// [CatalogueEntry.title] and [CatalogueEntry.subtitle] when drawing, and redraw on
-/// [CatalogueEntry.watched].
-
-/// Where an entry sits: Edit on your phone's sections. The TV's tabs and parts place entries their
-/// own way, but every entry belongs to exactly one of these.
 enum CatalogueSection {
   playback('Playback', 'How videos play by default.'),
   torrents('Torrents', 'For torrent sources, with P2P streaming on.'),
@@ -51,7 +37,6 @@ enum CatalogueSection {
   final String title;
   final String blurb;
 
-  /// Whether this device has the section at all.
   bool get available => switch (this) {
     torrents => Torrents.supported,
     // An LG or a Samsung TV plays through its own player, which takes none of the sound and
@@ -60,14 +45,11 @@ enum CatalogueSection {
     _ => true,
   };
 
-  /// Its entries, in order.
   List<CatalogueEntry> get entries => [for (final e in SettingsCatalogue.all) if (e.section == this) e];
 }
 
-/// The control an entry is.
 enum CatalogueKind { group, toggle, choice, range, text, action, custom }
 
-/// What one setting is. Its value goes through [read] and [write] on the kinds that have one.
 sealed class CatalogueEntry {
   CatalogueEntry(
     this.section,
@@ -87,7 +69,7 @@ sealed class CatalogueEntry {
 
   final CatalogueSection section;
 
-  /// Stable: the setting's key where there is one (the phone sends changes back by it).
+  /// Stable: the phone sends changes back by it.
   final String id;
   final String _title;
   final String? _sub;
@@ -96,7 +78,6 @@ sealed class CatalogueEntry {
   final bool Function()? _when;
   final List<Listenable> _watch;
 
-  /// Offered by Edit on your phone. Off for what only makes sense on the device in your hand.
   final bool onPhone;
 
   CatalogueKind get kind;
@@ -104,14 +85,11 @@ sealed class CatalogueEntry {
   String get title => _liveTitle?.call() ?? _title;
   String? get subtitle => _liveSub != null ? _liveSub() : _sub;
 
-  /// Whether this device and its engine offer it (its section's rule included).
   bool get available => section.available && (_when?.call() ?? true);
 
-  /// What changes its value or its words.
   List<Listenable> get watched => _watch;
 }
 
-/// A heading over the entries after it (Edit on your phone; the TV has its own sections).
 class GroupEntry extends CatalogueEntry {
   GroupEntry(CatalogueSection section, String title, {super.sub, super.liveTitle, super.when})
     : super(section, 'group.$title', title);
@@ -119,7 +97,6 @@ class GroupEntry extends CatalogueEntry {
   CatalogueKind get kind => CatalogueKind.group;
 }
 
-/// A value the entry reads and writes; for most, a [Setting] as it is.
 sealed class ValueEntry<T> extends CatalogueEntry {
   ValueEntry(
     super.section,
@@ -144,17 +121,14 @@ class ToggleEntry extends ValueEntry<bool> {
   ToggleEntry.of(CatalogueSection section, Setting<bool> s, String title, {String? sub, String? Function()? liveSub, String Function()? liveTitle, bool Function()? when, bool onPhone = true, List<Listenable> watch = const []})
     : this(section, s.key, title, read: () => s.value, write: s.set, sub: sub, liveSub: liveSub, liveTitle: liveTitle, when: when, onPhone: onPhone, watch: [s, ...watch]);
 
-  /// What a change is called on the TV's screen, when not its title ("Skip intro: off").
   final String? spoken;
 
   @override
   CatalogueKind get kind => CatalogueKind.toggle;
 }
 
-/// How a choice is laid out: a row of segments, a list that opens, or colour dots.
 enum ChoiceLook { segments, list, colors }
 
-/// One of a few values.
 class ChoiceEntry<T> extends ValueEntry<T> {
   ChoiceEntry(
     super.section,
@@ -213,21 +187,16 @@ class ChoiceEntry<T> extends ValueEntry<T> {
   final String Function(T) label;
   final ChoiceLook look;
 
-  /// An option's colour (ARGB), for colour dots and swatches.
   final int Function(T)? color;
 
-  /// The setting's default, for the tests' sake (null for a value that isn't one setting).
   final T? fallback;
 
-  /// Hands this to [f] with its type of value, for an adapter that holds it as a ChoiceEntry of
-  /// anything.
   R typed<R>(R Function<V>(ChoiceEntry<V> e) f) => f<T>(this);
 
   @override
   CatalogueKind get kind => CatalogueKind.choice;
 }
 
-/// How a range's number is written. The phone page knows [phone]; [label] is the TV's words.
 enum RangeFormat {
   plain('plain'),
   px('plain'),
@@ -239,7 +208,6 @@ enum RangeFormat {
   final String phone;
 }
 
-/// A whole number from [min] to [max] in steps of [step], stepped with − and +.
 class RangeEntry extends ValueEntry<int> {
   RangeEntry.of(
     CatalogueSection section,
@@ -262,12 +230,10 @@ class RangeEntry extends ValueEntry<int> {
   final int min, max, step;
   final RangeFormat format;
 
-  /// What 0 is called ("None", "Edge"), when it has a name.
   final String? zero;
   final String Function(int)? _label;
   final int fallback;
 
-  /// Whether [n] is one of the range's steps.
   bool holds(int n) => n >= min && n <= max && (n - min) % step == 0;
 
   String label(int n) {
@@ -286,7 +252,6 @@ class RangeEntry extends ValueEntry<int> {
   CatalogueKind get kind => CatalogueKind.range;
 }
 
-/// A line of text, at most [max] long. Empty is not taken.
 class TextEntry extends ValueEntry<String> {
   TextEntry.of(CatalogueSection section, Setting<String> s, String title, {required this.max, this.placeholder, super.sub, super.when, super.onPhone})
     : super(section, s.key, title, read: () => s.value, write: s.set, watch: [s]);
@@ -296,7 +261,6 @@ class TextEntry extends ValueEntry<String> {
   CatalogueKind get kind => CatalogueKind.text;
 }
 
-/// A button that does something once ([run]), after [confirm] where the adapter asks.
 class ActionEntry extends CatalogueEntry {
   ActionEntry(super.section, super.id, super._title, {required this.button, required this.confirm, required this.run, super.sub, super.when, super.onPhone});
   final String button;
@@ -306,10 +270,7 @@ class ActionEntry extends CatalogueEntry {
   CatalogueKind get kind => CatalogueKind.action;
 }
 
-/// The special ones. Each adapter draws them its own way, and collects what is typed or picked;
-/// what the value is, what is refused (in the words shown) and what taking a value does is the
-/// entry's, said once in its class below. A refusal's words end without a full stop: the TV
-/// shows them as they are, the phone as a sentence.
+/// A refusal's words end without a full stop: the TV shows them as they are, the phone as a sentence.
 enum CustomKind { dns, dnsAddress, trackers, subtitleFont, navOrder, addons, tmdbKey, debridKey }
 
 class CustomEntry extends CatalogueEntry {
@@ -319,31 +280,23 @@ class CustomEntry extends CatalogueEntry {
   CatalogueKind get kind => CatalogueKind.custom;
 }
 
-/// Encrypted DNS (EncryptedDns, data/net.dart): off, a preset, or Custom, which needs its
-/// server's address first ([DnsAddressEntry]).
 class DnsEntry extends CustomEntry {
   DnsEntry(CatalogueSection section, String id, String title, {super.sub, super.watch}) : super(section, CustomKind.dns, id, title);
 
-  /// The choice in force, one of [options].
   String get value => EncryptedDns.choice;
   List<String> get options => EncryptedDns.choices;
   String label(String choice) => EncryptedDns.label(choice);
 
-  /// What Encrypted DNS covers here, said under it.
   String get coverage => EncryptedDns.coverage(media3: PlayerEngine.isMedia3, tvPlayer: LinuxTv.isTv);
 
-  /// Custom with no usable address saved: the address is asked for first (the TV opens its box,
-  /// the phone says so).
   bool needsAddress(String choice) => choice == EncryptedDns.custom && EncryptedDns.parseAddress(AppSettings.dnsUrl.value) == null;
 
-  /// Why [choice] can't be taken now; null when it can.
   String? validate(String choice) => !options.contains(choice)
       ? "That isn't one of the choices"
       : needsAddress(choice)
       ? 'Type your server\'s address in "Custom DNS server" below first'
       : null;
 
-  /// Takes [choice] when [validate] has nothing against it. False: nothing changed.
   bool take(String choice) {
     if (validate(choice) != null) return false;
     AppSettings.dns.set(choice);
@@ -351,29 +304,21 @@ class DnsEntry extends CustomEntry {
   }
 }
 
-/// The Custom DNS-over-HTTPS server: checked by asking it for a name, then saved and used.
 class DnsAddressEntry extends CustomEntry {
   DnsAddressEntry(CatalogueSection section, String id, String title, {super.sub, super.watch}) : super(section, CustomKind.dnsAddress, id, title);
 
-  /// The longest address taken.
   static const max = 500;
 
-  /// The address saved (as typed, once it was checked).
   String get value => AppSettings.dnsUrl.value;
 
-  /// The server asked now: null when off, or Custom with no usable address.
   Uri? get server => EncryptedDns.server;
 
-  /// How a server is checked (EncryptedDns.problemWith); a test's stand-in in its place.
   @visibleForTesting
   Future<String?> Function(Uri server)? debugCheck;
 
-  /// Why [raw] isn't an address at all; null when it is one (whether it answers is [take]'s).
   String? validate(String raw) =>
       EncryptedDns.parseAddress(raw) == null ? "That isn't a DNS-over-HTTPS address. It looks like https://dns.example.com/dns-query" : null;
 
-  /// Checks [raw] and, when it answers, saves it as the Custom server and turns Custom on. Null
-  /// when done; else why not, and nothing changed.
   Future<String?> take(String raw) async {
     final u = EncryptedDns.parseAddress(raw);
     if (u == null) return validate(raw);
@@ -385,17 +330,13 @@ class DnsAddressEntry extends CustomEntry {
   }
 }
 
-/// Trackers of your own, added to every torrent: addresses split by spaces, commas or lines.
 class TrackersEntry extends CustomEntry {
   TrackersEntry(CatalogueSection section, String id, String title, {super.liveSub, super.watch}) : super(section, CustomKind.trackers, id, title);
 
-  /// The most text taken at once.
   static const max = 4000;
 
   List<String> get value => Torrents.yourTrackers;
 
-  /// Saves the trackers in [text]; what isn't one is left out, and empty clears them. How many
-  /// were [saved], and how many words were [leftOut].
   ({int saved, int leftOut}) take(String text) {
     final list = Torrents.trackersIn(text);
     AppSettings.torrentTrackers.set(list.join('\n'));
@@ -404,7 +345,6 @@ class TrackersEntry extends CustomEntry {
   }
 }
 
-/// The subtitle font, one of the fonts this device has (SubtitleStyle.available()).
 class SubtitleFontEntry extends CustomEntry {
   SubtitleFontEntry(CatalogueSection section, String id, String title, {super.sub, super.when, super.watch})
     : super(section, CustomKind.subtitleFont, id, title);
@@ -412,12 +352,10 @@ class SubtitleFontEntry extends CustomEntry {
   /// The family saved: '' is the bundled default.
   String get value => AppSettings.subtitleFont.value;
 
-  /// How [family] is saved: as it is, the bundled default as ''.
   static String valueOf(String family) => family == SubtitleStyle.defaultFamily ? '' : family;
 
   void take(String family) => AppSettings.subtitleFont.set(valueOf(family));
 
-  /// This entry as a list of [fonts] to pick from, for a page that draws it as a choice.
   ChoiceEntry<String> choiceOf(List<SubtitleFontChoice> fonts) => ChoiceEntry<String>(
     section,
     id,
@@ -432,18 +370,14 @@ class SubtitleFontEntry extends CustomEntry {
   );
 }
 
-/// The navbar's sections (NavLayout): in an order of your own, each on or off; one stays on.
 class NavOrderEntry extends CustomEntry {
   NavOrderEntry(CatalogueSection section, String id, String title, {super.sub, super.watch}) : super(section, CustomKind.navOrder, id, title);
 
-  /// The fewest sections showing.
   static const minOn = 1;
 
   List<NavItem> get value => NavLayout.all;
   bool isOn(NavItem s) => NavLayout.visible.contains(s);
 
-  /// Takes a whole layout: [order], the ids of [value] each once, with [off] hidden. False, and
-  /// nothing changed, for one that adds or loses a section or leaves fewer than [minOn] showing.
   bool take(List<String> order, Set<String> off) {
     final now = value;
     final byId = {for (final x in now) x.id: x};
@@ -460,22 +394,16 @@ class NavOrderEntry extends CustomEntry {
     return true;
   }
 
-  /// The default order, everything showing.
   void reset() => NavLayout.reset();
 }
 
-/// Your own TMDB key: checked with TMDB, then kept in the keychain and used instead of Bijou's.
 class TmdbKeyEntry extends CustomEntry {
   TmdbKeyEntry(CatalogueSection section, String id, String title, {super.sub, super.watch}) : super(section, CustomKind.tmdbKey, id, title);
 
-  /// The longest key taken.
   static const max = 2000;
 
-  /// Whether a key of your own is saved.
   bool get saved => TmdbKey.own.value;
 
-  /// Checks [key] with TMDB and keeps it when TMDB takes it. Null when done; else why not, and
-  /// nothing changed.
   Future<String?> take(String key) async {
     try {
       return await TmdbKey.save(key) ? null : "TMDB didn't accept that key. Check you copied all of it";
@@ -484,38 +412,28 @@ class TmdbKeyEntry extends CustomEntry {
     }
   }
 
-  /// Forgets yours: Bijou's is used again.
   Future<void> remove() => TmdbKey.remove();
 }
 
-/// The key of the debrid service picked: checked with the service, kept in the keychain.
 class DebridKeyEntry extends CustomEntry {
   DebridKeyEntry(CatalogueSection section, String id, String title, {super.liveTitle, super.sub, super.watch})
     : super(section, CustomKind.debridKey, id, title);
 
-  /// The longest key taken.
   static const max = 500;
 
-  /// The service picked; null for none.
   DebridProvider? get provider => Debrid.provider;
 
-  /// Whether the service picked has its key saved.
   bool get saved => Debrid.keyed.value.contains(provider);
 
-  /// The key saved for [p] ('' for none).
   Future<String> keyOf(DebridProvider p) async => await Debrid.keyOf(p) ?? '';
 
-  /// Whose account [key] is with [p] (Debrid.describe); null when [p] doesn't take it.
   Future<String?> accountOf(DebridProvider p, String key) async {
     final user = await Debrid.verify(p, key);
     return user == null ? null : Debrid.describe(user);
   }
 
-  /// Said when the key saved for [p] isn't taken any more.
   String savedRefused(DebridProvider p) => "${p.label} didn't accept the saved key. Paste a new one";
 
-  /// Takes [key] for the service picked: checked with it, then saved; empty removes the saved
-  /// one. [problem] when refused (nothing changed); else whose [account] it is (null: removed).
   Future<({String? problem, String? account})> take(String key) async {
     final p = provider;
     if (p == null) return (problem: 'Pick a service first', account: null);
@@ -544,7 +462,6 @@ String _quality(String q) => switch (q) {
 
 bool get _m3 => PlayerEngine.isMedia3;
 
-/// The skip buttons the player offers (AppSettings.skipButtonsOff lists the ones off).
 Set<String> get _skipsOff => AppSettings.skipButtonsOff.value.split(',').where((s) => s.isNotEmpty).toSet();
 
 void _offerSkip(SegmentKind k, bool on) {
@@ -563,10 +480,8 @@ ToggleEntry _skip(SegmentKind k, String name) => ToggleEntry(
   spoken: k.action,
 );
 
-/// A phone or tablet (not a TV, not a computer).
 bool get _handheld => (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS) && !PlatformDetector.isTV();
 
-/// The catalogue. Entries are named here for the TV's tab files; [all] is the phone's order.
 abstract final class SettingsCatalogue {
   static const _playback = CatalogueSection.playback;
   static const _torrents = CatalogueSection.torrents;
@@ -577,8 +492,6 @@ abstract final class SettingsCatalogue {
   static const _debrid = CatalogueSection.debrid;
   static const _lists = CatalogueSection.lists;
   static const _profile = CatalogueSection.profile;
-
-  // ---- Playback
 
   static final autoplayBest = ToggleEntry.of(
     _playback,
@@ -735,7 +648,6 @@ abstract final class SettingsCatalogue {
     watch: [AppSettings.dnsUrl],
   );
 
-  // (only on the device in your hand)
   static final autoPip = ToggleEntry.of(
     _playback,
     AppSettings.autoPip,
@@ -764,8 +676,6 @@ abstract final class SettingsCatalogue {
     },
     onPhone: false,
   );
-
-  // ---- Torrents
 
   static final torrentMemory = ChoiceEntry<int>.of(
     _torrents,
@@ -812,8 +722,6 @@ abstract final class SettingsCatalogue {
     },
     watch: [AppSettings.torrentTrackers],
   );
-
-  // ---- Sound and picture
 
   static final engine = ChoiceEntry<String>(
     _player,
@@ -928,9 +836,6 @@ abstract final class SettingsCatalogue {
     when: () => Platform.isWindows || Platform.isAndroid,
   );
 
-  // ---- Subtitles
-
-  /// Off is Auto-enable subtitles off; a language turns it back on.
   static void _pickSubtitleLanguage(String l) {
     AppSettings.autoSubtitles.set(l != 'Off');
     if (l != 'Off') AppSettings.subtitleLanguage.set(l);
@@ -1134,8 +1039,6 @@ abstract final class SettingsCatalogue {
     run: SubtitleStyle.resetCaption,
   );
 
-  // ---- Appearance
-
   static final themeStyle = ChoiceEntry<String>.of(
     _appearance,
     AppSettings.themeStyle,
@@ -1335,8 +1238,6 @@ abstract final class SettingsCatalogue {
     onPhone: false,
   );
 
-  // ---- Addons
-
   static final addonsAutoUpdate = ToggleEntry.of(
     _addons,
     AppSettings.addonsAutoUpdate,
@@ -1351,8 +1252,6 @@ abstract final class SettingsCatalogue {
     watch: [TmdbKey.own],
   );
   static final addons = CustomEntry(_addons, CustomKind.addons, 'addons', 'Your addons', sub: 'Paste a Stremio addon link to install it on the TV.');
-
-  // ---- Debrid
 
   static final debridProvider = ChoiceEntry<String>.of(
     _debrid,
@@ -1399,8 +1298,6 @@ abstract final class SettingsCatalogue {
     watch: [AppSettings.syncDebridKeys],
   );
 
-  // ---- Lists and tracking
-
   static final trackAniList = ToggleEntry.of(_lists, AppSettings.trackAniList, 'Update AniList progress', sub: 'Anime episodes you finish here count there');
   static final trackRewatches = ToggleEntry.of(
     _lists,
@@ -1427,8 +1324,6 @@ abstract final class SettingsCatalogue {
     sub: 'Removing a title from History here also removes the plays Bijou sent to Trakt',
   );
 
-  // ---- Profile and more
-
   static final displayName = TextEntry.of(_profile, AppSettings.displayName, 'Display name', max: 24, placeholder: 'Your name');
   static final hideSpoilers = ToggleEntry.of(_profile, AppSettings.hideSpoilers, 'Hide spoilers (Spoiler Guard)', sub: 'Hides episode descriptions, overviews and ratings');
   static final hideCopyAndDownload = ToggleEntry.of(
@@ -1450,9 +1345,7 @@ abstract final class SettingsCatalogue {
     sub: 'Looks for a new version when Bijou starts, and tells you',
   );
 
-  /// Every entry, in the phone's order: section by section, as Settings has them.
   static final List<CatalogueEntry> all = List.unmodifiable(<CatalogueEntry>[
-    // Playback
     autoplayBest,
     autoSourceSwap,
     hideCamStreams,
@@ -1475,14 +1368,12 @@ abstract final class SettingsCatalogue {
     dnsAddress,
     autoPip,
     brightness,
-    // Torrents
     torrentMemory,
     torrentPreload,
     torrentConnections,
     torrentUpload,
     publicTrackers,
     trackers,
-    // Sound and picture
     engine,
     mpvHandOver,
     videoDecoding,
@@ -1495,7 +1386,6 @@ abstract final class SettingsCatalogue {
     ambientLight,
     hdrOutput,
     matchRefreshRate,
-    // Subtitles
     subtitleLanguage,
     autoSyncSubtitles,
     captionStyle,
@@ -1521,7 +1411,6 @@ abstract final class SettingsCatalogue {
     styledSubtitles,
     subtitleAss,
     resetCaption,
-    // Appearance
     themeStyle,
     themeMode,
     themeId,
@@ -1548,16 +1437,13 @@ abstract final class SettingsCatalogue {
     renderer,
     navOrder,
     phoneNav,
-    // Addons
     addonsAutoUpdate,
     tmdbKey,
     addons,
-    // Debrid
     debridProvider,
     debridKey,
     debridOn,
     syncDebridKeys,
-    // Lists and tracking
     trackAniList,
     trackRewatches,
     simkl,
@@ -1568,7 +1454,6 @@ abstract final class SettingsCatalogue {
     traktScrobble,
     traktList,
     traktHistory,
-    // Profile and more
     displayName,
     hideSpoilers,
     hideCopyAndDownload,
@@ -1576,6 +1461,5 @@ abstract final class SettingsCatalogue {
     updateAuto,
   ]);
 
-  /// The entry with [id], if there is one.
   static CatalogueEntry? byId(String id) => all.where((e) => e.id == id).firstOrNull;
 }

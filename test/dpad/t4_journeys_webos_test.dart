@@ -1,10 +1,3 @@
-// An LG TV (webOS). The system there says it is Linux, so everything in the app that asks
-// "what am I running on" is told apart by one switch (lib/core/platform/webos.dart): a TV, not
-// a desktop; the remote in charge; the TV's own player as the video engine, with nothing in
-// the menus, Settings or the phone page that the TV's player cannot do.
-//
-// The tests run on a PC, so "an LG TV" is stood in for (WebOS.debugIs), and the TV's player by
-// the bed, like the other engines (Bed.tvCalls). None of this has seen a TV.
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -32,7 +25,7 @@ import 'harness.dart';
 void main() {
   setUpAll(() async {
     WebOS.debugIs = true;
-    PlatformDetector.debugSetIsDesktopOSOverride(false); // (the PC the tests run on is one)
+    PlatformDetector.debugSetIsDesktopOSOverride(false);
     await Bed.boot(as: TargetPlatform.linux);
     await TvDetectionService.getInstance();
   });
@@ -42,15 +35,13 @@ void main() {
   });
   final tv = OnScreens([Screens.tv]);
 
-  /// Opens one of the player's menus the way a TV does: Settings (which holds More) with S, the
-  /// others from their own key on the controls.
   Future<void> openMenu(WidgetTester t, String menu) async {
     PlayerPanel panel() => t.widget<PlayerPanel>(find.byType(PlayerPanel));
     if (panel().open) await Bed.back(t);
     if (menu == 'More') {
       await t.sendKeyEvent(LogicalKeyboardKey.keyS);
     } else {
-      await Bed.down(t); // the controls
+      await Bed.down(t);
       await Bed.focus(t, find.byWidgetPredicate((w) => w is Pressable && w.tooltip == menu));
       await Bed.ok(t);
     }
@@ -169,7 +160,6 @@ void main() {
     expect(Bed.exoCalls, isEmpty, reason: 'Media3 is not there');
     expect(Bed.videoCalls.where((c) => c.startsWith('initialize') || c.startsWith('open')), isEmpty, reason: 'and neither is mpv');
     expect(find.byType(CaptionOverlay), findsOneWidget, reason: 'the page draws a subtitle file itself');
-    // it fills the page and is no part of the controls: nothing about them can move it
     expect(t.getSize(find.byType(CaptionOverlay)), t.getSize(find.byType(PlayerPage)));
     await Bed.closePlayer(t);
   }, variant: tv);

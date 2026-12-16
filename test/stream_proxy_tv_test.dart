@@ -1,9 +1,3 @@
-// The app's stream relay (lib/data/playback/stream_proxy.dart) as a TV's own player meets it
-// (an LG's or a Samsung's): each piece of a playlist named by what it is (.ts, .m4s, the init
-// section .mp4, a subtitle rendition's pieces .vtt) and sent with that type, whatever its host
-// calls it. mpv and Media3 look at what a piece holds; a TV's player may go by the name and the
-// type, and hosts dress pieces up as pictures and pages. And what the player asked of it, for
-// the report card. A made-up video host stands in for the real one, on this machine.
 import 'dart:convert';
 import 'dart:io';
 

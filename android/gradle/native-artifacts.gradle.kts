@@ -3,9 +3,7 @@ import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.UUID
 
-// Checksum + atomic-promotion helpers for the pinned native artifact trees
-// :app downloads (FFmpeg headers, libdovi). Exposed as extra properties because
-// Kotlin DSL script plugins cannot export functions directly.
+// Exposed as extra properties because Kotlin DSL script plugins cannot export functions directly.
 extra["verifySha256"] = fun(file: File, expected: String, identity: String) {
   val digest = MessageDigest.getInstance("SHA-256")
   file.inputStream().buffered().use { input ->

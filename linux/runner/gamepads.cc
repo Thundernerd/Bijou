@@ -17,24 +17,19 @@
 #include <iterator>
 #include <string>
 
-// The joystick devices looked at: /dev/input/js0 to js7.
 static constexpr int kDevices = 8;
 
-// One joystick device, open or not.
 struct VyseGamepadDevice {
   VyseGamepads* owner = nullptr;
   int index = 0;
   int fd = -1;
   guint watch = 0;
   std::string name;
-  // The device's own numbering: which key each of its buttons is, which axis each of its axes.
   std::array<uint16_t, KEY_MAX - BTN_MISC + 1> buttons{};
   std::array<uint8_t, ABS_CNT> axes{};
   int button_count = 0;
   int axis_count = 0;
-  // X and Y the Xbox driver's way (see ButtonName)
   bool xbox = false;
-  // which axes are the triggers (see Open)
   bool z_triggers = false;
   bool gas_triggers = false;
   double x = 0, y = 0;
@@ -45,7 +40,6 @@ struct VyseGamepadDevice {
 
 struct _VyseGamepads {
   FlMethodChannel* channel = nullptr;
-  // (a weak pointer: it is cleared when the window goes)
   GtkWindow* window = nullptr;
   gulong active_handler = 0;
   guint scan_timer = 0;
@@ -70,13 +64,11 @@ void SendButton(VyseGamepads* self, const char* name, bool down) {
 
 bool Active(VyseGamepads* self) { return self->window != nullptr && gtk_window_is_active(self->window); }
 
-// The app lets go of everything held; the stick is sent afresh when it next moves.
 void LetGo(VyseGamepads* self) {
   for (VyseGamepadDevice& pad : self->pads) pad.sent_x = pad.sent_y = 0;
   Send(self, "reset", nullptr);
 }
 
-// The first controller connected, by name, or null: when that changes.
 void ReportConnected(VyseGamepads* self) {
   const VyseGamepadDevice* first = nullptr;
   for (const VyseGamepadDevice& pad : self->pads) {
@@ -93,7 +85,6 @@ void ReportConnected(VyseGamepads* self) {
   Send(self, "connected", args);
 }
 
-// The four face buttons by the names the app knows them by (where an Xbox controller has them).
 // The kernel's rule puts BTN_NORTH on top and BTN_WEST on the left, and the PlayStation and
 // Switch drivers keep it; the Xbox driver hands out its X (on the left) and Y (on top) by their
 // letters instead, as BTN_X and BTN_Y, which are BTN_NORTH and BTN_WEST.
@@ -139,7 +130,6 @@ void Stick(VyseGamepadDevice& pad, bool init, bool active) {
     return;
   }
   if (!active) return;
-  // once it has moved a little from where it was last sent
   if (std::fabs(pad.x - pad.sent_x) <= 0.02 && std::fabs(pad.y - pad.sent_y) <= 0.02) return;
   pad.sent_x = pad.x;
   pad.sent_y = pad.y;
@@ -149,7 +139,6 @@ void Stick(VyseGamepadDevice& pad, bool init, bool active) {
   Send(pad.owner, "stick", args);
 }
 
-// A hat axis (the D-pad on most controllers): -1, 0 or 1, the first being up or left.
 void Hat(VyseGamepadDevice& pad, int& state, int value, const char* minus, const char* plus, bool quiet) {
   const int now = value > 16384 ? 1 : (value < -16384 ? -1 : 0);
   if (now == state) return;
@@ -158,8 +147,7 @@ void Hat(VyseGamepadDevice& pad, int& state, int value, const char* minus, const
   state = now;
 }
 
-// A trigger axis, from -32767 (let go) to 32767: down past half way, up under a quarter, so
-// one held near the middle cannot flicker.
+// Hysteresis (press past 1/2, release under 1/4) so a trigger held mid-way cannot flicker.
 void Trigger(VyseGamepadDevice& pad, bool& state, int value, const char* name, bool quiet) {
   const double t = (value + 32767) / 65534.0;
   const bool now = state ? t >= 0.25 : t > 0.5;
@@ -177,7 +165,6 @@ void OnAxis(VyseGamepadDevice& pad, int number, int value, bool init, bool activ
       Stick(pad, init, active);
       break;
     case ABS_Y:
-      // (the device's y grows downwards; the app's goes up)
       pad.y = std::clamp(-value / 32767.0, -1.0, 1.0);
       Stick(pad, init, active);
       break;
@@ -223,15 +210,13 @@ void Close(VyseGamepadDevice& pad) {
 gboolean OnReadable(gint fd, GIOCondition condition, gpointer data) {
   VyseGamepadDevice& pad = *static_cast<VyseGamepadDevice*>(data);
   VyseGamepads* self = pad.owner;
-  // While another window is active, what the controller does is followed but not sent: what was
-  // held as it went behind was let go then (OnActiveChanged).
+  // While another window is active, state is tracked but not sent.
   const bool active = Active(self);
   bool gone = (condition & (G_IO_ERR | G_IO_HUP)) != 0;
   while (!gone) {
     struct js_event event;
     const ssize_t n = read(fd, &event, sizeof(event));
     if (n == static_cast<ssize_t>(sizeof(event))) {
-      // (the state the device starts with comes first, marked: nothing pressed, only where things are)
       const bool init = (event.type & JS_EVENT_INIT) != 0;
       const int type = event.type & ~JS_EVENT_INIT;
       if (type == JS_EVENT_BUTTON) OnButton(pad, event.number, event.value != 0, init || !active);
@@ -243,7 +228,6 @@ gboolean OnReadable(gint fd, GIOCondition condition, gpointer data) {
     gone = true;
   }
   if (!gone) return G_SOURCE_CONTINUE;
-  // unplugged: whatever it held must not stay held
   pad.watch = 0;
   Close(pad);
   LetGo(self);
@@ -267,8 +251,7 @@ bool Open(VyseGamepadDevice& pad) {
   pad.axis_count = std::min<int>(axes, static_cast<int>(pad.axes.size()));
   pad.buttons.fill(0);
   pad.axes.fill(0);
-  // Which key each button is and which axis each axis is. A kernel too old to say has the Xbox
-  // driver's numbering assumed.
+  // A kernel too old for JSIOCGBTNMAP/JSIOCGAXMAP gets the Xbox driver's numbering.
   if (ioctl(fd, JSIOCGBTNMAP, pad.buttons.data()) < 0) {
     static const uint16_t kUsual[] = {BTN_A, BTN_B, BTN_X, BTN_Y, BTN_TL, BTN_TR, BTN_SELECT, BTN_START};
     std::copy(std::begin(kUsual), std::end(kUsual), pad.buttons.begin());
@@ -308,7 +291,6 @@ bool Open(VyseGamepadDevice& pad) {
   return true;
 }
 
-// Every two seconds while controllers are on: one plugged in since.
 gboolean OnScan(gpointer data) {
   auto* self = static_cast<VyseGamepads*>(data);
   bool found = false;
@@ -328,7 +310,7 @@ void SetOn(VyseGamepads* self, bool on) {
     self->scan_timer = g_timeout_add_seconds(2, OnScan, self);
     return;
   }
-  // (the app lets go of what was held itself)
+  // No LetGo here: the app releases what was held itself.
   if (self->scan_timer != 0) g_source_remove(self->scan_timer);
   self->scan_timer = 0;
   for (VyseGamepadDevice& pad : self->pads) Close(pad);
@@ -347,7 +329,6 @@ void OnCall(FlMethodChannel* channel, FlMethodCall* call, gpointer data) {
   fl_method_call_respond_success(call, nullptr, nullptr);
 }
 
-// The window stopped being the active one: the app lets go of everything held.
 void OnActiveChanged(GtkWindow* window, GParamSpec* spec, gpointer data) {
   auto* self = static_cast<VyseGamepads*>(data);
   if (self->on && !gtk_window_is_active(window)) LetGo(self);

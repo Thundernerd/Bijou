@@ -1,12 +1,3 @@
-// What the player tries when a source doesn't play (lib/screens/player/source_recovery.dart),
-// through PlayerController and its recovery, with a fake engine and the test's own clock: a
-// stall swapped for the next source after 20 seconds, an engine error moved on from, a source
-// that never starts, a source flagged bad, the line running out (which ends on the failure said
-// on screen), and a hand pick starting a fresh fallback run (against the test bed's made-up Brook
-// addon).
-//
-// The sources are your addons' (made-up links that open as they are); which comes next is the
-// queue's (source_queue_test.dart), opening them the opener's (stream_opener_test.dart).
 import 'dart:io';
 
 import 'package:fake_async/fake_async.dart';
@@ -68,17 +59,14 @@ void main() {
     _reset();
   });
 
-  /// Runs [body] on a clock and timers that move only when it says ([FakeAsync.elapse]).
   void recoveryTest(String name, void Function(FakeAsync async) body) => test(name, () => fakeAsync(body));
 
-  /// A player on [list]'s [first] picked by hand, the ones below it lined up behind it.
   void pickFrom(List<AddonStream> list, {int first = 0}) {
     c = PlayerController(fullScreen: true, media: _film, pick: SourceQueue.pickFrom(list, list[first], _target), player: engine);
     events = [];
     c.recovery.events.listen(events.add);
   }
 
-  /// A load of what is picked, as the page starts one.
   void load(FakeAsync async) {
     final id = c.startLoad().id;
     c.recovery.playPicked(id);
@@ -87,7 +75,6 @@ void main() {
 
   String? openedLast() => engine.opened.lastOrNull?.uri;
 
-  /// The engine has the video and shows its first frame.
   void plays(FakeAsync async) {
     engine.state = const pz.PlayerState(duration: Duration(minutes: 40));
     engine
@@ -232,7 +219,6 @@ void main() {
     const ferry = AddonTarget(type: 'series', imdb: 'tt3000001', season: 1, episode: 1, title: 'Ferry Lights');
     final show = Media.fromJson({'id': 2, 'name': 'Ferry Lights', 'first_air_date': '2021-01-01'}, tv: true);
 
-    /// Brook's release [group] of the first episode, picked by hand with nothing below it.
     AddonPick brook(FakeAsync async, String group) {
       List<AddonStream>? all;
       Addons.streams(Addons.list.value.single, ferry).then((r) => all = r!.streams);
@@ -240,7 +226,6 @@ void main() {
       return AddonPick(all!.firstWhere((s) => s.bingeGroup == 'brook-$group'), ferry);
     }
 
-    /// It plays, then stops to load for good.
     void stalls(FakeAsync async) {
       plays(async);
       engine.bufferingController.add(true);
@@ -257,7 +242,6 @@ void main() {
       stalls(async);
       expect(openedLast(), contains('.bluray.'), reason: "the episode's others looked up: the other 1080p");
 
-      // you pick the 720p one from the Sources overlay, the last on its list
       expect(c.recovery.handPick(brook(async, 'small')), isTrue);
       load(async);
       expect(openedLast(), contains('.small.'));

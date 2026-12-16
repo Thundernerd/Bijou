@@ -1,8 +1,3 @@
-// VyseTV stand-ins for the two upstream app settings the copied player reads
-// (upstream's `SettingsService.subtitleRenderResolution` and
-// `DevicePerformance.isLowEndHardware`). Set these before creating a Player.
-
-/// Resolution the Android subtitle plane renders at, relative to the screen.
 enum SubtitleRenderResolution { screen, video, threeQuarter, half, third, quarter }
 
 extension SubtitleRenderResolutionScale on SubtitleRenderResolution {
@@ -19,9 +14,7 @@ extension SubtitleRenderResolutionScale on SubtitleRenderResolution {
 }
 
 abstract final class PlayerSettings {
-  /// Android subtitle plane resolution. Lower values help weak TV boxes.
   static SubtitleRenderResolution subtitleRenderResolution = SubtitleRenderResolution.screen;
 
-  /// Low-end device: the ExoPlayer path adds a frame of subtitle latency.
   static bool lowEndHardware = false;
 }

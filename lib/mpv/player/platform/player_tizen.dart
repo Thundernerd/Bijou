@@ -1,35 +1,7 @@
-// VyseTV addition (not in upstream).
-//
-// The player on a Samsung TV (Tizen): the TV's own media player.
-//
-// A Samsung TV plays video through its own player (the one behind its web apps' AVPlay). An
-// app hands it an address; the TV fetches, reads the container, decodes in hardware and shows
-// the picture on its video plane, under the app's surface, with its own picture chain (4K and
-// HDR where the set has them) and its own sound settings. Samsung's Flutter plugin for it
-// (video_player_avplay) is used here through its platform interface, not its widget: the
-// native side is Samsung's, and everything that decides anything is here, in Dart, where it
-// can be tested with a stand-in for the TV (test/tizen_player_test.dart).
-//
-// What that means for the rest of the app:
-//  * No mpv. mpv's properties and commands mean nothing here ([mpvCore] is false); what both
-//    engines understand goes through the [Player] interface.
-//  * The picture is a hole in the interface over the TV's video plane (VyseVideo). The TV is
-//    told the rectangle, in the screen's pixels ([setVideoRect]), and pulls the picture to it
-//    whatever its shape, so the rectangle is cut to the picture's shape here ([pictureRect]).
-//  * Headers. The TV can be told a cookie and a user agent and nothing else; a link with other
-//    headers is opened through a relay on this device (support/header_relay.dart).
-//  * Subtitles. A subtitle file is read here (support/subtitle_cues.dart) and its lines are
-//    given out as `sub-text` in time with the film. A subtitle track inside the video is
-//    switched on in the TV's player, which draws none itself: it hands each line over, as text
-//    or (a Blu-ray's or a DVD's) as a picture, and the player page draws both.
-//  * No volume of its own: the remote's volume is the TV's.
-//  * Film files go through the TV converter (core/platform/tv_converter.dart, native/tvconv):
-//    FFmpeg in the app reads the file and hands the TV's player HLS from 127.0.0.1, with one
-//    sound it plays (DTS and TrueHD become Dolby Digital) and the subtitle lines kept here
-//    (tizen_film_plan.dart says what, and why). A film the converter can't read, or whose
-//    converted stream the TV doesn't start, plays as it is.
-//
-// See tizen/README.md for what is proven and what is not.
+// Samsung Tizen player via Samsung's video_player_avplay platform interface (not its widget); every decision is
+// here in Dart, tested with a stand-in TV (test/tizen_player_test.dart). The TV takes only a cookie and a user
+// agent, so other headers go through a local relay. Film files go through the TV converter (tizen_film_plan.dart).
+// See tizen/README.md.
 
 import 'dart:async';
 import 'dart:convert';
@@ -58,17 +30,15 @@ import '../vyse_extras.dart';
 import 'tizen_film_plan.dart';
 
 class PlayerTizen extends PlayerBase with VideoRectSupport {
-  /// The video player.
   PlayerTizen() : this._(slot: 0, audioOnly: false);
 
-  /// A sound-only player (subtitle sync's listener).
   PlayerTizen.audio() : this._(slot: 1, audioOnly: true);
 
   PlayerTizen._({required this.slot, required this.audioOnly})
-    // (never used: this engine has no native side of its own, see [usesNativeChannels])
+    // Never used: this engine has no native side of its own (see [usesNativeChannels]).
     : methodChannel = MethodChannel('vyse/tizen_media/$slot'),
       eventChannel = EventChannel('vyse/tizen_media/$slot/events') {
-    // (the TV's player shares the app's memory: see TvMemory)
+    // The TV's player shares the app's memory (see TvMemory).
     if (!audioOnly) TvMemory.filmOpened();
   }
 
@@ -81,7 +51,6 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
   @override
   final EventChannel eventChannel;
 
-  /// Samsung's plugin. A test puts a stand-in for the TV here.
   @visibleForTesting
   static avplay.VideoPlayerPlatform? debugTv;
 
@@ -90,14 +59,12 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
   // Samsung's `init` disposes every player there is, so it is said once for the whole app.
   static Future<void>? _tvReady;
 
-  /// Tests: the next player starts the plugin again.
   @visibleForTesting
   static void debugForgetTv() => _tvReady = null;
 
   @override
   bool get usesNativeChannels => false;
 
-  /// Nothing native of ours to call: what the base class would send there means nothing here.
   @override
   Future<T?> invoke<T>(String method, [dynamic args]) async => null;
 
@@ -116,36 +83,27 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
   @override
   bool get providesNativeStats => true;
 
-  // ── what is open ──
-
-  int? _id; // Samsung's player for what is open now
+  int? _id;
   // ignore: cancel_subscriptions (_close cancels it, through a local it is moved to first)
   StreamSubscription<avplay.VideoEvent>? _events;
   int _sources = 0; // the id of the newest load; events of an older one are not for us
-  bool _loaded = false; // the TV said `initialized` for the current load
+  bool _loaded = false;
   bool _wantPlay = true; // play or pause, as last asked (applied once loaded)
-  bool _started = false; // the first "playing" of this load was seen
+  bool _started = false;
   bool _ended = false;
-  bool _suspended = false; // the app went to the background and the TV's player was put away
-  // The film opened again where it was after the TV's player stopped at a fault ([_endIfStopped]):
-  // how many times for this film (a link that is really gone ends it the third time).
+  bool _suspended = false;
+  // Reopens after a fault for this film; a link that is really gone ends on the third.
   int _faultReopens = 0;
-  bool _reopening = false; // [open] called by [_openAgain], for the film already open
+  bool _reopening = false;
 
-  // ── which of the TV's two players ──
-  // A web address goes to the TV's streaming player (Samsung's PlusPlayer). On some TVs it
-  // never says it is ready, or can't prepare at all with the certificate the app was signed
-  // with (a Tizen 6.5 tester, 2026-11-28: every video stayed on its spinner, no sound, no
-  // error). The TV's basic media player is the way round: a video the streaming player hasn't
-  // started in [readyWait], or says it can't prepare, opens again on the basic one where it
-  // was; a TV where that saved two videos in a row starts on the basic one from then on.
+  // Some TVs' streaming player (PlusPlayer) never says it's ready, or can't prepare with the app's signing
+  // certificate. A video not started within [readyWait] reopens on the basic player; after two such rescues in a
+  // row this TV starts on the basic one.
   static const readyWait = Duration(seconds: 20);
 
-  /// How long the player has to say a video is ready: [readyWait] for the streaming player
-  /// on a web link; longer for one on this device (a torrent the engine is still finding peers
-  /// for), and for the basic player, which is the last try.
+  /// Longer for a stream on this device (a torrent finding peers) and for the basic player, the last try.
   Duration get _readyWaitNow {
-    // (the converter's first piece: the film's head read again, and a torrent's pieces found)
+    // The converter's first piece rereads the film's head and finds a torrent's pieces.
     if (_conv != null) return Duration(seconds: _basicNow ? 75 : 60);
     if (_basicNow) return const Duration(seconds: 60);
     final host = Uri.tryParse(_media?.uri ?? '')?.host ?? '';
@@ -155,8 +113,8 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
   static const _rescuesKey = 'device.tv.basicRescues'; // videos in a row it saved
   static bool? _basicFirst;
   static int _rescues = 0;
-  bool _basicNow = false; // this video is on the basic player
-  bool _triedBasic = false; // this video went to the basic player after the streaming one
+  bool _basicNow = false;
+  bool _triedBasic = false;
   Timer? _readyTimer;
 
   static Future<void>? _loadingPlayers;
@@ -168,33 +126,27 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     } catch (_) {}
   }();
 
-  /// Whether what plays now is on the TV's basic player.
   bool get onBasicPlayer => _basicNow;
 
-  /// Tests: forget what this TV remembered about its players.
   @visibleForTesting
   static void debugResetPlayers({bool? basicFirst}) {
     _basicFirst = basicFirst;
     _rescues = 0;
     _loadingPlayers = basicFirst == null ? null : Future.value();
   }
-  // ── the TV converter ──
-  // The film it serves now, for the address [_Converted.forUri]: a film opened again (on the
-  // basic player, after a fault, back from the background) keeps it. [_convRefused]: the
-  // converted stream didn't start, and this film plays as it is.
+  // A film opened again (basic player, after a fault, back from the background) keeps its conversion.
+  // [_convRefused]: the converted stream didn't start, and this film plays as it is.
   _Converted? _conv;
   bool _convRefused = false;
   Timer? _convPoll;
   bool _convPolling = false;
 
-  /// Whether what plays now comes through the TV converter.
   bool get converting => _conv != null;
 
-  // The sound track to put back on once the film opened again plays: (track id, language).
   (int, String)? _wantSound;
-  int? _activeSoundId; // the sound track the TV says it plays (it may be one it does not list)
+  int? _activeSoundId; // may be one it doesn't list
   String? _soundRefused; // the TV can't play the sound it started on: said once it plays
-  bool _soundTried = false; // another sound track was tried for this load
+  bool _soundTried = false;
   Media? _media;
   bool _live = false;
   int _startMs = 0;
@@ -203,38 +155,32 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
   double _rate = 1.0;
   _Lifecycle? _lifecycle;
 
-  // the rectangle last asked for, in the screen's pixels
+  // in the screen's pixels
   ({int x, int y, int w, int h})? _rect;
   avplay.DisplayMode? _mode;
-
-  // ── tracks ──
 
   var _audio = <avplay.AudioTrack>[];
   var _text = <avplay.TextTrack>[];
   avplay.VideoTrack? _video;
-  final _files = <_SubFile>[]; // subtitle files, read here
+  final _files = <_SubFile>[];
   int _audioIndex = 0;
   String _subId = 'no'; // 'no', 'tv:<index>' or 'file:<n>'
 
-  // ── subtitle lines and their clock ──
-
   SubtitleCues _cues = SubtitleCues.empty;
-  _TvLine? _tvLine; // the last line the TV handed over, for a track inside the video
+  _TvLine? _tvLine;
   double _subDelay = 0; // seconds, as mpv's sub-delay: positive shows lines later
   bool _subVisible = true;
   int _clockMs = 0; // the film's time at [_clock] zero, in the source's own time
-  // (the clock package's, not dart:core's: a test's made-up time moves it too)
+  // package:clock's, so a test's fake time moves it too
   final _clock = clock.stopwatch();
   Timer? _subTimer;
   Timer? _positionPoll;
-
-  // ── start-up ──
 
   Future<void> _ensureInitialized() async {
     if (initialized) return;
     try {
       await (_tvReady ??= _tv.init());
-      // (what this TV remembered of its players: read beside, never holding the player up)
+      // Read alongside, never holding the player up.
       if (_basicFirst == null) unawaited(_loadPlayers());
       if (disposed) throw StateError('Player was disposed during initialization');
       initialized = true;
@@ -245,8 +191,6 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
       rethrow;
     }
   }
-
-  // ── open ──
 
   @override
   Future<void> open(
@@ -287,12 +231,10 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     final source = ++_sources;
 
     try {
-      // (a film file goes through the TV converter, once the spinner is up: what the TV is
-      // given is known only after the file's head has been read)
+      // After the spinner is up: what the TV is given is known only after the file's head is read.
       final convert = _mayConvert(media);
       var (address, told) = convert ? (media.uri, const <avplay.StreamingPropertyType, String>{}) : await _addressFor(media);
-      // (subtitle files handed over with the video: read before it starts, so the first line
-      // is up with the first frame)
+      // Read before it starts, so the first line is up with the first frame.
       for (final s in externalSubtitles ?? const <SubtitleTrack>[]) {
         final uri = s.uri;
         if (uri != null && uri.isNotEmpty) await _readSubtitleFile(uri, title: s.title, language: s.language, select: s.isDefault);
@@ -308,9 +250,7 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
         if (disposed || source != _sources) return;
         (address, told) = conv != null ? (conv.film.media, const <avplay.StreamingPropertyType, String>{}) : await _addressFor(media);
         if (disposed || source != _sources) return;
-        // (the tracks the film has, before the TV has it: the converter's. Its length too: the
-        // converter has read the film, so the source has answered, and the page's start-up
-        // watch leaves it to the TV's player, whose own waits and fallbacks follow)
+        // The film's tracks and length come from the converter before the TV has it.
         if (conv != null) {
           _publishTracks();
           if (conv.film.duration > 0) handlePropertyChange('duration', conv.film.duration);
@@ -325,7 +265,6 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
       _id = id;
       _events = _tv.videoEventsFor(id).listen((e) => _onEvent(source, e), onError: (Object e) => _onError(source, e));
       unawaited(_placePicture());
-      // (never a spinner for ever: a player that hasn't said it is ready by then gives way)
       _readyTimer?.cancel();
       final wait = _readyWaitNow;
       _readyTimer = Timer(wait, () => _notReady(source, wait));
@@ -341,28 +280,21 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     }
   }
 
-  /// What the TV's player is given for an address. (Public for the tests.)
-  ///
-  /// No start position: Samsung's start option never reaches its player (the native side
-  /// reads it as a 64-bit number, and a number that small is sent as 32 bits), so the start is
-  /// a seek before the first play ([_onLoaded]).
+  /// No start position: Samsung's start option never reaches its player (read as 64-bit, sent as 32), so the start
+  /// is a seek before the first play ([_onLoaded]).
   @visibleForTesting
-  ///
-  /// [basic]: a web address goes to the TV's basic media player rather than its streaming one
-  /// (our build of the plugin, tool/tizen/avplay, takes `vyseBasicPlayer`).
+  /// [basic] needs our plugin build (tool/tizen/avplay), which takes `vyseBasicPlayer`.
   static avplay.DataSource dataSource(String address, {Map<avplay.StreamingPropertyType, String> streaming = const {}, bool basic = false}) {
     final path = (Uri.tryParse(address)?.path ?? address).toLowerCase();
     final web = address.startsWith('http://') || address.startsWith('https://');
     final options = <String, Object>{
       if (web && basic) 'vyseBasicPlayer': true,
-      // (a stream from this TV, a torrent still finding its pieces or the TV converter making
-      // its first: the streaming player waits longer for it before it gives up; our build of
-      // the plugin sets it before the player prepares, tool/tizen/avplay)
+      // The streaming player waits longer for a local stream (torrent or converter); set by our plugin build.
       if (web && !basic && _onThisDevice(address)) 'vyseBufferConfig': const {'buffering_timeout_in_sec_for_play': 90},
     };
     return avplay.DataSource(
       playerOptions: options.isEmpty ? null : options,
-      // (a file on this device goes to the TV's other player, which takes no headers)
+      // A file on this device goes to the TV's other player, which takes no headers.
       sourceType: web ? avplay.DataSourceType.network : avplay.DataSourceType.file,
       uri: address,
       formatHint: path.endsWith('.mpd') ? avplay.VideoFormat.dash : (path.endsWith('.m3u8') || path.endsWith('.m3u') ? avplay.VideoFormat.hls : null),
@@ -375,21 +307,17 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     return host == '127.0.0.1' || host == 'localhost';
   }
 
-  /// The address the TV is given, and what of the link's headers it is told itself: the link
-  /// with its cookie and user agent, or a relay on this device when it has other headers.
   Future<(String, Map<avplay.StreamingPropertyType, String>)> _addressFor(Media media) async {
     final headers = media.headers;
     final uri = Uri.tryParse(media.uri);
     if (headers == null || headers.isEmpty || uri == null || !(uri.isScheme('http') || uri.isScheme('https'))) return (media.uri, const <avplay.StreamingPropertyType, String>{});
-    // (what the app's own relays hand out is already on this device and wants none)
     if (uri.host == '127.0.0.1' || uri.host == 'localhost') return (media.uri, const <avplay.StreamingPropertyType, String>{});
     final told = streamingHeaders(headers);
     if (told != null) return (media.uri, told);
     return (await HeaderRelay.instance.wrap(media.uri, headers), const <avplay.StreamingPropertyType, String>{});
   }
 
-  /// A link's headers as the TV's player takes them, or null when one of them is a header it
-  /// cannot be told (anything but a cookie and a user agent).
+  /// Null when a header isn't a cookie or user agent, the only ones the TV takes.
   @visibleForTesting
   static Map<avplay.StreamingPropertyType, String>? streamingHeaders(Map<String, String> headers) {
     final out = <avplay.StreamingPropertyType, String>{};
@@ -406,15 +334,8 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     return out;
   }
 
-  // ── the TV converter ──
-
-  /// Whether [media] goes through the TV converter: a film file, on a Samsung TV whose package
-  /// has the converter, with Settings' Convert films for the TV on, unless its converted stream
-  /// already failed to start.
   bool _mayConvert(Media media) => !audioOnly && !_live && !_convRefused && FilmPlans.convertible(media.uri) && TvConverter.forThisTv != null;
 
-  /// The film made ready by the converter for [media] (the one already open, for a film opened
-  /// again), or null when it plays as it is (said in the log, with why).
   Future<_Converted?> _converted(int source, Media media) async {
     final had = _conv;
     if (had != null && had.forUri == media.uri) return had;
@@ -422,13 +343,12 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     final converter = TvConverter.forThisTv;
     if (converter == null) return null;
     final local = _onThisDevice(media.uri) && media.uri.startsWith('http://');
-    // (a torrent's file may wait on its peers; a link answers or doesn't)
+    // A torrent's file may wait on its peers.
     final patience = local ? const Duration(seconds: 90) : const Duration(seconds: 30);
     final name = FilmPlans.nameOf(media.uri);
     final String readFrom;
     try {
-      // (the converter reads http on this device: a torrent's own address, or any other link
-      // through the app's relay, which fetches it over https with its headers)
+      // The converter reads only http on this device; the relay fetches other links over https with their headers.
       readFrom = local ? media.uri : await HeaderRelay.instance.wrap(media.uri, media.headers ?? const {});
     } catch (e) {
       _convSay('The TV converter could not reach the file (${_said(e)}): played as it is');
@@ -471,11 +391,9 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     return c;
   }
 
-  /// What will not be right with a converted film, said as it starts.
   void _sayPlanWarnings(FilmPlan plan) {
     for (final w in plan.warnings) {
       if (plan.audio == null && w.startsWith('No sound')) {
-        // (the player page says it: no sound, and what to do; see PlaybackFailure.droppedPart)
         logController.add(PlayerLog(level: PlayerLogLevel.error, prefix: 'tv-part', text: "The TV can't play this sound ($w)"));
       } else {
         _convSay(w);
@@ -490,8 +408,6 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
 
   static String _said(Object e) => e is TvConverterError ? e.message : (e is PlatformException ? (e.message ?? e.code) : '$e');
 
-  /// The converter stops serving what it served (a new film, the player closed, or the film
-  /// played as it is from now on).
   void _dropConversion() {
     final c = _conv;
     _conv = null;
@@ -500,8 +416,6 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     if (c != null) unawaited(_quiet(() => c.converter.close(c.film.id)));
   }
 
-  /// The converted stream didn't start on either of the TV's players: the film is opened again
-  /// as it is, where it was, on the streaming player first.
   Future<void> _withoutConverter(int source, String why) async {
     if (disposed || source != _sources || _loaded || _conv == null) return;
     _readyTimer?.cancel();
@@ -514,7 +428,6 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     if (!await _openAgain() && !disposed) _end(_sources, why);
   }
 
-  /// The converter's own last lines, into the app's log: what it saw of the film and its source.
   Future<void> _sayConverterLog(TvConverter converter) async {
     final lines = await _quiet(converter.log) ?? const <String>[];
     for (final l in lines.length > 12 ? lines.sublist(lines.length - 12) : lines) {
@@ -522,8 +435,6 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     }
   }
 
-  /// Opens the converter again with another sound track or picture-subtitle track, and the
-  /// TV's player again on it, where the film was. False when the converter would not.
   Future<bool> _reconvert({int? audioStream, int? pictureSubtitle}) async {
     final c = _conv;
     if (c == null) return false;
@@ -555,8 +466,6 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     return _openAgain();
   }
 
-  /// The converter's subtitle lines of the track on, fetched once a second while it is on: the
-  /// lines from where the film plays on, as far as the converter has read.
   void _watchConvLines() {
     final on = _conv != null && _subId.startsWith('conv:');
     if (!on) {
@@ -585,7 +494,6 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     }
   }
 
-  /// The converter's track an id stands for (`conv:<stream>`), or null.
   static int? _convStream(String id) => id.startsWith('conv:') ? int.tryParse(id.substring(5)) : null;
 
   void _forget() {
@@ -614,7 +522,7 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     vyseResetForNewFile();
   }
 
-  /// Puts away the TV's player for what was open (Samsung's has one player per video).
+  /// Samsung has one player per video.
   Future<void> _close() async {
     final id = _id;
     _id = null;
@@ -624,12 +532,10 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     _readyTimer?.cancel();
     _readyTimer = null;
     _stopClock();
-    // (not waited for: nothing comes of it, and its own future may never be one to wait on)
+    // Not awaited: its future may never complete.
     unawaited(events?.cancel());
     if (id != null) await _quiet(() => _tv.dispose(id));
   }
-
-  // ── what the TV's player says ──
 
   void _onEvent(int source, avplay.VideoEvent e) {
     if (disposed || source != _sources) return;
@@ -678,7 +584,7 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     handlePlayerEvent('file-loaded', {'sourceId': source});
     unawaited(_placePicture());
     _watchPosition();
-    // where it starts (see [dataSource])
+    // The start is a seek (see [dataSource]).
     if (_startMs > 0) await _quiet(() => _seekTv(id, _startMs));
     if (disposed || source != _sources) return;
     if (_rate != 1.0) await _quiet(() => _tv.setPlaybackSpeed(id, _rate));
@@ -716,7 +622,7 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     _videoH = h;
     vyseHandleProperty('dwidth', w);
     vyseHandleProperty('dheight', h);
-    // (the rectangle is cut to the picture's shape: place it again now that it is known)
+    // The rectangle is cut to the picture's shape, now known.
     unawaited(_placePicture());
   }
 
@@ -728,13 +634,11 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     if (!_started) {
       _started = true;
       handlePlayerEvent('playback-restart', {'sourceId': _sources, 'positionSeconds': _clockNowMs() / 1000});
-      // (a sound track is switched only while the TV plays or is paused, never before)
+      // A sound track can only be switched while the TV plays or is paused.
       unawaited(_soundOnFirstPlay(_sources));
     }
   }
 
-  /// What waits for the film to play: the sound track chosen before it was opened again, and
-  /// another track for a sound the TV said it can't play.
   Future<void> _soundOnFirstPlay(int source) async {
     final want = _wantSound;
     _wantSound = null;
@@ -751,9 +655,7 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     if (_soundRefused != null) await _otherSound(source);
   }
 
-  /// The TV started on a sound track it can't play (a file's default track is the one it
-  /// starts on, whatever it is: a DTS track on a 2026 set): another track in the same language
-  /// that it can play is put on. Failing that, the page is told the sound is gone.
+  /// The TV starts on the file's default track even if it can't play it (DTS on a 2026 set).
   Future<void> _otherSound(int source) async {
     final what = _soundRefused;
     final id = _id;
@@ -772,14 +674,10 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
       logController.add(PlayerLog(level: PlayerLogLevel.warn, prefix: 'tv', text: '$what · playing the $lang${codecOf(a.mimetype).toUpperCase()} track instead'));
       return;
     }
-    // (the player page says it: no sound, and what to do)
     logController.add(PlayerLog(level: PlayerLogLevel.error, prefix: 'tv-part', text: what));
   }
 
-  /// Which of [tracks] to play instead of the one with [refusedId], which the TV can't play:
-  /// the first in the same language (or with none said, or when the refused one's language is
-  /// not known) that is not of a kind Samsung's sets are known not to play (DTS, TrueHD). Null
-  /// when there is none: a track in another language is never put on in its place.
+  /// Never a track in another language.
   @visibleForTesting
   static int? soundInstead(List<avplay.AudioTrack> tracks, int? refusedId) {
     String? lang(String raw) {
@@ -811,12 +709,10 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     handlePropertyChange('eof-reached', true);
   }
 
-  /// The tracks as mpv would list them, which is what the rest of the player reads.
   void _publishTracks() {
     final v = _video;
     final c = _conv;
-    // (through the converter, the TV sees one sound and no subtitles: the film's own tracks are
-    // listed, from what the converter read of it)
+    // Through the converter the TV sees one sound and no subtitles, so the film's own tracks are listed.
     if (c != null) {
       final fv = c.plan.video;
       handlePropertyChange('track-list', [
@@ -896,8 +792,6 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     if (_subId == 'no') handlePropertyChange('sid', 'no');
   }
 
-  /// A track's codec by the name mpv gives it, from the type the TV says (`video/x-h265`,
-  /// `audio/x-eac3`, `text/x-subrip`...).
   @visibleForTesting
   static String codecOf(String mimetype) {
     var t = mimetype.toLowerCase().trim();
@@ -922,16 +816,10 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     };
   }
 
-  /// Something the TV's player said went wrong. It says a lot it gets over by itself: a seek it
-  /// could not make where it was asked, a track it cannot read. Ending the film on every one of
-  /// them left "Playback stopped" on screen over a film that played on, and the subtitles
-  /// stopped with it (a Samsung tester, 2026-11-27: "The stream still works ... but this
-  /// playback stopped error stayed"). So: a half of the video the TV plays on without is said
-  /// as such; once the film is open, it ends only if the TV's player has really stopped; before
-  /// that, it did not play.
+  /// The TV reports many faults it recovers from by itself; ending the film on each left "Playback stopped" over a
+  /// playing film. So once open, the film ends only if the TV's player has really stopped.
   void _onError(int source, Object error) {
     final message = error is PlatformException ? (error.message ?? '') : error.toString();
-    // (a half of the video the TV plays on without, said as it prepares, is no failure to start)
     if (!disposed && source == _sources && !_loaded && !_basicNow && _web && partGone(message) == null) {
       final code = error is PlatformException ? error.code : '';
       appLogger.w('[Tizen] the streaming player did not start the video: $code $message');
@@ -941,13 +829,11 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     _onErrorNow(source, error);
   }
 
-  /// Whether what is open is a web address (the only kind the streaming player takes).
   bool get _web {
     final u = _media?.uri ?? '';
     return u.startsWith('http://') || u.startsWith('https://');
   }
 
-  /// [wait] after the open, the player still hasn't said the video is ready.
   void _notReady(int source, Duration wait) {
     if (disposed || source != _sources || _loaded) return;
     appLogger.w('[Tizen] not ready after ${wait.inSeconds} s (${_basicNow ? 'basic' : 'streaming'} player)');
@@ -962,7 +848,6 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     _end(source, _triedBasic ? "The TV's player didn't start this video (neither of its two players did)" : "The TV's player didn't start this video in ${wait.inSeconds} s");
   }
 
-  /// Opens the video again on the TV's basic media player, where it was.
   Future<void> _toBasic(int source, String why) async {
     if (disposed || source != _sources || _loaded || _basicNow) return;
     _readyTimer?.cancel();
@@ -972,9 +857,6 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     if (!await _openAgain() && !disposed) _end(_sources, why);
   }
 
-  /// A video started: on the basic player after the streaming one gave up, that counts towards
-  /// starting on the basic player from now on (two in a row); on the streaming player, the
-  /// count starts again.
   Future<void> _rememberPlayer() async {
     final before = (_basicFirst, _rescues);
     if (_triedBasic) {
@@ -1000,16 +882,13 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     final what = errorNote(message);
     switch (partGone(message)) {
       case 'subtitle':
-        // (the line is in the log; the film goes on, without that subtitle)
         logController.add(PlayerLog(level: PlayerLogLevel.warn, prefix: 'tv', text: what));
         return;
       case 'audio':
-        // (another sound track is tried once the film plays; see [_otherSound])
         _soundRefused = what;
         if (_started) unawaited(_otherSound(source));
         return;
       case 'video':
-        // (the player page says it: no picture, and what to do)
         logController.add(PlayerLog(level: PlayerLogLevel.error, prefix: 'tv-part', text: what));
         return;
     }
@@ -1017,7 +896,6 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
       unawaited(_endIfStopped(source, what));
       return;
     }
-    // (the converted film didn't start on the TV's basic player either: played as it is)
     if (_conv != null) {
       unawaited(_withoutConverter(source, what));
       return;
@@ -1025,7 +903,6 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     _end(source, what);
   }
 
-  /// The film ends with [what] on screen.
   void _end(int source, String what) {
     if (disposed || source != _sources) return;
     final c = _conv;
@@ -1035,14 +912,8 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     handlePlayerEvent('end-file', {'reason': 'error', 'message': what, 'sourceId': source});
   }
 
-  /// After a fault with a film open: looks at the TV's player for a few seconds, and ends the
-  /// film only if it has stopped. The TV gives a position only while it plays or is paused, so
-  /// a position that moves (or one that is there at all while paused) means it carries on.
-  ///
-  /// A film that had played and then stopped is opened again where it was, twice at most: a
-  /// fault there is a hiccup of the stream or of the TV's pipeline far more often than a film
-  /// that can't be played (a TV left paused long enough drops its pipeline, and says "Not
-  /// supported media format" for it). One that never started ends at once.
+  /// The TV gives a position only while playing or paused, so one that's there means it carries on. A film that had
+  /// played reopens where it was, twice at most: a paused TV drops its pipeline and says "Not supported media format".
   Future<void> _endIfStopped(int source, String what) async {
     final id = _id;
     int? last;
@@ -1052,7 +923,6 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
       final at = (await _quiet(() => _tv.getPosition(id)))?.inMilliseconds ?? 0;
       if (disposed || source != _sources || id != _id) return;
       if (at <= 0) {
-        // (stopped; a film that had not started yet is given its few seconds to)
         if (_started) break;
         continue;
       }
@@ -1073,7 +943,6 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     _end(source, what);
   }
 
-  /// Opens the film again where it was after the TV's player stopped at a fault.
   Future<void> _reopenAfterFault(int source, String what) async {
     if (disposed || source != _sources) return;
     _faultReopens++;
@@ -1082,8 +951,6 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     if (!await _openAgain() && !disposed) _end(_sources, what);
   }
 
-  /// Which half of the video the TV plays on without, by its own words: 'audio', 'video' or
-  /// 'subtitle'; null for a fault that is not one of those.
   @visibleForTesting
   static String? partGone(String message) {
     final m = message.toLowerCase();
@@ -1093,13 +960,7 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     return null;
   }
 
-  /// A fault of the TV's player in words: what the screen and the report card show.
-  ///
-  /// The TV says some in its media framework's own terms, a JSON text whose `detail_info` is a
-  /// GStreamer line ("…gstbasesrc.c(3248): gst_base_src_loop (): /GstPlayBin:…/GstSoupHTTPSrc:
-  /// source:\nstreaming stopped, reason error (-5)"). Of that, what it says happened and in
-  /// which part of the player is kept: the rest was a file name and a line number, cut off on
-  /// screen (a Samsung tester's photo, 2026-11-27).
+  /// GStreamer details are trimmed to what happened and where; the file name and line number got cut off on screen.
   @visibleForTesting
   static String errorNote(String message) {
     var said = message.replaceFirst(RegExp(r'^Error:\s*'), '').trim();
@@ -1126,9 +987,6 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     return said.isEmpty ? kind : '$kind ($said)';
   }
 
-  /// What a GStreamer error the TV hands over says, shortened: its last line ("streaming
-  /// stopped, reason not-negotiated (-4)") and the part of the player it came from
-  /// ("GstSoupHTTPSrc"). Null when [said] is not one.
   @visibleForTesting
   static String? gstreamerLine(String said) {
     String? detail;
@@ -1164,10 +1022,7 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     return element == null || what.contains(element) ? what : '$what, in $element';
   }
 
-  // ── the app going away and coming back ──
-
-  /// Gone to the background: the TV's player is put away where it is, as Samsung's own widget
-  /// does (the TV wants its decoder back for whatever comes to the front).
+  /// As Samsung's own widget does: the TV wants its decoder back for whatever comes to the front.
   Future<void> _appPaused() async {
     final id = _id;
     if (id == null || !_loaded || _suspended) return;
@@ -1176,7 +1031,6 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     await _quiet(() => _tv.suspend(id));
   }
 
-  /// Back in front: the player is brought back where it was, or opened again there.
   Future<void> _appResumed() async {
     final id = _id;
     if (id == null || !_suspended) return;
@@ -1189,7 +1043,6 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
       await _openAgain();
       return;
     }
-    // (playing again once it says it is back: see [_onRestored])
     if (_wantPlay) await _quiet(() => _tv.play(id));
   }
 
@@ -1198,9 +1051,6 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     if (id != null && _wantPlay) unawaited(_quiet(() => _tv.play(id)));
   }
 
-  /// Opens what was playing again, where it was, with the subtitles and the sound track it had
-  /// ([open] starts from nothing; what was chosen goes back on once the TV has the video).
-  /// False when the TV would not take it.
   Future<bool> _openAgain() async {
     final media = _media;
     if (media == null) return false;
@@ -1228,8 +1078,6 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     return true;
   }
 
-  // ── position ──
-
   void _tick(int ms) {
     _clockMs = ms;
     if (_clock.isRunning) {
@@ -1243,7 +1091,7 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     _showLine();
   }
 
-  /// The film's time now, between two of the TV's position reports (source time, ms).
+  /// In source time, ms.
   int _clockNowMs() => _clockMs + (_clock.elapsedMilliseconds * _rate).round();
 
   void _clockRun() {
@@ -1272,16 +1120,12 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     _positionPoll = null;
   }
 
-  int? _polledMs; // the TV's position at the last ask (null: none since the open or a seek)
-  int _stillPolls = 0; // asks in a row it did not move
+  int? _polledMs; // null: none since the open or a seek
+  int _stillPolls = 0;
   bool _polling = false;
 
-  /// The TV says nothing of the position by itself: it is asked, twice a second, for as long as
-  /// a film is open, playing or not. What it answers is the film's clock, whatever it did or did
-  /// not say about playing and loading: subtitles follow the TV's own position. (They followed
-  /// its events, and around a seek the TV leaves some out: the clock stood still, or ran on
-  /// while the TV loaded, and a Samsung tester's subtitles "went out of sync entirely" after
-  /// fast-forwarding, 2026-11-27.)
+  /// The TV doesn't report position, so it's polled twice a second. Subtitles follow this, not the TV's events,
+  /// which it drops around seeks (subtitles drifted after fast-forwarding).
   void _watchPosition() {
     _positionPoll ??= Timer.periodic(const Duration(milliseconds: 500), (_) => unawaited(_pollPosition()));
   }
@@ -1299,12 +1143,11 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
       final last = _polledMs;
       _polledMs = ms;
       if (last != null && ms > last) {
-        // moving: it plays, whatever was said, and nothing is loading
         _stillPolls = 0;
         if (_wantPlay && !_ended) _clockRun();
         if (state.buffering) handlePropertyChange('paused-for-cache', false);
       } else if (last != null && ++_stillPolls >= 2) {
-        // a second without moving: it stopped (to load, or paused), and the lines stop with it
+        // A second without moving: it stopped (loading or paused).
         _clockPause();
       }
       _tick(ms);
@@ -1313,10 +1156,6 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     }
   }
 
-  // ── subtitles ──
-
-  /// Shows the line for the film's time now (a file's, or the TV's last one) and wakes again
-  /// when that next changes.
   void _showLine() {
     if (_subId.startsWith('file:')) {
       vyseShowSubPicture(null);
@@ -1378,14 +1217,11 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
 
   void _say(String text) => vyseHandleProperty('sub-text', text);
 
-  /// The converter's lines of the subtitle track on, or null when none of its tracks is on.
   _ConvLines? get _convLinesNow {
     final c = _conv, stream = _convStream(_subId);
     return c == null || stream == null ? null : c.linesOf(stream);
   }
 
-  /// A line of a subtitle track inside the video, as the TV hands it over: shown from now (or
-  /// later, by the subtitle delay) for as long as the TV says.
   void _onTvSubtitle(avplay.SubtitlesInfo? info) {
     if (info == null || !_subId.startsWith('tv:')) return;
     final now = _clockNowMs();
@@ -1409,8 +1245,6 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     _showLine();
   }
 
-  /// The text of a line as the TV hands it over (one entry per row), as plain lines: the
-  /// subtitle file's own markup (`<i>`, `{\an8}`, `\N`) taken out.
   @visibleForTesting
   static String tvSubtitleText(List<dynamic>? rows) {
     final out = <String>[];
@@ -1467,15 +1301,13 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
   Future<bool> addSubtitleFile(String uri, {String? title, String? language}) async {
     if (disposed) return false;
     final file = await _readSubtitleFile(uri, title: title, language: language, select: true);
-    if (file == null || disposed) return true; // (ours to handle either way: mpv's commands mean nothing here)
+    if (file == null || disposed) return true;
     _applySubtitleChoice();
     _publishTracks();
     handlePropertyChange('sid', _subId);
     return true;
   }
 
-  /// Puts on what [_subId] says: a file's lines from here, a track of the video's in the TV's
-  /// player, or nothing.
   void _applySubtitleChoice() {
     final id = _subId;
     final file = _files.where((f) => f.id == id).firstOrNull;
@@ -1499,7 +1331,6 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     } else if (id.startsWith('conv:')) {
       final c = _conv, stream = _convStream(id);
       if (c == null || stream == null) return;
-      // (a picture track the converter isn't reading: it is made again with it, where the film is)
       if (!c.plan.subtitles.contains(stream)) {
         _subId = id;
         if (!await _reconvert(pictureSubtitle: stream)) {
@@ -1512,7 +1343,6 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     } else if (id.startsWith('tv:') || id.startsWith('file:')) {
       _subId = id;
     } else if (track.uri != null) {
-      // (a file named by its address rather than by our id)
       final file = await _readSubtitleFile(track.uri!, title: track.title, language: track.language);
       if (file == null) return;
       _subId = file.id;
@@ -1529,7 +1359,7 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     if (disposed) return;
     final c = _conv;
     if (c != null) {
-      // (the TV has the one sound the converter gives it: another is another film made)
+      // The TV has the one sound the converter gives it: another means another conversion.
       final i = (int.tryParse(track.id) ?? 0) - 1;
       final all = c.probe.audio.toList();
       if (i < 0 || i >= all.length || all[i].index == c.plan.audio?.index) return;
@@ -1554,16 +1384,12 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     _publishTracks();
   }
 
-  // ── the controls ──
-
   @override
   Future<void> play() async {
     _wantPlay = true;
     final id = _id;
-    // (still opening: it plays once loaded, as [_wantPlay] now says)
     if (id == null) return;
     if (_ended) {
-      // (played out: Play starts it over, as mpv's keep-open does)
       _ended = false;
       handlePropertyChange('eof-reached', false);
       await seek(timelineOffset);
@@ -1572,7 +1398,6 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     try {
       await _tv.play(id);
     } catch (e) {
-      // (the TV took its decoder for something else meanwhile: opened again where it was)
       appLogger.w('[Tizen] play refused, opened again: $e');
       await _openAgain();
     }
@@ -1602,8 +1427,7 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
 
   int _seeking = 0;
 
-  /// A seek in the TV's player. It seeks at normal speed only, so a film playing faster or
-  /// slower is put back to normal speed for it.
+  /// The TV seeks at normal speed only, so the rate is reset for it.
   Future<void> _seekTv(int id, int ms) async {
     _seeking++;
     try {
@@ -1630,7 +1454,6 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
       try {
         await _seekTv(id, target);
       } catch (e) {
-        // (the TV gave the seek up or refused it: where it really is, the next ask says)
         appLogger.w('[Tizen] seek to $target ms: $e');
       }
       if (id != _id) return;
@@ -1696,7 +1519,6 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
           await _placePicture();
         }
       default:
-        // an mpv property: nothing here to set
         break;
     }
   }
@@ -1717,7 +1539,6 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     };
   }
 
-  /// mpv commands have nothing to act on here.
   @override
   // ignore: no-empty-block
   Future<void> command(List<String> args) async {}
@@ -1727,7 +1548,6 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     if (disposed) return {};
     final v = _video;
     final a = _audioIndex < _audio.length ? _audio[_audioIndex] : null;
-    // (what the converter last said went wrong making a piece: a torrent that stopped coming)
     final c = _conv;
     String? convError;
     if (c != null) {
@@ -1749,14 +1569,9 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     };
   }
 
-  /// Nothing to do: the picture goes with the page that shows it, and the sound stops with the
-  /// pause the app does itself.
   @override
   Future<bool> setVisible(bool visible, {bool restoreOnWindowVisible = false}) async => true;
 
-  // ── where the picture sits ──
-
-  /// The video's place in the interface, in the screen's pixels: what the TV's player takes.
   @override
   Future<void> setVideoRect({required int left, required int top, required int right, required int bottom, required double devicePixelRatio}) async {
     if (disposed || audioOnly) return;
@@ -1764,7 +1579,6 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     await _placePicture();
   }
 
-  // The picture's shape (the player's More > Picture).
   int _fit = 0; // 0 the whole picture, 1 cropped to cover the box, 2 pulled to the box
   double? _forcedAspect; // shown as 16:9, 4:3 or 21:9 whatever the file says; null: its own shape
   double _zoom = 1.0;
@@ -1783,7 +1597,6 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     await _placePicture();
   }
 
-  /// mpv's `video-aspect-override` as a number: `16:9`, `1.7778`, or `no` for the picture's own.
   static double? _aspectOf(String value) {
     final parts = value.split(':');
     if (parts.length == 2) {
@@ -1794,14 +1607,8 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     return n != null && n > 0 ? n : null;
   }
 
-  /// Where the TV's picture goes, in the screen's pixels.
-  ///
-  /// The TV pulls the whole picture to the rectangle it is given, whatever their shapes, so
-  /// the black bars are made here: the picture is laid in the box at its own shape ([fit] 0,
-  /// or the shape [forcedAspect] says), made smaller by a [zoom] under 1, or pulled to the box
-  /// ([fit] 2). Cropped to cover the box ([fit] 1, or a [zoom] over 1) the TV cannot be told a
-  /// part of the picture: on the whole screen ([wholeScreen]) it is asked to crop the picture
-  /// to the screen itself (`crop`), and in a smaller box the whole picture is shown instead.
+  /// The TV stretches the whole picture to the rectangle, so bars are made here. A crop can't be part of the
+  /// picture: full screen uses the TV's own `crop` mode, a smaller box shows the whole picture.
   @visibleForTesting
   static ({int x, int y, int w, int h, bool crop}) pictureRect({
     required ({int x, int y, int w, int h}) box,
@@ -1822,7 +1629,7 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     if ((fit == 1 || zoom > 1) && wholeScreen) return (x: box.x, y: box.y, w: box.w, h: box.h, crop: true);
     final aspect = forcedAspect ?? (videoW > 0 && videoH > 0 ? videoW / videoH : null);
     if (aspect == null || box.w <= 0 || box.h <= 0) return (x: box.x, y: box.y, w: box.w, h: box.h, crop: false);
-    final wider = box.w / box.h > aspect; // the box is wider than the picture
+    final wider = box.w / box.h > aspect;
     final w = wider ? box.h * aspect : box.w.toDouble();
     final h = wider ? box.h.toDouble() : box.w / aspect;
     return centred(w * z, h * z);
@@ -1837,7 +1644,6 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
         await _quiet(() => _tv.setDisplayGeometry(id, p.x, p.y, p.w, p.h));
         return;
       }
-      // (the TV would not crop: the whole picture, then)
       p = pictureRect(box: rect, videoW: _videoW, videoH: _videoH, forcedAspect: _forcedAspect);
     }
     await _setMode(id, avplay.DisplayMode.dstRoi);
@@ -1845,8 +1651,6 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     await _quiet(() => _tv.setDisplayGeometry(id, p.x, p.y, p.w, p.h));
   }
 
-  /// The mode the TV draws the picture in. Its own, after it is made, is the rectangle it is
-  /// given (dstRoi); a crop to the screen is the other one used.
   Future<bool> _setMode(int id, avplay.DisplayMode mode) async {
     if (_mode == mode) return true;
     if (_mode == null && mode == avplay.DisplayMode.dstRoi) {
@@ -1858,7 +1662,6 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     return ok;
   }
 
-  /// Whether the box is the whole screen (give or take a pixel's rounding).
   static bool _coversScreen(({int x, int y, int w, int h}) r) {
     try {
       final views = WidgetsBinding.instance.platformDispatcher.views;
@@ -1892,7 +1695,6 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
   }
 }
 
-/// Tells the player when the app goes to the background and comes back.
 class _Lifecycle with WidgetsBindingObserver {
   _Lifecycle(this.player);
   final PlayerTizen player;
@@ -1936,7 +1738,6 @@ class _SubFile {
   final SubtitleCues cues;
 }
 
-/// A film the TV converter serves for the TV's player, and what it was made from.
 class _Converted {
   _Converted({
     required this.converter,
@@ -1955,17 +1756,15 @@ class _Converted {
   final ConvertedFilm film;
   final ProbedFilm probe;
   final FilmPlan plan;
-  final String forUri; // the film's own address, as the app opened it
+  final String forUri;
   final String readFrom; // what the converter reads: http on this device
   final String name;
   final Duration patience;
-  final int? pictureSubtitle; // a picture-subtitle track asked for by hand
-  final Map<int, _ConvLines> lines; // subtitle lines fetched, by track
+  final int? pictureSubtitle;
+  final Map<int, _ConvLines> lines;
 
   _ConvLines linesOf(int stream) => lines[stream] ??= _ConvLines(bitmap: probe.stream(stream)?.bitmap == true, codec: probe.stream(stream)?.codec ?? '');
 
-  /// The same film made again with another plan. The lines already fetched stay (they are the
-  /// film's, by its time); the new film is asked from where it plays.
   _Converted copyWith({required ConvertedFilm film, required FilmPlan plan, int? pictureSubtitle}) {
     for (final l in lines.values) {
       l.restart();
@@ -1984,15 +1783,12 @@ class _Converted {
     );
   }
 
-  /// What the converter does to the film, in words: the report card's TV converter line.
   String get describe {
     final parts = [...plan.notes, ...plan.warnings];
     return parts.isEmpty ? "The film's own picture and sound, repackaged for the TV" : parts.join(' · ');
   }
 }
 
-/// The lines of one subtitle track the converter reads: text lines as [SubtitleCues], or
-/// pictures. Fetched a few at a time from where the film plays ([askFrom], [take]).
 class _ConvLines {
   _ConvLines({required this.bitmap, required this.codec});
 
@@ -2003,18 +1799,15 @@ class _ConvLines {
   final pictures = <_ConvPicture>[]; // by start
   int? _anchor; // the next ask is for lines still showing at this time of the film (ms)
 
-  /// Asks again from where the film is (after a seek, or a new film made).
   void restart() => _anchor = null;
 
-  /// The time of the film the next ask starts from: where the last ask's lines reached, or
-  /// just before [nowMs] when the film is no longer near there (it jumped).
   int askFrom(int nowMs) {
     final a = _anchor;
     if (a == null || a < nowMs - 30000 || a > nowMs + 600000) return _anchor = nowMs > 3000 ? nowMs - 3000 : 0;
     return a;
   }
 
-  /// Takes the converter's answer in (vtc_subtitles). True when what shows may have changed.
+  /// Takes a vtc_subtitles answer. True when what shows may have changed.
   bool take(Map<String, Object?> j, {required int now}) {
     final rows = j['lines'];
     if (rows is! List || rows.isEmpty) return false;
@@ -2075,7 +1868,6 @@ class _ConvLines {
     return true;
   }
 
-  /// The picture showing at [ms] of the film, sized for a video [videoH] pixels high.
   SubPicture? pictureAt(int ms, int videoH) {
     _ConvPicture? on;
     for (final p in pictures) {
@@ -2085,10 +1877,8 @@ class _ConvLines {
     return on?.shown(videoH);
   }
 
-  /// The text showing at [ms] of the film.
   String textAt(int ms) => cues.textAt(ms / 1000);
 
-  /// When what shows next changes after [ms] (ms of the film), or null.
   int? nextChangeAfter(int ms) {
     if (!bitmap) {
       final t = cues.nextChangeAfter(ms / 1000);
@@ -2104,13 +1894,12 @@ class _ConvLines {
   }
 }
 
-/// A subtitle picture from the converter: PNG bytes, and where it sits on its frame.
 class _ConvPicture {
   _ConvPicture({required this.start, required this.end, required this.bytes, required this.width, required this.height, required this.frameH});
 
   final int start, end; // ms of the film
   final Uint8List bytes;
-  final int width, height; // on its frame
+  final int width, height;
   final int frameH; // the frame it was drawn for (1080 for a Blu-ray's)
 
   _ConvPicture endingAt(int newEnd) => _ConvPicture(start: start, end: newEnd, bytes: bytes, width: width, height: height, frameH: frameH)
@@ -2120,8 +1909,7 @@ class _ConvPicture {
   SubPicture? _shown;
   int? _shownFor;
 
-  /// As the player page draws it: in the video's pixels (a 1080p Blu-ray subtitle on a 4K
-  /// picture is twice as big there). The same object each time, so the page isn't told again.
+  /// The same object each time, so the page isn't told again.
   SubPicture shown(int videoH) {
     if (_shown != null && _shownFor == videoH) return _shown!;
     final scale = videoH > 0 && frameH > 0 ? videoH / frameH : 1.0;

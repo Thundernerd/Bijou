@@ -10,16 +10,9 @@
 #include <memory>
 #include <string>
 
-// Game controllers for lib/dpad/gamepad.dart, on the "vyse/gamepad" channel: what each one's
-// buttons, D-pad, left stick and triggers do, while Settings has controllers on and VyseTV's
-// window is in front.
-//
-// Xbox controllers, and the many others that speak XInput, are read through XInput. PlayStation
-// (DualShock 4, DualSense), Switch Pro and plain USB controllers don't, and are read through the
-// older joystick API (winmm) instead. Neither tells the app anything by itself, so they are read
-// on a timer: every 16 ms while a controller is connected, four times a second while none is.
-// Looking for a controller that isn't there is the slow part of both, so slots with nothing in
-// them are looked at in turn, a few each half second, never all at once.
+// XInput reads Xbox-style controllers; PlayStation, Switch Pro and plain USB ones go through winmm.
+// Neither notifies, so they are polled (16 ms with a controller, 4x/s without), probing empty slots
+// a few at a time because probing is slow.
 class Gamepads {
  public:
   Gamepads(flutter::BinaryMessenger* messenger, HWND window);
@@ -31,7 +24,6 @@ class Gamepads {
   // The window's WM_TIMER with this id is Poll's.
   static constexpr UINT_PTR kTimerId = 0x5650;
 
-  // Reads the controllers and tells the app what changed.
   void Poll();
 
  private:
@@ -46,7 +38,6 @@ class Gamepads {
 
   void SetOn(bool on);
   void SetInterval(UINT ms);
-  // Everything up and the stick back in the middle, in the app and here.
   void LetGo();
   void Probe(bool all);
   bool ProbeJoystick(UINT id);

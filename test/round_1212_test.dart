@@ -1,7 +1,3 @@
-// The request round of 2026-12-12, the parts that are plain logic:
-// - the usage count (lib/data/usage/usage_count.dart): what is sent, how often, and the switch;
-// - AniList progress after watching an episode;
-// - the Updated sort of Movies and TV shows (lib/data/catalog/discover.dart).
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -57,7 +53,7 @@ void main() {
     test('the number is made once and kept: the same device is the same device tomorrow', () async {
       await UsageCount.tell();
       final first = (json.decode(asked.single.body) as Map)['id'];
-      UsageCount.debugReset(); // (the app started again)
+      UsageCount.debugReset();
       await UsageCount.tell();
       expect((json.decode(asked.last.body) as Map)['id'], first);
       expect((await SharedPreferences.getInstance()).getString('device.usage.id'), first, reason: "kept under a key that is this device's own, never synced");
@@ -96,19 +92,15 @@ void main() {
 
   group('AniList for anime', () {
     test('anime progress follows episodes watched', () {
-      // not on the list: the first episode watched starts it
       var w = planUpdate(null, 12, null);
       expect((w.single.status, w.single.progress, w.single.setStarted), (ListStatus.current, 12, true));
-      // watching on: progress only goes up
       w = planUpdate(const RemoteEntry(status: ListStatus.current, progress: 40, started: true), 41, null);
       expect((w.single.status, w.single.progress), (null, 41));
       expect(planUpdate(const RemoteEntry(status: ListStatus.current, progress: 40, started: true), 12, null), isEmpty);
-      // the last episode of a finished series completes it; one still running is never completed
       w = planUpdate(const RemoteEntry(status: ListStatus.current, progress: 96, started: true), 97, 97);
       expect((w.single.status, w.single.setCompleted), (ListStatus.completed, true));
       w = planUpdate(const RemoteEntry(status: ListStatus.current, progress: 96, started: true), 97, null);
       expect(w.single.status, isNull);
-      // Planning becomes Watching; Dropped is left alone; a completed one watched again is not counted
       expect(planUpdate(const RemoteEntry(status: ListStatus.planning, progress: 0), 1, null).single.status, ListStatus.current);
       expect(planUpdate(const RemoteEntry(status: ListStatus.dropped, progress: 3), 9, null), isEmpty);
       expect(planUpdate(const RemoteEntry(status: ListStatus.completed, progress: 97), 1, 97), isEmpty);

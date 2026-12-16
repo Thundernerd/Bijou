@@ -20,12 +20,8 @@ const _androidFeatureAutomotive = 'android.hardware.type.automotive';
 class AndroidTvFeatureDetection {
   final bool isTv;
 
-  /// True on Android Automotive OS head units. Never true together with
-  /// [isTv]: `FEATURE_AUTOMOTIVE` is authoritative for the car form factor.
   final bool isAutomotive;
 
-  /// Diagnostic TV signals, surfaced in the log export only while TV mode is
-  /// active. Non-empty with [isTv] false when automotive vetoed the verdict.
   final List<String> reasons;
 
   const AndroidTvFeatureDetection({required this.isTv, required this.isAutomotive, required this.reasons});
@@ -51,18 +47,9 @@ AndroidTvFeatureDetection detectAndroidTvFromSystemFeatures(Iterable<String> fea
   );
 }
 
-/// Whether a floating player may be offered, given the host platform's own
-/// picture-in-picture capability and the detected form factor.
-///
-/// Cars commonly lack `FEATURE_PICTURE_IN_PICTURE`, and a floating player would
-/// keep the app's UI on screen while driving, which `DD-2` forbids. TV form
-/// factors have no windowed surface to float into.
-///
-/// [hostSupportsPictureInPicture] is injected rather than read from [Platform]
-/// so the form-factor vetoes stay observable on hosts that never support PiP:
-/// on the Linux and Windows CI runners every [Platform] branch of the real gate
-/// is false and unmockable, which would otherwise make the vetoes vacuous
-/// exactly where the release is gated.
+/// Cars often lack PiP, and a floating player keeps UI on screen while driving (`DD-2`); TVs have no
+/// window to float into. The host capability is injected so CI hosts without PiP still exercise
+/// the form-factor vetoes.
 bool pictureInPictureAllowed({
   required bool hostSupportsPictureInPicture,
   required bool isAppleTv,
@@ -70,7 +57,6 @@ bool pictureInPictureAllowed({
   required bool isAutomotive,
 }) => hostSupportsPictureInPicture && !isAppleTv && !isTv && !isAutomotive;
 
-/// Service for detecting if the app is running on Android TV or Apple TV.
 class TvDetectionService {
   static final AsyncSingleton<TvDetectionService> _singleton = AsyncSingleton();
   @visibleForTesting
@@ -86,8 +72,6 @@ class TvDetectionService {
 
   TvDetectionService._();
 
-  /// Get the singleton instance, initializing if needed.
-  /// Pass [forceTv] to combine a user override with the system-feature check.
   static Future<TvDetectionService> getInstance({bool forceTv = false}) =>
       _singleton.getInstance(TvDetectionService._, (instance) => instance._detect(forceTv));
 
@@ -98,7 +82,6 @@ class TvDetectionService {
 
     final deviceInfo = DeviceInfoPlugin();
     if (LinuxTv.isTv) {
-      // VyseTV: the LG webOS build and the Samsung Tizen one only run on a TV
       _detected = true;
       _detectionReasons = [WebOS.isTv ? 'webos' : 'tizen'];
     } else if (Platform.isAndroid) {
@@ -129,14 +112,11 @@ class TvDetectionService {
     _initialized = true;
   }
 
-  /// True when running on Apple TV (tvOS). False for all other platforms
-  /// including force-TV on non-tvOS devices.
   bool get isAppleTV => _isAppleTV;
 
   bool get isTV => _detected || _forceTv;
 
-  /// True on Android Automotive OS. Independent of the force-TV override so
-  /// driver-distraction gating cannot be switched off from settings.
+  /// Independent of force-TV, so driver-distraction gating can't be switched off from settings.
   bool get isAutomotive => _isAutomotive;
 
   List<String> get _effectiveDetectionReasons {
@@ -162,8 +142,6 @@ class TvDetectionService {
     }
   }
 
-  /// User-assigned Android device name (Settings > About > Device name), or
-  /// null if unavailable. Android only.
   static Future<String?> getAndroidDeviceName() async {
     if (!Platform.isAndroid) return null;
     try {
@@ -176,27 +154,16 @@ class TvDetectionService {
     }
   }
 
-  /// Update the user force-TV override; [isTV] reflects it immediately.
   void setForceTv(bool value) {
     _forceTv = value;
   }
 
-  /// Synchronous access after initialization (returns false if not initialized).
-  ///
-  /// App code goes through the [PlatformDetector] facade ([PlatformDetector.isTV]
-  /// and siblings); these raw accessors exist for the facade and tests.
-  ///
-  /// VyseTV: the webOS and Tizen builds are TVs from their first line, before anything was detected.
   static bool isTVSync() => _debugAppleTVOverride ?? (LinuxTv.isTv || (_singleton.instance?.isTV ?? false));
 
-  /// Synchronous TV-hardware check: [isTVSync] without the user's force-TV
-  /// override (false before initialization).
   static bool isTVDeviceSync() => _debugAppleTVOverride ?? (LinuxTv.isTv || (_singleton.instance?._detected ?? false));
 
-  /// Synchronous Apple TV check (returns false if not initialized or not tvOS).
   static bool isAppleTVSync() => _debugAppleTVOverride ?? (_tvosBuild || _singleton.instance?._isAppleTV == true);
 
-  /// Synchronous Android Automotive OS check (false before initialization).
   static bool isAutomotiveSync() => _debugAutomotiveOverride ?? _singleton.instance?._isAutomotive ?? false;
 
   @visibleForTesting
@@ -218,7 +185,6 @@ class TvDetectionService {
 
   static List<String> tvDetectionReasonsSync() => _singleton.instance?._effectiveDetectionReasons ?? const [];
 
-  /// Convenience setter that forwards to the singleton if available.
   static void setForceTVSync(bool value) => _singleton.instance?.setForceTv(value);
 }
 
@@ -227,9 +193,7 @@ class PlatformDetector {
     return TvDetectionService.isTVSync();
   }
 
-  /// Whether the device itself is a TV, ignoring the force-TV layout setting.
-  /// For what the system draws, such as the launcher; [isTV] decides the app's
-  /// own layout.
+  /// Ignores the force-TV setting: for what the system draws (the launcher); [isTV] decides layout.
   static bool isTVDevice() {
     return TvDetectionService.isTVDeviceSync();
   }
@@ -238,83 +202,58 @@ class PlatformDetector {
     return TvDetectionService.isAppleTVSync();
   }
 
-  /// True on Android Automotive OS head units.
   static bool isAutomotive() {
     return TvDetectionService.isAutomotiveSync();
   }
 
-  /// Detects if the app should use side navigation (Desktop or TV).
-  /// TV is covered because [isMobile] excludes it, so [isDesktop] is true there.
   static bool shouldUseSideNavigation(BuildContext context) {
     return isDesktop(context);
   }
 
-  /// Mobile shell in landscape: the bottom navigation bar becomes a leading
-  /// [NavigationRail] so a wide, short viewport — a rotated phone, a car head
-  /// unit — keeps its height for content. Not the desktop/TV sidebar: every
-  /// other mobile layout decision stays as it is.
   static bool shouldUseLandscapeNavigationRail(BuildContext context) {
     return isMobile(context) && MediaQuery.orientationOf(context) == Orientation.landscape;
   }
 
-  /// Whether this device should act as a companion remote host (receiver).
-  /// Desktop platforms and Android TV are hosts; phones/tablets are controllers.
-  /// TV is covered because [isMobile] excludes it, so [isDesktop] is true there.
   static bool shouldActAsRemoteHost(BuildContext context) {
     return isDesktop(context);
   }
 
-  /// Detects if running on a mobile platform (iOS or Android).
-  /// Excludes TV platforms (Android TV / Apple TV) even though the underlying
-  /// OS is iOS or Android.
-  /// Uses Theme for consistent platform detection across the app.
   static bool isMobile(BuildContext context) {
     if (isTV()) return false;
     final platform = Theme.of(context).platform;
     return platform == TargetPlatform.iOS || platform == TargetPlatform.android;
   }
 
-  /// True for iPhone/iPad-style iOS navigation. Excludes tvOS and forced-TV
-  /// modes, where route back gestures conflict with D-pad navigation.
+  /// Excludes forced-TV modes, where route back gestures conflict with D-pad navigation.
   static bool isHandheldIOS(BuildContext context) {
     return !isTV() && Theme.of(context).platform == TargetPlatform.iOS;
   }
 
-  /// Detects if running on a desktop platform (Windows, macOS, or Linux)
   static bool isDesktop(BuildContext context) {
     return !isMobile(context);
   }
 
-  /// True on the desktop OS (Windows / macOS / Linux), without needing a
-  /// BuildContext. Use for OS-level capability checks (window state, native
-  /// keyboard, etc.); use [isDesktop] for layout decisions.
+  /// For OS capabilities; use [isDesktop] for layout decisions.
   static bool isDesktopOS() {
-    // (VyseTV: an LG or a Samsung TV runs Linux, and is no desktop)
     return _debugIsDesktopOSOverride ?? (Platform.isWindows || Platform.isMacOS || (Platform.isLinux && !LinuxTv.isTv));
   }
 
   static bool? _debugIsDesktopOSOverride;
 
-  /// Test-only: override [isDesktopOS] so device simulations (Android TV /
-  /// Apple TV) don't inherit the test host's real platform.
   @visibleForTesting
   static void debugSetIsDesktopOSOverride(bool? value) {
     _debugIsDesktopOSOverride = value;
   }
 
-  /// Whether an executable path belongs to a packaged (MSIX/Store) install.
-  /// Packaged apps run from C:\Program Files\WindowsApps\<package>\, matched
-  /// case-insensitively because a casing difference would silently re-enable
-  /// the paths a read-only package cannot support.
+  /// Case-insensitive: a casing difference would silently re-enable paths a read-only package can't
+  /// support.
   @visibleForTesting
   static bool isPackagedExecutablePath(String exePath) {
     return exePath.toLowerCase().contains('\\windowsapps\\');
   }
 
-  /// True inside a packaged (MSIX/Microsoft Store) install. The Store owns
-  /// updates and the package directory is read-only, and Store policy treats an
-  /// external donation link as a commerce mechanism, so both of those
-  /// affordances are suppressed there.
+  /// The Store owns updates, the package directory is read-only, and Store policy treats a donation
+  /// link as commerce.
   static bool isPackagedInstall() {
     try {
       if (!Platform.isWindows) return false;
@@ -326,28 +265,15 @@ class PlatformDetector {
   }
 
   static bool supportsExternalPlayers() {
-    if (LinuxTv.isTv) return false; // VyseTV: nothing on an LG or a Samsung TV takes a link from another app
-    // (an Apple TV can: VLC and Infuse take a link by their URL schemes, lib/mpv/extras/external_player.dart)
+    if (LinuxTv.isTv) return false;
     return Platform.isAndroid || Platform.isIOS || Platform.isMacOS || Platform.isLinux || Platform.isWindows;
   }
 
   static bool supportsAudioPassthrough() {
-    // Apple platforms (iOS covers iPhone, iPad, and Apple TV) hand AC3/EAC3
-    // access units to mpv's AVFoundation output, which feeds the system Dolby
-    // decoder — the only path that renders Atmos, on HDMI receivers and on
-    // AirPods alike (#1300, #2264, #2477). From iOS and tvOS 26, TrueHD and
-    // DTS-HD go to mpv-build's spatial output, which renders TrueHD Atmos and
-    // DTS:X as Apple spatial audio. Other codecs and renderer failures decode
-    // to PCM.
-    //
-    // On macOS the bitstream first reaches CoreAudio, which redirects it to
-    // coreaudio_exclusive; that declines outputs without IEC 61937 substreams
-    // and the AVFoundation fallback in the ao list
-    // (shared/apple/MpvPlayer/MpvPlayerCoreBase.swift) takes it. 2.14.0 pinned
-    // CoreAudio alone, where a declined bitstream silenced playback instead.
-    //
-    // VyseTV: not on LG webOS or Samsung Tizen. Their video goes through the TV's own player,
-    // which bitstreams or decodes as the TV's sound settings say; there is nothing to switch.
+    // Apple hands AC3/EAC3 to the system Dolby decoder via AVFoundation, the only path that renders
+    // Atmos (#1300, #2264, #2477). macOS relies on the AVFoundation fallback in the ao list
+    // (MpvPlayerCoreBase.swift): pinning CoreAudio alone silenced declined bitstreams. LG and
+    // Samsung TVs play through the TV's own player, so there is nothing to switch.
     if (LinuxTv.isTv) return false;
     return Platform.isIOS ||
         Platform.isMacOS ||
@@ -363,8 +289,6 @@ class PlatformDetector {
     isAutomotive: isAutomotive(),
   );
 
-  /// Detects if the device is likely a tablet based on screen size
-  /// Uses diagonal screen size to determine if device is a tablet
   static bool isTablet(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
     final diagonal = sqrt(size.width * size.width + size.height * size.height);

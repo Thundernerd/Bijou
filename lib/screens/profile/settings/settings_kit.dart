@@ -26,8 +26,6 @@ class SettingsSmallButton extends StatelessWidget {
   final bool primary;
   final bool danger;
 
-  // the main one filled; the rest outlined (TV) or tonal (phone and PC)
-  // VyseTV's own look (Settings > Appearance > Style); Material 3's, or the TV look's, in _m3
   @override
   Widget build(BuildContext context) => classicLook ? _vyse(context) : _m3(context);
 
@@ -71,7 +69,6 @@ class SettingsSmallButton extends StatelessWidget {
   );
 }
 
-/// Titled group of rows on a flat card.
 class SettingsSection extends StatelessWidget {
   const SettingsSection({super.key, required this.title, required this.children, this.subtitle});
   final String title;
@@ -108,16 +105,13 @@ class SettingsSection extends StatelessWidget {
   );
 }
 
-/// Title + description on the left, a control on the right (or below, for wide controls).
 class SettingsRow extends StatelessWidget {
   const SettingsRow({super.key, required this.title, this.subtitle, this.subtitleWidget, this.trailing, this.below, this.leading});
   final String title;
 
-  /// A logo or icon before the title (connected services).
   final Widget? leading;
   final String? subtitle;
 
-  /// Shown instead of [subtitle] when set (e.g. live status).
   final Widget? subtitleWidget;
   final Widget? trailing;
   final Widget? below;
@@ -168,7 +162,6 @@ class SettingsSwitch extends StatelessWidget {
   final bool value;
   final ValueChanged<bool> onChanged;
 
-  // VyseTV's own look (Settings > Appearance > Style); Material 3's, or the TV look's, in _m3
   @override
   Widget build(BuildContext context) => classicLook ? _vyse(context) : _m3(context);
 
@@ -199,7 +192,6 @@ class SettingsSwitch extends StatelessWidget {
   }
 }
 
-/// Row of options in a dark tray, the selected one lifted.
 class SettingsSegmented<T> extends StatelessWidget {
   const SettingsSegmented({super.key, required this.setting, required this.options, required this.label});
   final Setting<T> setting;
@@ -220,7 +212,6 @@ class SettingsChoice<T> extends StatelessWidget {
   final String Function(T) label;
   final ValueChanged<T> onChanged;
 
-  // VyseTV's own look (Settings > Appearance > Style); Material 3's, or the TV look's, in _m3
   @override
   Widget build(BuildContext context) => classicLook ? _vyse(context) : _m3(context);
 
@@ -253,8 +244,6 @@ class SettingsChoice<T> extends StatelessWidget {
   );
 }
 
-/// One part of a long tab (Settings > Playback, Appearance): a row in the tab's list that opens
-/// its settings on their own.
 class SettingsPart {
   const SettingsPart(this.title, this.blurb, this.icon, this.build);
   final String title;
@@ -263,17 +252,12 @@ class SettingsPart {
   final Widget Function(BuildContext context) build;
 }
 
-/// A tab as a short list of parts you open one at a time, instead of every setting in one long
-/// page. An open part has a Back link above it; Back (Escape, a remote's Back, a controller's B)
-/// closes it and puts focus back on its row.
 class SettingsParts extends StatefulWidget {
   const SettingsParts({super.key, required this.tab, required this.parts, this.open});
 
-  /// The tab's name, for "Back to …".
   final String tab;
   final List<SettingsPart> parts;
 
-  /// A part to open, asked for from outside ([n] changes with each ask); no part: the list.
   final ({String? part, int n})? open;
 
   @override
@@ -289,7 +273,6 @@ class _PartsState extends State<SettingsParts> {
     final ask = widget.open;
     if (ask == null || ask.n == old.open?.n) return;
     final part = ask.part;
-    // (its tab picked again: back to the list, the ring staying on the tab)
     part == null ? _close(refocus: false) : _show(part);
   }
   final _rows = <String, FocusNode>{};
@@ -310,15 +293,13 @@ class _PartsState extends State<SettingsParts> {
 
   bool get _dpad => InputModeTracker.currentMode == InputMode.keyboard;
 
-  /// Opened with a remote: the ring goes onto the part's first setting (Up from it is Back).
-  /// Once the part is built, and again a moment later should it have been put elsewhere.
   void _show(String title) {
     setState(() => _open = title);
     if (!_dpad) return;
     void land() {
       if (!mounted || _open != title) return;
       final f = FocusManager.instance.primaryFocus;
-      if (f != null && f != _back && _inside.hasFocus) return; // (already on one of its settings)
+      if (f != null && f != _back && _inside.hasFocus) return;
       if (!_back.canRequestFocus) return;
       _back.requestFocus();
       _back.focusInDirection(TraversalDirection.down);
@@ -335,8 +316,7 @@ class _PartsState extends State<SettingsParts> {
     if (was == null) return;
     setState(() => _open = null);
     if (!_dpad || !refocus) return;
-    // (once the list is back; and again a moment later, should the ring have been put
-    // somewhere else as the part's controls went)
+    // again a moment later, in case focus was put elsewhere as the part's controls were rebuilt
     void land() {
       final n = _row(was);
       if (mounted && !n.hasFocus && n.canRequestFocus) n.requestFocus();
@@ -373,7 +353,7 @@ class _PartsState extends State<SettingsParts> {
         return true;
       },
       child: CallbackShortcuts(
-        bindings: backBindings(_close), // Escape, a remote's Back, a controller's B
+        bindings: backBindings(_close),
         child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -433,7 +413,6 @@ class _PartRow extends StatelessWidget {
   );
 }
 
-/// "Back to Playback": a back link that can be given focus (the part's first stop for a remote).
 class _PartBack extends StatelessWidget {
   const _PartBack({required this.label, required this.focusNode, required this.onTap});
   final String label;
@@ -457,11 +436,9 @@ class _PartBack extends StatelessWidget {
   );
 }
 
-/// A pick from a list that is too long for a row of segments (a quality, a language).
 class SettingsDropdown<T> extends StatelessWidget {
   const SettingsDropdown({super.key, required Setting<T> this.setting, required this.options, required this.label}) : value = null, onChanged = null;
 
-  /// For a value that isn't one [Setting] as it is (the settings catalogue's entries).
   const SettingsDropdown.of({super.key, required T this.value, required ValueChanged<T> this.onChanged, required this.options, required this.label}) : setting = null;
   final Setting<T>? setting;
   final T? value;

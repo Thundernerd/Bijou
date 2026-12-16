@@ -1,11 +1,5 @@
-// Voice search on a TV. Testers: "the option to hit mic and say the name of what you are looking
-// for", on the Search page, Anime, "whatever has a search section", and "just one button".
-// So every search box has a microphone at its end on an Android TV: one press and the TV listens
-// at once, with Android's own "Speak now" (MainActivity.kt, the vyse/voice channel); what it heard
-// goes into the box and is searched for, with no other button to press.
-//
-// Only on Android TV: phones and tablets have a microphone on their keyboard already, and the
-// desktop apps have nothing to listen with. Nothing changes there.
+// Voice search: a microphone at the end of search boxes, on Android TV only (MainActivity.kt,
+// vyse/voice channel). Phones have one on their keyboard; desktops have nothing to listen with.
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -17,11 +11,8 @@ import 'common.dart';
 abstract final class VoiceSearch {
   static const _channel = MethodChannel('vyse/voice');
 
-  /// Whether search boxes offer the microphone here.
   static bool get offered => !kIsWeb && defaultTargetPlatform == TargetPlatform.android && PlatformDetector.isTV();
 
-  /// Listens once. What was heard, or null when nothing was (Back, or silence). Throws
-  /// [VoiceSearchUnavailable] when nothing on this TV can listen.
   static Future<String?> listen({String? prompt}) async {
     try {
       final heard = await _channel.invokeMethod<String>('listen', {'prompt': prompt});
@@ -40,16 +31,12 @@ class VoiceSearchUnavailable implements Exception {
   const VoiceSearchUnavailable();
 }
 
-/// The microphone at the end of a search box (on an Android TV; elsewhere it takes no room).
-/// What is heard is put in [controller] and handed to [onHeard], which searches for it (the
-/// box's own submit, or its on-change when it searches as you type).
 class VoiceSearchButton extends StatefulWidget {
   const VoiceSearchButton({super.key, required this.controller, this.onHeard, this.prompt, this.size = 30});
 
   final TextEditingController controller;
   final ValueChanged<String>? onHeard;
 
-  /// What the TV's listening screen says (the box's hint, as a rule).
   final String? prompt;
   final double size;
 
@@ -98,9 +85,6 @@ class _VoiceSearchButtonState extends State<VoiceSearchButton> {
   }
 }
 
-/// A text box's end, with the microphone after whatever it already had there (its clear
-/// button), for boxes that put their buttons in the decoration's suffix. Elsewhere than a TV
-/// this is [suffix] itself.
 Widget? withVoiceSearch(Widget? suffix, {required TextEditingController controller, ValueChanged<String>? onHeard, String? prompt}) {
   if (!VoiceSearch.offered) return suffix;
   return Padding(

@@ -4,15 +4,11 @@ import '../../core/theme.dart';
 import '../../data/playback/playback_report.dart';
 import '../../widgets/common.dart' show Pressable;
 
-/// Settings → Playback → Recent playbacks: the last [PlaybackReport.keepCount] videos opened,
-/// newest first, each with how it ended. Picking one opens its report card. Laid out for the
-/// width it has: on a narrow phone the time moves under the title, and every line is one line.
 class RecentPlaybackList extends StatelessWidget {
   const RecentPlaybackList({super.key, required this.reports, required this.onOpen, this.now});
   final List<PlaybackReport> reports;
   final void Function(PlaybackReport report) onOpen;
 
-  /// The time "5 min ago" counts from (tests set it).
   final DateTime? now;
 
   @override
@@ -42,8 +38,6 @@ class _Entry extends StatelessWidget {
   static const _red = Color(0xFFF26B6B);
   static const _green = Color(0xFF4CD28B);
 
-  /// How it ended, as a colour: red for one that failed, amber for one that needed the other
-  /// player or never got going, green for one that played.
   Color get _tone {
     if (report.failed) return _red;
     if (report.handedOver) return VyseColors.accent;
@@ -95,7 +89,6 @@ class _Entry extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 12.5, color: report.failed ? _red : VyseColors.textDim),
                   ),
-                  // (on a narrow phone the time has a line of its own, under the rest)
                   if (narrow && ago.isNotEmpty) ...[
                     const SizedBox(height: 1),
                     Text(ago, maxLines: 1, softWrap: false, style: TextStyle(fontSize: 12, color: VyseColors.textFaint)),
@@ -116,7 +109,6 @@ class _Entry extends StatelessWidget {
   }
 }
 
-/// "Just now", "5 min ago", "3 h ago", "Yesterday", "4 days ago"; empty for a time not known.
 String agoText(DateTime when, DateTime now) {
   if (when.year < 2000) return '';
   final d = now.difference(when);

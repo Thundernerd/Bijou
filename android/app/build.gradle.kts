@@ -7,9 +7,6 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-// ── Player: mpv-android AAR, FFmpeg headers, libdovi ──
-// Copied from upstream's android/app/build.gradle.kts. Pins live in
-// ../../mpv-build.lock.json and gradle/verification-metadata.xml.
 apply(from = rootProject.file("gradle/native-artifacts.gradle.kts"))
 
 @Suppress("UNCHECKED_CAST")
@@ -18,15 +15,8 @@ val verifySha256 = extra["verifySha256"] as (File, String, String) -> Unit
 @Suppress("UNCHECKED_CAST")
 val promoteDirectory = extra["promoteDirectory"] as (File, File) -> Unit
 
-// mpv-build's mpv-android library (libmpv, FFmpeg, libc++ and the JNI glue
-// with its Kotlin API, package com.edde746.mpv, one AAR), pinned in the
-// repo-root mpv-build.lock.json: its key is the version, its sha256 the one
-// Gradle's dependency verification checks (gradle/verification-metadata.xml,
-// which scripts/set_native_revision.sh writes with the lock). Gradle fetches it
-// from the GitHub release through an Ivy repository: no metadata, no
-// authentication. The repository is this project's, not settings': every
-// project here declares its own (root allprojects, the Flutter plugin), and
-// Gradle then ignores the settings' repositories.
+// The Ivy repository is declared per project, not in settings: projects here declare their own,
+// so Gradle ignores the settings' repositories.
 val mpvLockFile = rootProject.file("../mpv-build.lock.json")
 val mpvAndroid = run {
   @Suppress("UNCHECKED_CAST")
@@ -60,10 +50,7 @@ repositories {
 }
 val mpvAarDependency = "edde746:mpv-android:${mpvAar.getValue("key")}@aar"
 
-// The AAR's native libraries this build reads itself: the FFmpeg libraries the
-// Media3 adapter links (CMake then packages those same bytes), and the libc++
-// runtime libmpv was linked against, packaged at PROJECT scope below so it
-// deterministically wins the merge over any older copy.
+// libmpv's libc++ is packaged at PROJECT scope below so it wins the merge over any older copy.
 val mpvAarNatives = configurations.create("mpvAarNatives") {
   isCanBeConsumed = false
 }
@@ -73,7 +60,7 @@ val mpvLibcxxJniDir = File(mpvNativeDir, "libcxx/jni")
 val mpvAbis = listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
 val extractMpvNatives = tasks.register<Sync>("extractMpvNatives") {
   from(provider { zipTree(mpvAarNatives.singleFile) }) {
-    // (swscale: FFmpeg's video decoder for Media3 draws its frames with it)
+    // swscale: the Media3 FFmpeg video decoder draws its frames with it
     include("jni/*/libavcodec.so", "jni/*/libavutil.so", "jni/*/libswresample.so", "jni/*/libswscale.so")
     into("ffmpeg")
   }
@@ -97,14 +84,8 @@ val mpvFfmpegSourceSha256 = "679aa13a19415d5ddab91e580084e3ab20c963c8240001e5cbb
 val mpvFfmpegSourceUrl = "https://github.com/FFmpeg/FFmpeg/archive/refs/tags/n$mpvFfmpegVersion.tar.gz"
 val mpvFfmpegDevelopmentDir = layout.buildDirectory.dir("libmpv-ffmpeg-development").get().asFile
 
-// Build the Media3 JNI adapter against the same shared FFmpeg libraries that
-// libmpv packages. Headers are pinned to libmpv's FFmpeg version and remain
-// build-only; the APK contains one FFmpeg implementation for both players.
-// The AAR carries no headers, so they come from the FFmpeg tag mpv-build
-// builds (versions.json `ffmpeg`), served by GitHub like the AAR: downloads
-// from ffmpeg.org's release server failed CI runs. The Media3 adapter uses
-// none of the declarations mpv-build's patches change (libavcodec/mediacodec.h,
-// libavcodec/jni.h).
+// Headers must match libmpv's FFmpeg version (the AAR ships none); fetched from GitHub because
+// ffmpeg.org downloads failed CI runs.
 val prepareMpvFfmpegDevelopment = tasks.register("prepareMpvFfmpegDevelopment") {
   dependsOn(extractMpvNatives)
   val manifest = File(mpvFfmpegDevelopmentDir, ".manifest")
@@ -287,12 +268,9 @@ val downloadLibdovi = tasks.register("downloadLibdovi") {
     }
   }
 }
-// ── end player ──
 
-// The release key: android/key.properties (storeFile, storePassword, keyAlias, keyPassword), never
-// in the repository. CI writes it from the ANDROID_KEYSTORE secrets. Without it a release build is
-// signed with the debug key, which is fine for trying it out but can't update an installed copy:
-// Android only installs an update signed with the same key as the copy it replaces.
+// Without android/key.properties a release build is signed with the debug key and can't update an
+// installed copy.
 val releaseKey = rootProject.file("key.properties").takeIf { it.isFile }?.let { f ->
     Properties().apply { f.inputStream().use { load(it) } }
 }
@@ -303,14 +281,12 @@ android {
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
-        // (the newer Java APIs on Android versions older than 8)
         isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
 
     defaultConfig {
-        // Player native code (Dolby Vision bridge + Media3 FFmpeg audio adapter)
         externalNativeBuild {
             cmake {
                 arguments += listOf(
@@ -320,35 +296,25 @@ android {
                 )
             }
         }
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "net.tnrd.bijou"
-        // You can update the following values to match your application needs.
-        // For more information, see: https://flutter.dev/to/review-gradle-config.
-        // Mpv-android AAR needs API 25 or newer
+        // mpv-android AAR needs API 25 or newer
         minSdk = 25
         targetSdk = flutter.targetSdkVersion
-        // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
-        // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
-        // You can force using the value of versionCode by specifying the `-P force-version-code-ignoring-abi=true`
-        // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
 
-    // the torrent engine runs as a program from the app's native-library folder, so those files
-    // must be unpacked on install (not read from inside the APK)
+    // The torrent engine runs as a program from the native-library folder, so libs must be unpacked on install.
     packaging {
         jniLibs {
             useLegacyPackaging = true
-            // Player: the mpv-android AAR's libc++ wins (see sourceSets below)
             pickFirsts.add("lib/*/libc++_shared.so")
         }
     }
 
     sourceSets {
         getByName("main") {
-            // Player: project-scope jniLibs merge ahead of AARs, so the libc++
-            // libmpv was linked against always ships.
+            // Project-scope jniLibs merge ahead of AARs, so the libc++ libmpv was linked against ships.
             jniLibs.srcDir(mpvLibcxxJniDir)
         }
     }
@@ -356,7 +322,7 @@ android {
     externalNativeBuild {
         cmake {
             path = file("src/main/cpp/CMakeLists.txt")
-            version = "3.22.1" // installed CMake (upstream pins 4.1.2); CMakeLists needs >= 3.22.1
+            version = "3.22.1" // installed CMake (upstream pins 4.1.2)
         }
     }
 
@@ -388,7 +354,6 @@ flutter {
     source = "../.."
 }
 
-// Player task wiring
 tasks.matching { it.name.contains("CMake") || it.name.contains("externalNative") }.configureEach {
   dependsOn(downloadLibdovi, prepareMpvFfmpegDevelopment)
 }
@@ -405,24 +370,18 @@ tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders"
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 
-    // ── Player ──
-    // mpv-build's mpv-android: libmpv, FFmpeg and the JNI glue (com.edde746.mpv)
     implementation(mpvAarDependency)
     mpvAarNatives(mpvAarDependency)
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
-    // Media3 ExoPlayer: VyseTV's engine on Android TV unless Settings says mpv (upstream keeps it
-    // as its opt-in backend); the mpv core uses a few of its helpers
     implementation("androidx.media3:media3-decoder:$media3Version")
     implementation("androidx.media3:media3-exoplayer:$media3Version")
     implementation("androidx.media3:media3-exoplayer-hls:$media3Version")
-    // VyseTV: addon streams can use DASH
     implementation("androidx.media3:media3-exoplayer-dash:$media3Version")
     implementation("androidx.media3:media3-ui:$media3Version")
     implementation("androidx.media3:media3-common:$media3Version")
     implementation("androidx.media3:media3-datasource-cronet:$media3Version")
     implementation("org.chromium.net:cronet-embedded:143.7445.0")
-    // VyseTV: Settings > Playback > Network > Encrypted DNS (EncryptedDns.kt): Media3 fetches over
-    // OkHttp with a DNS-over-HTTPS lookup while it is on (Cronet can't be given a DNS server)
+    // Encrypted DNS goes through OkHttp: Cronet can't be given a DNS server
     implementation("androidx.media3:media3-datasource-okhttp:$media3Version")
     implementation("com.squareup.okhttp3:okhttp-dnsoverhttps:4.12.0")
     implementation(project(":libass"))

@@ -1,25 +1,7 @@
-// EXPERIMENTAL SPIKE — does the codec VIDEO plane's actual present time differ from a
-// GL OSD overlay's, and is that difference measurable in-app? (See the memory note
-// project_libass_present_time_instrumentation.)
-//
-// Android exposes no present time for a codec-owned video layer. The one runtime lead is
-// API 34 `SurfaceView.applyTransactionToFrame()`: it merges an otherwise-empty,
-// callback-bearing transaction with the codec's *next buffer* transaction. The completion
-// stats then carry, per surface, the PREVIOUS-RELEASE fence — the moment the buffer the new
-// frame replaced stopped being read by the display ≈ when the new codec frame actually
-// reached the video plane. Compared in Kotlin to that frame's `releaseTimeNs` target (the
-// overlay's own present error is ~0), the delta is the inter-plane lag.
-//
-// The SurfaceControl transaction-stats / fromJava APIs are API 29/34 while this module's
-// minSdk is 21; clang's __builtin_available doesn't guard the Android availability domain in
-// this toolchain. So the libandroid entry points are resolved by dlsym (no
-// availability-attributed declarations get compiled). Every call site is additionally
-// hard-gated to API >= 34 in Kotlin (VideoLayerLatencyProbe).
-//
-// Fence timestamps are read with the raw SYNC_IOC_FILE_INFO ioctl rather than libsync:
-// libsync.so is NOT a public NDK library, so an app's linker namespace blocks dlopen of it.
-//
-// Compiled into the libass "asskt" .so; called from app Kotlin SurfaceTxProbe.
+// Measures codec video-plane lag via API 34 SurfaceView.applyTransactionToFrame(): the
+// per-surface previous-release fence approximates when the codec frame reached the plane.
+// libandroid entry points are dlsym'd because minSdk is 21 and __builtin_available doesn't
+// guard the Android domain in this toolchain; Kotlin gates every call to API >= 34.
 #include <android/log.h>
 #include <dlfcn.h>
 #include <jni.h>
@@ -105,7 +87,6 @@ static int gScResolved = 0;
 static int gScOk = 0;
 static int gScWarningLogged = 0;
 
-// Runtime lookup keeps this API-34 probe buildable with the module's minSdk 21.
 static int resolveSc(void) {
   if (gScResolved) return gScOk;
   gScResolved = 1;

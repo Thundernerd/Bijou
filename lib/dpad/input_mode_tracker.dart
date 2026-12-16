@@ -2,43 +2,23 @@
 // compared; anything changed for VyseTV is marked "VyseTV".
 import 'dart:io';
 
-import 'package:flutter/gestures.dart' show PointerScrollEvent; // VyseTV
+import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../core/platform/platform_detector.dart';
-import '../core/platform/webos.dart'; // VyseTV
+import '../core/platform/webos.dart';
 import 'dpad_navigator.dart';
 import 'focus_navigation_intent.dart';
 
-/// Tracks whether the user is navigating via keyboard/d-pad or pointer (mouse/touch).
-///
-/// Focus effects should only be shown during keyboard navigation.
 enum InputMode { keyboard, pointer }
 
-/// Provides input mode tracking to descendant widgets.
-///
-/// Wrap your app with this widget to enable input mode detection:
-/// ```dart
-/// InputModeTracker(
-///   child: MaterialApp(...),
-/// )
-/// ```
-///
-/// Then check the mode in focusable widgets:
-/// ```dart
-/// final showFocus = _isFocused && InputModeTracker.isKeyboardMode(context);
-/// ```
 class InputModeTracker extends StatefulWidget {
   final Widget child;
 
   const InputModeTracker({super.key, required this.child});
 
-  /// Get the current input mode.
-  ///
-  /// Set [listen] to false for event handlers and post-frame callbacks that
-  /// only need a one-shot value. Those reads must not subscribe their owning
-  /// screen to future input-mode changes.
+  /// Pass `listen: false` from event handlers so the screen doesn't subscribe to mode changes.
   static InputMode of(BuildContext context, {bool listen = true}) {
     final provider = listen
         ? context.dependOnInheritedWidgetOfExactType<_InputModeProvider>()
@@ -46,39 +26,21 @@ class InputModeTracker extends StatefulWidget {
     return provider?.mode ?? InputMode.pointer;
   }
 
-  /// Convenience method to check if we're in keyboard mode.
   static bool isKeyboardMode(BuildContext context, {bool listen = true}) {
     return of(context, listen: listen) == InputMode.keyboard;
   }
 
-  /// Live input mode, readable without a [BuildContext].
-  ///
-  /// Focus-change listeners fire during key dispatch, before the inherited
-  /// provider has rebuilt for a mode flip, so a context read through [of]
-  /// is one frame stale on the first navigation key of a keyboard session.
-  /// The tracker's own state is updated synchronously by its
-  /// [HardwareKeyboard] handler, which runs before focus traversal moves
-  /// focus. Falls back to the platform default when no tracker is mounted.
+  /// Read synchronously: [of] is one frame stale on the first navigation key of a keyboard session.
   static InputMode get currentMode => _instance?._mode ?? _defaultMode;
 
-  /// Keyboard/D-pad on TV, pointer everywhere else.
   static InputMode get _defaultMode => PlatformDetector.isTV() ? InputMode.keyboard : InputMode.pointer;
 
-  /// Whether system back must be blocked because the dpad key handler owns
-  /// back navigation: on Android in keyboard mode (TV/gamepad), letting the
-  /// system back through as well double-pops the route.
+  /// On Android in keyboard mode the D-pad handler owns back; letting system back through too double-pops the route.
   static bool shouldBlockSystemBack(BuildContext context) {
     return Platform.isAndroid && isKeyboardMode(context);
   }
 
-  /// Report input from a device that cannot point — gamepad, companion remote,
-  /// Siri Remote touch. Those services synthesize their key events through
-  /// [KeyEventSimulatorController], which dispatches straight down the focus
-  /// chain and never reaches [HardwareKeyboard], so they cannot be observed by
-  /// [eventRequestsFocusNavigation] and must announce themselves here.
-  ///
-  /// Calls `setState`, so never call this during build. A no-op when no tracker
-  /// is mounted.
+  /// For synthesized input that never reaches [HardwareKeyboard]. Calls `setState`, so never call during build.
   static void reportNonPointerInput() {
     final state = _instance;
     if (state != null && state.mounted) state._setMode(InputMode.keyboard);
@@ -96,10 +58,7 @@ class _InputModeTrackerState extends State<InputModeTracker> {
   @override
   void initState() {
     super.initState();
-    // Published before anything can report input. The outgoing tracker of a
-    // subtree swap disposes *after* the incoming one initialises, so teardown
-    // is identity-guarded — otherwise startup's bootstrap→app swap would leave
-    // the live registration cleared.
+    // The outgoing tracker of a subtree swap disposes after the incoming one initialises, so teardown is identity-guarded.
     InputModeTracker._instance = this;
     _updateFocusHighlightStrategy(_mode);
     HardwareKeyboard.instance.addHandler(_handleKeyEvent);
@@ -113,30 +72,22 @@ class _InputModeTrackerState extends State<InputModeTracker> {
   }
 
   bool _handleKeyEvent(KeyEvent event) {
-    // Track back key press state for automatic suppression of stray KeyUp
-    // events after route pops (see BackKeySuppressorObserver).
     BackKeyPressTracker.handleKeyEvent(event);
 
-    // Only a key that asks to navigate by focus starts a keyboard session.
-    // Activation and dismissal act on what is already focused, so promoting on
-    // them would arm focus chrome for a viewer who never asked to navigate.
     if (eventRequestsFocusNavigation(event)) {
       _setMode(InputMode.keyboard);
     }
-    // Return false to let the event continue propagating
     return false;
   }
 
   void _setMode(InputMode mode) {
-    if (mode == InputMode.keyboard) _pointerTravel = 0; // VyseTV: see _magicRemoteMoved
+    if (mode == InputMode.keyboard) _pointerTravel = 0;
     if (_mode != mode) {
       setState(() => _mode = mode);
     }
     _updateFocusHighlightStrategy(mode);
   }
 
-  // Keep Material focus highlights in sync with our input mode so keyboard/gamepad
-  // navigation immediately shows focus without waiting for a real keypress.
   void _updateFocusHighlightStrategy(InputMode mode) {
     final desiredStrategy = mode == InputMode.keyboard
         ? FocusHighlightStrategy.alwaysTraditional
@@ -147,11 +98,10 @@ class _InputModeTrackerState extends State<InputModeTracker> {
     }
   }
 
-  // VyseTV: how far an LG TV's Magic Remote has moved its pointer since the remote's keys were
-  // last in charge (logical pixels).
+  // Logical pixels the Magic Remote's pointer has moved since its keys were last in charge.
   double _pointerTravel = 0;
 
-  /// VyseTV: past this, a Magic Remote's pointer is being pointed with, not just woken up.
+  /// Smaller moves are just the pointer waking up as the remote is picked up.
   static const double magicRemoteTakesOver = 80;
 
   void _magicRemoteMoved(PointerEvent event) {
@@ -162,10 +112,8 @@ class _InputModeTrackerState extends State<InputModeTracker> {
 
   @override
   Widget build(BuildContext context) {
-    // VyseTV: an LG TV's Magic Remote is a pointer as well as a remote. Pointed with for real (a
-    // long move, a click, the wheel) it has the app as a mouse has a desktop: what is under it
-    // lights up and the ring goes. An arrow key hands the app back to the remote's keys.
-    // Picking the remote up, which wakes its pointer with a small move, does neither.
+    // LG's Magic Remote is both pointer and remote: real pointing switches to pointer mode, an arrow key switches
+    // back, and the small wake-up move on pickup does neither.
     if (WebOS.isTv) {
       return Listener(
         onPointerDown: (_) => _setMode(InputMode.pointer),

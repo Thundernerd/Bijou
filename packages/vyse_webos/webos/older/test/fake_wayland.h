@@ -1,5 +1,3 @@
-// What wayland_test.c and fake_wayland.c share: Wayland's public types, as vyse_wayland.c
-// writes them, and the stand-in library's own few names.
 #ifndef VYSE_FAKE_WAYLAND_H_
 #define VYSE_FAKE_WAYLAND_H_
 
@@ -41,14 +39,13 @@ union wl_argument {
   int32_t h;
 };
 
-// A proxy of the stand-in library: it begins as every real one does.
+// Must begin with the same layout as a real wl_proxy.
 struct fake_proxy {
   struct wl_object object;
   void (**listener)(void);
   void *data;
 };
 
-// The last request the stand-in library was asked to send.
 struct fake_sent {
   const char *through;  // which of its calls: "array_flags", "array_constructor", "array"
   struct wl_proxy *proxy;
@@ -64,11 +61,9 @@ extern struct fake_sent fake_last;
 extern int fake_destroyed;
 
 struct wl_proxy *fake_proxy(const struct wl_interface *interface);
-// The compositor saying it has [interface] at [version], numbered [name]; and taking it back.
 void fake_offer(struct wl_proxy *registry, uint32_t name, const char *interface, uint32_t version);
 void fake_withdraw(struct wl_proxy *registry, uint32_t name);
 
-// What the app calls (vyse_wayland.c's, in the test as in the package)
 struct wl_proxy *wl_proxy_marshal_flags(struct wl_proxy *proxy, uint32_t opcode, const struct wl_interface *interface, uint32_t version,
                                         uint32_t flags, ...);
 int wl_proxy_add_listener(struct wl_proxy *proxy, void (**implementation)(void), void *data);

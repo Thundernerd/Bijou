@@ -1,15 +1,5 @@
-# Swap the flutter-plezy custom Windows engine into the Flutter SDK's artifact
-# cache (or restore stock). See flutter-plezy's README for how the artifacts
-# are built.
-#
-# The flutter tool validates the cache by stamp STRING only (no file hashing),
-# so swapped files stick - but `flutter upgrade` / `flutter precache --force`
-# silently restore stock; re-run this script afterwards.
-#
-# Usage:
-#   swap-engine.ps1 -Mode debug   -Zip C:\path\to\windows-x64-flutter.zip
-#   swap-engine.ps1 -Mode release -Zip ...
-#   swap-engine.ps1 -Mode debug -Restore
+# Swaps a locally built flutter-plezy engine into the SDK cache (-Restore for stock); re-run after
+# `flutter upgrade`. Usage: swap-engine.ps1 -Mode debug|release -Zip <zip>, or -Restore
 param(
     [ValidateSet('debug', 'release')][string]$Mode = 'debug',
     [string]$Zip,
@@ -44,7 +34,6 @@ if ($Restore) {
 
 if (-not $Zip -or -not (Test-Path $Zip)) { Write-Error "pass -Zip <windows-x64-flutter.zip> (from flutter-plezy out\<v>\host_*\zip_archives\ or a Release)" }
 
-# One-time backup of the stock files we are about to overwrite.
 if (-not (Test-Path $backup)) {
     New-Item -ItemType Directory $backup | Out-Null
     Add-Type -AssemblyName System.IO.Compression.FileSystem

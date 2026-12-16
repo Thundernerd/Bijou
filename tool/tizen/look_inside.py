@@ -46,9 +46,7 @@ def main() -> None:
 
     has(r"^bin/Runner\.dll$", "C# entry (Runner.dll)")
     has(r"(^|/)libflutter_engine\.so$", "Flutter engine")
-    # the app's Dart, compiled for the TV's ARM: tens of MB
     has(r"(^|/)libapp\.so$", "compiled Dart (libapp.so)", least=5_000_000)
-    # Samsung's player plugin and the TV player libraries it carries for this Tizen version
     has(r"video_player_avplay|video_player_tizen_plugin", "Samsung's player plugin")
     has(r"libplusplayer", "Samsung's player libraries")
     # VyseTV's build of that plugin (tool/tizen/avplay): its library knows the basic-player option
@@ -57,12 +55,9 @@ def main() -> None:
     if plugin_libs and not any(b"vyseBasicPlayer" in z.read(n) for n in plugin_libs):
         wrong.append("Samsung's player plugin is the published one, not VyseTV's build of it (tool/tizen/avplay)")
     has(r"flutter_assets/AssetManifest", "the app's assets")
-    # the TV's own libraries (tool/tizen/native.sh): scraper plugins and torrents need them
     has(r"^lib/libquickjs_c_bridge_plugin\.so$", "the JavaScript engine (libquickjs_c_bridge_plugin.so)", least=500_000)
     has(r"^lib/libtorrserver\.so$", "the torrent engine (libtorrserver.so)", least=5_000_000)
-    # the TV converter (native/tvconv): FFmpeg inside it, a megabyte or more
     has(r"^lib/libvyse_tvconv\.so$", "the TV converter (libvyse_tvconv.so)", least=1_000_000)
-    # our build of Samsung's player plugin also takes the buffer settings (tool/tizen/avplay)
     if plugin_libs and not any(b"vyseBufferConfig" in z.read(n) for n in plugin_libs):
         wrong.append("Samsung's player plugin has no vyseBufferConfig: not this repository's tool/tizen/avplay")
     has(r"(^|/)author-signature\.xml$", "author signature")

@@ -3,8 +3,6 @@ import 'package:flutter/material.dart';
 import '../core/layout.dart';
 import '../core/theme.dart';
 
-/// Slim always-visible thumb you can grab and drag; widens and brightens on hover.
-/// Phones only show it while scrolling. [hidden] removes it entirely (spotlight mode).
 class PageScrollbar extends StatelessWidget {
   const PageScrollbar({super.key, required this.controller, required this.child, this.hidden = false});
   final ScrollController controller;

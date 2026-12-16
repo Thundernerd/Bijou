@@ -6,30 +6,20 @@ import '../../core/layout.dart';
 import '../../core/theme.dart';
 import '../../mpv/mpv.dart' show Player;
 
-/// The video players' volume, with its boost: 100% is the sound as it is, and where mpv plays it
-/// goes on to 130% (mpv's `volume-max`), louder than the film's own sound. The slider marks 100%,
-/// and the part above it is drawn in the accent.
+// mpv's volume goes up to 130% (`volume-max`); above 100% is a boost, drawn in the accent.
 
-/// The sound as it is.
 const double fullVolume = 100;
 
-/// The top of [player]'s volume: its [Player.maxVolume] (130 on mpv, 100 on an engine that
-/// can't go louder), and 100 on a TV, whose remote sets the volume ([playersHaveVolume]).
+/// 100 on a TV, whose remote sets the volume.
 double volumeTopOf(Player player) => playersHaveVolume ? player.maxVolume : fullVolume;
 
-/// Whether [volume] is a boost: above 100%, as the number reads.
 bool volumeBoosted(double volume) => volume.round() > fullVolume;
 
-/// A slider or a swipe let go close to 100% rests on it, so the sound as it is stays easy to
-/// find again. Only where the volume goes above 100 ([top]).
 double snapToFullVolume(double volume, double top) {
   if (top <= fullVolume) return volume;
   return (volume - fullVolume).abs() < 3 ? fullVolume : volume;
 }
 
-/// The volume slider of a video player: 0 to [max], marked at 100% when [max] is above it, the
-/// boost drawn in the accent. Takes its look (track height, colours, thumb) from the
-/// [SliderTheme] around it, as the plain [Slider] it stands in for did.
 class VolumeSlider extends StatelessWidget {
   const VolumeSlider({super.key, required this.volume, required this.max, required this.onChanged});
   final double volume;
@@ -55,14 +45,11 @@ class VolumeSlider extends StatelessWidget {
   }
 }
 
-/// The slider's track, with the boost: a mark across it at 100% ([mark], how far along the track
-/// 100% sits), and the active part past it in the accent.
 class VolumeTrackShape extends RoundedRectSliderTrackShape {
   const VolumeTrackShape({this.mark, this.boost});
 
-  /// Where 100% sits along the track (0 to 1); null with nothing above 100 to mark.
+  /// Fraction of the track where 100% sits; null with no boost.
   final double? mark;
-  /// The boost's colour: the accent unless given.
   final Color? boost;
 
   @override
@@ -101,7 +88,6 @@ class VolumeTrackShape extends RoundedRectSliderTrackShape {
     final past = ltr ? thumbCenter.dx > x : thumbCenter.dx < x;
     final canvas = context.canvas;
     if (past) {
-      // the boost: the active track from 100% to the thumb
       final top = track.top - additionalActiveTrackHeight / 2;
       final bottom = track.bottom + additionalActiveTrackHeight / 2;
       canvas.drawRRect(
@@ -109,7 +95,6 @@ class VolumeTrackShape extends RoundedRectSliderTrackShape {
         Paint()..color = boost ?? VyseColors.accent,
       );
     }
-    // 100%: a short upright line through the track (under the thumb when it rests there)
     canvas.drawRRect(
       RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(x, track.center.dy), width: 2, height: height + 8), const Radius.circular(1)),
       Paint()..color = Colors.white.withValues(alpha: past ? 1 : .8),
@@ -117,8 +102,6 @@ class VolumeTrackShape extends RoundedRectSliderTrackShape {
   }
 }
 
-/// A level as a thin bar (the swipe's volume and brightness): white up to [value] (0 to 1), and
-/// with a [mark] (where 100% sits, 0 to 1) a line there and the part past it in the accent.
 class LevelBar extends StatelessWidget {
   const LevelBar({super.key, required this.value, this.mark});
   final double value;

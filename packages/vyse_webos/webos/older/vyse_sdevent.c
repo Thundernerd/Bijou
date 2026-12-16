@@ -1,16 +1,5 @@
-// VyseTV on an older webOS: the event loop LG's Flutter embedder runs on.
-//
-// The embedder's main loop is systemd's "sd-event" (ten functions of libsystemd). webOS 5 and
-// later have that library; webOS 4 has no libsystemd at all, so there the app could not even
-// be loaded. In the package for older webOS the embedder is pointed at this library instead of
-// libsystemd (build.sh). On a TV that has libsystemd every call is passed straight on to it,
-// and nothing below the dashed line runs. On a TV that has none, the loop below does the job:
-// the same ten functions, over the kernel's epoll, with the meaning systemd's own manual gives
-// them (sd_event_add_io(3), sd_event_add_time(3), sd_event_add_defer(3),
-// sd_event_source_set_enabled(3), sd_event_loop(3), sd_event_exit(3)).
-//
-// One loop, one thread, as sd-event itself: none of it may be called from another thread.
-// See webos/README.md, "Older webOS".
+// sd-event shim for LG's embedder: forwards to the TV's libsystemd when present, else (webOS 4
+// has none) runs its own epoll loop with sd-event's documented semantics. Single-threaded.
 
 #define _GNU_SOURCE
 
@@ -34,10 +23,7 @@ typedef int (*sd_event_handler_t)(sd_event_source *s, void *userdata);
 
 enum { SD_EVENT_OFF = 0, SD_EVENT_ON = 1, SD_EVENT_ONESHOT = -1 };
 
-// libvyse_fallback.so
 extern int vyse_fallback_present(void);
-
-// ── the TV's own libsystemd, when it has one ──
 
 static struct {
   int looked;
@@ -54,12 +40,11 @@ static struct {
   sd_event_source *(*source_unref)(sd_event_source *);
 } real;
 
-// True when the TV's libsystemd is there and has all ten: then it is used for everything.
-// (Never half and half: a loop made by one cannot be run by the other.)
+// All ten functions or none: a loop made by one implementation cannot be run by the other.
 static int vyse_have_real(void) {
   if (real.looked) return real.lib != NULL;
   real.looked = 1;
-  // (what makes vyse_fallback a library this one needs: see the note there)
+  // Keeps vyse_fallback linked; see vyse_fallback.c.
   (void)vyse_fallback_present();
   void *lib = dlopen("libsystemd.so.0", RTLD_NOW | RTLD_LOCAL);
   if (lib == NULL) {
@@ -86,25 +71,23 @@ static int vyse_have_real(void) {
   return 1;
 }
 
-// ─────────────────────────── the app's own loop ───────────────────────────
-
 enum { VYSE_IO, VYSE_TIME, VYSE_DEFER };
 
 struct sd_event_source {
   sd_event *event;
   int refs;
   int kind;
-  int enabled;    // SD_EVENT_OFF, _ON or _ONESHOT
-  int floating;   // nobody was handed it: it is the loop's, and goes with the loop
-  int in_epoll;   // (an io source: registered with the kernel now)
-  int pending;    // found ready in this turn of the loop
-  int holds;      // the loop is in the middle of a turn that has it on its list
-  int gone;       // let go of by its last holder while the loop still had it on its list
+  int enabled;
+  int floating;   // owned by the loop, freed with it
+  int in_epoll;
+  int pending;
+  int holds;      // referenced by the running turn's call list
+  int gone;       // released while held; freed when the turn ends
   int fd;
   uint32_t events;
   uint32_t revents;
   clockid_t clock;
-  uint64_t usec;  // when a time source is due, on its own clock
+  uint64_t usec;
   sd_event_io_handler_t on_io;
   sd_event_time_handler_t on_time;
   sd_event_handler_t on_defer;
@@ -140,7 +123,6 @@ static void vyse_watch(sd_event_source *s, int on) {
   }
 }
 
-// Takes a source out of its loop (it may live on, held by whoever still has it).
 static void vyse_detach(sd_event_source *s) {
   sd_event *e = s->event;
   if (e == NULL) return;
@@ -209,8 +191,6 @@ static sd_event *vyse_unref(sd_event *e) {
     sd_event_source *s = e->sources;
     const int its_own = s->floating;
     vyse_detach(s);
-    // (one somebody still holds is theirs to let go; one on a running turn's list goes when
-    // that turn ends)
     if (its_own) {
       if (s->holds > 0) {
         s->gone = 1;
@@ -224,10 +204,7 @@ static sd_event *vyse_unref(sd_event *e) {
   return NULL;
 }
 
-// One turn: wait for what is ready, then call each ready source once.
 static int vyse_turn(sd_event *e) {
-  // How long to wait: not at all with a deferred call waiting, until the next time source is
-  // due otherwise, for ever with neither.
   int timeout = -1;
   for (sd_event_source *s = e->sources; s != NULL; s = s->next) {
     if (s->enabled == SD_EVENT_OFF) continue;
@@ -238,7 +215,7 @@ static int vyse_turn(sd_event *e) {
     if (s->kind == VYSE_TIME) {
       const uint64_t now = vyse_now(s->clock);
       const uint64_t left = s->usec > now ? s->usec - now : 0;
-      // (rounded up: woken a moment late beats spinning until it is due)
+      // Round up: waking late beats spinning until due.
       const uint64_t ms = (left + 999) / 1000;
       const int wait = ms > 3600000u ? 3600000 : (int)ms;
       if (timeout < 0 || wait < timeout) timeout = wait;
@@ -252,8 +229,7 @@ static int vyse_turn(sd_event *e) {
     return -errno;
   }
 
-  // What is ready now. Marked first and called after: a call may add, switch off or let go
-  // of any source, this one included.
+  // Mark first, call after: a handler may add, disable or release any source, itself included.
   int count = 0;
   for (int i = 0; i < n; i++) {
     sd_event_source *s = ready[i].data.ptr;
@@ -276,13 +252,13 @@ static int vyse_turn(sd_event *e) {
   for (sd_event_source *s = e->sources; s != NULL && k < count; s = s->next) {
     if (!s->pending) continue;
     s->pending = 0;
-    s->holds++;  // (its memory stays until this turn is over, whatever the calls before it do)
+    s->holds++;
     calls[k++] = s;
   }
 
   for (int i = 0; i < k; i++) {
     sd_event_source *s = calls[i];
-    // (let go of, or switched off, by a call made earlier in this turn)
+    // May have been released or disabled by an earlier handler this turn.
     if (s->event == e && s->enabled != SD_EVENT_OFF && !e->leaving) {
       if (s->enabled == SD_EVENT_ONESHOT) {
         s->enabled = SD_EVENT_OFF;
@@ -292,7 +268,7 @@ static int vyse_turn(sd_event *e) {
       if (s->kind == VYSE_IO && s->on_io != NULL) r = s->on_io(s, s->fd, s->revents, s->userdata);
       if (s->kind == VYSE_TIME && s->on_time != NULL) r = s->on_time(s, s->usec, s->userdata);
       if (s->kind == VYSE_DEFER && s->on_defer != NULL) r = s->on_defer(s, s->userdata);
-      // (a call that fails switches its source off, as sd-event does)
+      // A failing handler disables its source, as sd-event does.
       if (r < 0 && s->event == e) {
         s->enabled = SD_EVENT_OFF;
         vyse_watch(s, 0);
@@ -303,8 +279,6 @@ static int vyse_turn(sd_event *e) {
   free(calls);
   return 0;
 }
-
-// ─────────────────────────── the ten functions ───────────────────────────
 
 EXPORT int sd_event_new(sd_event **ret) { return vyse_have_real() ? real.new_(ret) : vyse_new(ret); }
 

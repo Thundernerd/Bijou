@@ -24,7 +24,6 @@ class Ass {
     external fun nativeAssDeinit(ptr: Long)
   }
 
-  /** Single lock for all libass calls on this library instance. */
   val lock = ReentrantLock()
 
   private var nativeAss: Long = nativeAssInit()

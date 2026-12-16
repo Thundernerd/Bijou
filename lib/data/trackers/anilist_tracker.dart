@@ -9,17 +9,13 @@ import 'remote_library.dart';
 import 'token_store.dart';
 import 'tracker.dart';
 
-/// AniList (anilist.co): your anime list, kept up as you watch. Signing in uses the implicit
-/// grant (no secret in the app); the token lasts a year and can't be refreshed, so near the end
-/// it asks you to sign in again. Every call shares the app-wide AniList pace ([aniListGate]).
+/// Implicit grant (no secret in the app); the token lasts a year and can't be refreshed.
 class AniListTracker {
   static const _url = 'https://graphql.anilist.co';
 
-  /// Where to send the browser. The token comes back to the app's registered Redirect URL.
   static Uri authorizeUrl(String clientId) =>
       Uri.parse('https://anilist.co/api/v2/oauth/authorize?client_id=${Uri.encodeQueryComponent(clientId)}&response_type=token');
 
-  /// Checks a token AniList gave us and turns it into a stored sign-in.
   static Future<TrackerToken> finishSignIn(String accessToken, String clientId) async {
     final token = accessToken.trim();
     final d = await _gql(token, 'query { Viewer { id name } }');
@@ -35,7 +31,6 @@ class AniListTracker {
     );
   }
 
-  /// Records that episode [episode] of AniList anime [mediaId] was watched to the end.
   static Future<void> applyEpisode(TrackerToken t, {required int mediaId, required int episode, bool countRewatches = false}) =>
       _apply(t, mediaId: mediaId, n: episode, countRewatches: countRewatches);
 
@@ -117,8 +112,6 @@ class AniListTracker {
         return body['data'] as Map<String, dynamic>;
       });
 
-  /// Your whole anime list, 500 entries a request: Planning as the watchlist, anything with
-  /// episodes watched (or a finished film) as history.
   static Future<RemoteLibrary> library() async {
     final t = await TokenStore.read(TrackerId.anilist);
     final user = int.tryParse(t?.userId ?? '');
@@ -187,7 +180,6 @@ class AniListTracker {
     return {'year': n.year, 'month': n.month, 'day': n.day};
   }
 
-  /// AniList tokens are JWTs: the expiry is in the middle part.
   static DateTime? _expiry(String token) {
     try {
       final parts = token.split('.');

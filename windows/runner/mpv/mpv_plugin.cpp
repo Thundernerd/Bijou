@@ -153,11 +153,6 @@ void MpvPlayerPlugin::HandleMethodCall(
 
     flutter_window_ = GetWindow();
 
-    // Top-level messages handled here: the platform-task wakeup, power
-    // broadcasts, and display changes. Mouse-over-video input is forwarded by
-    // the mpv inner-window subclass (see MpvPlayer), and compositing/z-order is
-    // handled by the engine's topmost DComp visual — there is no separate
-    // container window to manage.
     proc_id_ =
         registrar_->RegisterTopLevelWindowProcDelegate([this](HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam) {
           if (message == platform_task_message_) {
@@ -181,13 +176,8 @@ void MpvPlayerPlugin::HandleMethodCall(
           return std::optional<HRESULT>(std::nullopt);
         });
 
-    // The video window is a child of the FLUTTER VIEW itself, so DWM's
-    // per-window layer model puts it above the view's own (layer 1) content
-    // and below the view's topmost DComp visual carrying the UI (layer 4). As
-    // a *sibling* of the view, either the view's never-painted white content
-    // covers the video or the video covers the UI — the in-subtree placement
-    // is the only ordering that yields white < video < UI. The audio-only
-    // core is windowless, so it gets no view at all.
+    // The video window must be a child of the Flutter view: as a sibling, either the view's white
+    // content covers the video or the video covers the UI.
     HWND view = audio_only_ ? nullptr : GetChildWindow();
 
     const uint64_t generation = player_generation_.fetch_add(1, std::memory_order_acq_rel) + 1;
@@ -195,17 +185,15 @@ void MpvPlayerPlugin::HandleMethodCall(
     bool success = player_->Initialize(view);
 
     if (success) {
-      // Set up event callback.
       player_->SetEventCallback(
           [this, generation](const flutter::EncodableValue& event) { SendEvent(generation, event); });
 
       if (!audio_only_) {
-        // Start hidden.
         player_->SetVisible(false);
       }
       result->Success(flutter::EncodableValue(true));
     } else {
-      player_.reset();  // Clear the player so we don't have a half-initialized state
+      player_.reset();
       result->Error("INIT_FAILED", "Failed to initialize MPV player");
     }
   } else if (method == "dispose") {
@@ -242,8 +230,6 @@ void MpvPlayerPlugin::HandleMethodCall(
       }
     }
 
-    // Use async command to prevent UI blocking during network operations
-    // Move result into shared_ptr for safe capture in callback
     auto result_ptr =
         std::make_shared<std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>>(std::move(result));
     std::string cmd_name = command_args.empty() ? "unknown" : command_args[0];
@@ -268,7 +254,7 @@ void MpvPlayerPlugin::HandleMethodCall(
         }
       });
     });
-    return;  // Response will be sent asynchronously
+    return;
   } else if (method == "setProperty") {
     if (!player_ || !player_->IsInitialized()) {
       result->Error(vyse::mpv_common::kSetPropertyNotInitializedCode, "Player not initialized");
@@ -481,8 +467,6 @@ void MpvPlayerPlugin::HandleMethodCall(
   } else if (method == "isInitialized") {
     bool initialized = player_ && player_->IsInitialized();
     result->Success(flutter::EncodableValue(initialized));
-
-    // --- Display mode matching (video instance only) ---
   } else if (!audio_only_ && method == "getDisplayModes") {
     HWND hwnd = GetWindow();
     auto modes = display_mode_manager_.EnumerateDisplayModes(hwnd);

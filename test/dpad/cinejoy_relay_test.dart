@@ -1,8 +1,5 @@
-// The relay (VyseTV's own little proxy on 127.0.0.1, inside the app) and pieces of video dressed
-// up as PNG pictures (2026-11-23): Cinejoy's Polaris server keeps each MPEG-TS piece in a chunk
-// of a 1x1 PNG on TikTok's picture CDN, and mpv opens such a piece as a picture. The relay hands
-// over the video alone; every other piece passes as before. A made-up host on this machine
-// stands in for the CDN. Played and seeked against the real Polaris outside the tests.
+// Cinejoy's Polaris hides MPEG-TS pieces inside 1x1 PNG chunks on a CDN; the relay hands mpv the
+// video alone.
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -10,7 +7,6 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/data/playback/stream_proxy.dart';
 
-/// [n] MPEG-TS packets; packet k is 0x47 then bytes of value k.
 Uint8List _ts(int n) => Uint8List.fromList([
   for (var k = 0; k < n; k++) ...[0x47, ...List.filled(187, k)],
 ]);
@@ -19,7 +15,7 @@ List<int> _chunk(String type, List<int> data) => [
   ...[24, 16, 8, 0].map((s) => (data.length >> s) & 0xFF),
   ...ascii.encode(type),
   ...data,
-  0, 0, 0, 0, // the CRC (not checked by anyone here)
+  0, 0, 0, 0,
 ];
 
 const _sig = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
@@ -44,7 +40,7 @@ void main() {
     '/plain.ts': (ts, 'video/mp2t'),
     '/frag.png': (fmp4, 'image/png'), // Cinejoy's other servers: fragmented MP4 named as a picture
   };
-  final seen = <String>[]; // what the host was asked: "path range"
+  final seen = <String>[];
 
   setUpAll(() async {
     client = HttpClient();
@@ -80,7 +76,6 @@ void main() {
     await StreamProxy.instance.close();
   });
 
-  /// The relay's address for each piece of the playlist, in its order.
   Future<Map<String, String>> relayed() async {
     final list = await StreamProxy.instance.wrap('http://127.0.0.1:${host.port}/list.m3u8');
     final text = await (await (await client.getUrl(Uri.parse(list))).close()).transform(utf8.decoder).join();

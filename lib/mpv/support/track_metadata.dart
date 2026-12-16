@@ -1,6 +1,4 @@
-// The two track-title helpers the copied player uses, lifted from upstream's
-// `utils/track_label_builder.dart` (GPL-3.0) without the rest
-// of that file, which pulls in upstream's translations and language tables.
+// Lifted from upstream's utils/track_label_builder.dart (GPL-3.0).
 
 String? cleanTrackMetadataValue(String? value) {
   if (value == null) return null;

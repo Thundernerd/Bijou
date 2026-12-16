@@ -50,8 +50,6 @@ import 'app_stores.dart';
 import 'widgets/common.dart' show showToast;
 import 'widgets/section_chrome.dart' show NetImage;
 
-/// Phones: no status bar or navigation buttons. A swipe from the edge shows them for a moment
-/// (sticky immersive); anything that brings them back for good gets them hidden again.
 void _hideSystemBars() => SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
 
 /// A step of the start that must never keep the app from opening: what goes wrong in it, at
@@ -65,62 +63,42 @@ void _safely(FutureOr<void> Function() step) {
   }
 }
 
-// (written down where it can be asked for: core/logs/start_log.dart)
 void _startFailed(Object e, StackTrace s) => StartLog.failed('a part of the start', e, s);
 
 Future<void> main() async {
-  // A build's own check, asked for by the GitHub jobs (VYSE_SELFTEST): it reports and quits
   final selfTest = SelfTest.asked;
   if (selfTest != null) await SelfTest.run(selfTest);
-  VyseBinding.ensureInitialized(); // (Flutter's own, with reduce-motion in the app's hands: core/lean.dart)
-  // Everything that is read before the first page. On a computer the window only shows once a
-  // page has been drawn, so whatever goes wrong in here must never stop the start: VyseTV then
-  // ran with no window at all, at every start (two testers on Windows, 2026-12-12; the settings
-  // file not reading does it). A step that fails is written down and the start goes on.
+  VyseBinding.ensureInitialized();
+  // Nothing in here may stop the start: on desktop the window only shows once a page is drawn, so a failure
+  // here meant no window at all.
   try {
     await _prepare();
   } catch (e, s) {
     StartLog.failed('the start', e, s);
   }
-  // (ProviderScope: where the providers a page loads its data through keep their state, one for
-  // the whole app, above everything; see lib/screens/details/details_providers.dart)
   runApp(const ProviderScope(child: VyseApp()));
-  // game controllers, as the remote's keys (Settings can turn them off)
   Gamepad.instance.start();
-  // (an LG TV: the remote's Back key is asked for again once the first page is up)
+  // LG: the remote's Back key must be requested again once the first page is up.
   if (WebOS.isTv) WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(WebosWindow.keepBackKey()));
-  // (an Android TV: a renderer picked in Settings drew, so it stays picked)
   confirmRendererOnceDrawn();
   startPerfLog();
-  StallLog.start(); // a computer: freezes of a second or more, to %TEMP%\vyse_stalls.log
-  // (a computer: your Discord status, once the intro is over and the app is up; nothing at all on
-  // a phone or a TV)
+  StallLog.start(); // freezes of 1s or more, to %TEMP%\vyse_stalls.log
   Timer(const Duration(seconds: 6), DiscordPresence.startForApp);
-  // (a computer: the settings file didn't read at this start, and what was done about it)
   _tellOfRepair();
 }
 
-/// What VyseTV reads and starts before its first page is drawn.
 Future<void> _prepare() async {
-  // A computer: the settings file is kept so that it can't stop the start, before anything
-  // reads a setting (core/platform/computer_prefs.dart)
+  // Before anything reads a setting.
   ComputerPrefs.install();
   // An LG TV older than webOS 24 has no key service for sign-ins and keys: see the class.
   if (LinuxTv.isTv) TvSecrets.install();
-  // Apple TV: the plugins Flutter's tool does not register there, and the rest of what an
-  // Apple TV needs first (core/platform/apple_tv.dart)
   AppleTv.install();
-  // every store of saved data (app_stores.dart), known before a profile's is put in place
   registerAppStores();
-  // the profile picked last time is put in place before anything reads its data
+  // Before anything reads profile data.
   await Profiles.prepare();
-  // Android TV and Google TV: known before anything is drawn, so the app opens in D-pad mode
-  // there, with the ring on its first control (an LG, a Samsung and an Apple TV likewise)
+  // Known before anything is drawn, so the app opens in D-pad mode with the ring on its first control.
   if (!kIsWeb && (defaultTargetPlatform == TargetPlatform.android || LinuxTv.isTv || AppleTv.isTv)) {
-    // Upstream's lighter tier for weak boxes (a 32-bit system, or about 2 GB of memory): no glow
-    // round the focused control, focus moves at once instead of animating, smaller caches.
-    // It was in the app but never asked, so every TV got the full tier.
-    // (Both asked at once: neither needs the other's answer.)
+    // Upstream's lighter tier for weak boxes (32-bit, ~2 GB RAM): no glow, unanimated focus, smaller caches.
     await Future.wait([
       TvDetectionService.getInstance().then((_) {}, onError: (Object _) {}),
       DevicePerformance.getInstance().then((_) {}, onError: (Object _) {}),
@@ -132,66 +110,47 @@ Future<void> _prepare() async {
     unawaited(SystemChrome.setSystemUIChangeCallback((barsShowing) async {
       if (barsShowing) Future.delayed(const Duration(seconds: 3), _hideSystemBars);
     }));
-    AppLifecycleListener(onResume: _hideSystemBars); // registers itself for the app's lifetime
+    AppLifecycleListener(onResume: _hideSystemBars);
   }
   await StartLog.step('the settings', () => ProfileStores.load(StoreLoad.first));
-  // 90/120 Hz screens on an Android phone: Settings > Appearance > Smooth motion
   _safely(SmoothMotion.start);
-  // Settings > Playback > Network > Encrypted DNS: with a server chosen, every HttpClient made
-  // from here on (package:http, images, WebSockets, the relays) looks names up with it
-  // (data/net.dart). Before anything else goes online, so the long-lived clients get it too.
+  // Before anything else goes online, so long-lived HttpClients get the chosen DNS server too.
   _safely(EncryptedDns.start);
   _safely(NetImage.installCache);
-  // On a TV the interface is drawn the lean way (fewer frames, less paint), unless Settings says not
   _safely(Lean.decide);
-  await StartLog.step('the torrent engine', Torrents.initialize); // iPhone and iPad: is the engine in this build (instant elsewhere)
-  _safely(Downloads.instance.initialize); // the saved list; nothing starts by itself
+  await StartLog.step('the torrent engine', Torrents.initialize);
+  _safely(Downloads.instance.initialize);
   _safely(Addons.start);
   _safely(Badges.start);
-  // Read together: each of these reads only its own saved data and the settings above, never
-  // what another of them reads, and the first frame waits for all of them. One after another,
-  // every keychain read (Debrid's five, the TMDB key's) was a trip to the
-  // Android side and back before the next was even asked for; now they are all asked at once
-  // (the keychain still answers them in turn) while the rest is read in the meantime.
-  // (One that fails leaves its own part empty or off; the app still opens.)
+  // Read in parallel: none depends on another's data, and serial keychain reads each cost an Android round trip.
   await Future.wait([
     for (final step in <Future<Object?>>[
-      // the stores' (Continue watching and its next episodes, My List, the debrid keys, the
-      // account's session: app_stores.dart)
       ...ProfileStores.loading(StoreLoad.withFirstFrame),
-      TmdbKey.initialize(), // (your own TMDB key, from the keychain: TMDB is asked with it)
+      TmdbKey.initialize(),
     ])
       step.then<void>((_) {}, onError: _startFailed),
   ]);
-  // A part that fails as it starts stays off, and the app opens all the same.
-  // this device, in the count of devices that use VyseTV (Settings > About turns it off)
   _safely(UsageCount.start);
-  // every store that syncs (app_stores.dart)
   await AccountSync.initialize(ProfileStores.syncSources).then<void>((_) {}, onError: _startFailed);
   unawaited(LanBubbleSync.initialize(ProfileStores.syncSources));
-  // the stores loaded once syncing has started: Trakt, Simkl, AniList (sign-ins on this device,
-  // and updates still waiting to go out)
   unawaited(ProfileStores.load(StoreLoad.afterSync));
 
-  // Full-screen backdrops are ~15 MB each at 1440p. With Flutter's default 100 MB cache, flipping
-  // in and out of the spotlight evicted and re-decoded them (and the posters) mid-animation,
-  // which measured as 200-800 ms stalls. Desktops have the memory to keep them.
+  // Backdrops are ~15 MB each at 1440p; the default 100 MB cache re-decoded them mid-animation (200-800 ms stalls).
   final cache = PaintingBinding.instance.imageCache;
   if (isDesktopNative || kIsWeb) {
     cache.maximumSizeBytes = 768 << 20;
     cache.maximumSize = 3000;
-    // The GPU-side texture cache is sized from the screen (~175 MB at 1440p), so the same
-    // images were being evicted from VRAM and re-uploaded on every spotlight transition.
+    // The GPU texture cache is sized from the screen (~175 MB at 1440p); otherwise images re-upload on every
+    // spotlight transition.
     if (isDesktopNative) {
       unawaited(SystemChannels.skia.invokeMethod<void>('Skia.setResourceCacheMaxBytes', 1024 << 20));
     }
   } else if (DevicePerformance.isReduced) {
-    // a weak box (see above): upstream's figure for them
+    // Upstream's figure for weak boxes.
     cache.maximumSize = 400;
     cache.maximumSizeBytes = 64 << 20;
   } else if (PlatformDetector.isTV()) {
-    // TV boxes share little memory with the video decoder's 4K buffers. Upstream, which runs on
-    // them, keeps 64 to 128 MB; half of a phone's here.
+    // TV boxes share memory with the decoder's 4K buffers; upstream keeps 64-128 MB.
     cache.maximumSize = 500;
     cache.maximumSizeBytes = 128 << 20;
   } else {
@@ -214,13 +173,10 @@ Future<void> _prepare() async {
       if (isMacNative) macFullScreen.value = await windowManager.isFullScreen();
     }));
     if (isMacNative) windowManager.addListener(_MacFullScreenWatch());
-    // (Windows and Linux: the window bar of pages without their own steps aside in full screen)
     if (hasCustomWindowButtons) windowManager.addListener(_FullScreenWatch());
   }
 }
 
-/// A computer whose settings file didn't read at this start: says so once the app is up, since
-/// what could not be brought back (a sign-in, some settings) would otherwise just be gone.
 void _tellOfRepair() {
   final repair = ComputerPrefs.repair;
   if (repair == null) return;
@@ -231,7 +187,6 @@ void _tellOfRepair() {
   };
   var tries = 0;
   Timer.periodic(const Duration(seconds: 3), (t) {
-    // (once the intro has given way to the app's pages)
     final context = rootNavigatorKey.currentContext;
     if (++tries < 3 || context == null) {
       if (tries > 20) t.cancel();
@@ -247,15 +202,8 @@ void _tellOfRepair() {
 class VyseApp extends StatelessWidget {
   const VyseApp({super.key, this.home = const IntroScreen()});
 
-  /// The first page: the intro, which leads to the shell. Tests start further in.
   final Widget home;
 
-  // InputModeTracker knows whether a remote (or the keyboard's arrows) or a pointer is in
-  // charge. Focus is only ever drawn for the first; a mouse or a finger sees no change.
-  //
-  // The theme: Material 3 from the theme picked in Settings > Appearance, or, for the default
-  // one, Material You's colours (Android 12+) or Windows' accent (DynamicColorBuilder), light or
-  // dark as set there. A TV is always dark, in TV Material 3.
   @override
   Widget build(BuildContext context) => InputModeTracker(
         child: SystemColors(
@@ -264,7 +212,6 @@ class VyseApp extends StatelessWidget {
             builder: (context, _) => MaterialApp(
               title: 'Bijou',
               navigatorKey: rootNavigatorKey,
-              // (which page is on top: the window bar for pages without their own, WindowBarLayer)
               navigatorObservers: [WindowBarLayer.pages],
               debugShowCheckedModeBanner: false,
               theme: buildVyseTheme(brightness: Brightness.light, system: light),
@@ -277,15 +224,10 @@ class VyseApp extends StatelessWidget {
               scrollBehavior: const VyseScrollBehavior(),
               home: home,
               builder: (context, child) {
-                // the app's own colours follow the scheme in use: when it changes (a theme picked,
-                // light or dark, the system's colours), every page is drawn again once
                 if (VyseColors.use(Theme.of(context).colorScheme)) {
                   WidgetsBinding.instance.addPostFrameCallback((_) => rebuildForTheme());
                 }
-                // (Windows: what the window shows while it's resized, before the picture catches up)
                 WindowBackground.follow(VyseColors.bg);
-                // (a TV: Settings > Appearance > Interface > Show frame timing, over everything;
-                // Settings > Appearance > Interface size: everything, menus and sheets too)
                 return FrameTimingReadout(
                   child: InterfaceScale(
                     child: _TvTextSize(
@@ -300,10 +242,8 @@ class VyseApp extends StatelessWidget {
       );
 }
 
-/// On an LG or a Samsung TV, text at the app's own size. Samsung's engine passes the TV's font
-/// size setting in as a text scale of up to 2.5, and the TV's interface, made for its own menus,
-/// grew past the boxes it sits in (a tester's Tizen 8 set: "History" cut to "Historv", season
-/// numbers over the Play and Save buttons). An Android TV keeps its own scale, as before.
+/// Samsung passes the TV's font-size setting in as a text scale of up to 2.5, overflowing the layout, so LG and
+/// Samsung use the app's own size; Android TV keeps its scale.
 class _TvTextSize extends StatelessWidget {
   const _TvTextSize({required this.child});
   final Widget child;
@@ -315,7 +255,6 @@ class _TvTextSize extends StatelessWidget {
   }
 }
 
-/// Keeps [macFullScreen] in step with the Mac window.
 class _MacFullScreenWatch with WindowListener {
   @override
   void onWindowEnterFullScreen() => macFullScreen.value = true;
@@ -324,7 +263,6 @@ class _MacFullScreenWatch with WindowListener {
   void onWindowLeaveFullScreen() => macFullScreen.value = false;
 }
 
-/// Keeps [windowFullScreen] in step with the window on Windows and Linux.
 class _FullScreenWatch with WindowListener {
   @override
   void onWindowEnterFullScreen() => windowFullScreen.value = true;

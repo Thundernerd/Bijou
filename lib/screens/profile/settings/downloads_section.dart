@@ -11,10 +11,6 @@ import '../../../data/app_settings.dart';
 import '../../../widgets/common.dart';
 import 'settings_kit.dart';
 
-/// Settings → Playback → Downloads: where new downloads go on this device (a tester's ask,
-/// 2026-12-10). A computer picks a folder with Windows' own picker; an Android phone or TV picks
-/// a drive, a USB drive or memory card while one is plugged in. What was downloaded before
-/// stays where it went.
 class DownloadsSection extends StatefulWidget {
   const DownloadsSection({super.key});
 
@@ -24,8 +20,8 @@ class DownloadsSection extends StatefulWidget {
 
 class _DownloadsSectionState extends State<DownloadsSection> {
   Future<List<DownloadDrive>>? _drives = DownloadFolder.drives ? DownloadFolder.androidDrives() : null;
-  String? _inUse; // the folder new downloads go in now
-  bool _reachable = true; // the one picked can be written to
+  String? _inUse;
+  bool _reachable = true;
 
   @override
   void initState() {

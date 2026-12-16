@@ -1,8 +1,3 @@
-// Your own TMDB key (lib/data/catalog/tmdb_key.dart, 2026-11-29): with none, TMDB is asked
-// with VyseTV's; a v3 API key goes in the address, a v4 API Read Access Token in a Bearer
-// header; a key TMDB stops taking falls back to VyseTV's and Settings says so; Settings > Addons
-// has it above Your addons, reached with a remote; and Edit on your phone saves one.
-// Here a made-up TMDB answers, taking two made-up keys. Against the real TMDB: not run.
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -24,8 +19,8 @@ const _wrong = '0000000000000000000000000000dead';
 void main() {
   setUpAll(() => Bed.boot(as: TargetPlatform.windows));
   late FakeRoute route;
-  final revoked = <String>{}; // keys TMDB has stopped taking
-  var down = false; // TMDB is not answering
+  final revoked = <String>{};
+  var down = false;
   setUp(() {
     revoked.clear();
     down = false;
@@ -48,7 +43,6 @@ void main() {
     await TmdbKey.remove();
   });
 
-  /// What was asked of TMDB since [from] requests ago ("GET https://…").
   List<String> tmdbSince(int from) => [for (final s in Bed.http.seen.skip(from)) if (s.contains('//api.themoviedb.org/')) s];
   String? bearerOf(String request) => Bed.http.sent[request]?['authorization'];
 
@@ -174,22 +168,20 @@ void main() {
     expect(TmdbKey.own.value, isFalse);
 
     await t.enterText(find.byType(TextField).last, _v3);
-    await t.testTextInput.receiveAction(TextInputAction.done); // (Enter, or the keyboard's Done)
+    await t.testTextInput.receiveAction(TextInputAction.done);
     await Bed.settle(t, rounds: 6);
     expect(find.text('Paste your API key or API Read Access Token'), findsNothing, reason: 'the box closed');
     expect(find.text('Your TMDB key is used now'), findsOneWidget);
     expect(find.text('Your key'), findsOneWidget);
     expect(TmdbKey.current, _v3);
-    await t.pump(const Duration(seconds: 10)); // (the note goes)
+    await t.pump(const Duration(seconds: 10));
 
-    // TMDB stops taking it: the row says so, and VyseTV's is used
     revoked.add(_v3);
     await t.runAsync(() => Tmdb.get('/movie/popular'));
     await Bed.settle(t, rounds: 2);
     expect(find.text('Key not accepted'), findsOneWidget);
     expect(find.text("TMDB no longer accepts your key, so Bijou's is used. Add a new one"), findsOneWidget);
 
-    // Remove: VyseTV's key again, and the row asks for one
     await t.ensureVisible(find.text('Remove'));
     await t.tap(find.text('Remove'));
     await Bed.settle(t, rounds: 4);

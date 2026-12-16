@@ -43,8 +43,6 @@ const _query = {
   'episode': null,
 };
 
-// A Vega provider that needs no network: it searches a fixed list, reads a page with cheerio,
-// builds links with URL and URLSearchParams.
 const _posts = r'''
 exports.getSearchPosts = async function (a) {
   return a.searchQuery.toLowerCase().indexOf('oppenheimer') === 0
@@ -120,7 +118,6 @@ void main() {
     expect('${res['error']}', contains('memory'));
   }, skip: !here ? skip : (pluginMemoryLimited ? false : "this build's engine library can't cap memory (flutter_js's Windows one)"));
 
-  // a scraper from a scraper list, run as VyseTV runs it: the Vega runtime, the scraper-list adapter, then it
   Future<Map<String, Object?>> scraper(String code, Map<String, Object?> query) => executeScriptForTest(
     '${File('assets/plugins/vega_runtime.js').readAsStringSync()}\n${File('assets/plugins/scraper_runtime.js').readAsStringSync()}\n${composeScraperPlugin('site', '1', code)}',
     query,
@@ -176,12 +173,9 @@ void main() {
     final res = await executeScriptForTest(code, _query, helpers);
     expect(res['error'], isNull, reason: '${res['log']}');
     final streams = parseStreams(res['streams']);
-    // 1080p first, then 720p; the DRM stream is left out; the query string built by URLSearchParams
     expect([for (final s in streams) s.url.split('?').first], ['https://cdn.test/v2.m3u8', 'https://cdn.test/v1.m3u8'], reason: '${res['log']}');
     expect(streams.every((s) => s.type == 'hls'), isTrue);
   }, skip: skip);
-
-  // ── browsing a plugin, the way a Stremio metadata addon is browsed ──
 
   test("a Vega provider browsed: its lists read without the runtime; a page; a show's page with its episodes; an episode's streams by its own id", () async {
     const catalog = r'''
@@ -339,7 +333,7 @@ async function __test() {
     }, reason: 'published test vectors: SHA-256 "abc", RFC 4231 case 2, RFC 7914, GCM case 2, SP 800-38A F.2.1 and F.5.1');
   }, skip: skip);
 
-  // (2026-11-24: Pornhub's video answered "not found" without the page it plays in as its Referer)
+  // Some hosts answer not found without the embedding page as Referer.
   test("a Vega provider's stream with no headers says the page it came from as its Referer; one with headers of its own keeps them", () async {
     const meta = r'''
 exports.getMeta = async function (a) {

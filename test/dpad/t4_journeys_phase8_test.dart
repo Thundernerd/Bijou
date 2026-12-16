@@ -1,4 +1,3 @@
-// T4 for phase 8: journeys through Profile and settings with arrows, OK and Back only.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -13,10 +12,8 @@ import 'harness.dart';
 
 bool _inBox() => FocusManager.instance.primaryFocus?.nearestScope?.debugLabel?.contains('Modal') ?? false;
 
-/// The row of a setting, found by its title: the control the test wants is to its right.
 Rect _row(WidgetTester t, String title) => t.getRect(find.text(title));
 
-/// Moves focus with Down until it is on the line of [title] (its switch or its choices).
 Future<void> _downTo(WidgetTester t, String title) async {
   for (var i = 0; i < 30; i++) {
     final at = FocusManager.instance.primaryFocus?.rect;
@@ -70,7 +67,6 @@ void main() {
     await _downTo(t, 'Seek amount');
     expect(Bed.focused(), contains('SettingsChoice'), reason: 'Down from the switches reaches the row of choices');
     final seek = AppSettings.seekSeconds.value;
-    // (to the first; Left from that is the tab list)
     for (var i = 0; i < 6 && !Bed.focused().contains(RegExp(r'(?<!\d)5s')); i++) {
       await Bed.left(t);
     }
@@ -97,7 +93,6 @@ void main() {
     expect(Bed.focused(), contains('_NavRow'), reason: 'R1: focus is still on a button of the list');
     final node = FocusManager.instance.primaryFocus!;
     expect(node.rect.center.dy, greaterThan(t.getRect(find.text(second.label).first).center.dy - 10), reason: 'on the row that moved (now second), not on the row that took its place');
-    // and back up
     await Bed.left(t);
     await Bed.ok(t);
     await Bed.settle(t, rounds: 2);

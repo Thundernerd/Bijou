@@ -1,12 +1,7 @@
 import 'dart:io';
 import 'exceptions.dart';
 
-/// Utility class for finding free, available TCP ports on the local machine.
 class PortFinder {
-  /// Finds an available TCP port by binding a throwaway server socket on loopback
-  /// and immediately releasing it.
-  ///
-  /// Throws [TorrServerPortException] if socket binding fails.
   static Future<int> findFreePort() async {
     ServerSocket? socket;
     try {
@@ -32,7 +27,6 @@ class PortFinder {
     }
   }
 
-  /// Checks whether a specific port is currently available on the loopback address.
   static Future<bool> isPortAvailable(int port) async {
     ServerSocket? socket;
     try {

@@ -2,13 +2,10 @@ cmake_minimum_required(VERSION 3.22.1)
 
 project("asskt")
 
-# Fetching the fork release at configure time keeps per-ABI static archives out
-# of git; the pinned hash makes that network step reproducible.
 set(LIBASS_VERSION "0.18.3")
 set(LIBASS_SHA256 "fc98637752695d7cf9e26b02befaa634dd4cad25a2f38fba80de814bfd310a17")
 set(LIBASS_ZIP_URL "https://github.com/edde746/libass/releases/download/${LIBASS_VERSION}/libass-android-${LIBASS_VERSION}.zip")
 
-# Gradle passes one cache root so per-ABI CMake builds share the download.
 if(NOT DEFINED LIBASS_CACHE_DIR)
     set(LIBASS_CACHE_DIR "${CMAKE_BINARY_DIR}/libass-prebuilt")
 endif()
@@ -16,9 +13,8 @@ set(LIBASS_ROOT "${LIBASS_CACHE_DIR}/libass-android-${LIBASS_VERSION}")
 set(LIBASS_ARCHIVE "${LIBASS_ROOT}/lib/${ANDROID_ABI}/libass.a")
 set(LIBASS_HEADER "${LIBASS_ROOT}/include/ass/ass.h")
 
-# The downloaded archive lives under Flutter's root build/ directory, which can
-# be deleted without invalidating android/libass/.cxx. Model it as a Ninja output
-# so stale CMake configure caches can regenerate it during the build step.
+# The archive lives under Flutter's build/, which can be wiped without invalidating .cxx;
+# as a Ninja output a stale configure cache still regenerates it.
 file(MAKE_DIRECTORY "${LIBASS_ROOT}/include")
 add_custom_command(
     OUTPUT "${LIBASS_ARCHIVE}" "${LIBASS_HEADER}"
@@ -47,7 +43,6 @@ target_include_directories(ass INTERFACE "${LIBASS_ROOT}/include")
 add_library(${CMAKE_PROJECT_NAME} SHARED AssKt.c AssPack.c SurfaceTxProbe.c)
 add_dependencies(${CMAKE_PROJECT_NAME} libass_prebuilt_${LIBASS_ABI_TARGET})
 # HarfBuzz brings C++; link the shared STL that the app already packages.
-# (SurfaceTxProbe resolves its libandroid/libsync entry points via dlsym, so no extra link.)
 target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE
         ass
         log

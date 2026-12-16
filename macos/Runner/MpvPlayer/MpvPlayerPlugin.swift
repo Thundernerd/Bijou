@@ -1,10 +1,7 @@
 import Cocoa
 import FlutterMacOS
 
-/// Flutter plugin that bridges MPV player to Dart via method and event channels
 class MpvPlayerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, MpvPluginShared {
-
-  // MARK: - Properties
 
   private var playerCore: MpvPlayerCore?
   var eventSink: FlutterEventSink?
@@ -23,8 +20,6 @@ class MpvPlayerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, MpvPluginS
   private var autoPipEnabled = false
   private var enteredPipViaAuto = false
   private let displayModes = DisplayModeManager()
-
-  // MARK: - FlutterPlugin Registration
 
   static func register(with registrar: FlutterPluginRegistrar) {
     let methodChannel = FlutterMethodChannel(
@@ -53,8 +48,6 @@ class MpvPlayerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, MpvPluginS
     MpvLog.debug("[MpvPlayerPlugin] Registered with Flutter")
   }
 
-  // MARK: - FlutterStreamHandler
-
   func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink)
     -> FlutterError?
   {
@@ -68,8 +61,6 @@ class MpvPlayerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, MpvPluginS
     MpvLog.debug("[MpvPlayerPlugin] Event stream disconnected")
     return nil
   }
-
-  // MARK: - FlutterPlugin Method Handler
 
   func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
     switch call.method {
@@ -91,7 +82,7 @@ class MpvPlayerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, MpvPluginS
     case "command":
       handleCommand(call: call, result: result)
 
-    case "setVideoRect":  // VyseTV: the Video widget's bounds (a preview tile, the mini player)
+    case "setVideoRect":
       if let a = call.arguments as? [String: Any],
         let l = (a["left"] as? NSNumber)?.doubleValue, let t = (a["top"] as? NSNumber)?.doubleValue,
         let r = (a["right"] as? NSNumber)?.doubleValue, let b = (a["bottom"] as? NSNumber)?.doubleValue
@@ -115,8 +106,7 @@ class MpvPlayerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, MpvPluginS
     case "setLogLevel":
       handleSetLogLevel(call: call, result: result)
 
-    // Display mode matching (DisplayModeService): refresh rate only, Match
-    // Dynamic Range is Windows-only.
+    // Display mode matching: refresh rate only; Match Dynamic Range is Windows-only.
     case "isModeChanged":
       result(displayModes.isModeChanged)
 
@@ -155,10 +145,8 @@ class MpvPlayerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, MpvPluginS
       pipController?.stopPip()
       result(nil)
     case "setAutoPipReady":
-      // VyseTV: automatic picture-in-picture starts when the player's window goes out of sight
-      // (playerWindowHidden), no longer whenever another app is clicked: with two screens the
-      // video was taken off the one it played on while still in full view (a user streaming
-      // to a friend on a second monitor, 2026-12-01). Settings > Playback turns it off.
+      // Auto-PiP starts when the player window goes out of sight, not on app deactivation: with two
+      // screens that pulled a still-visible video into PiP.
       if let args = call.arguments as? [String: Any], let ready = args["ready"] as? Bool {
         autoPipEnabled = ready
         let pip = ensurePipController()
@@ -177,8 +165,6 @@ class MpvPlayerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, MpvPluginS
     }
   }
 
-  /// Enter PiP by lending the player's video layers to a PiP window.
-  /// No VO switching — mpv keeps rendering into the same layers.
   private func enterPip(manual: Bool, result: FlutterResult? = nil) {
     guard let playerCore = playerCore else {
       result?([
@@ -215,8 +201,6 @@ class MpvPlayerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, MpvPluginS
     result?(["success": true])
   }
 
-  /// The player's window went out of sight while a video plays: into picture-in-picture, if
-  /// automatic PiP is on.
   func playerWindowHidden() {
     guard autoPipEnabled,
       let pc = playerCore,
@@ -228,14 +212,11 @@ class MpvPlayerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, MpvPluginS
     enterPip(manual: false)
   }
 
-  /// App became active — auto-exit PiP if it was entered automatically
   @objc private func appDidBecomeActive() {
     guard enteredPipViaAuto, let pip = pipController, pip.isActive else { return }
     MpvLog.debug("[MpvPlayerPlugin] Auto-PiP: app became active, exiting PiP")
     pip.stopPip()
   }
-
-  // MARK: - Platform-Specific Method Handlers
 
   private func handleInitialize(result: @escaping FlutterResult) {
     DispatchQueue.main.async { [weak self] in
@@ -324,8 +305,6 @@ class MpvPlayerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, MpvPluginS
     }
   }
 
-  // MARK: - Helpers
-
   private func withFlutterWindow(_ result: @escaping FlutterResult, _ body: (NSWindow) -> Void) {
     guard let (window, _, _) = findFlutterWindow() else {
       result(FlutterError(code: "NO_WINDOW", message: "Could not find Flutter window", details: nil))
@@ -357,8 +336,6 @@ class MpvPlayerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, MpvPluginS
     return nil
   }
 }
-
-// MARK: - MpvPipDelegate
 
 extension MpvPlayerPlugin: MpvPipDelegate {
 

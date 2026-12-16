@@ -1,14 +1,3 @@
-// Opening a stream, seeking in it and opening it again (lib/screens/player/stream_opener.dart),
-// through the app's relay (StreamProxy) against a made-up video host on this machine:
-//  - an fMP4 stream resumed mid-way opens a playlist trimmed at that point, and the engine is
-//    told where it begins in the film (timelineOffset), so what the page sees is film time;
-//  - a far seek in it reopens a trimmed playlist (one, for a run of them); a seek into what mpv
-//    has cached goes to the engine as it is, in film time;
-//  - an MPEG-TS stream is seeked by the engine, never reopened;
-//  - Media3 is given the whole master and nothing is trimmed;
-//  - a quality picked, a picture brought back, and Media3 handing a master to mpv;
-//  - an open overtaken by a newer one loads nothing.
-// The player is a stand-in that keeps what it was asked.
 import 'dart:convert';
 import 'dart:io';
 
@@ -18,7 +7,6 @@ import 'package:vyse_tv/data/sources/sources.dart';
 import 'package:vyse_tv/mpv/mpv.dart' as pz;
 import 'package:vyse_tv/screens/player/stream_opener.dart';
 
-/// Keeps the seeks and properties it is sent; answers mpv's properties from [answers].
 class _Player implements pz.Player {
   final seeks = <Duration>[];
   final props = <String, String>{};
@@ -36,7 +24,6 @@ class _Player implements pz.Player {
 
 typedef _Load = ({pz.Media media, bool play, Duration offset, bool reopening});
 
-/// The screen, as the opener meets it.
 class _Host implements StreamHost {
   late StreamOpener opener;
   final loads = <_Load>[];
@@ -102,7 +89,7 @@ void main() {
               '#EXT-X-STREAM-INF:BANDWIDTH=3000000,RESOLUTION=1280x720\nv720.m3u8\n');
         case '/film/v2160.m3u8' || '/film/v1080.m3u8' || '/film/v720.m3u8':
           res.write(_media(fmp4: true));
-        case '/dash/film.mpd': // (an fMP4 playlist, as the relay makes of a DASH manifest)
+        case '/dash/film.mpd':
           res.write(_media(fmp4: true));
         case '/ts/film.m3u8':
           res.write(_media(fmp4: false));
@@ -124,7 +111,6 @@ void main() {
 
   StreamSource hls(String path) => StreamSource(url: '$base$path', server: 'test', quality: '', referrer: '', userAgent: '');
 
-  /// Waits (a few seconds at most) for the opener to have loaded [n] things.
   Future<void> loaded(int n) async {
     for (var i = 0; i < 100 && host.loads.length < n; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 50));
@@ -205,7 +191,6 @@ void main() {
     test('fMP4, out of what is cached: one reopen, trimmed at the target', () async {
       await host.opener.open(hls('/film/master.m3u8'));
       final seq = host.opener.openSeq;
-      // a run of skips settles into one reopen, where it ended
       host.opener.seek(const Duration(seconds: 50));
       host.opener.seek(const Duration(seconds: 70));
       await loaded(2);

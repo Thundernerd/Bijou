@@ -1,8 +1,3 @@
-// T4 for menus that open in place, on a desktop (2026-11-17; the TV side is
-// t4_journeys_menus_test.dart). With a mouse nothing about them changed: a click opens one
-// and leaves focus be, a click on an item chooses it. A menu a click opened takes the first
-// arrow (it is what is on top) and the page behind it stays put; Enter chooses, Escape closes
-// it, and either way focus ends on the menu's button, brought into view as any focus is.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/dpad/dpad_traversal.dart';
@@ -11,7 +6,6 @@ import 'package:vyse_tv/widgets/common.dart';
 
 import 'harness.dart';
 
-/// The words on the focused control (the first text inside it), or '' with focus on nothing.
 String _label() {
   final context = FocusManager.instance.primaryFocus?.context;
   if (context is! Element) return '';
@@ -34,7 +28,6 @@ ScrollPosition _home(WidgetTester t) => t
     .state<ScrollableState>(find.descendant(of: find.byType(HomePage), matching: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down)).first)
     .position;
 
-/// The "If you like" title, which the row's menu hangs from.
 Finder get _button => find.descendant(of: find.byType(MenuAnchor), matching: find.byType(Pressable)).first;
 
 FocusNode? get _focus => FocusManager.instance.primaryFocus;
@@ -43,7 +36,6 @@ bool _menuShown() => find.byType(MenuItemButton).evaluate().isNotEmpty;
 bool _onChoiceInUse() => _focus?.context?.findAncestorWidgetOfExactType<DpadStart>()?.start ?? false;
 String _seed(WidgetTester t) => t.widget<Text>(find.descendant(of: _button, matching: find.byType(Text)).first).data!;
 
-/// Home from its start, with the "If you like" title on screen and clicked: its menu open.
 Future<double> _clickOpen(WidgetTester t) async {
   await t.pumpWidget(const SizedBox());
   await Bed.pumpShell(t);

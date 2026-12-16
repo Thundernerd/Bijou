@@ -1,15 +1,4 @@
-// What a screen costs to draw, counted without a GPU.
-//
-// A weak TV chip is slow at three things: filling pixels (every translucent layer over the page
-// is the whole screen blended again), blurring (soft glows, blurred shadows) and drawing into
-// an off-screen buffer first (Opacity, filters, ShaderMask: "save layers"). Flutter draws the
-// whole visible scene again for every frame of an animation, so what the scene holds at rest is
-// paid for on each of those frames; and each frame also costs the Dart side whatever it
-// rebuilds, lays out and paints again.
-//
-// [sceneCost] paints the screen into a canvas that only counts ([CostCanvas]); [FrameMeter]
-// counts, frame by frame, the widgets rebuilt and the screen area painted again. The numbers
-// compare pages with each other and a change with what was there before; they are not
+// Counts what a screen costs to draw, without a GPU: relative numbers for comparing pages, not
 // milliseconds on a TV.
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -21,7 +10,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/core/baked_gradient.dart';
 
-/// What one paint of the whole screen asks of the GPU.
 class SceneCost {
   double screenArea = 1;
 
@@ -30,36 +18,27 @@ class SceneCost {
   int draws = 0;
   double filled = 0;
 
-  /// Of that: drawn with a translucent colour or a gradient, so blended with what is under it.
   double blended = 0;
 
-  /// Gradients (a little arithmetic for every pixel, more for a radial one, and dithered).
   int gradients = 0;
   double gradientArea = 0;
 
-  /// Gradients drawn from a picture of themselves (lib/core/baked_gradient.dart): a blended fill
-  /// like a see-through colour, no arithmetic per pixel.
   int baked = 0;
   double bakedArea = 0;
 
-  /// Blurs: a mask filter on a paint (glows, soft shadows) and canvas shadows.
   int blurs = 0;
   double blurArea = 0;
 
-  /// Off-screen buffers: Opacity over more than one thing, colour and image filters, ShaderMask,
-  /// BackdropFilter, clips that ask for one.
   int saveLayers = 0;
   double saveLayerArea = 0;
   final layers = <String, int>{};
 
-  /// Rounded and path clips (each is a mask the GPU keeps while drawing what is inside).
   int roundClips = 0;
 
   int images = 0;
   double imageArea = 0;
   int texts = 0;
 
-  /// The fills that cover the most, largest first: "0.98x gradient _Glow < AppShell".
   final big = <(double, String)>[];
 
   String bigFills([int n = 12]) {
@@ -69,9 +48,8 @@ class SceneCost {
 
   double get overdraw => filled / screenArea;
 
-  /// One number to rank pages by: pixels filled, with blurs, live gradients and off-screen
-  /// buffers counted at several times their area. (A live gradient counts like a blur since
-  /// 2026-11-29: upstream's Mali-G31 numbers put a full-screen one at about ten flat fills.)
+  /// Blurs, live gradients and save layers count at several times their area (upstream's Mali-G31
+  /// numbers put a full-screen gradient at about ten flat fills).
   double get weight => (filled + blended * .5 + gradientArea * 6 + blurArea * 6 + saveLayerArea * 3) / screenArea + roundClips * .02;
 
   String get line =>
@@ -82,8 +60,6 @@ class SceneCost {
       'round clips $roundClips · images $images · texts $texts · draws $draws';
 }
 
-/// A canvas that draws nothing and adds up what it was asked to draw, in screen pixels (it
-/// follows the transforms and the clips).
 class CostCanvas implements ui.Canvas {
   CostCanvas(this.screen) : _clip = screen {
     cost.screenArea = screen.width * screen.height;
@@ -92,7 +68,6 @@ class CostCanvas implements ui.Canvas {
   final ui.Rect screen;
   final cost = SceneCost();
 
-  /// The render object being painted (set by the painting context), to say who filled what.
   RenderObject? painting;
 
   String _who(String kind) {
@@ -104,7 +79,6 @@ class CostCanvas implements ui.Canvas {
       names.add(creator.element.widget.runtimeType.toString());
       creator.element.visitAncestorElements((e) {
         final n = e.widget.runtimeType.toString();
-        // the app's own widgets say where this is; skip the framework's plumbing
         if (!_plumbing.contains(n) && !n.startsWith('_Inherited') && (names.isEmpty || names.last != n)) names.add(n);
         return names.length < 5;
       });
@@ -142,7 +116,6 @@ class CostCanvas implements ui.Canvas {
     final blur = p?.maskFilter != null;
     if (blur) bounds = local.inflate(12); // a blur reaches past the shape
     if (p != null && p.style == ui.PaintingStyle.stroke && !blur) {
-      // an outline: only its line is filled
       final a = _area(bounds);
       final w = p.strokeWidth <= 0 ? 1.0 : p.strokeWidth;
       final line = a == 0 ? 0.0 : 2 * (local.width + local.height) * w * (_m.getMaxScaleOnAxis());
@@ -270,7 +243,6 @@ class CostCanvas implements ui.Canvas {
       case #drawLine:
         cost.draws++;
       case #drawShadow:
-        // a blurred copy of the shape under it
         final bounds = (a[0] as ui.Path).getBounds().inflate((a[2] as double) * 2 + 4);
         final area = _area(bounds);
         if (area > 0) {
@@ -296,7 +268,6 @@ class CostCanvas implements ui.Canvas {
           cost.filled += area * .35; // letters cover about a third of their box
         }
       default:
-        // drawPicture, drawVertices, drawAtlas, drawPoints: none in this app's pages
         cost.draws++;
     }
     return null;
@@ -330,7 +301,6 @@ class _CostContext extends TestRecordingPaintingContext {
   }
 }
 
-/// Paints everything on screen into a [CostCanvas].
 SceneCost sceneCost(WidgetTester t) {
   final view = t.binding.renderViews.first;
   final size = view.size;
@@ -342,26 +312,20 @@ SceneCost sceneCost(WidgetTester t) {
   return canvas.cost;
 }
 
-/// One frame, as the Dart side paid for it.
 class FrameCost {
   int rebuilt = 0;
   int painted = 0;
 
-  /// Screen area recorded again, as a part of the screen (1 = all of it).
   double repainted = 0;
   double ms = 0;
 }
 
-/// Counts what each frame rebuilds and paints again. [start] before, [stop] after (the test
-/// framework checks that the debug hooks are put back).
 class FrameMeter {
   FrameMeter(this.t);
   final WidgetTester t;
   final rebuiltTypes = <String, int>{};
   final paintedTypes = <String, int>{};
 
-  /// The repaint boundaries painted again, by the widget that owns each: what an animation
-  /// frame really redraws.
   final boundaries = <String, int>{};
   FrameCost _now = FrameCost();
   final _areas = <RenderObject>{};
@@ -377,7 +341,6 @@ class FrameMeter {
       // only places again: that one is not painted, and nothing under it is)
       if (ro.isRepaintBoundary && !ro.debugNeedsPaint) return;
       _now.painted++;
-      // the layer this goes into is being recorded again: the nearest boundary at or above it
       RenderObject? layer = ro;
       while (layer != null && !layer.isRepaintBoundary) {
         layer = layer.parent;
@@ -392,7 +355,6 @@ class FrameMeter {
     };
   }
 
-  /// How many objects were recorded again in each layer: where a frame's painting goes.
   final paintedIn = <String, int>{};
   final _names = Map<RenderObject, String>.identity();
 
@@ -420,7 +382,6 @@ class FrameMeter {
     paintedIn.clear();
   }
 
-  /// Runs one frame [step] later and says what it cost.
   Future<FrameCost> frame([Duration step = const Duration(milliseconds: 16)]) async {
     _now = FrameCost();
     _areas.clear();
@@ -441,7 +402,6 @@ class FrameMeter {
     return cost;
   }
 
-  /// Frames until nothing is scheduled any more (an animation over), [most] at the most.
   Future<List<FrameCost>> untilStill({int most = 90}) async {
     final out = <FrameCost>[];
     for (var i = 0; i < most; i++) {
@@ -452,13 +412,6 @@ class FrameMeter {
   }
 }
 
-/// The pictures on the page, and those decoded at their file's full size (no decode width or
-/// height given), by the widget they are in. The bed's pictures are a few pixels each, so what
-/// they would cost is not seen in the scene; a picture with no decode size is decoded as big
-/// as whatever its source serves (an addon's poster can be 2000 pixels wide: 24 MB).
-///
-/// Plain `Image`s of a network picture count too (a placeholder showing another copy, a logo):
-/// one with no decode size ([ResizeImage]) around its picture is decoded at full size.
 ({int all, Map<String, int> full}) pictureSizes(WidgetTester t) {
   var all = 0;
   final full = <String, int>{};
@@ -484,7 +437,6 @@ class FrameMeter {
     final p = (e.widget as Image).image;
     final url = p is CachedNetworkImageProvider ? p.url : (p is NetworkImage ? p.url : null);
     if (url == null) continue;
-    // a CachedNetworkImage's own picture is counted above
     CachedNetworkImage? around;
     e.visitAncestorElements((a) {
       if (a.widget is! CachedNetworkImage) return true;

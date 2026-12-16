@@ -125,19 +125,8 @@ object DoviBridge {
   }
 
   /**
-   * Whether this device can render single-layer Dolby Vision Profile 5
-   * (IPT-PQ-c2) through MediaCodec. P5 has no compatible base layer, so a
-   * device without a `DvheStn` decoder can only show it as plain HEVC with
-   * inverted colour; callers route those sessions to software decode +
-   * gpu-next, where libplacebo applies the RPU reshaping instead.
-   *
-   * Deliberately does not ask whether the *display* speaks Dolby Vision. A
-   * decoder advertising P5 converts for whatever sink is attached - measured
-   * on `c2.amlogic.dolby-vision.dvhe.decoder` against an HDR10-only sink,
-   * where the hardware path held 59.94 fps with correct colour while the
-   * software reshape managed 13 and was unwatchable. Requiring a DV display
-   * sent exactly the devices with purpose-built silicon down the one path
-   * their CPUs cannot walk.
+   * Deliberately ignores whether the display speaks Dolby Vision: a P5 decoder converts for any sink, and
+   * the software reshape fallback is unwatchable (13 fps vs 59.94 on Amlogic).
    */
   fun canPlayDolbyVisionP5(): Boolean = deviceAdvertisesDvProfile(MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheStn)
 
@@ -162,7 +151,6 @@ object DoviBridge {
     return supported
   }
 
-  /** Whether the active display advertises any HDR output type. */
   fun displaySupportsHdr(context: Context): Boolean {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return false
     val display = getCurrentDisplay(context) ?: return false
@@ -226,13 +214,6 @@ object DoviBridge {
 
   fun getConversionMode(context: Context): DvConversionMode = getConversionDecision(context).mode
 
-  /**
-   * VyseTV: what this device can do with HDR and Dolby Vision, for the app's report card
-   * (Settings and the player's Stream info): its name, what its display says it takes, the
-   * Dolby Vision decoders it has with the profiles each declares, whether the profile 7
-   * conversion is there to use, and what the automatic choice for profile 7 comes to and why.
-   * Read from the system, with no player open.
-   */
   fun capabilities(context: Context): Map<String, Any?> {
     val decision = getConversionDecision(context)
     val display = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) getCurrentDisplay(context) else null
@@ -265,7 +246,6 @@ object DoviBridge {
     )
   }
 
-  /** Get the fallback mode when native DV7 decoding fails. */
   fun getDv7FallbackDecision(context: Context): Dv7FallbackDecision {
     val bridgeReady = isAvailable()
     val displayDv = displaySupportsDolbyVision(context)

@@ -1,12 +1,8 @@
 #!/usr/bin/env python3
-"""Tests of VyseTV's TV converter on real films, made here with FFmpeg's command line.
-
+"""
     python3 native/tvconv/test/run_tests.py <libvyse_tvconv.so> [work folder]
 
-Needs ffmpeg and ffprobe (with libx264, libx265 and FFmpeg's own DTS and TrueHD encoders). The
-films are served by a small HTTP server here (with Range, and a slow path that drips them out
-like a torrent), and the library is driven through ctypes, as the app drives it through FFI.
-Exits non-zero on the first failure, saying what failed.
+Needs ffmpeg and ffprobe with libx264, libx265 and FFmpeg's own DTS and TrueHD encoders.
 """
 
 import ctypes
@@ -40,7 +36,6 @@ def check(cond, what):
     else:
         failures += 1
         print(f"  FAIL {what}", flush=True)
-        # (what the converter itself said: its last lines)
         if "lib" in globals():
             try:
                 for line in call("vtc_log")["lines"][-80:]:
@@ -57,8 +52,6 @@ def sh(*cmd, capture=True):
     return r.stdout
 
 
-# ── the films ──
-
 SUB_LINES = 18  # lines per subtitle track (one every 2 s)
 
 
@@ -71,7 +64,7 @@ def srt(lang: str, n: int) -> str:
 
 
 def ebml_size(data: bytes, at: int):
-    """An EBML size field at [at]: (its value, its length in bytes)."""
+    """(value, length in bytes)"""
     first = data[at]
     n = 1
     while n <= 8 and not first & (0x80 >> (n - 1)):
@@ -97,7 +90,6 @@ def strip_cues(src: Path, dst: Path):
         raise SystemExit("can't size the Void")
     field = (1 << (7 * n)) | v
     data[at + 1:at + 1 + n] = field.to_bytes(n, "big")
-    # (the 3 bytes after the new size field are now payload: leave them)
     dst.write_bytes(bytes(data))
 
 
@@ -106,12 +98,11 @@ PGS_W, PGS_H = 200, 40
 
 
 def pgs_sup(path: Path):
-    """A Blu-ray subtitle stream (.sup), written byte by byte: [PGS_LINES] pictures, each a
-    white box of PGS_W x PGS_H on a 1920x1080 frame, shown at 3i+1 s and cleared at 3i+2.5 s."""
+    """PGS_W x PGS_H white boxes on a 1920x1080 frame, shown at 3i+1 s and cleared at 3i+2.5 s."""
 
     def seg(pts_ms: int, kind: int, data: bytes) -> bytes:
         pts = pts_ms * 90
-        # (decode time = presentation time: some muxers check that one never runs ahead of the other)
+        # dts = pts: some muxers check that one never runs ahead of the other
         return b"PG" + pts.to_bytes(4, "big") + pts.to_bytes(4, "big") + bytes([kind]) + len(data).to_bytes(2, "big") + data
 
     def pcs(n: int, objects: int, state: int) -> bytes:
@@ -137,8 +128,7 @@ def pgs_sup(path: Path):
 
 
 def png_pixels(data: bytes):
-    """(width, height, rows of RGBA bytes) of an 8-bit RGBA PNG with no filters, as the
-    converter writes them; raises on anything else."""
+    """Only handles 8-bit RGBA with no filters, as the converter writes them."""
     import zlib
 
     assert data[:8] == bytes([137, 80, 78, 71, 13, 10, 26, 10]), "not a PNG"
@@ -176,7 +166,6 @@ def make_fixtures():
         langs.append(lang)
     ass = FIX / "styled.ass"
     sh("ffmpeg", "-y", "-v", "error", "-i", FIX / "l00.srt", ass)
-    # 1. H.264 with B-frames, DTS 5.1, 35 SRT tracks and one ASS track
     cmd = ["ffmpeg", "-y", "-v", "error",
            "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=24:duration=40",
            "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=40"]
@@ -189,51 +178,41 @@ def make_fixtures():
             "-filter:a", "pan=5.1|c0=c0|c1=c0|c2=c0|c3=c0|c4=c0|c5=c0", "-c:a", "dca", "-strict", "-2", "-ar", "48000"]
     for i, l in enumerate(langs):
         cmd += [f"-metadata:s:s:{i}", f"language={l}"]
-    # (SubRip kept as SubRip: Matroska's default for text would make every track ASS)
+    # Matroska's default for text would make every track ASS
     cmd += ["-c:s", "srt", "-c:s:35", "ass", FIX / "h264_dts.mkv"]
     sh(*cmd)
-    # 2. 10-bit HEVC with TrueHD 5.1
     sh("ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=24:duration=30",
        "-f", "lavfi", "-i", "sine=frequency=330:sample_rate=48000:duration=30",
        "-c:v", "libx265", "-preset", "ultrafast", "-pix_fmt", "yuv420p10le", "-x265-params", "keyint=48:bframes=3:log-level=error",
        "-filter:a", "pan=5.1|c0=c0|c1=c0|c2=c0|c3=c0|c4=c0|c5=c0", "-c:a", "truehd", "-strict", "-2",
        FIX / "hevc10_truehd.mkv")
-    # 3. MP4 with its index at the end, AAC (copied)
     sh("ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=25:duration=30",
        "-f", "lavfi", "-i", "sine=frequency=550:sample_rate=44100:duration=30",
        "-c:v", "libx264", "-preset", "veryfast", "-g", "50", "-c:a", "aac", "-b:a", "128k", FIX / "h264_aac_moovend.mp4")
-    # 4. FLAC stereo (to AC3 2.0)
     sh("ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=20",
        "-f", "lavfi", "-i", "sine=frequency=660:sample_rate=44100:duration=20",
        "-c:v", "libx264", "-preset", "veryfast", "-g", "60", "-ac", "2", "-c:a", "flac", FIX / "h264_flac.mkv")
-    # 5. E-AC3 5.1 (copied)
     sh("ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=24:duration=20",
        "-f", "lavfi", "-i", "sine=frequency=770:sample_rate=48000:duration=20",
        "-c:v", "libx264", "-preset", "veryfast", "-g", "48",
        "-filter:a", "pan=5.1|c0=c0|c1=c0|c2=c0|c3=c0|c4=c0|c5=c0", "-c:a", "eac3", FIX / "h264_eac3.mkv")
-    # 6. Matroska with no Cues: a normal one, its Cues turned into a Void element (what a file
-    # from a stream, or a careless muxer, looks like: a duration, but no index)
     sh("ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=24:duration=30",
        "-f", "lavfi", "-i", "sine=frequency=880:sample_rate=48000:duration=30",
        "-c:v", "libx264", "-preset", "veryfast", "-g", "48", "-c:a", "aac", FIX / "withcues.mkv")
     strip_cues(FIX / "withcues.mkv", FIX / "nocues.mkv")
-    # 7. Blu-ray subtitle pictures (PGS) beside an SRT track
     pgs_sup(FIX / "lines.sup")
-    # (a SubRip track inside the film's 20 s: a longer one makes the file as long as its lines)
+    # a longer SubRip track would make the file as long as its lines
     (FIX / "l01short.srt").write_text(srt("l01", 9))
     sh("ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=24:duration=20",
        "-f", "lavfi", "-i", "sine=frequency=990:sample_rate=48000:duration=20",
        "-i", FIX / "lines.sup", "-i", FIX / "l01short.srt",
        "-map", "0:v", "-map", "1:a", "-map", "2:s", "-map", "3:s",
-       # (each input's own times kept: without this the pictures, which start at 1 s, are moved
-       # to start at 0)
+       # otherwise the pictures, which start at 1 s, are moved to 0
        "-copyts",
        "-c:v", "libx264", "-preset", "ultrafast", "-g", "48", "-c:a", "aac", "-c:s:0", "copy", "-c:s:1", "srt",
        FIX / "h264_pgs.mkv")
     (FIX / "done").write_text("ok")
 
-
-# ── a server for them ──
 
 class Handler(http.server.BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
@@ -293,8 +272,6 @@ class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
 srv = Server(("127.0.0.1", 0), Handler)
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 BASE = f"http://127.0.0.1:{srv.server_address[1]}"
-
-# ── the library ──
 
 lib = ctypes.CDLL(str(LIB))
 for fn in ("vtc_start", "vtc_probe", "vtc_open", "vtc_status", "vtc_subtitles", "vtc_log"):
@@ -373,8 +350,6 @@ def fetch_all(media_url, n, into: Path):
 
 
 def segment_summary(path):
-    """What a segment holds, in one line: per stream, its packets, their times (first, last), the
-    first picture packet's flags, and bytes."""
     out = sh("ffprobe", "-v", "error", "-show_entries", "packet=stream_index,pts_time,dts_time,flags,size", "-of", "csv=p=0", path)
     streams = {}
     for line in out.splitlines():
@@ -398,8 +373,8 @@ def joined(paths, into: Path):
 
 
 def decodes_clean(path):
-    # (timestamps as they are: FFmpeg's null output otherwise rounds them onto a 1/24 s grid and
-    # reports its own rounding as repeats, the source films included)
+    # without passthrough FFmpeg's null output rounds onto a 1/24 s grid and reports its own
+    # rounding as repeats
     r = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-fps_mode", "passthrough", "-enc_time_base", "-1", "-f", "null", "-"], capture_output=True, text=True)
     return r.returncode == 0 and not r.stderr.strip(), r.stderr.strip()[:500]
 
@@ -426,8 +401,6 @@ def monotonic_dts(path):
         last[s] = d
     return True, ""
 
-
-# ── the tests ──
 
 def test_start():
     print("start", flush=True)
@@ -489,7 +462,6 @@ def full_check(name, plan, want_audio, expect_dur, work, v_codec="h264", pix=Non
     check(len(aus) == 1 and aus[0]["codec_name"] == want_audio, f"one sound, {want_audio} ({aus[0]['codec_name'] if aus else None})")
     if channels:
         check(aus[0]["channels"] == channels, f"{channels} channels")
-    # the picture is the film's, untouched (a copy): every frame the same as the source's
     src_hashes = video_hashes(FIX / name)
     out_hashes = video_hashes(all_ts)
     check(len(out_hashes) == len(src_hashes), f"every frame there ({len(out_hashes)} of {len(src_hashes)})")
@@ -615,7 +587,7 @@ def test_close_while_waiting():
     print("closed while a segment is wanted", flush=True)
     j = open_film("hevc10_truehd.mkv", {"video": 0, "audio": 1, "audio_mode": "ac3", "timeout_ms": 20000})
     base = j["media"].rsplit("/", 1)[0]
-    # (the slow server: segments take a while, so the close lands while one is being made)
+    # the slow server makes the close land while a segment is being made
     slow = call("vtc_open", f"{BASE}/slow/hevc10_truehd.mkv", json.dumps({"video": 0, "audio": 1, "audio_mode": "ac3", "name": "x.mkv"}))
     check(slow.get("ok"), "opens through the slow server")
     sbase = slow["media"].rsplit("/", 1)[0]
@@ -672,7 +644,7 @@ def main():
     lib.vtc_close(j["id"].encode())
     j, _ = full_check("h264_eac3.mkv", {"video": 0, "audio": 1, "audio_mode": "copy"}, "eac3", 20, work)
     lib.vtc_close(j["id"].encode())
-    # (a budget smaller than the film: FFmpeg would otherwise read this small file whole for its keyframes)
+    # otherwise FFmpeg would read this small file whole for its keyframes
     j, seq = full_check("nocues.mkv", {"video": 0, "audio": 1, "audio_mode": "copy", "index_budget": 65536}, "aac", 30, work)
     check(not j["indexed"], "a film with no index is cut by time")
     test_jumps(j, seq, work)

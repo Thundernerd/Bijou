@@ -1,6 +1,3 @@
-// The relay the LG webOS player opens a link through when the link needs HTTP headers the TV's
-// own player cannot send (lib/mpv/support/header_relay.dart). A made-up video host stands in
-// for the real one, on this machine.
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -126,7 +123,6 @@ void main() {
     final local = await HeaderRelay.instance.wrap('http://127.0.0.1:${host.port}/live/ch1/index.m3u8?token=t', {'Referer': 'https://site.example/', 'User-Agent': 'libmpv'});
     expect(local, endsWith('/live/ch1/index.m3u8'));
     expect((await get(local)).status, 200);
-    // what the TV asks next, having read "seg/001.ts?x=1", "../key.bin" and "a:b.ts" in the playlist
     final playlist = Uri.parse(local);
     expect((await get('${playlist.resolve('seg/001.ts?x=1')}')).status, 200);
     expect((await get('${playlist.resolve('../key.bin')}')).status, 200);

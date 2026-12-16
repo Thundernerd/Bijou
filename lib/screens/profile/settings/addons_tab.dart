@@ -113,7 +113,6 @@ class _AddonsTabState extends State<AddonsTab> {
                         : SettingsSmallButton(label: 'Install', icon: Icons.add_rounded, primary: true, onTap: _install),
                   ],
                 ),
-                // a plugin repository's scripts coming down
                 if (_busy)
                   ValueListenableBuilder(
                     valueListenable: PluginRepos.installing,
@@ -203,8 +202,6 @@ class _AddonsTabState extends State<AddonsTab> {
   );
 }
 
-/// Addons to install from the lists your addons offer (Stremio's addon catalogs: Cinemeta has
-/// an Official and a Community list). Shown when one of yours has a list.
 class _AddonLists extends StatefulWidget {
   const _AddonLists();
 
@@ -216,7 +213,7 @@ class _AddonListsState extends State<_AddonLists> {
   static const _first = 20; // shown before "Show all"
   final _search = TextEditingController();
   String _query = '';
-  String? _picked; // the list on show (its key)
+  String? _picked;
   Future<List<Addon>>? _future;
   String? _futureOf;
   bool _all = false;
@@ -240,8 +237,6 @@ class _AddonListsState extends State<_AddonLists> {
 
   static String _key((Addon, AddonCatalog) l) => '${l.$1.manifestUrl}|${l.$2.id}';
 
-  /// One per list (a list offered for each kind is the same list: its "all kinds" copy, or the
-  /// first), from your addons that are on.
   static List<(Addon, AddonCatalog)> _lists(List<Addon> installed) {
     final out = <String, (Addon, AddonCatalog)>{};
     for (final a in installed) {
@@ -406,8 +401,6 @@ class _AddonListsState extends State<_AddonLists> {
   );
 }
 
-/// An addon in one of those lists: what it gives, and Install (Set up, for one that needs it
-/// first; Installed, once it is yours).
 class _ListedAddon extends StatelessWidget {
   const _ListedAddon({required this.addon, required this.installed, required this.busy, required this.onInstall, this.error});
   final Addon addon;
@@ -511,11 +504,8 @@ class _AddonRow extends StatelessWidget {
             tooltip: 'Configure (then paste the new link above)',
             onTap: () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
           ),
-        // which of its plugins' catalogs to browse, and what its plugins said (a TV has no log of
-        // its own to read)
         if (can.pick == CatalogPicker.plugins)
           SettingsIconAction(icon: Icons.view_carousel_outlined, tooltip: 'Catalogs to browse', onTap: () => showPluginCatalogs(context, a)),
-        // which of a Stremio addon's catalogs are rows on Home (as a plugin repository's, above)
         if (can.pick == CatalogPicker.rows && AddonCatalogList.listed(a).isNotEmpty)
           SettingsIconAction(icon: Icons.view_carousel_outlined, tooltip: 'Rows on Home', onTap: () => showAddonCatalogs(context, a)),
         if (can.log) SettingsIconAction(icon: Icons.receipt_long_rounded, tooltip: 'Plugin log', onTap: () => showPluginLog(context)),
@@ -569,7 +559,6 @@ class _AddonRow extends StatelessWidget {
           const SizedBox(height: 5),
           Text(a.description, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: VyseColors.textDim, height: 1.35)),
         ],
-        // TMDB off with nothing in its place: say what that leaves
         if (a.manifestUrl == Addon.tmdb.manifestUrl && !a.enabled && Addons.catalogAddons.isEmpty) ...[
           const SizedBox(height: 6),
           const Text(

@@ -1,8 +1,3 @@
-// Encrypted DNS (Settings > Playback > Network; EncryptedDns in lib/data/net.dart): DNS over
-// HTTPS in wire format against a DoH server on this machine, the presets and a custom address,
-// the system's DNS for this network's own names and for a server that can't be reached, TLS
-// checked against the real host name, a proxy, and the setting
-// off working as before. Names end in .test and are answered here; nothing goes online.
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
@@ -101,8 +96,6 @@ final _local6 = InternetAddress.loopbackIPv6;
 
 Uint8List _u32(int v) => Uint8List(4)..buffer.asByteData().setUint32(0, v);
 
-/// A DNS server's reply to [query] from [records] (absent: no such name), in wire format the way
-/// a real one writes it: a CNAME first, then the records owned by its target, names compressed.
 Uint8List _reply(Uint8List query, Map<String, List<InternetAddress>> records, {int ttl = 300}) {
   final (name, type, end) = _question(query);
   final question = query.sublist(12, end);
@@ -129,7 +122,6 @@ Uint8List _reply(Uint8List query, Map<String, List<InternetAddress>> records, {i
   return b.takeBytes();
 }
 
-/// The name, type and end of the one question in [m].
 (String, int, int) _question(Uint8List m) {
   var o = 12;
   final labels = <String>[];
@@ -165,7 +157,7 @@ void main() {
     'nas': [_local4],
     'printer.example.net': [_local4],
     'doh.test': [_local4],
-    'blocked.test': [InternetAddress.anyIPv4], // the network's sinkhole
+    'blocked.test': [InternetAddress.anyIPv4],
   };
   final trust = SecurityContext(withTrustedRoots: false)..setTrustedCertificatesBytes(utf8.encode(_caPem));
 
@@ -271,7 +263,6 @@ void main() {
     expect((await EncryptedDns.lookup('good.test')).map((a) => a.address), ['127.0.0.1', '::1']);
     expect(dotAsked, unorderedEquals(['good.test A', 'good.test AAAA']));
     expect(h2Refused, 2);
-    // from then on straight over TLS
     expect((await EncryptedDns.lookup('app.test')).single, _local4);
     expect(await EncryptedDns.problemWith(EncryptedDns.server!), isNull);
     expect(h2Refused, 2);
@@ -282,7 +273,7 @@ void main() {
   test('wire format: the question, and a reply with a CNAME and compressed names', () {
     final q = dnsQuery('good.test', 28);
     expect(q, [0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 4, ...'good'.codeUnits, 4, ...'test'.codeUnits, 0, 0, 28, 0, 1]);
-    expect(dnsQuery('good.test.', 1).length, dnsQuery('good.test', 1).length); // (a trailing dot)
+    expect(dnsQuery('good.test.', 1).length, dnsQuery('good.test', 1).length);
 
     final r = parseDnsReply(_reply(q, dohRecords))!;
     expect(r.rcode, 0);
@@ -344,7 +335,6 @@ void main() {
     expect(dohAsked, unorderedEquals(['good.test A', 'good.test AAAA']), reason: 'the second answer was the kept one');
     expect(systemAsked, isEmpty);
 
-    // a connection the way netClient makes them
     final c = resilientHttpClient();
     expect(await get(c, 'http://app.test:${app.port}/'), 'app');
     c.close(force: true);
@@ -355,7 +345,6 @@ void main() {
   test('a custom server named by its host name is looked up once, by the system', () async {
     AppSettings.dns.value = EncryptedDns.custom;
     AppSettings.dnsUrl.value = 'https://doh.test:${doh.port}/dns-query';
-    // four questions at once: several connections to the server
     await Future.wait([EncryptedDns.lookup('good.test'), EncryptedDns.lookup('app.test')]);
     await EncryptedDns.lookup('bad.test');
     expect(dohAsked, hasLength(6));
@@ -402,7 +391,6 @@ void main() {
     // without it, a fresh isolate is off and asks the system (which never heard of app.test)
     expect(await _inAnotherIsolate(null, app.port, adopt: false), ['off', 'refused']);
     expect(dohAsked, isEmpty);
-    // with it, the isolate's netClient asks the chosen server and gets through
     expect(await _inAnotherIsolate(carried, app.port), ['on', 'app']);
     expect(dohAsked, containsAll(['app.test A', 'app.test AAAA']));
     expect(systemAsked, isEmpty, reason: "the test isolate's system stand-in wasn't asked either");
@@ -410,7 +398,7 @@ void main() {
 
   test('TLS is checked against the real host name, not the address the server gave', () async {
     useDoh();
-    EncryptedDns.start(); // every HttpClient made while it is on gets it
+    EncryptedDns.start();
     expect(HttpOverrides.current, isNotNull);
     final c = HttpClient(context: trust);
     expect(await get(c, 'https://good.test:${tls.port}/'), 'tls');
@@ -419,7 +407,6 @@ void main() {
     c.close(force: true);
     expect(dohAsked, containsAll(['good.test A', 'bad.test A']));
 
-    // off: the overrides are taken away again, and a new client is as it always was
     AppSettings.dns.value = EncryptedDns.off;
     expect(HttpOverrides.current, isNull);
     AppSettings.dns.value = EncryptedDns.cloudflare;
@@ -435,14 +422,11 @@ void main() {
     expect(systemAsked, ['app.test']);
     expect(dohAsked, isEmpty);
 
-    // 0.0.0.0 from the network: the fallback (Cloudflare's; this test's own server here) is
-    // asked after it, as before
     final c = resilientHttpClient();
     expect(await get(c, 'http://blocked.test:${app.port}/'), 'app');
     c.close(force: true);
     expect(systemAsked, ['app.test', 'blocked.test']);
     expect(dohAsked, contains('blocked.test A'));
-    // and from then on that name goes straight to it, its answer kept
     final again = resilientHttpClient();
     expect(await get(again, 'http://blocked.test:${app.port}/'), 'app');
     again.close(force: true);
@@ -518,8 +502,6 @@ void main() {
   }, skip: _macTrust);
 }
 
-/// Runs a request to app.test from a fresh isolate, as a JS plugin's engine does: whether the
-/// setting is on there, and what app.test answered ('refused': no address for it).
 Future<List<String>> _inAnotherIsolate(String? carried, int appPort, {bool adopt = true}) async {
   final port = ReceivePort();
   await Isolate.spawn(_otherIsolate, (port.sendPort, carried, appPort, adopt));

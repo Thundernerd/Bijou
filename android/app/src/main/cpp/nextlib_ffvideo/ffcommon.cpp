@@ -6,10 +6,6 @@
   ((void)__android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__))
 #define ERROR_STRING_BUFFER_LENGTH 256
 
-
-/**
- * Releases the specified context.
- */
 void releaseContext(AVCodecContext *context) {
     if (!context) {
         return;
@@ -23,9 +19,6 @@ void releaseContext(AVCodecContext *context) {
     avcodec_free_context(&context);
 }
 
-/**
-* Returns the AVCodec with the specified name, or NULL if it is not available.
-*/
 AVCodec *getCodecByName(JNIEnv *env, jstring codecName) {
     if (!codecName) {
         return nullptr;
@@ -36,10 +29,6 @@ AVCodec *getCodecByName(JNIEnv *env, jstring codecName) {
     return codec;
 }
 
-
-/**
- * Outputs a log message describing the avcodec error number.
- */
 void logError(const char *functionName, int errorNumber) {
     char *buffer = (char *)malloc(ERROR_STRING_BUFFER_LENGTH * sizeof(char));
     av_strerror(errorNumber, buffer, ERROR_STRING_BUFFER_LENGTH);

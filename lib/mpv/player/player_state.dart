@@ -1,7 +1,5 @@
 import '../models.dart';
 
-/// Immutable snapshot of the current player state.
-/// For reactive updates, use [PlayerStreams].
 class PlayerState {
   final bool playing;
   final bool completed;
@@ -18,10 +16,7 @@ class PlayerState {
   final List<AudioDevice> audioDevices;
   final List<BufferRange> bufferRanges;
 
-  /// Whether the file the backend is currently on has rendered a frame:
-  /// set by `playback-restart`, cleared when a new file begins
-  /// (`start-file`, and `file-loaded` for backends that report no
-  /// `start-file`). Survives seeks and end of file.
+  /// Cleared when a new file begins; survives seeks and end of file.
   final bool hasRenderedFrame;
 
   const PlayerState({
@@ -78,10 +73,7 @@ class PlayerState {
     );
   }
 
-  /// Whether media is actively playing (not paused, not at EOF).
-  ///
-  /// mpv keeps [playing] true at EOF, so raw [playing] alone is unreliable
-  /// for gating wakelock, media controls, progress tracking, etc.
+  /// mpv keeps [playing] true at EOF, so gate wakelock and media controls on this instead.
   bool get isActive => playing && !completed;
 
   @override

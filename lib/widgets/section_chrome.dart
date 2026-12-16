@@ -23,22 +23,16 @@ import '../dpad/input_mode_tracker.dart';
 import 'common.dart';
 import 'voice_search.dart';
 
-/// Shared furniture for the  tabs: the warm glow behind the
-/// header, the title block, a search field, filter chips and empty states.
-
-/// Right edge padding that matches the TMDB pages.
 double pageRight(BuildContext context) => Layout.isPhone(context) ? 16 : 40;
 
-/// Room at the bottom so the phone bar and the now-playing bar never cover the last row.
 double pageBottom(BuildContext context) =>
     Layout.isPhone(context) ? 180 + MediaQuery.paddingOf(context).bottom : 110;
 
-/// A soft haze in the theme's accent, parked in the top-right corner so pages aren't a flat slab.
 class PageGlow extends StatelessWidget {
   const PageGlow({super.key});
 
-  // (not on the weakest TV boxes, core/lean.dart: it is a third of the screen blended through a
-  // round gradient for every frame, to look at)
+  // (not on the weakest TV boxes, core/lean.dart: a third of the screen blended through a gradient
+  // every frame)
   @override
   Widget build(BuildContext context) {
     final haze = VyseColors.haze(.12);
@@ -87,7 +81,6 @@ class SectionHeader extends StatelessWidget {
         ?trailing,
       ]),
     ]);
-    // Back and the header's own buttons are a row for a remote: Right from Back reaches them
     return canPop && trailing != null ? DpadRail(child: header) : header;
   }
 }
@@ -96,7 +89,6 @@ class BackLink extends StatelessWidget {
   const BackLink({super.key, required this.onTap});
   final VoidCallback onTap;
 
-  // VyseTV's own look (Settings > Appearance > Style); Material 3's, or the TV look's, in _m3
   @override
   Widget build(BuildContext context) => classicLook ? _vyse(context) : _m3(context);
 
@@ -122,7 +114,6 @@ class BackLink extends StatelessWidget {
       );
 }
 
-/// The glowing search bar from the Search tab, sized for a section header.
 class VyseSearchField extends StatefulWidget {
   const VyseSearchField({
     super.key,
@@ -222,7 +213,6 @@ class _VyseSearchFieldState extends State<VyseSearchField> {
             const SizedBox(width: 12),
             Expanded(
               child: CallbackShortcuts(
-                // Back (Escape, a remote's Back, a controller's B): clears the text, then leaves the box
                 bindings: backBindings(() {
                   if (hasText) {
                     _clear();
@@ -264,7 +254,6 @@ class _VyseSearchFieldState extends State<VyseSearchField> {
                 ),
               ),
             ),
-            // on a TV: say what to look for
             if (VoiceSearch.offered) ...[
               const SizedBox(width: 8),
               VoiceSearchButton(controller: widget.controller, onHeard: widget.onSubmit, prompt: widget.hint),
@@ -276,7 +265,6 @@ class _VyseSearchFieldState extends State<VyseSearchField> {
   }
 }
 
-/// Discover's sort pill: solid white when selected, bare text that lifts on hover otherwise.
 class FilterChipPill extends StatelessWidget {
   const FilterChipPill({super.key, required this.label, required this.selected, required this.onTap, this.icon, this.tab = false});
   final String label;
@@ -284,13 +272,8 @@ class FilterChipPill extends StatelessWidget {
   final VoidCallback onTap;
   final IconData? icon;
 
-  /// This chip is one of a page's tabs: with a D-pad the page starts on the selected one
-  /// (unless something on the page is marked as its start), and coming up into the row of
-  /// tabs lands on it. Wrap the row in a `DpadRail`.
   final bool tab;
 
-  // phone and PC: M3's filter chip; a TV: the white pill when selected, bare text otherwise
-  // VyseTV's own look (Settings > Appearance > Style); Material 3's, or the TV look's, in _m3
   @override
   Widget build(BuildContext context) => classicLook ? _vyse(context) : _m3(context);
 
@@ -311,7 +294,6 @@ class FilterChipPill extends StatelessWidget {
           ),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             if (icon != null) ...[Icon(icon, size: 15, color: fg), const SizedBox(width: 6)],
-            // (a long label ends in "…" rather than running out of the chip)
             Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: fg))),
           ]),
         );
@@ -351,16 +333,12 @@ class FilterChipPill extends StatelessWidget {
       );
 }
 
-/// A genre that narrows a list three ways ([GenreMode]). Each tap (OK on a remote) moves it on:
-/// off, any of (OR: amber, a tick), must have (AND: green, a plus), not (NOT: red, a minus, struck
-/// through), off again. Drawn as the filter panels' chips are, in every look.
 class GenreChip extends StatelessWidget {
   const GenreChip({super.key, required this.label, required this.mode, required this.onTap});
   final String label;
   final GenreMode mode;
   final VoidCallback onTap;
 
-  /// Each state's colour (deeper in a light app, to read on it).
   static Color tone(GenreMode mode) => switch (mode) {
         GenreMode.or => VyseColors.light ? const Color(0xFFB7791F) : const Color(0xFFF5C451),
         GenreMode.and => VyseColors.light ? const Color(0xFF15803D) : const Color(0xFF4ADE80),
@@ -375,7 +353,6 @@ class GenreChip extends StatelessWidget {
         GenreMode.off => null,
       };
 
-  /// The state in words, for a screen reader.
   static String words(GenreMode mode) => switch (mode) {
         GenreMode.or => 'any of',
         GenreMode.and => 'must have',
@@ -424,7 +401,6 @@ class GenreChip extends StatelessWidget {
   }
 }
 
-/// What a [GenreChip]'s taps do, for under a "Genres" heading.
 class GenreLegend extends StatelessWidget {
   const GenreLegend({super.key});
 
@@ -469,7 +445,6 @@ class EmptyState extends StatelessWidget {
               Text(body, textAlign: TextAlign.center, style: TextStyle(color: VyseColors.textDim, fontSize: 13)),
               if (action != null) ...[
                 const SizedBox(height: 16),
-                // (the app's own button, which a remote reaches and rings like the rest)
                 PillButton(label: action!.$1, icon: Icons.refresh_rounded, onTap: action!.$2),
               ],
             ]),
@@ -478,37 +453,23 @@ class EmptyState extends StatelessWidget {
       );
 }
 
-/// Network image with the app's placeholder and fallback, decoded at about the size it is drawn.
 class NetImage extends StatelessWidget {
   const NetImage({super.key, required this.url, this.fit = BoxFit.cover, this.fallback = Icons.image_not_supported_outlined, this.decodeWidth, this.aspect});
   final String? url;
   final BoxFit fit;
   final IconData fallback;
 
-  /// How wide to decode the picture, in real pixels: about as wide as it is shown. Left out it
-  /// is worked out from the box the picture fills ([decodeWidthFor] of its width), so that a
-  /// wall of posters from a source that sends them two or three thousand pixels tall is not a
-  /// great deal of memory and a long wait on a TV box. (In a box with no width to go by, the
-  /// picture is decoded as big as its file.)
+  /// How wide to decode, in real pixels. Left out, worked out from the box's width, so huge source
+  /// posters don't cost a TV box memory and time.
   final int? decodeWidth;
 
-  /// For a picture that may be wider than its box (width over height), filling (covering) it:
-  /// it is then drawn as wide as that over the box's height, and decoded so. Left out, 16/9
-  /// for YouTube's video stills and the box's own
-  /// shape for anything else.
   final double? aspect;
 
-  /// A decode width for a picture shown [shown] logical pixels wide here: its real pixels,
-  /// rounded up to a step so that a card a few pixels wider or narrower uses the same copy, and
-  /// [most] at the most. (Nothing for a width that is not known yet: the picture is then
-  /// decoded as it is.) The file is never decoded bigger than it is.
   static int? decodeWidthFor(BuildContext context, double shown, {int most = 1440}) =>
       shown.isFinite && shown > 0 ? (((shown * MediaQuery.devicePixelRatioOf(context)) / 96).ceil() * 96).clamp(96, most) : null;
 
-  // The widths each picture was lately decoded at, newest last (a few hundred pictures).
   static final _widths = <String, List<int>>{};
 
-  /// Notes that [url] is decoded [width] wide ([decodedCopy] looks there) and gives [width] back.
   static int? note(String url, int? width) {
     if (width == null) return null;
     final list = _widths.remove(url) ?? <int>[];
@@ -519,11 +480,8 @@ class NetImage extends StatelessWidget {
     return width;
   }
 
-  /// The widest copy of [url] already decoded and in memory, other than the one [except] wide
-  /// (null: the file's own size; left out, any), or nothing. A picture decoded at the size it
-  /// is drawn is a different copy on a card than on the page the card opens: shown while the
-  /// page's own copy loads, the poster in a Hero flight, or a card after a resize, is never
-  /// blank for the frames that takes (as it was not when every copy was the file's full size).
+  /// The widest copy of [url] already decoded (other than [except] wide), so a picture is never blank
+  /// while the copy for its new size loads (a Hero flight, a resize).
   static ImageProvider? decodedCopy(String url, {int? except = -1}) {
     final cache = PaintingBinding.instance.imageCache;
     ImageProvider? best;
@@ -547,14 +505,10 @@ class NetImage extends StatelessWidget {
     return best;
   }
 
-  /// [url] for a placeholder [shown] wide: a copy already in memory ([decodedCopy]: the card's
-  /// that opened the page), or one decoded at that size.
   static ImageProvider copyFor(BuildContext context, String url, double shown) =>
       decodedCopy(url) ??
       ResizeImage.resizeIfNeeded(decodeWidthFor(context, shown), null, CachedNetworkImageProvider(url, headers: effectiveHeaders(url)));
 
-  /// Installs [VyseImageCacheManager] as [CachedNetworkImageProvider.defaultCacheManager] so
-  /// every remote image request inherits [netImageHeaders] and [netClient]'s DNS resilience.
   static void installCache() {
     CachedNetworkImageProvider.defaultCacheManager = VyseImageCacheManager.instance;
   }
@@ -598,8 +552,6 @@ class NetImage extends StatelessWidget {
   }
 }
 
-/// Grid of art (width × [aspect]) with a fixed [caption] strip underneath. Columns are worked out
-/// from [maxWidth], and the caption never shrinks with the cell, so titles can't overflow.
 Widget captionedGrid({
   required double maxWidth,
   required double aspect,
@@ -615,11 +567,8 @@ Widget captionedGrid({
       itemBuilder: itemBuilder,
     );
 
-/// The layout of [captionedGrid], worked out from the width as the grid is laid out.
-///
-/// It used to be worked out in a SliverLayoutBuilder, which builds again whenever the sliver's
-/// constraints change, and those hold the scroll offset: every cell on screen was built again
-/// for every frame of a scroll.
+/// Worked out as the grid is laid out, not in a SliverLayoutBuilder: that rebuilt every cell for
+/// every frame of a scroll (its constraints hold the scroll offset).
 class _CaptionedGridDelegate extends SliverGridDelegate {
   const _CaptionedGridDelegate({required this.maxWidth, required this.aspect, required this.caption, required this.spacing, required this.runSpacing});
   final double maxWidth, aspect, caption, spacing, runSpacing;
@@ -645,8 +594,6 @@ class _CaptionedGridDelegate extends SliverGridDelegate {
       old.maxWidth != maxWidth || old.aspect != aspect || old.caption != caption || old.spacing != spacing || old.runSpacing != runSpacing;
 }
 
-/// Image downloader that injects [netImageHeaders] (hotlink `Referer`, etc.) for hosts that
-/// require them, and routes image requests through [netClient] (Encrypted DNS + DoH fallback).
 class VyseImageFileService extends HttpFileService {
   VyseImageFileService({http.Client? httpClient}) : super(httpClient: httpClient ?? netClient);
 
@@ -678,8 +625,6 @@ class VyseImageFileService extends HttpFileService {
   }
 }
 
-/// App-wide cache manager backing [CachedNetworkImageProvider.defaultCacheManager] so every
-/// remote poster, backdrop, and thumbnail inherits hotlink headers and resilient DNS.
 class VyseImageCacheManager extends CacheManager with ImageCacheManager {
   VyseImageCacheManager._()
       : super(AppleTv.cacheConfig(DefaultCacheManager.key, fileService: VyseImageFileService()));

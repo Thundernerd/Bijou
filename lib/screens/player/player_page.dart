@@ -56,7 +56,6 @@ import 'player_menus.dart';
 import 'caption_overlay.dart';
 import 'picture_shape.dart';
 import 'seek_burst.dart';
-import 'stream_opener.dart';
 import 'source_recovery.dart';
 import 'sources_page.dart';
 import 'volume_slider.dart';
@@ -65,7 +64,6 @@ import 'subtitle_sync_panel.dart';
 import '../../core/platform/platform_detector.dart' show PlatformDetector;
 import '../../core/nav_sections.dart';
 
-/// The episode being played, when the title is a show.
 class PlayerEpisode {
   const PlayerEpisode({required this.season, required this.number, this.name, this.runtime});
   final int season;
@@ -74,10 +72,6 @@ class PlayerEpisode {
   final int? runtime;
 }
 
-/// Opens the player for [media] through its sources page.
-///
-/// [again]: picked up from Continue watching. The source it was last
-/// played from plays again when its addon still has it (LastSource).
 Future<void> openPlayer(BuildContext context, Media media, {PlayerEpisode? episode, int? runtime, bool again = false}) async {
   if (media.anime) {
     // from My List, Continue watching or History: the anime player, with AniList's details
@@ -93,8 +87,7 @@ Future<void> openPlayer(BuildContext context, Media media, {PlayerEpisode? episo
     if (!context.mounted) return;
     return openAnimePlayer(context, a, episode: episode?.number ?? 1, again: again);
   }
-  // A collection from a metadata addon (TMDB Collections and the like): its first film not
-  // watched to the end plays, as the film it is.
+  // A collection from a metadata addon (TMDB Collections and the like): its first unfinished film plays.
   if (media.isAddon && episode == null) {
     final part = await MetaAddons.partToPlay(media, (p) => WatchProgress.find(p)?.finished ?? false);
     if (!context.mounted) return;
@@ -103,8 +96,6 @@ Future<void> openPlayer(BuildContext context, Media media, {PlayerEpisode? episo
   return openSources(context, media, episode: episode, runtime: runtime, again: again ? LastSource.of(media) : null);
 }
 
-/// Plays episode [episode] of an anime through its sources page, as [openPlayer] does. It's saved to Continue watching
-/// and History (and synced) like any title.
 Future<void> openAnimePlayer(BuildContext context, Anime a, {int episode = 1, int? episodes, Map<int, String> names = const {}, bool again = false}) {
   final ep = a.isMovie ? null : PlayerEpisode(season: 0, number: episode, name: names[episode]);
   return openSources(
@@ -124,18 +115,12 @@ const _moreSpeeds = [.25, 1.75, 2.5, 3.0, 4.0, 8.0]; // the player goes 0.25x to
 
 String _speedLabel(double s) => s == 1 ? 'Normal' : '${s == s.roundToDouble() ? s.toInt() : s}×';
 
-/// Full-screen player. Fetches sources, plays via the player in lib/mpv (mpv; on an Android TV,
-/// Media3 unless Settings says mpv: PlayerEngine). Shows controls, subtitle sync, episodes.
-/// controls and the settings panel. Esc leaves, S opens settings, C subtitles, F full screen.
 class PlayerPage extends StatefulWidget {
-  /// Tests: a phone's or a tablet's touch screen (double tap to skip, hold for 2x, swipes),
-  /// whatever the computer running them is.
+  /// Tests: a touch screen, whatever the computer running them is.
   @visibleForTesting
   static bool? debugTouch;
 
-  /// Tests: whether a video counts as playing (its picture is there, nothing went wrong), in
-  /// place of what the page knows: the test bed's stand-in engine never plays, and its title
-  /// has no sources.
+  /// Tests: the test bed's stand-in engine never plays, and its title has no sources.
   @visibleForTesting
   static bool? debugStarted;
 
@@ -149,7 +134,6 @@ class PlayerPage extends StatefulWidget {
     this.server,
   }) : _session = null;
 
-  /// The page a minimized player comes back to: the same player, carried over.
   PlayerPage._resume(MiniSession session)
     : media = session.page.media,
       episode = session.page.episode,
@@ -162,15 +146,11 @@ class PlayerPage extends StatefulWidget {
   final Media media;
   final MiniSession? _session;
 
-  /// Played from outside the catalogue (a link, a download): its stream,
-  /// subtitles and episodes, with your progress going back to it instead of VyseTV's history.
+  /// Progress goes back to it instead of VyseTV's history.
   final OutsidePlayback? server;
 
-  /// A stream picked from your addons on the sources screen: it plays as it is (no server
-  /// search), and the next episode comes from the same addon, the same release when it can.
   final AddonPick? pick;
 
-  /// An anime from AniList.
   final AnimeTarget? anime;
   final PlayerEpisode? episode;
 
@@ -181,11 +161,10 @@ class PlayerPage extends StatefulWidget {
   State<PlayerPage> createState() => _PlayerHostState();
 }
 
-/// A player on its own page that can be minimized. The page shows it, or the small window over
-/// the app does: the same player either way (its key moves it across without a restart).
+/// Its key moves it between the page and the small window without a restart.
 class MiniSession {
   MiniSession._(this.page);
-  final PlayerPage page; // what it plays
+  final PlayerPage page;
   final _key = GlobalKey();
 
   String get title => page.media.title;
@@ -194,9 +173,6 @@ class MiniSession {
       _PlayerView(page, key: _key, mini: mini, onMinimize: onMinimize, onRestore: MiniPlayer.restore, onClose: MiniPlayer.close);
 }
 
-/// The player, minimized: a small window that stays over every page while you do something
-/// else (the floating layer draws it). One video at a time: a film or show you opened
-/// ([session]).
 class MiniPlayer {
   static final session = ValueNotifier<MiniSession?>(null);
 
@@ -204,7 +180,6 @@ class MiniPlayer {
     session.value = s;
   }
 
-  /// Back to its own page, where it left off.
   static void restore() {
     final s = session.value, nav = rootNavigatorKey.currentState;
     if (s == null || nav == null) return;
@@ -223,16 +198,13 @@ class MiniPlayer {
   }
 }
 
-/// Where a [PlayerPage] sits: it draws the player itself, except while that player is in the
-/// small window.
 class _PlayerHostState extends State<PlayerPage> {
   late final MiniSession _session = widget._session ?? MiniSession._(widget);
-  bool _left = false; // minimized from here: this page is on its way out
+  bool _left = false;
 
   @override
   void initState() {
     super.initState();
-    // one video at a time: one in the small window makes way for this one
     final other = MiniPlayer.session.value;
     if (other != null && !identical(other, _session)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -263,7 +235,6 @@ class _PlayerHostState extends State<PlayerPage> {
   }
 }
 
-/// The player itself: see [PlayerPage] for what each of these is.
 class _PlayerView extends StatefulWidget {
   _PlayerView(PlayerPage p, {super.key, required this.mini, this.onMinimize, this.onRestore, this.onClose})
     : media = p.media,
@@ -289,9 +260,7 @@ class _PlayerView extends StatefulWidget {
 }
 
 class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
-  /// Android stopped the app (Home, another app, the TV going to sleep) with the video playing:
-  /// it pauses, whichever engine plays it. (Media3 played on, sound and all, behind the home
-  /// screen.) Not in picture-in-picture, where the app is only paused.
+  /// Pauses when Android stops the app (Media3 played on behind the home screen); not in PiP.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.paused || defaultTargetPlatform != TargetPlatform.android) return;
@@ -308,9 +277,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
       : Tmdb.logo(widget.media).catchError((Object _) => null);
   bool _episodes = false;
 
-  // ── player (lib/mpv); the video is a native surface behind Flutter ──
-  // The engine, and what it is doing with the video, are the controller's (player_controller.dart);
-  // the page listens to it and draws from it.
   late final _c = PlayerController(
     fullScreen: !widget.mini,
     media: widget.media,
@@ -322,74 +288,56 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     openElsewhere: _openElsewhere,
   );
 
-  /// The controller said something changed: draw again.
   void _controllerChanged() {
     if (mounted) setState(() {});
   }
 
-  // One video widget for the page's whole life: picture-in-picture moves it rather than
-  // building a new one, so the native surface never loses its place.
+  // One video widget for the page's whole life: PiP moves it, so the native surface never loses its place.
   final _videoKey = GlobalKey();
   final _subs = <StreamSubscription<Object?>>[];
 
-  // The content warning (Settings > Appearance > Player): the title's rating and what's in it,
-  // top left for 7 seconds once a film or an episode starts.
   ContentWarning? _warning;
   bool _warningUp = false;
-  String? _warnedFor; // the episode it was shown for ('' a film)
+  String? _warnedFor;
   Timer? _warningTimer;
 
-  // ── sources & subtitles ──
   SeekThumbTrack? _thumbs;
-  bool _sourcesOverlay = false; // the sources list over the video ("Choose another source")
-  List<PlayerChapter> _chapters = const []; // the file's chapters, for the rail
+  bool _sourcesOverlay = false;
+  List<PlayerChapter> _chapters = const [];
   Timer? _scanTimer;
 
   bool _chrome = true;
-  bool _typing = false; // a text field has focus: keys are for it, not the player shortcuts
-  // D-pad. The player has two states (see DpadPicture). Controls hidden: focus rests on the
-  // picture and the keys do what they always did: Left and Right seek, and because they are
-  // the picture's own keys they do not start D-pad mode. OK, Up or Down bring the controls up.
-  // Controls shown: focus is on a control, arrows move between controls, the seek bar is one
-  // of them, and Back hides the controls again; Back once more leaves.
+  bool _typing = false;
+  // Controls hidden: Left and Right seek and do not start D-pad mode; OK, Up or Down bring the controls up.
   late final _picture = DpadPicture(
     debugLabel: 'player',
     ownsKey: (key) => key == LogicalKeyboardKey.arrowLeft || key == LogicalKeyboardKey.arrowRight,
-    // which keys the picture takes depends on whether it holds focus
     onChanged: () {
       if (mounted) setState(() {});
     },
-    // a key pressed on a control keeps the controls up
     onKeyOnControls: () {
       if (mounted && _chrome) _poke();
     },
   );
   FocusNode get _keys => _picture.node;
 
-  // The menus that open over the picture, in place. Each keeps the arrows to itself while it
-  // is open; closing it puts focus back on the control it was opened from.
+  // Each menu keeps the arrows while open; closing it puts focus back on the control it was opened from.
   final _panelRegion = DpadRegionNode(debugLabel: 'player menu');
   final _syncRegion = DpadRegionNode(debugLabel: 'subtitle sync');
   final _episodesRegion = DpadRegionNode(debugLabel: 'episodes');
   final _sourcesRegion = DpadRegionNode(debugLabel: 'other sources');
 
-  /// The menu that is open over the picture, if one is.
   DpadRegionNode? get _openMenu => _sourcesOverlay ? _sourcesRegion : (_panel ? _panelRegion : (_sync ? _syncRegion : (_episodes ? _episodesRegion : null)));
 
-  /// Focus back onto the picture, if it is on one of the player's controls.
   void _focusPicture() => _picture.toPicture();
 
-  /// OK, Up or Down on the picture: the controls come up and, with a D-pad, focus goes onto
-  /// them, Play first (or into the menu a mouse or a letter key opened).
   void _enterControls() {
     if (_locked) return;
     _poke();
     _picture.toControls(shown: () => mounted && _chromeUp);
   }
 
-  /// OK on the picture. If the picture is offering something (Skip intro, the next episode),
-  /// OK takes it: on a remote that is the one button under your thumb when the offer comes
-  /// up. Otherwise it brings the controls up.
+  /// On a remote OK is the button under your thumb when an offer (Skip intro, next episode) comes up.
   void _okOnPicture() {
     if (_openMenu == null && !_locked) {
       final next = _c.upNext;
@@ -399,11 +347,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     _enterControls();
   }
 
-  /// Back by key. One thing per press: close the menu that is open; else, with a D-pad, hide
-  /// the controls while they are up (from the controls, focus returns to the picture; on the
-  /// picture, they came up as the video opened or for a seek); else what Back always did
-  /// (leave full screen, then leave the player). Before the picture is there, and on an error,
-  /// Back leaves at once: nobody waits out a loading screen to get away from it.
+  /// Before the picture is there, and on an error, Back leaves at once.
   void _backKey() {
     if (!_locked && _chrome && _picture.backToPicture(shown: PlayerPage.debugStarted ?? (_c.started && _c.error == null))) {
       _hide?.cancel();
@@ -413,13 +357,12 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     _back();
   }
 
-  // ── touch: lock and swipe gestures ──
   static final _deviceTouch = !kIsWeb && (Platform.isAndroid || Platform.isIOS) && !PlatformDetector.isTV(); // (a TV has no touchscreen)
   static bool get _touch => PlayerPage.debugTouch ?? _deviceTouch;
-  bool _locked = false; // UI hidden, touches ignored
-  bool _lockHint = false; // unlock button, shown for a moment after a tap while locked
+  bool _locked = false;
+  bool _lockHint = false;
   Timer? _lockTimer;
-  String? _hud; // 'volume' or 'brightness' while a swipe adjusts it
+  String? _hud;
   double _hudValue = 0;
   Timer? _hudTimer;
   double? _brightness;
@@ -427,34 +370,27 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
   bool _dragBrightness = false;
   double _swipeLevel = 0; // where the swipe has the volume, before it rests on 100% (snapToFullVolume)
   bool _panel = false;
-  bool _sync = false; // subtitle sync panel
+  bool _sync = false;
   bool _fullscreen = false;
   _Tab _tab = _Tab.sources;
   Timer? _hide;
   Timer? _noteTimer;
-  String? _note; // brief line under the spinner after a switch
+  String? _note;
 
-  // ── Player extras: picture, sleep timer, display, other players (More tab) ──
-  /// The picture, sound and display settings as the engine takes them, and which it offers.
   EngineSettings get _engine => _c.engineSettings;
   int _zoom = 100; // %, this session only
   int _audioDelayMs = 0;
 
-  // ── the picture's shape (picture_shape.dart) and, on a phone, which way the screen is turned ──
-
-  /// Fit, Fill and Stretch come from Settings (this screen's); a forced shape lasts until the
-  /// player closes.
   PictureShape _shape = PictureShape.remembered(AppSettings.pictureShape.value);
 
-  Size? _shapeBox; // the picture's box when Stretch was last worked out
+  Size? _shapeBox;
 
-  /// The phone was turned from the player: it is let go of when the player closes, or shrinks.
   bool _turned = false;
   DateTime? _sleepAt;
   Timer? _sleepTimer;
   bool _pipOk = false;
   List<pz.ExternalPlayer> _externals = const [];
-  bool _panelOverDock = false; // a short window: the panel needs the dock's room
+  bool _panelOverDock = false;
   double _speed = 1;
   double _volume = playersHaveVolume ? 80 : 100; // (on a TV the remote sets the volume)
 
@@ -479,15 +415,13 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     if (SubLog.enabled) unawaited(_c.player.setLogLevel('info').catchError((Object _) {}));
     _poke();
     _c.scheduleUpNext();
-    // (the engine's playing, buffering, position, duration, end and tracks are the controller's:
-    // the page hears from it what it still draws or acts on)
     _subs
       ..add(_c.playingChanges.listen((v) {
         if (_pipOk) unawaited(pz.Pip.setAutoReady(v && !widget.mini, width: _c.videoW > 0 ? _c.videoW : 16, height: _c.videoH > 0 ? _c.videoH : 9));
       }))
       ..add(_c.bufferingChanges.listen((v) {
         if (!mounted) return;
-        // the report card counts a stop to load again (a seek's own loading is not one)
+        // a seek's own loading is not a stop to load
         if (v && _reportFrame && !_c.reopening && DateTime.now().difference(_c.seekAt) > const Duration(seconds: 3)) _editReport((r) => r.withRebuffer());
       }))
       ..add(_c.firstFrames.listen((_) {
@@ -503,21 +437,16 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
       }))
       ..add(_c.player.streams.log.listen(_mpvLog))
       ..add(_c.player.streams.log.listen(_watchForTvBasic))
-      // (what became of a source: the report card, notes, toasts, its sources page)
       ..add(_c.recovery.events.listen(_onRecovery))
-      // (the report card: the first frame, and why it did not play)
       ..add(_c.player.streams.playbackRestart.listen((_) {
-        // (a seek has landed: the next of a run of skips may go, and the picture is back)
         _seekBurst.landed();
         _frozen.frame();
         _reportFirstFrame();
       }))
       ..add(_c.player.streams.fileLoaded.listen((_) {
         unawaited(_applyShape(fresh: true));
-        // (Media3 styles its subtitles once a video is open)
         if (_engine.stylesSubtitlesPerVideo) unawaited(_applySubtitleStyle());
       }))
-      // (the automatic subtitle sync says what it found)
       ..add(_c.sync.news.listen(_syncNews))
       ;
     if (_c.media3) {
@@ -525,18 +454,10 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
         // Media3 doesn't say when the picture's size changes: asked as each video starts showing
         ..add(_c.player.streams.playbackRestart.listen((_) => unawaited(_readVideoSize())))
         ..add(_c.player.streams.backendSwitched.listen((_) => _handedToMpv()));
-      // Settings > Playback: a video Media3 can't play goes to mpv, or is said not to play
       unawaited(_c.player.setAllowMpvFallback(PlayerEngine.handOver));
     }
-    // Buffer about three minutes ahead. 4K runs ~16 Mbps (~360 MB for 3 min), held in memory.
-    //
-    // Not the byte limits on Android. mpv fills whatever it is allowed, and its Android core
-    // sets its own limits from the device's memory class as it starts (32 to 100 MB ahead,
-    // narrowed again when Android says memory is short). These two used to replace that with
-    // 528 MB on every phone and TV, also on the mpv a Media3 player hands a video to. A
-    // 15 Mbps film never gets there in three minutes; a 4K HDR or Dolby Vision remux at
-    // 60 to 80 Mbps fills it in under a minute, on TVs with 2 GB in all, where Android then
-    // takes the app or its decoder. Upstream never sends them.
+    // Buffer about three minutes ahead. Not the byte limits on Android: mpv's Android core sizes them
+    // from the device's memory class, and a forced 528 MB let 4K remuxes get the app killed on 2 GB TVs.
     {
       final mpv = _c.player;
       final ownBudget = defaultTargetPlatform == TargetPlatform.android;
@@ -545,22 +466,18 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
         ('cache-secs', '180'),
         ('demuxer-readahead-secs', '180'),
         if (!ownBudget) ('demuxer-max-bytes', '400MiB'),
-        if (!ownBudget) ('demuxer-max-back-bytes', '128MiB'), // ~30 s+ behind even at 4K
+        if (!ownBudget) ('demuxer-max-back-bytes', '128MiB'),
         ('demuxer-seekable-cache', 'yes'),
-        // (Android: a rebuffer waits for 5 s of the video before it goes on, as Media3 does,
-        // LoadControlPolicy. mpv's own 1 s made a link that barely keeps up with a 4K stream
-        // stop every few seconds. A live stream sets its own, file-local.)
+        // (Android: wait for 5 s of video after a rebuffer, as Media3 does; mpv's 1 s stuttered on marginal 4K links)
         if (ownBudget) ('cache-pause-wait', '5'),
       ]) {
         unawaited(mpv.setProperty(k, v));
       }
     }
-    // mpv draws the subtitles; VyseTV's subtitle settings become its style
     unawaited(_applySubtitleStyle());
     for (final setting in _subtitleSettings) {
       setting.addListener(_subtitleStyleChanged);
     }
-    // sound and picture settings (Audio and More tabs)
     unawaited(_applySound());
     unawaited(_applyPicture());
     for (final setting in _soundSettings) {
@@ -577,7 +494,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
       if (mounted) setState(() => _externals = list);
     });
     FocusManager.instance.addListener(_onFocusChange);
-    // start the player where the volume control says it is
     unawaited(_c.player.setVolume(_volume));
     if (_touch) {
       ScreenBrightness.instance.application.then<void>((b) => _brightness = b, onError: (Object _) {});
@@ -587,7 +503,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     scheduleMicrotask(() {
       if (mounted) _loadAndPlay();
     });
-    // Opened from a plain Play button: fill in the episode's name and length.
     final ep = _c.ep;
     if (_c.store != null && ep != null && ep.name == null) {
       _c.store!.seasonOf(ep).then((eps) {
@@ -602,8 +517,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     super.didUpdateWidget(old);
     if (old.mini != widget.mini) {
       unawaited(_applyShape());
-      // (the app around the small window goes back to how the phone is held, and the player is
-      // sideways again when it's back)
       if (widget.mini) {
         _letGoOfTurn();
       } else {
@@ -611,7 +524,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
       }
       // Android would shrink the whole app around a player that's already a small window
       if (_pipOk) unawaited(pz.Pip.setAutoReady(_c.playing && !widget.mini, width: _c.videoW > 0 ? _c.videoW : 16, height: _c.videoH > 0 ? _c.videoH : 9));
-      // back from the small window: the controls show, and the keys are the player's again
       if (!widget.mini) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted) return;
@@ -630,7 +542,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     _c.subCheckTimer?.cancel();
     SubLog.line('==== player closed');
     _letGoOfTurn();
-    // (kept after the page has gone: Settings shows the last playback's report card)
     if (_report.value case final r?) unawaited(PlaybackReport.keep(r.closed(_reportClock.elapsedMilliseconds)));
     for (final setting in _subtitleSettings) {
       setting.removeListener(_subtitleStyleChanged);
@@ -649,7 +560,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     _tapSkipTimer?.cancel();
     unawaited(_engine.restoreDisplay());
     _scanTimer?.cancel();
-    _c.leave(); // (your place saved, the trackers told, a torrent let go)
+    _c.leave();
     _hide?.cancel();
     _noteTimer?.cancel();
     _seekBurst.cancel();
@@ -664,16 +575,14 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     _sourcesRegion.dispose();
     _lockTimer?.cancel();
     _hudTimer?.cancel();
-    // give the screen its own brightness back
     if (_brightnessChanged) ScreenBrightness.instance.resetApplicationScreenBrightness().catchError((Object _) {});
     for (final s in _subs) {
       s.cancel();
     }
     if (_fullscreen && isDesktopNative) windowManager.setFullScreen(false);
     AudioFocus.release(this);
-    // (the engine goes with the controller, and its bar's notifiers)
     _c.removeListener(_controllerChanged);
-    _c.dispose(); // (and takes its Discord status off)
+    _c.dispose();
     super.dispose();
   }
 
@@ -689,7 +598,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     if (first) unawaited(_maybeMatchDisplay());
   }
 
-  /// Media3: the picture's size, asked for once frames are showing.
   Future<void> _readVideoSize() async {
     try {
       final w = double.tryParse(await _c.player.getProperty('dwidth') ?? '')?.round() ?? 0;
@@ -698,15 +606,11 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     } catch (_) {}
   }
 
-  /// Media3 couldn't play this video and its plugin carried on with mpv, at the same spot. The
-  /// tracks come again under mpv's own numbers, so a subtitle from inside the file is found
-  /// again by what it is; and mpv seeks fMP4 streams by reopening them, as on the mpv engine.
+  /// The tracks come again under mpv's own numbers, so a subtitle from inside the file is found again by what it is.
   void _handedToMpv() {
     if (!mounted) return;
     final why = _c.player.handOver;
     SubLog.line('Media3 handed this video to mpv (${why?.kind ?? '?'}: ${why?.reason ?? ''})');
-    // The report card keeps what Media3 knew of the video and what it gave it up for; the next
-    // first frame is mpv's.
     final facts = _c.player.handOverFacts ?? const <String, Object?>{};
     _reportFrame = false;
     _editReport(
@@ -714,23 +618,18 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
           .withMedia3((facts['stats'] as Map?)?.cast<String, Object?>() ?? const {})
           .withHandOver(kind: why?.kind ?? 'error', reason: why?.reason ?? '', detail: facts['detail'] as String? ?? '', afterMs: facts['afterMs'] as int? ?? _reportClock.elapsedMilliseconds),
     );
-    // (held a little longer than other notes: it is what a tester reads back to us)
+    // (held longer than other notes: it is what a tester reads back to us)
     _switch(PlayerEngine.handOverNote(why), () {}, hold: const Duration(seconds: 5));
     final t = _c.activeSubTrack;
     if (t != null && PlayerController.isBuiltIn(t.url)) {
       _c.embeddedSid = null;
       _c.rePick = (t.lang, t.release);
     }
-    // (mpv gets the time any player gets to start a file, and with Auto opens one quality of
-    // the master again where the video is)
     _c.recovery.handedToMpv();
   }
 
-  /// Seeking from the controls, keys or panels.
   void _seek(Duration to) => _seekTo(to);
 
-  /// The bar goes to [to] at once; the engine gets it through [_seekBurst]: at once when nothing
-  /// is moving, and from a run of skips (taps, a held key) only where the run ended.
   void _seekTo(Duration to) {
     final end = _c.duration.value;
     if (end <= Duration.zero || _c.sources.isEmpty) return;
@@ -740,12 +639,9 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     _seekBurst.request(t);
   }
 
-  // A run of skips reaches the engine as one seek in flight, the newest target winning; and a
-  // picture a seek left stuck is brought back (see seek_burst.dart).
   late final _seekBurst = SeekBurst(_engineSeek);
   late final _frozen = FrozenPictureWatch(stuckNow: _pictureStuck, reseek: _engineSeek, reopen: (at) => unawaited(_reopenHere(at)));
 
-  /// One seek, handed to the engine.
   void _engineSeek(Duration t) {
     if (!mounted || _c.sources.isEmpty) return;
     _frozen.sent(t);
@@ -755,11 +651,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     _c.stream.seek(t);
   }
 
-  /// Whether, for a seek to [to], the picture looks stuck at this moment: playing, not loading,
-  /// the clock not gone on past the spot, and the video waiting in the buffer past it, so what is
-  /// missing is the decoder's output ([_frozen] counts these moments). (Media3 says it is loading
-  /// until its first frame there, so on Media3 its own watchdogs see to it: the frame watchdog and
-  /// the buffering-stall one, which opens it again where it is.)
+  /// On Media3 this never fires: it reports loading until its first frame, and its own watchdogs recover.
   bool _pictureStuck(Duration to) {
     if (!mounted || !_c.started || _c.reopening || !_c.playing || _c.buffering || _c.sources.isEmpty) return false;
     final at = _c.player.state.position;
@@ -767,16 +659,12 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     return _c.buffered.value >= to + const Duration(seconds: 2);
   }
 
-  /// Opens what is playing again at [at], for a picture a seek left stuck that a second seek did
-  /// not bring back: a new decoder. (Media3: prepared again at that spot.) An fMP4 stream on mpv
-  /// is reopened as for a far seek.
   Future<void> _reopenHere(Duration at) async {
     if (!mounted || _c.sources.isEmpty || _c.lastOpened == null) return;
     SubLog.line('the picture did not come back after a seek: opening it again at ${PlayerController.secs(at)}');
     await _c.stream.reopenHere(at);
   }
 
-  /// Shows the content warning for 7 seconds, once for the film and once for each episode.
   void _showWarning() {
     final ep = _c.ep;
     final key = ep == null ? '' : '${ep.season}/${ep.number}';
@@ -789,21 +677,17 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     });
   }
 
-  // ── Brightness (Settings > Playback > Player, or [ ] \ in the player) ──
-
-  /// The picture's brightness in percent: 100 is as it comes.
   int get _pictureBrightness => AppSettings.videoBrightness.value.clamp(50, 200);
 
   void _pictureBrightnessChanged() {
     if (!mounted) return;
     if (_engine.adjustsBrightness) {
-      unawaited(_engine.setBrightness(_pictureBrightness)); // (the engine draws it itself)
+      unawaited(_engine.setBrightness(_pictureBrightness));
     } else {
-      setState(() {}); // (the dimming over the picture)
+      setState(() {});
     }
   }
 
-  /// [ dimmer, ] brighter (10% a press, 50% to 200%), \ back to as it comes.
   void _stepBrightness(int by) {
     final b = by == 0 ? 100 : (_pictureBrightness + by).clamp(50, 200);
     AppSettings.videoBrightness.set(b);
@@ -859,8 +743,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     return false;
   }
 
-  /// Settings > Playback asks for another app: [m] (its start in its file's time) is handed to it,
-  /// once per load and not from the small window. Whether it took it.
+  /// Once per load and not from the small window.
   Future<bool> _openElsewhere(pz.Media m) async {
     if (widget.mini || _externalLaunched) return false;
     return _tryPreferredExternal(m);
@@ -873,26 +756,17 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     await _c.stream.pickQuality(i);
   }
 
-  /// Subtitle files are timed from the start of the film; mpv's clock starts at [StreamOpener.fileStart].
-  /// mpv draws subtitles itself: full ASS/SSA styling via libass, and on Android's hardware
-  /// path its own subtitle plane (Media3 draws its own too). An LG TV's player draws none for a
-  /// subtitle file: there the lines come out of the engine as text and the app draws them
-  /// (caption_overlay.dart; see EngineSettings.engineDrawsSubtitles).
+  /// An LG TV's player draws no subtitle file: the app draws the lines (caption_overlay.dart).
   static List<Listenable> get _subtitleSettings => SubtitleStyle.settings;
 
   void _subtitleStyleChanged() => unawaited(_applySubtitleStyle());
 
-  /// VyseTV's subtitle settings as mpv's style for plain-text subtitles (SRT, VTT). Styled ASS keeps
-  /// its own look (mpv's default sub-ass-override=scale only scales it).
+  /// Styled ASS keeps its own look (mpv's default sub-ass-override=scale only scales it).
   Future<void> _applySubtitleStyle() async {
-    // font, colours, outline, shadow, box, placement, styled-subtitle policy (Settings > Subtitles);
-    // where the app draws them, from the settings as they stand: caption_overlay.dart listens itself
     await _engine.applySubtitleStyle();
     // (it put sub-pos back to its resting place: the next frame places it again if needed)
     if (mounted) setState(() {});
   }
-
-  // ── sound (Audio tab) ──
 
   static final List<Listenable> _soundSettings = [
     AppSettings.audioDelayMs,
@@ -907,12 +781,11 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     if (mounted) setState(() {});
   }
 
-  /// Lip-sync, channel limit, levelling, passthrough and HDR output, as the engine takes them.
   Future<void> _applySound() => _engine.applySound(
     delayMs: AppSettings.audioDelayMs.value,
     channels: AppSettings.audioChannels.value,
     levelling: AppSettings.volumeLevelling.value,
-    // (not once this device has refused the sound untouched: see SourceRecovery._soundDropped)
+    // (not once this device has refused passthrough: see SourceRecovery._soundDropped)
     passthrough: AppSettings.audioPassthrough.value && !_c.recovery.passthroughGivenUp,
     hdr: AppSettings.hdrOutput.value,
   );
@@ -925,8 +798,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     return '${ms > 0 ? '+' : '−'}${(ms.abs() / 1000).toStringAsFixed(2)} s';
   }
 
-  // ── picture (More tab) ──
-
   static final List<Listenable> _pictureSettings = [AppSettings.upscaler, AppSettings.ambientLight];
 
   void _pictureChanged() {
@@ -938,8 +809,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     // (upscaling and ambient lighting are mpv shaders: nothing to do on another engine)
     await _engine.applyPicture(
       upscaler: pz.Upscaler.chosen(AppSettings.upscaler.value),
-      // (the glow fills black bars: with the picture cropped, stretched or forced to a shape
-      // there are none of the picture's own)
+      // (the glow fills black bars: a cropped or stretched picture has none of its own)
       ambient: AppSettings.ambientLight.value && _shapeNow == PictureShape.fit,
       videoAspect: _c.videoW > 0 && _c.videoH > 0 ? _c.videoW / _c.videoH : null,
     );
@@ -952,8 +822,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     unawaited(_applyShape()); // (subtitles keep to the screen once the picture runs off it)
   }
 
-  /// The shape in use: Fit in a small window (picture-in-picture, the mini player), where a
-  /// cropped or stretched picture is no use.
   PictureShape get _shapeNow => widget.mini || pz.Pip.active.value ? PictureShape.fit : _shape;
 
   void _setShape(PictureShape s, {bool note = false}) {
@@ -967,16 +835,13 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     unawaited(_applyPicture()); // ambient lighting goes with Fit only
   }
 
-  /// Tells the engine the shape in the picture's box (EngineSettings.applyShape). [fresh]: a new
-  /// file is open, so everything is said again.
   Future<void> _applyShape({bool fresh = false}) async {
     final box = (_videoKey.currentContext?.findRenderObject() as RenderBox?)?.size;
     _shapeBox = box;
     await _engine.applyShape(_shapeNow, box: box, zoomPercent: _zoom, fresh: fresh);
   }
 
-  /// On a phone: the screen turns the other way and stays there while the player is open, even
-  /// with the phone's rotation lock on (people watch with it on, and wanted a button).
+  /// Stays turned even with the rotation lock on (people watch with it on, and wanted a button).
   void _turn() {
     final size = MediaQuery.sizeOf(context);
     _turned = true;
@@ -986,26 +851,19 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     _poke();
   }
 
-  /// Settings > Appearance, on a phone or tablet: the player opens sideways (and stays so until
-  /// you turn it with the button, shrink it to the small window or leave). Off: it goes the way
-  /// the device is held.
   void _openSideways() {
     if (!_turnable || widget.mini || !AppSettings.playSideways.value) return;
     _turned = true;
     unawaited(SystemChrome.setPreferredOrientations(const [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]));
   }
 
-  /// The phone follows its own rotation setting again.
   void _letGoOfTurn() {
     if (!_turned) return;
     _turned = false;
     unawaited(SystemChrome.setPreferredOrientations(const []));
   }
 
-  /// A phone or a small tablet held in the hand, where the rotate button goes.
   bool get _turnable => (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS) && !tvMenus;
-
-  // ── sleep timer ──
 
   void _setSleep(int minutes) {
     _sleepTimer?.cancel();
@@ -1035,9 +893,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     return 'Pause playback after';
   }
 
-  // ── display and other players ──
-
-  /// Refresh-rate matching (off by default): once per video, full screen on Windows.
   Future<void> _maybeMatchDisplay() async {
     if (!AppSettings.matchRefreshRate.value) return;
     final id = _c.loadId;
@@ -1052,8 +907,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     unawaited(_applyShape()); // (a small window shows the whole picture)
   }
 
-  /// What picture-in-picture shows: the video alone (Android, iPhone, Mac), or on Windows and
-  /// Linux, where the app window itself becomes the small player, the video with a few controls.
+  /// On Windows and Linux the app window itself becomes the small player, so it gets a few controls.
   Widget _pipView() {
     final video = pz.VyseVideo(key: _videoKey, player: _c.player);
     if (kIsWeb || !(Platform.isWindows || Platform.isLinux)) return Material(color: Colors.transparent, child: video);
@@ -1061,7 +915,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
       color: Colors.transparent,
       child: CallbackShortcuts(
         bindings: {
-          ...backBindings(pz.Pip.exit), // Escape, a remote's Back, a controller's B
+          ...backBindings(pz.Pip.exit),
           const SingleActivator(LogicalKeyboardKey.space): _togglePause,
         },
         child: Focus(
@@ -1083,8 +937,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     }
   }
 
-  /// The address being played, as it is: for a torrent that is VyseTV's own engine on this
-  /// device (127.0.0.1).
   bool get _canCopyLink => _c.playUrl.isNotEmpty && !AppSettings.hideCopyAndDownload.value;
 
   bool get _linkIsLocal {
@@ -1092,7 +944,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     return host == '127.0.0.1' || host == 'localhost' || host == '::1';
   }
 
-  /// More → Download. Not for something already downloaded.
   bool get _canDownload {
     // (nothing is downloaded on a TV: see NavLayout.downloadsHere)
     if (!NavLayout.downloadsHere || AppSettings.hideCopyAndDownload.value || _c.sources.isEmpty || _c.playUrl.isEmpty || _c.loadingSources) return false;
@@ -1100,9 +951,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     return s == null || (s is DirectPlayback && s.downloadable && !s.isLocal);
   }
 
-  /// Saves what's playing to this device, fetched the way it streams: a file as a file, a stream
-  /// piece by piece through the relay, a torrent through the torrent engine. It carries on after
-  /// the player closes; Downloads in the navbar shows how far it is.
   Future<void> _download() async {
     if (!_canDownload) return;
     final src = _c.sources[_c.source];
@@ -1118,7 +966,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
       final lookup = await _downloadLookup();
       final meta = <String, Object?>{'lookup': ?lookup};
       final DownloadRequest r;
-      // through the torrent engine: its address is on this device and names the torrent and file
       final hash = _c.torrent ?? (_linkIsLocal ? u?.queryParameters['link'] : null);
       final index = int.tryParse(u?.queryParameters['index'] ?? '');
       if (hash != null && hash.isNotEmpty && index != null && _linkIsLocal) {
@@ -1156,7 +1003,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
       final item = await Downloads.instance.add(r);
       say('Added to Downloads: ${[widget.media.title, if (ep != null) _code(ep)].join(' · ')}');
       unawaited(_saveSubtitleWith(item));
-      if (mounted) setState(() => _panel = false); // the menu is done; the notice says the rest
+      if (mounted) setState(() => _panel = false);
     } on DownloadRefused catch (e) {
       say(e.message, icon: Icons.error_outline_rounded);
     } catch (_) {
@@ -1164,9 +1011,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     }
   }
 
-  /// The subtitle that goes with a download: the one on now (not one inside the video: that
-  /// comes along in the file), else the first in your language. Saved beside it, it plays with
-  /// it offline. And what the title is, so more can be looked up when it plays.
+  /// Not one inside the video: that comes along in the file.
   Future<void> _saveSubtitleWith(DownloadItem d) async {
     try {
       final on = _c.activeSubTrack;
@@ -1182,18 +1027,15 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     } catch (_) {}
   }
 
-  /// "S02E05", as the show's layout numbers it.
   String _code(PlayerEpisode ep) => SeasonLayouts.code(widget.media, ep.season, ep.number);
 
-  /// Where the subtitle sites count [ep]: they go by TMDB's id but IMDb's numbers.
+  /// The subtitle sites go by TMDB's id but IMDb's numbers.
   Future<(int?, int?)> _siteNumbers(PlayerEpisode? ep) async {
     final m = widget.media;
     if (m.isAddon || !m.isTv || ep == null) return MetaAddons.tmdbEpisode(m, ep?.season, ep?.number);
     return ImdbNumbers.of(m.id, ep.season, ep.number);
   }
 
-  /// What a download is, for its subtitles: the TMDB title and the episode as the subtitle sites
-  /// count it (an anime's when it is found on TMDB).
   Future<Map<String, Object?>?> _downloadLookup() async {
     final ep = _c.ep;
     try {
@@ -1240,7 +1082,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
   void _applySubDelay() => _c.applySubDelay();
 
   Future<void> _loadAndPlay() async {
-    // (the controller resets what the last load found, and works out where to carry on from)
     final (:id, :viaNext) = _c.startLoad();
     _externalLaunched = false;
     final ep = _c.ep;
@@ -1249,8 +1090,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     if (_c.pick != null) return _c.recovery.playPicked(id, viaNext: viaNext);
     _toSources(ep);
   }
-
-  // ── from outside the catalogue (a link, a download) ──
 
   Future<void> _loadServer(int id) async {
     final ServerStream stream;
@@ -1269,17 +1108,12 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     await _c.recovery.play(src, at: _c.resumeAt);
     if (!_c.current(id)) return;
     _loadSubtitles(id, stream.subtitles);
-    // (a download: the subtitle sites' too, for its title, after its own)
     unawaited(stream.moreSubtitles?.then((more) {
       if (_c.current(id) && more.isNotEmpty) _loadSubtitles(id, [...stream.subtitles, ...more]);
     }));
   }
 
-  // ── a source picked from your addons ──
-
-  /// Your subtitle addons' files for the episode now playing (none when you have none), and
-  /// those of the stream picked from your addons (its own, and the addons asked with its file's
-  /// name and size, as Stremio asks).
+  /// Also the addons asked with the picked file's name and size, as Stremio asks.
   Future<List<sub.SubtitleTrack>> _addonSubtitles(PlayerEpisode? ep) async {
     final picked = _c.pick?.stream;
     final own = picked?.subtitles ?? const <sub.SubtitleTrack>[];
@@ -1292,9 +1126,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     }
   }
 
-  /// Films and shows: the usual subtitle sites plus your subtitle addons. (A title from a
-  /// metadata addon: the sites only once it is matched to TMDB, with its episode where IMDb
-  /// counts it.)
+  /// A title from a metadata addon reaches the sites only once it is matched to TMDB.
   Future<List<sub.SubtitleTrack>> _filmSubtitles(PlayerEpisode? ep) async {
     Future<List<sub.SubtitleTrack>> sites() async {
       if (!widget.media.tmdbKnown) return const [];
@@ -1309,8 +1141,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     return [...l[0], ...l[1]];
   }
 
-  /// Anime: the addons' subtitle files and the sites' ([_fetchSiteSubs]) join one menu as they
-  /// arrive.
   void _fetchAddonSubs(int id) {
     _addonSubtitles(_c.ep).then((l) {
       if (!mounted || id != _c.loadId || l.isEmpty) return;
@@ -1320,15 +1150,13 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     _fetchSiteSubs(id);
   }
 
-  /// Where the subtitle sites count an anime's episode found on TMDB at [spot].
   static Future<(int?, int?)> _siteNumbersOf(TmdbSpot spot) async => switch ((spot.season, spot.episode)) {
     (final int s, final int e) when !spot.movie => await ImdbNumbers.of(spot.tmdbId, s, e),
     final own => own,
   };
 
-  /// Anime: the subtitle sites' files (OpenSubtitles and the rest) and the skip times, once the
-  /// episode is found on TMDB (data/anime/anime_tmdb.dart): AniList counts a cour's episodes from
-  /// 1, TMDB by seasons of the whole show. The skip times go by TMDB's numbers, the sites by IMDb's.
+  /// AniList counts a cour's episodes from 1, TMDB by seasons of the whole show; skip times go by
+  /// TMDB's numbers, the sites by IMDb's.
   void _fetchSiteSubs(int id) {
     final a = widget.anime?.anime;
     if (a == null || _c.siteSubsFor == id) return;
@@ -1353,10 +1181,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     }());
   }
 
-  // ── built-in subtitles ──
-
-  /// Text subtitle tracks inside the video file (an MKV's), from mpv's track list. Pictures (PGS,
-  /// VobSub) are left out: they have no text for the overlay to draw.
+  /// Picture subtitles (PGS, VobSub) are left out: they have no text for the overlay to draw.
   Future<void> _scanEmbedded() async {
     if (!mounted) return;
     final mpv = _c.player;
@@ -1371,8 +1196,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
 
     final found = <sub.SubtitleTrack>[];
     if (_c.notMpv) {
-      // Media3 (and the mpv it hands over to) lists its tracks itself, under its own ids; so
-      // does an LG TV's player
+      // Media3 (and the mpv it hands over to) and an LG TV's player list tracks under their own ids
       for (final t in _c.player.state.tracks.subtitle) {
         if (t.isExternal || t.id == 'no' || t.id == 'auto') continue;
         final codec = (t.codec ?? '').toLowerCase();
@@ -1406,7 +1230,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
       ));
     }
     if (!mounted || id != _c.loadId) return;
-    // the file's chapters, for the rail
     final chapters = <PlayerChapter>[];
     final count = int.tryParse(await get('chapter-list/count')) ?? 0;
     for (var i = 0; i < count; i++) {
@@ -1435,8 +1258,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     unawaited(_c.sync.arm());
   }
 
-  /// Subtitle files that came in the torrent, served by the engine; the language is read from
-  /// the file name ("Movie.en.srt", "Subs/2_English.srt").
   Future<void> _torrentSubtitles(String hash, int id) async {
     final files = await Torrents.subtitleFiles(hash);
     if (files.isEmpty || !mounted || id != _c.loadId) return;
@@ -1457,12 +1278,10 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     _pickBuiltIn(id);
   }
 
-  /// With subtitles turning on by themselves, a built-in track in the Settings language (timed
-  /// to this very file) beats one found online, unless one was picked by hand.
+  /// A built-in track in the Settings language (timed to this very file) beats one found online.
   void _pickBuiltIn(int id) {
     final r = _c.restoreSub;
     if (r != null && !_c.subsChosen && id == _c.loadId) {
-      // the one you had was inside the video: it's back as soon as the file lists it
       final url = r['url'];
       if (url is String && PlayerController.isBuiltIn(url) && !url.startsWith(_c.sidPrefix)) {
         // remembered under the other engine's number for it: Settings' default takes over
@@ -1476,7 +1295,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
             _setSubtitleTrack(t);
           }
         }
-        return; // the one you had comes first; nothing is picked for you meanwhile
+        return;
       }
     }
     if (!AppSettings.subtitlesEnabled || _c.subsChosen || id != _c.loadId) return;
@@ -1486,17 +1305,13 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     if (pick != null) _setSubtitleTrack(pick);
   }
 
-  /// Another source picked in the overlay: plays from where the video is now. (The old one's
-  /// torrent, if it was one, is let go once the new one takes over.)
   void _usePick(AddonPick p) {
     setState(() => _sourcesOverlay = false);
-    // (picked by hand: the next episodes follow this one, not the best)
     if (!_c.recovery.handPick(p)) return;
     _switch('Switching to ${p.stream.addon.name}', () {});
     _loadAndPlay();
   }
 
-  /// The best source was chosen for you (by Next): says which.
   void _sayBest(AddonStream s) {
     showToast(
       context,
@@ -1510,7 +1325,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     );
   }
 
-  /// You flagged what's playing as bad: the next source plays, or with none lined up you pick one.
   void _reportBadCurrentSource() {
     if (_c.pick == null) return;
     if (_c.recovery.reportBad()) {
@@ -1524,7 +1338,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     showToast(context, const Text('Flagged bad source · choose another source', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)), icon: Icons.flag_rounded);
   }
 
-  /// Nothing to play [ep] from by itself: its sources screen, to pick from.
   void _toSources(PlayerEpisode? ep) {
     if (widget.mini) {
       // the small window has no page of its own to swap for the list
@@ -1547,9 +1360,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     ));
   }
 
-  // ── anime ──
-
-  /// Anime: the subtitles in the menu, your addons' first, then the sites', the same file once.
   void _useAnimeSubs(int id) {
     final seen = <String>{};
     _loadSubtitles(id, [
@@ -1565,29 +1375,23 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
         _c.subtitleTracks = _c.withStreamSubs(tracks);
         _c.subsLoading = false;
       });
-      // with Auto-enable subtitles on, the first track in the Settings language (none in it: off)
       if (_c.restoreSub != null && !_c.subsChosen) {
         _resumeSubtitle(id);
       } else if (AppSettings.subtitlesEnabled && !_c.subsChosen && _c.subsPicked != id && _c.activeSubTrack?.provider != 'Built in') {
-        // once per episode: later refreshes (anime's addons and sites answering in turn) keep what's on,
-        // or off
+        // once per episode: later refreshes (anime's addons and sites answering in turn) keep what's on, or off
         final mine = sub.inLanguage(_c.subtitleTracks, sub.preferredLang());
         final pick = mine.where((t) => !t.translated).firstOrNull ?? mine.firstOrNull;
         if (pick != null) {
           _c.subsPicked = id;
           unawaited(_autoSubtitle(id, mine));
         } else if (_c.activeSubTrack == null && _c.subtitle != 'Off') {
-          setState(() => _c.subtitle = 'Off'); // the CC button stops claiming captions are on
+          setState(() => _c.subtitle = 'Off');
         }
       }
     } catch (_) {}
   }
 
-  /// The automatic subtitle: the first file in your language, and when that one won't load, the
-  /// next in the same language (up to five), before saying it couldn't. Stops as soon as another
-  /// is picked (by you, or by a newer load). It used to try the first only, and one link that
-  /// failed left a film with no subtitles while others in your language were in the list (which
-  /// file comes first changes with which sites answered in time).
+  /// Falls through to the next file in your language (up to five) when one won't load.
   Future<void> _autoSubtitle(int id, List<sub.SubtitleTrack> mine) async {
     final real = mine.where((t) => !t.translated).toList();
     final order = real.isNotEmpty ? real : mine.take(1).toList();
@@ -1614,8 +1418,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     );
   }
 
-  /// Puts back the subtitle (and its delay) you had: the same file from the list when it's there,
-  /// otherwise straight from its link. If it can't be loaded any more, Settings' default takes over.
   Future<void> _resumeSubtitle(int id) async {
     final r = _c.restoreSub;
     if (r == null) return;
@@ -1653,8 +1455,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     _loadSubtitles(id, _c.subtitleTracks);
   }
 
-  /// Puts [track] on (null: off). True once it's on; false when it couldn't be loaded (said so
-  /// unless [quiet]) or another was picked meanwhile.
   Future<bool> _setSubtitleTrack(sub.SubtitleTrack? track, {bool quiet = false}) async {
     final seq = ++_c.subSeq;
     SubLog.line(track == null
@@ -1662,10 +1462,9 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
         : 'PICK ${track.language} · ${track.provider} · ${track.format}${track.translated ? ' · translated' : ''} · ${SubLog.clip(track.release, 50)} · ${SubLog.clip(track.url, 90)}');
     _c.embeddedSid = null;
     if (track != null && PlayerController.isBuiltIn(track.url)) {
-      // a track inside the video file: the player already has it
       final sid = track.url.substring(8);
       _c.subPath = null;
-      _c.sync.leaveAlone(); // (in time already; and it may be the one listened to)
+      _c.sync.leaveAlone();
       try {
         if (_c.notMpv) {
           final t = _c.player.state.tracks.subtitle.where((x) => x.id == sid).firstOrNull;
@@ -1712,7 +1511,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
           '${cues.isEmpty ? '' : ' from ${cues.first.start.toStringAsFixed(1)}s to ${cues.last.end.toStringAsFixed(1)}s'}, starts "${SubLog.clip(content, 50)}"');
       if (cues.isEmpty) SubLog.line('  WARNING: no lines could be read from it');
       final path = await _c.writeSub(track, content);
-      // a timing auto-sync worked out belonged to the file before: this one starts from none
       _c.sync.newFile(track.url);
       _c.subPath = path;
       _c.subRetried = null;
@@ -1747,8 +1545,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     }
   }
 
-  /// A file whose lines stop long before the film ends is for something else (a making-of, a
-  /// trailer, another film of the same name): it looks like nothing was added, so say so.
+  /// A file whose lines stop long before the film ends is for something else (a making-of, a trailer).
   void _warnIfShort(List<SyncCue> cues) {
     final total = _c.duration.value.inMilliseconds / 1000;
     if (cues.isEmpty || total < 600) return;
@@ -1764,8 +1561,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     );
   }
 
-  /// The automatic subtitle sync says what it found ([SubtitleSync.news]): the file synced, or
-  /// another file of the language that fits this video, put on.
   void _syncNews(SyncNews n) {
     if (!mounted) return;
     showToast(context, Text(n.say, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)), icon: Icons.subtitles_rounded);
@@ -1819,17 +1614,14 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     }
   }
 
-  /// The system's own picker for a subtitle file: Windows' Open dialog, owned by the app's window
-  /// so it opens in front of it, full screen too (the runner's vyse/folders), or Android's
-  /// document picker (vyse/files: the file comes back copied into the app's cache, so no storage
-  /// permission is needed). Null when nothing was picked; throws where the device has none.
+  /// Owned by the app's window on Windows so it opens in front, even full screen; Android's copies
+  /// the file into the cache, so no storage permission is needed.
   Future<String?> _systemSubtitlePicker() => Platform.isWindows
       ? const MethodChannel('vyse/folders').invokeMethod<String>('pickFile', {'title': 'Choose a subtitle file'})
       : const MethodChannel('vyse/files').invokeMethod<String>('pickSubtitle');
 
   Future<String?> _pickLocalSubtitlePath() async {
     try {
-      // (it was a hidden PowerShell window's dialog, which could open behind the player)
       if (Platform.isWindows) return await _systemSubtitlePicker();
       if (Platform.isMacOS) {
         final r = await Process.run('osascript', ['-e', 'POSIX path of (choose file of type {"srt","vtt","ass","ssa","sub"})']).timeout(const Duration(minutes: 2));
@@ -1845,10 +1637,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     return null;
   }
 
-  /// "Load local file…": a subtitle file of your own. Windows and Android open the system's
-  /// picker at once (1.1.0 only had a box to type a path into on a phone, which Android doesn't
-  /// let an app read anyway); elsewhere, or on a device without a picker (many TVs), the path
-  /// is asked for, with a Browse button on a Mac or Linux.
+  /// Many TVs have no system picker: there the path is asked for.
   Future<void> _loadLocalSubtitle() async {
     String? picked;
     var asked = false;
@@ -1878,7 +1667,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     await _setSubtitleTrack(track);
   }
 
-  /// The path of a subtitle file, typed (or found with Browse where there is one).
   Future<String?> _askSubtitlePath() async {
     final ctl = TextEditingController();
     final canBrowse = Platform.isWindows || Platform.isMacOS || Platform.isLinux;
@@ -1934,7 +1722,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     return picked;
   }
 
-  /// mpv's own messages about subtitles and loading, plus every warning and error.
   void _mpvLog(pz.PlayerLog l) {
     if (!SubLog.enabled) return;
     final t = l.text.trim();
@@ -1944,15 +1731,11 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     if (subby || level == 'warn' || level == 'error' || level == 'fatal') SubLog.line('mpv [${l.prefix}] $level: ${SubLog.clip(t, 200)}');
   }
 
-  /// A Samsung TV: the video went to the TV's basic player (player_tizen.dart), for the report
-  /// card.
   void _watchForTvBasic(pz.PlayerLog l) {
     if (l.prefix != 'tv-basic') return;
     _editReport((r) => r.withTvBasicPlayer(l.text.trim()));
     SubLog.line("the TV's streaming player gave way to its basic player: ${l.text.trim()}");
   }
-
-  // ── What became of a source (source_recovery.dart): shown here ──
 
   void _onRecovery(RecoveryEvent e) {
     if (!mounted) return;
@@ -1960,7 +1743,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
       case OpeningSource(:final src):
         AudioFocus.claim(this, _c.player.pause);
         _beginReport(src);
-        // (a run of skips on the video before is over)
         _seekBurst.cancel();
         _frozen.stop();
         setState(() {
@@ -2022,12 +1804,9 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     }
   }
 
-  // ── Stream info and the report card (player_info.dart, data/playback/playback_report.dart) ──
-
-  /// What is playing and how it went, for the Stream info menu; the newest is kept for Settings.
   final _report = ValueNotifier<PlaybackReport?>(null);
-  final _reportClock = Stopwatch(); // since this video was opened
-  bool _reportFrame = false; // its first frame has shown
+  final _reportClock = Stopwatch();
+  bool _reportFrame = false;
 
   void _editReport(PlaybackReport Function(PlaybackReport r) change) {
     final r = _report.value;
@@ -2039,7 +1818,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     unawaited(PlaybackReport.keep(next));
   }
 
-  /// A new report, for [src] being opened now.
   void _beginReport(StreamSource src) {
     final addon = _c.pick?.stream.addon.name;
     final ep = _c.ep;
@@ -2069,12 +1847,9 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     unawaited(_refreshReport().then((_) => _sayLesser()));
   }
 
-  bool _saidLesser = false; // this video's "plays as …" note has been shown
+  bool _saidLesser = false;
 
-  /// Once per video, when it plays in a lesser form than the link carries (Dolby Vision shown
-  /// as HDR10, HDR on a screen without it, Atmos decoded here): a line saying so and why, so a
-  /// fallback is never silent. The sound output can open a moment after the first frame, so
-  /// the player is read once more when it had nothing to say of it yet.
+  /// The sound output can open a moment after the first frame, so it is read once more when it had nothing yet.
   Future<void> _sayLesser({bool again = true}) async {
     if (!mounted || _saidLesser || widget.mini) return;
     final report = _report.value;
@@ -2096,7 +1871,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     );
   }
 
-  /// mpv's own names for what the report shows, where the engine has no stats call (a desktop).
+  /// Where the engine has no stats call (a desktop).
   static const _reportProperties = [
     'video-codec', 'video-params/w', 'video-params/h', 'video-params/gamma', 'video-bitrate', 'container-fps', 'hwdec-current',
     'audio-codec-name', 'audio-params/samplerate', 'audio-params/hr-channels', 'audio-params/format', 'audio-out-params/hr-channels',
@@ -2104,9 +1879,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     'current-tracks/audio/demux-channel-count', 'current-tracks/audio/demux-samplerate',
   ];
 
-  /// Reads the player again for the report: the picture and the sound as the engine has them,
-  /// and the audio track and subtitle in use. Asked for when the first frame shows, and every
-  /// couple of seconds while Stream info is open.
   Future<void> _refreshReport() async {
     if (_report.value == null) return;
     final media3 = _c.media3 && !_c.player.mpvCore;
@@ -2166,8 +1938,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
   }
 
   void _openPanel([_Tab? tab]) {
-    // On a TV each menu is a screen of its own, and Settings is three of them side by side
-    // (tv_menus.dart): asked for by itself, it opens on the first of the three.
+    // On a TV, Settings is three screens side by side: asked for by itself, it opens on the first.
     if (tvMenus) tab ??= _Tab.quality;
     setState(() {
       if (_panel && (tab == null || tab == _tab)) {
@@ -2221,16 +1992,14 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     });
     final end = s.end;
     if (end == null || end >= _c.duration.value - const Duration(seconds: 2)) {
-      // credits that run to the very end: the film is done
       if (s.kind == SegmentKind.credits && !widget.media.isTv) _leave();
       return;
     }
     _seek(end);
   }
 
-  /// Switches to episode [e]. [next]: it was asked for with the Next button or the Up next
-  /// card, which is when "Autoplay the best source" chooses the source; an episode picked in
-  /// the list stays with the source you have.
+  /// [next]: from Next or Up next, when "Autoplay the best source" chooses; an episode picked in the
+  /// list stays with the source you have.
   void _goTo(PlayerEpisode e, {bool next = false}) {
     _c.moveTo(e, finished: next);
     _switch('Loading ${SeasonLayouts.label(widget.media, e.season, e.number)}', () => _episodes = false);
@@ -2241,7 +2010,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
   }
 
   Future<void> _playNext() async {
-    if (_c.store == null ? widget.anime == null : _c.ep == null) return; // (nothing to step through)
+    if (_c.store == null ? widget.anime == null : _c.ep == null) return;
     final next = await _c.episodeAfter();
     if (!mounted) return;
     if (next == null) {
@@ -2251,8 +2020,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     }
   }
 
-  /// The episode before this one (Previous episode, P): from a season's first episode, the last
-  /// of the season before.
   Future<void> _playPrevious() async {
     if (_c.store == null || _c.ep == null) return;
     final prev = await _c.episodeBefore();
@@ -2266,7 +2033,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
 
   void _back() {
     if (_sourcesOverlay) {
-      setState(() => _sourcesOverlay = false); // back to the video, still playing
+      setState(() => _sourcesOverlay = false);
       return;
     }
     if (_locked) {
@@ -2284,14 +2051,11 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     }
   }
 
-  /// Closes the player: its page, or the small window when it's minimized.
   void _leave() {
     if (widget.mini) return widget.onClose?.call();
     Navigator.of(context).maybePop();
   }
 
-  /// Shrinks the player to a small window over the app. It keeps playing there while you do
-  /// something else; its page closes.
   void _minimize() {
     final go = widget.onMinimize;
     if (go == null || _locked || pz.Pip.active.value) return;
@@ -2301,8 +2065,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     go();
   }
 
-  /// Minimized: the picture in a small window, with play/pause, back to full size and close on
-  /// it. Where the window sits, and dragging it, are the floating layer's.
   Widget _miniView() {
     final next = _c.upNext;
     return Material(
@@ -2362,8 +2124,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     _showHud();
   }
 
-  /// A swipe across 70% of the screen's height covers the whole range (the volume's: 0 to 130%,
-  /// the boost included, where the player has one).
+  /// A swipe across 70% of the screen's height covers the whole range.
   void _swipeUpdate(DragUpdateDetails d, double height) {
     final step = -d.delta.dy / (height * .7);
     if (_dragBrightness) {
@@ -2405,8 +2166,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     _c.player.playOrPause();
   }
 
-  /// Double-click is worked out by hand: a GestureDetector onDoubleTap holds every click on the
-  /// screen (buttons included) for ~300ms while it waits for a second one.
+  /// Double-click by hand: onDoubleTap holds every click on the screen (buttons included) for ~300ms.
   DateTime? _lastTap;
   bool _isDoubleTap() {
     final now = DateTime.now();
@@ -2415,21 +2175,16 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     return hit;
   }
 
-  // ── a phone or a tablet: double-tap a side to skip, hold for 2x ──
   int _tapSkip = 0; // the side being skipped by taps: -1 back, 1 forward; 0 none
-  int _tapSkips = 0; // skips in this run of taps
+  int _tapSkips = 0;
   Timer? _tapSkipTimer;
-  int _touchSide = 0; // the side of the last single tap, and when it was
+  int _touchSide = 0;
   DateTime? _touchAt;
-  bool _chromeBeforeTaps = false; // the controls showed before the first tap of the run
-  bool _held = false; // held down: playing at 2x
+  bool _chromeBeforeTaps = false;
+  bool _held = false;
 
-  /// A tap on the picture. On a phone or a tablet, a double tap on the left or right half skips
-  /// back or forward, and while that goes on each tap on the same side skips again (the first
-  /// tap's showing or hiding of the controls is undone). Otherwise: the controls, the panels,
-  /// and a double click for full screen, as before.
   void _pictureTap(double x, double width) {
-    _keys.requestFocus(); // clicking the picture leaves any text field
+    _keys.requestFocus();
     if (_locked) return _flashUnlock();
     if (_touch && _canSwipe) {
       final side = x < width / 2 ? -1 : 1;
@@ -2444,8 +2199,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
       _touchSide = side;
       _chromeBeforeTaps = _chrome;
     }
-    // a click on the picture brings the controls up or puts them away (it paused, with the fork,
-    // and the user wanted it back, 2026-12-11); a double click is full screen; Space pauses
     if (_sync || _episodes) {
       setState(() => _sync = _episodes = false);
     } else if (!_touch && _isDoubleTap()) {
@@ -2476,7 +2229,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     });
   }
 
-  /// Held down on the picture: 2x until let go (while playing).
   void _holdStart() {
     if (!_canSwipe || _locked || !_c.playing) return;
     HapticFeedback.lightImpact();
@@ -2490,7 +2242,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     if (mounted) setState(() => _held = false);
   }
 
-  /// Shows the controls and restarts the idle timer. They stay while the panel is open.
   void _poke() {
     if (_locked) return;
     _hide?.cancel();
@@ -2527,20 +2278,14 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     final top = _fullscreen ? 0.0 : Layout.windowChrome(context);
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     final side = phone ? 16.0 : 32.0;
-    // the rail and the dock; and with what's playing above them
     final dockH = (phone ? 112.0 : 118.0) + bottomInset;
     final barH = dockH + (phone ? 96.0 : 124.0);
-    // (a TV's menu takes the whole screen: the dock steps aside, as for the episodes)
     _panelOverDock = _panel && (size.height < 520 || tvMenus);
-    // where the subtitles sit; they stay there when the controls show (they used to lift above
-    // them; the user preferred them still)
     if (size.height > 0) _engine.placeSubtitles(SubtitleStyle.basePosition);
-    // the whole width of a phone held upright; a phone on its side keeps the picture in view
-    // (on a TV both are the whole screen, like the menus: tv_menus.dart)
     final syncW = tvMenus || size.width < 640 ? size.width : (phone ? math.min(500.0, size.width * .62) : math.min(540.0, size.width * .5));
     final episodesW = tvMenus || size.width < 640 ? size.width : (phone ? math.min(460.0, size.width * .6) : math.min(560.0, math.max(400.0, size.width * .5)));
 
-    // Stretch follows the picture's box (a phone turned, a window resized): looked at once laid out
+    // Stretch follows the picture's box (a phone turned, a window resized)
     if (_shape == PictureShape.stretch) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -2548,23 +2293,19 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
         if (box != null && box != _shapeBox) unawaited(_applyShape());
       });
     }
-    // a menu opened or closed since the last build: focus follows it (after this frame), and
-    // back on the controls their idle clock starts over
+    // focus follows a menu opened or closed since the last build (after this frame)
     _picture.menuIs(_openMenu, returned: _poke);
 
-    // picture-in-picture: the small window shows the video and nothing else
     if (pz.Pip.active.value) return _pipView();
     return CallbackShortcuts(
-      // while typing (e.g. the sync panel's search), letters, space and arrows go to the text
       bindings: _typing
           ? {const SingleActivator(LogicalKeyboardKey.escape): _keys.requestFocus}
           : {
-        // Back: Escape, a remote's Back, a controller's B. Held, it is still one Back.
+        // Held, it is still one Back.
         const SingleActivator(LogicalKeyboardKey.escape, includeRepeats: false): _backKey,
         const SingleActivator(LogicalKeyboardKey.goBack, includeRepeats: false): _backKey,
         const SingleActivator(LogicalKeyboardKey.browserBack, includeRepeats: false): _backKey,
         const SingleActivator(LogicalKeyboardKey.gameButtonB, includeRepeats: false): _backKey,
-        // a remote's media keys, wherever focus is
         const SingleActivator(LogicalKeyboardKey.mediaPlayPause, includeRepeats: false): _togglePause,
         const SingleActivator(LogicalKeyboardKey.mediaPlay, includeRepeats: false): () {
           if (!_c.playing) _togglePause();
@@ -2597,9 +2338,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
         const SingleActivator(LogicalKeyboardKey.backslash): () => _stepBrightness(0),
         const SingleActivator(LogicalKeyboardKey.comma): () => _setSpeed(_speed - 0.05, announce: true),
         const SingleActivator(LogicalKeyboardKey.period): () => _setSpeed(_speed + 0.05, announce: true),
-        // With focus on the picture (the controls hidden, or a mouse in charge) the arrows
-        // are the player's: Left and Right seek, as always; Up, Down and OK bring the controls
-        // up. With focus on a control they move between controls instead.
+        // With focus on the picture the arrows are the player's; on a control they move between controls.
         if (_keys.hasPrimaryFocus) ...{
           const SingleActivator(LogicalKeyboardKey.arrowLeft): () => _seek(_c.position.value - Duration(seconds: AppSettings.seekSeconds.value)),
           const SingleActivator(LogicalKeyboardKey.arrowRight): () => _seek(_c.position.value + Duration(seconds: AppSettings.seekSeconds.value)),
@@ -2630,8 +2369,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
               onLongPressEnd: _touch ? (_) => _holdEnd() : null,
               onLongPressCancel: _touch ? _holdEnd : null,
               child: Stack(children: [
-                // The player: mpv renders into a native surface behind Flutter; VyseVideo
-                // clears the pixels here so it shows through whatever the page paints below.
                 Positioned.fill(child: pz.VyseVideo(key: _videoKey, player: _c.player)),
                 // (Media3 and a TV's player can't change the picture: dimmer is a shade over it)
                 if (!_engine.adjustsBrightness && _pictureBrightness < 100)
@@ -2639,13 +2376,10 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                 if (_c.recovery.veiled) const Positioned.fill(child: ColoredBox(color: Colors.black)),
                 if (!_c.started)
                   Positioned.fill(child: RepaintBoundary(child: _Backdrop(media: widget.media))),
-                // on a phone the middle button turns into the spinner while the controls are up
                 if (_c.loadingSources || (_c.buffering && (!phone || !_chromeUp)))
                   Center(child: RepaintBoundary(child: _Spinner(note: _c.error ?? _note ?? _c.loadNote ?? (_c.torrent != null ? _c.torrentNote : null))))
-                // the player gave the video up: why, where the spinner was
                 else if (_c.failureNow case final f? when !(phone && _chromeUp))
                   Center(child: RepaintBoundary(child: PlaybackProblem(title: f.title, why: f.why, hint: f.hint))),
-                // a phone or a tablet: what taps on a side skipped, and 2x while held
                 if (_tapSkip != 0)
                   Positioned(
                     top: 0,
@@ -2655,8 +2389,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                     child: Center(child: _SkipBadge(forward: _tapSkip > 0, seconds: _tapSkips * AppSettings.seekSeconds.value)),
                   ),
                 if (_held) Positioned(top: top + 18, left: 0, right: 0, child: const Center(child: _FastBadge())),
-                // the content warning, top left, where it clears the title bar: it stays put
-                // when the controls come and go (it used to drop down as they came up)
                 if (_warning case final w?)
                   Positioned(
                     left: side + 12 + MediaQuery.paddingOf(context).left,
@@ -2667,7 +2399,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                       child: ContentWarningOverlay(warning: w, scale: tvMenus ? 1.3 : (phone ? .9 : 1)),
                     ),
                   ),
-                // Shade behind the controls, so they read over any picture.
                 _fade(
                   Align(
                     alignment: Alignment.bottomCenter,
@@ -2701,9 +2432,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                     ),
                   ),
                 ),
-                // mpv and Media3 draw their own subtitles (EngineSettings.engineDrawsSubtitles). An
-                // LG TV's player hands a subtitle file's lines over as text: drawn here, where
-                // Settings puts them, and they stay there when the controls show.
+                // mpv and Media3 draw their own subtitles; an LG TV's player hands the lines over as text.
                 if (!_engine.engineDrawsSubtitles)
                   Positioned.fill(
                     child: CaptionOverlay(
@@ -2716,7 +2445,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                       videoHeight: _c.videoH,
                     ),
                   ),
-                // Top: back, and the lock's button.
                 _fade(
                   Align(
                     alignment: Alignment.topCenter,
@@ -2746,7 +2474,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                       ),
                     ),
                   ),
-                // Bottom: what's playing, the rail, the dock.
                 _fade(
                   Align(
                     alignment: Alignment.bottomCenter,
@@ -2795,7 +2522,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                                 shapeLabel: _shape == PictureShape.fit ? null : _shape.label,
                                 onShape: () {
                                   _setShape(_shape.next, note: true);
-                                  _poke(); // (the controls stay up to read what it changed to)
+                                  _poke();
                                 },
                                 landscape: size.width > size.height,
                                 onRotate: _turnable ? _turn : null,
@@ -2819,8 +2546,8 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                                 paused: !_c.playing,
                                 seekSeconds: AppSettings.seekSeconds.value,
                                 volume: _volume,
-                                maxVolume: volumeTopOf(_c.player), // (130: the boost, where mpv plays)
-                                showVolume: playersHaveVolume, // (a TV: the remote sets it)
+                                maxVolume: volumeTopOf(_c.player),
+                                showVolume: playersHaveVolume,
                                 subtitlesOn: _c.subtitle != 'Off',
                                 fullscreen: _fullscreen,
                                 onPause: _togglePause,
@@ -2853,7 +2580,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                     ),
                   ),
                 ),
-                // Settings panel.
                 Positioned.fill(
                   child: ExcludeFocus(
                     excluding: !_panel,
@@ -2867,14 +2593,12 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                         dockH: dockH,
                         onTab: (t) => setState(() => _tab = t),
                         body: _body,
-                        // (a TV's screens: any menu's contents, and what each has in use)
                         bodyOf: _pane,
                         value: _value,
                       ),
                     ),
                   ),
                 ),
-                // Subtitle sync, from the right edge like the home rail.
                 AnimatedPositioned(
                   duration: const Duration(milliseconds: 340),
                   curve: Curves.easeOutCubic,
@@ -2899,7 +2623,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                         onPlayPause: _togglePause,
                         onSeekBy: (s) => _seek(_c.position.value + Duration(milliseconds: (s * 1000).round())),
                         offset: _c.subOffset,
-                        // yours from now on: the automatic sync stops for this file
                         onOffset: _c.sync.byHand,
                         onClose: () => setState(() => _sync = false),
                       ),
@@ -2940,7 +2663,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                       ),
                     ),
                   ),
-                // Skip intro / recap / preview / credits.
                 AnimatedPositioned(
                   duration: const Duration(milliseconds: 320),
                   curve: Curves.easeOutCubic,
@@ -2964,7 +2686,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                           ),
                   ),
                 ),
-                // Up next: rides above the controls, drops lower when they hide.
                 AnimatedPositioned(
                   duration: const Duration(milliseconds: 320),
                   curve: Curves.easeOutCubic,
@@ -3023,7 +2744,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                     alignment: const Alignment(0, -.55),
                     child: IgnorePointer(child: _SwipeHud(brightness: _hud == 'brightness', value: _hudValue, maxVolume: volumeTopOf(_c.player))),
                   ),
-                // "Choose another source": the same sources list, over the video that keeps playing
                 if (_sourcesOverlay)
                   Positioned.fill(
                     child: DpadRegion(
@@ -3054,10 +2774,8 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
 
   Widget _fade(Widget child) => IgnorePointer(
     ignoring: !_chromeUp,
-    // hidden controls take no taps, and no focus either
     child: ExcludeFocus(
       excluding: !_chromeUp,
-      // quick to appear, slower to fade away
       child: AnimatedOpacity(
         opacity: _chromeUp ? 1 : 0,
         duration: Duration(milliseconds: _chromeUp ? 110 : 280),
@@ -3068,7 +2786,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
 
   Widget _body(PanelFit fit) => _pane(_tab, fit);
 
-  /// What [tab]'s menu holds.
   Widget _pane(_Tab tab, PanelFit fit) => switch (tab) {
     _Tab.sources => SourcesPane(
       now: _c.pick == null
@@ -3142,7 +2859,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
             onTap: () {
               if (t.id == _c.audioNow?.id) return;
               _switch('Switching to ${_c.audioName(t)}', () {});
-              _c.audioWanted = _c.audioName(t); // (and kept through reopens and the next episodes)
+              _c.audioWanted = _c.audioName(t);
               _c.audioSetFor = _c.openSeq;
               _c.player.selectAudioTrack(t);
             },
@@ -3239,8 +2956,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
             onPlus: () => _stepBrightness(10),
             onReset: () => _stepBrightness(0),
           ),
-          // (ambient lighting and upscaling are mpv shaders: not offered on a Media3 player or
-          // an LG TV's)
           if (_engine.shadersOffered)
             MenuToggle(
               title: 'Ambient lighting',
@@ -3248,7 +2963,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
               value: AppSettings.ambientLight.value,
               onChanged: (on) {
                 AppSettings.ambientLight.set(on);
-                // (it glows in the black bars of a picture shown whole)
                 if (on && _shape != PictureShape.fit) _setShape(PictureShape.fit);
               },
             ),
@@ -3346,12 +3060,9 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
         ]),
       ],
     ),
-    // (in the card it is reached from More, and goes back to it; a TV has a key for it)
     _Tab.info => InfoPane(report: _report, onRefresh: () => unawaited(_refreshReport()), onBack: tvMenus ? null : () => setState(() => _tab = _Tab.more)),
   };
 }
-
-// ───────────────────────── Backdrop & loading ─────────────────────────
 
 class _Backdrop extends StatelessWidget {
   const _Backdrop({required this.media});
@@ -3388,7 +3099,6 @@ class _Backdrop extends StatelessWidget {
   }
 }
 
-/// What taps on a side of the picture skipped, at that side.
 class _SkipBadge extends StatelessWidget {
   const _SkipBadge({required this.forward, required this.seconds});
   final bool forward;
@@ -3414,7 +3124,6 @@ class _SkipBadge extends StatelessWidget {
   }
 }
 
-/// Shown while the picture is held down: playing at 2x.
 class _FastBadge extends StatelessWidget {
   const _FastBadge();
 
@@ -3456,7 +3165,6 @@ class _Spinner extends StatelessWidget {
   );
 }
 
-/// Why the video is not playing, where the spinner was: what happened, why, and what to do.
 class PlaybackProblem extends StatelessWidget {
   const PlaybackProblem({super.key, required this.title, required this.why, required this.hint});
   final String title;
@@ -3469,7 +3177,6 @@ class PlaybackProblem extends StatelessWidget {
   Widget build(BuildContext context) => IgnorePointer(
     child: LayoutBuilder(
       builder: (context, box) {
-        // A small window is too small for the three lines: there, what happened and why.
         if (box.maxHeight < 260 || box.maxWidth < 300) {
           return Padding(
             padding: const EdgeInsets.all(12),
@@ -3520,7 +3227,7 @@ class _PhoneTransport extends StatelessWidget {
       5 => (Icons.replay_5_rounded, Icons.forward_5_rounded),
       10 => (Icons.replay_10_rounded, Icons.forward_10_rounded),
       30 => (Icons.replay_30_rounded, Icons.forward_30_rounded),
-      _ => (Icons.fast_rewind_rounded, Icons.fast_forward_rounded), // no numbered icon for 15
+      _ => (Icons.fast_rewind_rounded, Icons.fast_forward_rounded),
     };
     return Column(mainAxisSize: MainAxisSize.min, children: [
       Row(mainAxisSize: MainAxisSize.min, children: [
@@ -3528,12 +3235,10 @@ class _PhoneTransport extends StatelessWidget {
         const SizedBox(width: 36),
         Pressable(
           onTap: onPause,
-          autofocus: true, // with a D-pad, the controls start here when they come up
+          autofocus: true,
           builder: (context, _, pressed) => AnimatedScale(
             scale: pressed ? .92 : 1,
             duration: const Duration(milliseconds: 120),
-            // buffering: the spinner takes the button's place (it still pauses), not a ring
-            // squeezed round its corners
             child: SizedBox.square(
               dimension: 72,
               child: Center(
@@ -3562,7 +3267,6 @@ class _PhoneTransport extends StatelessWidget {
       ]),
       if (note != null) ...[
         const SizedBox(height: 14),
-        // (a short note sits as it did; a long one, why a link did not play, wraps in the middle)
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 28),
           child: Text(note!, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12.5, color: VyseDark.textDim)),
@@ -3594,8 +3298,6 @@ class _IconBtn extends StatelessWidget {
   );
 }
 
-/// "Skip intro" and friends: a glass pill with a thin line showing how far through the part
-/// playback is.
 class _SkipButton extends StatelessWidget {
   const _SkipButton({super.key, required this.segment, required this.position, required this.duration, required this.compact, required this.onTap});
   final Segment segment;
@@ -3630,7 +3332,6 @@ class _SkipButton extends StatelessWidget {
                 Icon(Icons.fast_forward_rounded, size: compact ? 18 : 20, color: VyseColors.accent),
               ]),
             ),
-            // progress through the part
             Positioned(
               left: 0,
               right: 0,
@@ -3682,13 +3383,10 @@ class _UnlockButton extends StatelessWidget {
   );
 }
 
-/// The level while a swipe changes volume or brightness. The volume's bar runs to [maxVolume],
-/// marked at 100%; above it (the boost) the bar's end and the number wear the accent.
 class _SwipeHud extends StatelessWidget {
   const _SwipeHud({required this.brightness, required this.value, this.maxVolume = fullVolume});
   final bool brightness;
 
-  /// Brightness: 0 to 1. Volume: 0 to [maxVolume], in percent.
   final double value;
   final double maxVolume;
 
@@ -3731,7 +3429,6 @@ class _SwipeHud extends StatelessWidget {
   static const _number = TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, fontFeatures: [FontFeature.tabularFigures()]);
 }
 
-/// The desktop mini player: drag it anywhere, hover for play/pause and "back to the full window".
 class _MiniPlayer extends StatefulWidget {
   const _MiniPlayer({required this.video, required this.playing, required this.onTogglePause, required this.onExpand});
   final Widget video;
@@ -3746,7 +3443,6 @@ class _MiniPlayer extends StatefulWidget {
 class _MiniPlayerState extends State<_MiniPlayer> {
   bool _hover = false;
 
-  // D-pad: focus on one of its buttons shows them, as hover does
   final _within = FocusNode(debugLabel: 'small player', canRequestFocus: false, skipTraversal: true);
 
   @override
@@ -3816,7 +3512,6 @@ class _MiniButton extends StatelessWidget {
   final VoidCallback onTap;
   final double size;
 
-  /// Where a D-pad lands in the small window.
   final bool start;
 
   @override
@@ -3835,7 +3530,6 @@ class _MiniButton extends StatelessWidget {
   );
 }
 
-/// The minimized player's face: the picture, and on hover or a tap its buttons.
 class _MiniWindow extends StatefulWidget {
   const _MiniWindow({
     required this.video,
@@ -3851,7 +3545,7 @@ class _MiniWindow extends StatefulWidget {
     this.next,
   });
   final Widget video;
-  final Widget? cover; // over the picture until there is one
+  final Widget? cover;
   final bool busy;
   final String? error;
   final bool playing;
@@ -3870,8 +3564,6 @@ class _MiniWindowState extends State<_MiniWindow> {
   bool _show = false;
   Timer? _hide;
 
-  // D-pad: whatever hover reveals, focus reveals. While a D-pad has focus on one of the
-  // buttons they stay shown; they go when focus leaves the small window.
   final _within = FocusNode(debugLabel: 'mini player', canRequestFocus: false, skipTraversal: true);
   bool get _held => _within.hasFocus && InputModeTracker.currentMode == InputMode.keyboard;
 
@@ -3993,9 +3685,6 @@ class _MiniWindowState extends State<_MiniWindow> {
   );
 }
 
-/// "Up next" in the small window: a pill that plays the next episode when pressed, and by
-/// itself after [upNextWait] with autoplay on, like the full-size card (the ring round its icon
-/// is the wait).
 class _MiniNext extends StatefulWidget {
   const _MiniNext({super.key, required this.label, required this.auto, required this.onPlay});
   final String label;
@@ -4022,7 +3711,6 @@ class _MiniNextState extends State<_MiniNext> with SingleTickerProviderStateMixi
   @override
   void didUpdateWidget(_MiniNext old) {
     super.didUpdateWidget(old);
-    // (the episode ended while it was showing: the countdown starts now)
     if (widget.auto && !old.auto) _timer.forward(from: 0);
     if (!widget.auto && old.auto) _timer.reset();
   }

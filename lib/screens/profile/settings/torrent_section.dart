@@ -11,8 +11,6 @@ import 'settings_kit.dart';
 
 typedef _C = SettingsCatalogue;
 
-/// Settings → Playback → Torrents: how the torrent engine runs on this device (memory, what
-/// loads before playing, connections, uploading) and the trackers added to every torrent.
 class TorrentSection extends StatelessWidget {
   const TorrentSection({super.key});
 
@@ -64,7 +62,6 @@ class TorrentSection extends StatelessWidget {
       CatalogueRow(_C.torrentConnections),
       CatalogueRow(_C.torrentUpload),
       CatalogueRow(_C.publicTrackers),
-      // (the catalogue's words; typed into a box of its own here)
       ListenableBuilder(
         listenable: Listenable.merge(_C.trackers.watched),
         builder: (context, _) {

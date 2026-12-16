@@ -1,6 +1,4 @@
-// The account server's side of Edit on your phone, kept in memory: the same five routes and the
-// same rules as pb_hooks/phone_edit.pb.js, so the TV's session can be tested against it, and a
-// stand-in phone that does what the phone page does.
+// Mirrors the routes and rules of pb_hooks/phone_edit.pb.js.
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart' show sha256;
@@ -23,10 +21,8 @@ class _Session {
 class FakeRelay {
   final sessions = <String, _Session>{};
 
-  /// Off: every request fails the way an unreachable server does.
   bool up = true;
 
-  /// Every route asked, oldest first.
   final asked = <String>[];
 
   http.Client get client => MockClient(_handle);
@@ -75,7 +71,6 @@ class FakeRelay {
   }
 }
 
-/// What the phone page does, from a code: ask for the TV's settings, send changes.
 class FakePhone {
   FakePhone(this.relay, String code) : key = PhoneCode.of(code);
   final FakeRelay relay;
@@ -84,7 +79,6 @@ class FakePhone {
   int acked = 0;
   Map<String, dynamic>? state;
 
-  /// False when the session is gone.
   Future<bool> poll() async {
     final r = await relay.client.post(Uri.parse('https://relay.test/api/vyse/phone/phone'), body: jsonEncode({'id': key.id, 'rev': rev}));
     if (r.statusCode == 404) return false;
@@ -102,7 +96,6 @@ class FakePhone {
     return (jsonDecode(r.body) as Map<String, dynamic>)['seq'] as int;
   }
 
-  /// A setting as the TV last described it.
   Map<String, dynamic> item(String id) =>
       (state!['sections'] as List).expand((s) => (s as Map<String, dynamic>)['items'] as List).cast<Map<String, dynamic>>().firstWhere((i) => i['id'] == id);
 }

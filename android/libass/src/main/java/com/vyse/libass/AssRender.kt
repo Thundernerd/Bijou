@@ -8,7 +8,7 @@ class AssRender(nativeAss: Long, private val lock: ReentrantLock) {
 
   companion object {
 
-    /** Must match ASS_PACK_MAX_PAGES + the header layout in AssPack.h/AssKt.c (`writeAtlasHeader`). */
+    // Must match ASS_PACK_MAX_PAGES and the header layout in AssPack.h / AssKt.c (`writeAtlasHeader`).
     private const val MAX_ATLAS_PAGES = 4
     private const val HEADER_INTS = 7 + 2 * MAX_ATLAS_PAGES + 1
 
@@ -33,12 +33,7 @@ class AssRender(nativeAss: Long, private val lock: ReentrantLock) {
     @JvmStatic
     external fun nativeAssRenderSetUseMargins(render: Long, use: Boolean)
 
-    /**
-     * Renders into [atlasBuf]/[vertexBuf] and writes frame metadata into [header]
-     * (layout per `writeAtlasHeader` in AssKt.c). Returns 1 when the header was written,
-     * 0 for missing buffers/handles. The frame object is built on the Kotlin side from
-     * the header so the JNI boundary never constructs it (R8-safe; see [renderFrameAtlas]).
-     */
+    // Returns 1 when [header] was written. The frame object is built in Kotlin so JNI never constructs it (R8-safe).
     @JvmStatic
     external fun nativeAssRenderFrameAtlas(
       render: Long,
@@ -57,8 +52,7 @@ class AssRender(nativeAss: Long, private val lock: ReentrantLock) {
 
   private var nativeRender: Long = nativeAssRenderInit(nativeAss)
 
-  /** Reusable JNI frame-metadata header (see `writeAtlasHeader` in AssKt.c). Calls to
-   *  [renderFrameAtlas] are serialized by [lock], so one buffer is safe to reuse. */
+  // Safe to reuse: [renderFrameAtlas] calls are serialized by [lock].
   private val frameHeader = IntArray(HEADER_INTS)
 
   @Volatile
@@ -67,17 +61,11 @@ class AssRender(nativeAss: Long, private val lock: ReentrantLock) {
 
   private var track: AssTrack? = null
 
-  /**
-   * Bumped on every renderer-state mutation (track, sizes, margins, font scale).
-   * Lets the render-ahead pipeline detect that a speculatively rendered frame was
-   * produced against stale state and must not be presented.
-   */
+  // Bumped on every renderer-state mutation so render-ahead can discard frames rendered against stale state.
   private val generation = java.util.concurrent.atomic.AtomicInteger(0)
 
-  /** Current renderer-state generation; see [generation]. */
   val stateGeneration: Int get() = generation.get()
 
-  /** Runs [block] with the native handle under the shared libass lock; no-op once released. */
   private inline fun withNative(block: (Long) -> Unit) {
     lock.withLock {
       if (!released && nativeRender != 0L) block(nativeRender)
@@ -89,7 +77,6 @@ class AssRender(nativeAss: Long, private val lock: ReentrantLock) {
     lock.withLock { this.track = track }
   }
 
-  /** False after [setTrack] with null (subtitles disabled) — renders would return null. */
   val hasTrack: Boolean get() = lock.withLock { track != null }
 
   fun setFontScale(scale: Float) {
@@ -109,49 +96,25 @@ class AssRender(nativeAss: Long, private val lock: ReentrantLock) {
     withNative { nativeAssRenderSetFrameSize(it, width, height) }
   }
 
-  /**
-   * mpv-style frame margins: offsets of the video dst rect within the frame set by
-   * [setFrameSize]. Negative when the video extends beyond the frame (zoomed in / cover).
-   */
+  // Offsets of the video rect within the frame; negative when the video extends beyond it (zoom / cover).
   fun setMargins(top: Int, bottom: Int, left: Int, right: Int) {
     generation.incrementAndGet()
     withNative { nativeAssRenderSetMargins(it, top, bottom, left, right) }
   }
 
-  /**
-   * mpv's sub-ass-force-margins: lay out non-positioned events against the full frame
-   * (kept on the visible screen) instead of the video rect between the margins.
-   */
+  // mpv's sub-ass-force-margins.
   fun setUseMargins(use: Boolean) {
     generation.incrementAndGet()
     withNative { nativeAssRenderSetUseMargins(it, use) }
   }
 
-  /** How long the most recent [renderFrameAtlas] waited to acquire the shared
-   *  libass lock (contended by track dialogue/font feeding), in milliseconds. */
   @Volatile
   var lastLockWaitMs: Long = 0
     private set
 
-  /**
-   * Renders a frame into a packed ALPHA_8 texture atlas plus a vertex stream.
-   *
-   * The atlas may span one or more vertically-stacked pages (a dense full-screen
-   * sign can exceed a single GL-max texture); vertices stay in libass painter order,
-   * grouped per page ([AssAtlasFrame.pageQuadCounts]). The caller uploads each page
-   * to its own texture and draws it with its own `glDrawArrays`, reproducing the
-   * blend order. UVs are page-local, normalized against ([atlasMaxW], [atlasMaxH]).
-   *
-   * Never fails on content size: when the frame needs more pages than [atlasBuf]
-   * holds, [AssAtlasFrame.requiredPages] signals the caller to grow the buffer and
-   * re-render; only tiles past `MAX_ATLAS_PAGES` or the vertex budget are dropped
-   * and counted in [AssAtlasFrame.truncated].
-   *
-   * @param atlasBuf   direct ByteBuffer receiving the stacked pages (≥ atlasMaxW × atlasMaxH per page)
-   * @param atlasMaxW  per-page atlas row stride in pixels (bound by `GL_MAX_TEXTURE_SIZE`)
-   * @param atlasMaxH  per-page atlas height in pixels (bound by `GL_MAX_TEXTURE_SIZE`)
-   * @param vertexBuf  direct ByteBuffer receiving the vertex stream (192 bytes per quad)
-   */
+  // Each page is uploaded to its own texture and drawn in turn to preserve blend order; UVs are
+  // page-local. When the frame needs more pages than [atlasBuf] holds, the caller must grow it
+  // (see [AssAtlasFrame.requiredPages]) and re-render. Vertex stream is 192 bytes per quad.
   fun renderFrameAtlas(
     time: Long,
     atlasBuf: ByteBuffer,

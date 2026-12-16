@@ -19,11 +19,7 @@ internal object SubtitleViewLayout {
     val videoAspect = videoAspect(videoWidth, videoHeight, pixelRatio) ?: return null
     if (containerWidth <= 0 || containerHeight <= 0) return null
 
-    // Anchor-to-screen (#1730): size the text view to the full container so
-    // media3's fractional text size and bottom-anchored cue placement compute
-    // against the physical screen, letting subtitles render in the letterbox
-    // bars instead of inside the video rect. Same geometry the non-FIT modes
-    // below already use.
+    // Anchor-to-screen (#1730): size to the full container so cues can render in the letterbox bars.
     if (anchorToScreen || resizeMode != AspectRatioFrameLayout.RESIZE_MODE_FIT) {
       return SubtitleViewDimensions(containerWidth, containerHeight)
     }
@@ -50,10 +46,7 @@ internal object SubtitleViewLayout {
     val layoutAspect = planeAspect?.takeIf { it.isFinite() && it > 0f }
       ?: return visibleVideoBounds
 
-    // Media3 expresses bitmap cue positions and dimensions relative to the
-    // subtitle composition plane, which can differ from a cropped video's
-    // dimensions. Fit that plane inside the visible video bounds so cues keep
-    // their authored geometry without entering the letterbox bars.
+    // Bitmap cue geometry is relative to the composition plane, which can differ from a cropped video.
     return fit(visibleVideoBounds.width, visibleVideoBounds.height, layoutAspect)
   }
 
@@ -79,10 +72,7 @@ internal object SubtitleViewLayout {
     return if (aspect.isFinite() && aspect > 0f) aspect else null
   }
 
-  // Largest [videoAspect] rectangle that fits inside the container, as (width, height)
-  // in float pixels. Shared by the SubtitleView sizing (rounded to ints in [fit]) and
-  // the libass FIT-mode margins in updateAssMargins() (kept as floats for the zoom
-  // multiply) so both agree on the video dst rect.
+  // Shared by SubtitleView sizing and the libass FIT-mode margins so both agree on the video dst rect.
   fun letterbox(containerWidth: Int, containerHeight: Int, videoAspect: Float): Pair<Float, Float> {
     val containerAspect = containerWidth.toFloat() / containerHeight
     return if (videoAspect > containerAspect) {

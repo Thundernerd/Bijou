@@ -1,15 +1,5 @@
-// Runs a scraper from a scraper list (a manifest.json with a "scrapers" list) as a VyseTV plugin.
-// Such a scraper is a CommonJS script: it sets module.exports.getStreams (or a global getStreams) to
-// getStreams(tmdbId, mediaType, season, episode) and answers [{ name, title, url, quality, size,
-// headers }]. It may require('cheerio-without-node-native') (or cheerio, react-native-cheerio),
-// 'axios' or 'crypto-js', and use fetch, URL, atob and setTimeout.
-// Some also list titles to browse (their manifest entry names `catalogs`): getCatalog(args) answers a
-// page of one, and getMeta(args) a title's details, Stremio's way ({ metas } and { meta }) or the
-// paged way ({ items, nextPageToken }). Their getStreams then also takes their own ids.
-// Needs, defined before this file: vega_runtime.js (fetch, __axiosLib, __cheerioLib, the polyfills)
-// and __cryptoLib (the real crypto-js, bundled ahead of this file in scraper_runtime.js).
-// The plugin script calls __scrapers.load(id, function (module, exports, require) { <the scraper> }),
-// then hands VyseTV its own getStreams(query): __scrapers.getStreams.
+// Runs a scraper-list scraper (CommonJS, getStreams(tmdbId, mediaType, season, episode)) as a
+// VyseTV plugin. Needs vega_runtime.js and __cryptoLib defined first.
 var __scrapers = (function () {
   var modules = {
     'cheerio': __cheerioLib,
@@ -30,7 +20,6 @@ var __scrapers = (function () {
 
   var found = null, catalogFn = null, metaFn = null;
   function text(x) { return x == null ? '' : String(x).trim(); }
-  // the script's own function [name]: exported, or left global by the script
   function own(ex, name, before) {
     if (ex && typeof ex[name] === 'function') return ex[name];
     return globalThis[name] !== before && typeof globalThis[name] === 'function' ? globalThis[name] : null;
@@ -49,8 +38,6 @@ var __scrapers = (function () {
       catalogFn = own(ex, 'getCatalog', before.getCatalog);
       metaFn = own(ex, 'getMeta', before.getMeta);
     },
-    // VyseTV's question in the scraper's words, and its answer in VyseTV's. `ownId`: one of the
-    // scraper's own titles (from its catalogs), asked for by its own id.
     getStreams: async function (q) {
       if (!found) throw new Error('the scraper has no getStreams');
       var id = q.ownId != null ? String(q.ownId) : (q.tmdbId == null ? null : String(q.tmdbId));
@@ -94,9 +81,7 @@ var __scrapers = (function () {
         };
       });
     },
-    // One page of one of its catalogs (or a search in it). Asked both ways scripts are written:
-    // Stremio's ({ type, id, extra: { search, skip, genre } }) and the paged one ({ catalogId, type,
-    // pageToken }). The answer: { metas, next } (next: the paged one's token for the page after).
+    // Asked both ways scripts are written: Stremio's and the paged one.
     catalog: async function (q) {
       if (!catalogFn) throw new Error('the scraper has no getCatalog');
       var extra = {};
@@ -113,7 +98,6 @@ var __scrapers = (function () {
         next: r && !Array.isArray(r) && r.nextPageToken != null ? String(r.nextPageToken) : undefined
       };
     },
-    // A title's details, Stremio's way ({ meta }); null when the script has none to give.
     meta: async function (q) {
       if (!metaFn) return { meta: null };
       var r = await metaFn({ id: q.id, type: q.type });

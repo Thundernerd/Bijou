@@ -1,18 +1,4 @@
-// The updater: is there a newer VyseTV, and if so fetch it, check it, and put it in place.
-//
-// The app asks its update address (and, failing that, the account server) for a small signed file,
-// latest.json, that names the newest version and where each platform's build can be downloaded.
-// The name is the user's own, so it can be pointed elsewhere if the server is lost. The downloads
-// can sit anywhere (the file lists one or more addresses per platform, tried in order), so they
-// can move without a new version of the app. Nothing is believed unless the release key signed
-// it (update_signature.dart), and no download is used unless its SHA-256 matches the signed file.
-//
-// Putting it in place, by platform:
-//  * Android: the APK for this device's processor is handed to the system installer;
-//  * Windows: the zip is unpacked, the app closes, its files are replaced, and it starts again;
-//  * Linux: the AppImage file is swapped for the new one and started again;
-//  * macOS: the disk image opens, to drag VyseTV to Applications;
-//  * iPhone / iPad: a sideloaded app can't replace itself, so the download link is opened.
+// Nothing is believed unless the release key signed it, and no download is used unless its SHA-256 matches the signed file.
 
 import 'dart:async';
 import 'dart:convert';
@@ -36,7 +22,6 @@ import '../app_settings.dart';
 import '../net.dart';
 import 'update_signature.dart';
 
-/// One platform's build: where to get it (tried in order) and what it must hash to.
 class UpdateFile {
   const UpdateFile({required this.urls, required this.sha256, required this.size});
   final List<String> urls;
@@ -57,7 +42,6 @@ class UpdateFile {
   }
 }
 
-/// What the signed file says.
 class UpdateInfo {
   const UpdateInfo({required this.version, required this.notes, required this.date, required this.files, required this.page});
   final String version;
@@ -65,7 +49,6 @@ class UpdateInfo {
   final String date;
   final Map<String, UpdateFile> files;
 
-  /// A page about the release, to open when this platform has no build in the list.
   final String? page;
 
   static UpdateInfo fromJson(Map<String, dynamic> j) {
@@ -86,20 +69,16 @@ class UpdateInfo {
 }
 
 enum UpdateStage {
-  /// Nothing asked yet.
   idle,
   checking,
   upToDate,
 
-  /// A newer version exists ([Updater.info]).
   available,
   downloading,
   verifying,
 
-  /// Fetched and checked; the platform's own step is next or under way.
   installing,
 
-  /// The system has taken over (Android's installer, the Mac's disk image): the rest is yours.
   handedOver,
   failed,
 }
@@ -108,24 +87,18 @@ class Updater extends ChangeNotifier {
   Updater._();
   static final instance = Updater._();
 
-  /// Where the signed file is asked for, in order. Its signature sits next to it, at the same
-  /// address plus ".sig".
-  /// The addresses are this build's own (server_config.dart). None is trusted for being asked:
-  /// only the release key's signature counts.
+  /// None is trusted for being asked: only the release key's signature counts.
   static const manifestUrls = updateListAddresses;
 
   static const _channel = MethodChannel('vyse/update');
 
-  /// This copy's version ("1.0.0"); empty until [initialize].
   String current = '';
   UpdateStage stage = UpdateStage.idle;
   UpdateInfo? info;
 
-  /// 0 to 1 while downloading (null: the size isn't known).
   double? progress;
   int received = 0;
 
-  /// In words, when [stage] is failed.
   String? error;
   DateTime? checkedAt;
 
@@ -137,33 +110,23 @@ class Updater extends ChangeNotifier {
 
   bool get busy => stage == UpdateStage.checking || stage == UpdateStage.downloading || stage == UpdateStage.verifying || stage == UpdateStage.installing;
 
-  /// The newer version, when there is one for this copy to move to.
   UpdateInfo? get newer => info != null && current.isNotEmpty && compareVersions(info!.version, current) > 0 ? info : null;
 
-  /// This device's build in the list, if it has one.
   UpdateFile? get file => _setupFile ?? info?.files[_platform];
 
-  /// The list's name for the Windows installer (the plain `windows-x64` entry is a zip of the
-  /// program's folder).
+  /// The plain `windows-x64` entry is a zip of the program's folder.
   static const _setupKey = 'windows-x64-setup';
 
-  /// Whether this copy was put here by the installer: its uninstaller sits next to the program.
-  /// Such a copy updates through the next installer, so Windows' list of installed apps keeps
-  /// the right version; a copy unzipped by hand has its files swapped instead.
+  /// An installed copy updates through the next installer, so Windows' installed-apps list keeps the right version.
   static final bool _installed = Platform.isWindows && File('${File(Platform.resolvedExecutable).parent.path}\\unins000.exe').existsSync();
 
   UpdateFile? get _setupFile => _installed ? info?.files[_setupKey] : null;
 
-  /// A TV that cannot put a package in place by itself (LG, Samsung, Apple TV: each is installed
-  /// from a computer or a phone). The update box there shows a QR code to [phoneLink] instead of
-  /// an Update button, and nothing is downloaded on the TV.
+  /// TVs install from a computer or phone: the update box shows a QR code instead of an Update button.
   static bool get byPhone => LinuxTv.isTv || AppleTv.isTv;
 
-  /// What the QR code on such a TV opens: the release page (it says which file is for which TV
-  /// and how to put it on), or this TV's file when the release has no page.
   String? get phoneLink => newer?.page ?? file?.urls.first;
 
-  /// What pressing Update does here, in a few words.
   String get how {
     if (byPhone) return 'Scan the code with your phone: it opens the new version for this TV and how to put it on';
     if (file == null) return 'Opens the download page';
@@ -186,9 +149,7 @@ class Updater extends ChangeNotifier {
     } catch (_) {}
     _platform = await _platformKey();
     notifyListeners();
-    // (an LG, Samsung or Apple TV is asked too: it cannot put a package in place by itself,
-    // but it can say there is a new one, and show a code that takes a phone to it: [byPhone])
-    // quietly, a little after start-up and then a few times a day while VyseTV stays open
+    // TVs are asked too: they can't install, but can show a code that takes a phone to it ([byPhone]).
     if (AppSettings.updateAuto.value) {
       Timer(const Duration(seconds: 6), () => unawaited(check()));
     }
@@ -212,7 +173,6 @@ class Updater extends ChangeNotifier {
     // (an LG TV says it is Linux; a Linux desktop's build is not for it. The package for older
     // webOS brings a runtime of its own, in runtime/ beside the program: tool/webos/older.sh)
     if (WebOS.isTv) return Directory('${File(Platform.resolvedExecutable).parent.path}/runtime').existsSync() ? 'webos-older' : 'webos';
-    // (a Samsung TV: the package for its Tizen version)
     if (TizenTv.isTv) return 'tizen-${TizenTv.packageApi}';
     // (an Apple TV says it is iOS; an iPhone's build is not for it)
     if (AppleTv.isTv) return 'tvos';
@@ -228,7 +188,6 @@ class Updater extends ChangeNotifier {
     return d;
   }
 
-  /// Old downloads of updates that were installed, or given up on.
   Future<void> _tidy() async {
     try {
       final d = await _folder();
@@ -239,11 +198,6 @@ class Updater extends ChangeNotifier {
     } catch (_) {}
   }
 
-  // ── asking ──
-
-  /// Asks whether there's a newer version. Answers it when there is one, null when this copy is
-  /// current or the question couldn't be settled ([stage] and [error] say which). Several calls
-  /// at once share one request.
   Future<UpdateInfo?> check() => _checking ??= _check().whenComplete(() => _checking = null);
 
   Future<UpdateInfo?> _check() async {
@@ -299,17 +253,11 @@ class Updater extends ChangeNotifier {
     return newer;
   }
 
-  /// "Not this one": the automatic check stops offering [version].
   void skip(String version) => AppSettings.updateSkipped.set(version);
 
-  /// The update box has been up since VyseTV started (by itself, or from Settings). It comes up
-  /// by itself once per start at most: after "Later" it waits for the next start.
   bool shownThisRun = false;
 
-  /// Whether the automatic check should bring [u] up by itself.
   bool shouldOffer(UpdateInfo u) => !shownThisRun && AppSettings.updateAuto.value && AppSettings.updateSkipped.value != u.version;
-
-  // ── getting it ──
 
   void cancel() {
     if (stage != UpdateStage.downloading) return;
@@ -319,8 +267,6 @@ class Updater extends ChangeNotifier {
     } catch (_) {}
   }
 
-  /// Fetches the newer version, checks it, and puts it in place the way this platform allows.
-  /// Where there's nothing to fetch for this platform, the download page is opened instead.
   Future<void> update() async {
     final u = newer;
     if (u == null || busy || byPhone) return;
@@ -339,7 +285,7 @@ class Updater extends ChangeNotifier {
     try {
       final got = await _download(u, f);
       if (got == null) {
-        stage = UpdateStage.available; // called off
+        stage = UpdateStage.available;
         notifyListeners();
         return;
       }
@@ -362,12 +308,10 @@ class Updater extends ChangeNotifier {
     return 'Bijou-${u.version.replaceAll(RegExp(r'[^0-9A-Za-z.]'), '_')}.$ext';
   }
 
-  /// The checked file, or null when it was called off. Each address is tried in turn; one that
-  /// answers with the wrong bytes is as good as one that doesn't answer.
   Future<File?> _download(UpdateInfo u, UpdateFile f) async {
     final dir = await _folder();
     final file = File('${dir.path}${Platform.pathSeparator}${_name(u, f.urls.first)}');
-    if (await file.exists() && await _hash(file) == f.sha256) return file; // fetched before
+    if (await file.exists() && await _hash(file) == f.sha256) return file;
     final part = File('${file.path}.part');
     Object? last;
     for (final url in f.urls) {
@@ -438,8 +382,6 @@ class Updater extends ChangeNotifier {
 
   static Future<String> _hash(File f) async => (await crypto.sha256.bind(f.openRead()).first).toString();
 
-  // ── putting it in place ──
-
   Future<void> _install(File f, UpdateInfo u) async {
     if (Platform.isAndroid) {
       try {
@@ -463,8 +405,6 @@ class Updater extends ChangeNotifier {
     throw const _Failed("This device can't install the update by itself.");
   }
 
-  /// The installer does the work: it shows its progress, closes VyseTV if it is still open,
-  /// replaces the files and (asked to with relaunch=1) starts VyseTV again.
   Future<void> _installWithSetup(File setup) async {
     try {
       await Process.start(setup.path, const ['/SILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CLOSEAPPLICATIONS', '/relaunch=1'], mode: ProcessStartMode.detached);
@@ -474,8 +414,6 @@ class Updater extends ChangeNotifier {
     await _quit();
   }
 
-  /// The running AppImage is one file: the new one takes its name (the running copy keeps
-  /// working from the old file until it closes), then starts.
   Future<void> _installAppImage(File f) async {
     final target = _appImage;
     if (target == null) throw const _Failed("Bijou wasn't started from an AppImage, so it can't replace itself.");
@@ -504,8 +442,6 @@ class Updater extends ChangeNotifier {
     await _quit();
   }
 
-  /// The zip is unpacked next to the download; a small script then waits for VyseTV to close,
-  /// copies the new files over the old ones, starts VyseTV and cleans up after itself.
   Future<void> _installWindows(File zip, UpdateInfo u) async {
     final exe = File(Platform.resolvedExecutable);
     final appDir = exe.parent;
@@ -537,7 +473,6 @@ class Updater extends ChangeNotifier {
       } catch (_) {}
     }
     if (!done) throw const _Failed("The update couldn't be unpacked.");
-    // the folder that holds the program, wherever the zip put it
     Directory? fresh;
     await for (final e in unpack.list(recursive: true)) {
       if (e is File && e.path.toLowerCase().endsWith('\\${exe.uri.pathSegments.last.toLowerCase()}')) {
@@ -548,9 +483,7 @@ class Updater extends ChangeNotifier {
     if (fresh == null) throw const _Failed("The update doesn't look like Bijou, so it wasn't used.");
     final script = File('${zip.parent.path}\\vyse-update.cmd');
     await script.writeAsString(windowsUpdateScript(pid: pid, src: fresh.path, dst: appDir.path, exe: exe.uri.pathSegments.last, unpack: unpack.path, zip: zip.path));
-    // started with no window at all (the runner's own way): started the usual way, each tool the
-    // script runs (find, ping) opened a console window of its own while it waited, which a tester
-    // took for something wrong, 2026-12-11
+    // started with no window at all: otherwise each tool the script runs opened its own console window
     final cmd = '${Platform.environment['SystemRoot'] ?? r'C:\Windows'}\\System32\\cmd.exe';
     var started = false;
     try {
@@ -560,11 +493,7 @@ class Updater extends ChangeNotifier {
     await _quit();
   }
 
-  /// Closes VyseTV the way its window's close button does, so everything it runs shuts down. On
-  /// Windows, where the update waits for this process to be gone, it ends at once instead: once
-  /// its window had closed, the process could take a minute letting go of its libraries, and the
-  /// update waited all that time (a tester's PC, 2026-12-11). What VyseTV keeps is saved as it
-  /// changes; the half second lets a write under way finish. The torrent engine goes with it.
+  /// On Windows the process is ended at once: it could take a minute releasing its libraries while the update waited.
   Future<void> _quit() async {
     if (Platform.isWindows) {
       await Future<void>.delayed(const Duration(milliseconds: 500));
@@ -577,7 +506,6 @@ class Updater extends ChangeNotifier {
   }
 }
 
-/// Keeps the one hash a finished download comes to.
 class _DigestSink implements Sink<crypto.Digest> {
   crypto.Digest? value;
   @override
@@ -595,9 +523,6 @@ class _Failed implements Exception {
   final String message;
 }
 
-/// The script that puts a Windows update in place (see _installWindows): it waits for VyseTV
-/// ([pid]) to be gone, ending it after about ten seconds, copies the new files from [src] over
-/// [dst], starts [exe] again and cleans up ([unpack], [zip] and itself).
 @visibleForTesting
 String windowsUpdateScript({required int pid, required String src, required String dst, required String exe, required String unpack, required String zip}) => [
         '@echo off',
@@ -614,8 +539,7 @@ String windowsUpdateScript({required int pid, required String src, required Stri
         r'"%SYS%\tasklist.exe" /FI "PID eq %PID%" 2>nul | "%SYS%\find.exe" "%PID%" >nul',
         'if not errorlevel 1 (',
         '  set /a TRIES+=1',
-        // (by then VyseTV has closed its window and saved: one still there is slow to unload its
-        // libraries, so it's ended; a tester's waited a minute, 2026-12-11)
+        // a process still there is slow to unload its libraries, so it's ended
         r'  if %TRIES% GEQ 10 "%SYS%\taskkill.exe" /PID %PID% /F >nul 2>&1',
         r'  "%SYS%\ping.exe" -n 2 127.0.0.1 >nul',
         '  goto wait',

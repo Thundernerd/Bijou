@@ -1,8 +1,3 @@
-// The script that puts a Windows update in place (lib/data/updates/updater.dart,
-// windowsUpdateScript), run for real on a Windows computer, hidden as the app starts it: an old
-// VyseTV that never closes is ended within the script's ten tries (it once waited a minute while
-// the tester watched its console windows, 2026-12-11), the new files are copied over the old,
-// and the unpacked folder, the download and the script itself are gone afterwards.
 import 'dart:async';
 import 'dart:io';
 
@@ -23,18 +18,15 @@ void main() {
     File('${dst.path}\\data.txt').writeAsStringSync('old');
     File('${src.path}\\data.txt').writeAsStringSync('new');
     File('${src.path}\\added.txt').writeAsStringSync('added');
-    // (the program started afterwards: Windows' rundll32, which does nothing and ends at once)
     File('${Platform.environment['SystemRoot']}\\System32\\rundll32.exe').copySync('${src.path}\\fake_vyse.exe');
     final zip = File(at('Bijou.zip'))..writeAsStringSync('zip');
 
-    // the old VyseTV, which never closes by itself
     final old = await Process.start('${Platform.environment['SystemRoot']}\\System32\\ping.exe', ['-n', '300', '127.0.0.1']);
     var oldGone = false;
     unawaited(old.exitCode.then((_) => oldGone = true));
 
     final script = File(at('vyse-update.cmd'))
       ..writeAsStringSync(windowsUpdateScript(pid: old.pid, src: src.path, dst: dst.path, exe: 'fake_vyse.exe', unpack: at('unpacked'), zip: zip.path));
-    // hidden, as the app starts it (no console window, its tools share an invisible one)
     final started = DateTime.now();
     await Process.run('powershell.exe', [
       '-NoProfile',

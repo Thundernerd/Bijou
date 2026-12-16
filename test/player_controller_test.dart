@@ -1,8 +1,3 @@
-// PlayerController (lib/screens/player/player_controller.dart) through its actions, with a fake
-// engine handed in and no widget tree: a load, a failure, moving to another episode, the
-// subtitle timing, and leaving; and what it does with what the engine says (playing, pausing,
-// the position moving, the end): progress saved, the Up next card and the skippable parts,
-// a seek's target, the first frame.
 import 'package:clock/clock.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -69,7 +64,6 @@ void main() {
     test('resets session state and picks the resume position from WatchProgress', () {
       WatchProgress.entries.value = [left(show, season: 1, episode: 3, minute: 12)];
       c = controller(show, episode: const PlayerEpisode(season: 1, number: 3));
-      // what an earlier load left behind
       c
         ..loadingSources = false
         ..started = true
@@ -191,7 +185,7 @@ void main() {
       expect(c.loadingSources, isFalse);
       expect(c.buffering, isFalse);
 
-      c.error = 'something else'; // (the next source's search says its own)
+      c.error = 'something else';
       expect(c.failureNow, isNull);
 
       c.showFailure(w);
@@ -309,13 +303,11 @@ void main() {
       DiscordStatus.video.clear();
     });
 
-    /// The engine says it is at [p], and the controller has heard it.
     Future<void> at(Duration p) async {
       engine.positionController.add(p);
       await pumpEventQueue();
     }
 
-    /// A load that found [src], [length] long, playing and past its first frame (at [from]).
     Future<void> playing(Duration length, {Duration from = const Duration(seconds: 1)}) async {
       c.startLoad();
       c.found(src);
@@ -417,7 +409,7 @@ void main() {
     engineTest('the Up next card comes with the credits and goes when you seek back before them', () async {
       c = controller(show, episode: const PlayerEpisode(season: 1, number: 1));
       await playing(const Duration(minutes: 40));
-      c.nextInfo = next; // (found ahead of time: scheduleUpNext)
+      c.nextInfo = next;
 
       await at(const Duration(minutes: 20));
       expect(c.upNext, isNull);
@@ -493,7 +485,7 @@ void main() {
       c.holdAt(const Duration(minutes: 10));
 
       now = now.add(const Duration(seconds: 1));
-      await at(const Duration(seconds: 2)); // the old spot, reported a moment after the seek
+      await at(const Duration(seconds: 2));
       expect(c.position.value, const Duration(minutes: 10));
       expect(heard, isEmpty, reason: 'the page hears nothing from before the seek');
 
@@ -525,7 +517,6 @@ void main() {
   });
 }
 
-/// Two seasons of two; S2E2 not out yet. [fails]: every season fails to load.
 class _Episodes extends EpisodeSource {
   _Episodes(super.show, {this.fails = false});
   final bool fails;

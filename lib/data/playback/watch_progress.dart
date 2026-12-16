@@ -9,11 +9,9 @@ import '../account/account_sync.dart' show SyncSource;
 import '../catalog/tmdb.dart';
 import '../profiles/profile_stores.dart';
 
-/// One episode to mark watched or unwatched: its season and number (anime: season 0, numbered
-/// straight through), and its name and length in minutes when known.
+/// Anime: season 0, numbered straight through.
 typedef EpisodeMark = ({int season, int number, String? name, int? runtime});
 
-/// Where the viewer is (or was) in a film or a show. One per title; the newest first.
 class WatchEntry {
   const WatchEntry({
     required this.media,
@@ -38,41 +36,29 @@ class WatchEntry {
   final Duration duration;
   final DateTime updated;
 
-  /// Taken off the Continue watching row by hand (still in History).
   final bool hidden;
 
-  /// Shows: furthest point reached in each episode watched, keyed "S1E2", 0..1.
+  /// Furthest point reached in each episode, keyed "S1E2", 0..1.
   final Map<String, double> episodes;
 
-  /// The subtitle that was on for this film or episode (the file: provider, id, url, language…),
-  /// or {'off': true} when they were turned off; null when nothing was chosen. Picked up again
-  /// when you carry on watching, ahead of the default in Settings.
+  /// The subtitle that was on, or {'off': true}; null when nothing was chosen.
   final Map<String, dynamic>? subtitle;
 
-  /// Its timing nudge, in seconds.
+  /// In seconds.
   final double subDelay;
 
-  /// Watched and unwatched marks, and when they were made (ms since 1970; negative: marked
-  /// unwatched), keyed like [episodes] ("S1E2"), or "film". Kept only where the time matters
-  /// when two copies meet (another device's, a service's): a mark made by hand, and a watch that
-  /// came after an unwatched mark. An unwatched mark keeps an older watch on Trakt or Simkl, or
-  /// on another device, from bringing the episode back.
+  /// Mark times by item key (ms since epoch; negative: marked unwatched), so an older watch elsewhere can't undo an unwatched mark.
   final Map<String, int> marks;
 
   double get fraction => duration.inMilliseconds <= 0 ? 0 : (position.inMilliseconds / duration.inMilliseconds).clamp(0.0, 1.0);
   Duration get left => duration - position;
   bool get finished => fraction >= WatchProgress.finishedAt;
 
-  /// On the Continue watching row: started (something marked unwatched is back at the start),
-  /// not finished, not taken off by hand.
   bool get inContinue => !finished && !hidden && position > Duration.zero;
   int get episodesFinished => episodes.values.where((f) => f >= WatchProgress.finishedAt).length;
 
-  /// Nothing watched at all: everything in it was marked unwatched. Kept (so the unwatched marks
-  /// travel), but not shown in History.
   bool get blank => position == Duration.zero && episodes.isEmpty;
 
-  /// Whether the film (or episode "S1E2" of the show) counts as watched.
   bool seen(String item) => item == WatchProgress.film ? finished : (episodes[item] ?? 0) >= WatchProgress.finishedAt;
 
   WatchEntry copyWith({
@@ -146,14 +132,11 @@ class WatchEntry {
   }
 }
 
-/// Watch history, kept on this device. The Continue watching row is the unfinished part of it;
-/// History shows all of it.
 class WatchProgress {
   static final entries = ValueNotifier<List<WatchEntry>>(const []);
   static const _key = 'watch.progress';
   static const _max = 500;
 
-  /// At or past this, a title counts as finished: it leaves Continue watching, stays in History.
   static const finishedAt = .95;
   static SharedPreferences? _prefs;
 
@@ -166,13 +149,11 @@ class WatchProgress {
     } catch (_) {}
   }
 
-  /// Reads it again (another profile's is in place).
   static Future<void> reload() async {
     entries.value = const [];
     await initialize();
   }
 
-  /// Watch history as a profile's own store (data/profiles/profile_stores.dart).
   static final store = ProfileStore(
     name: 'progress',
     keys: const {_key},
@@ -200,11 +181,8 @@ class WatchProgress {
 
   static WatchEntry? find(Media m) => entries.value.where((e) => _same(e.media, m)).firstOrNull;
 
-  /// What the Continue watching row shows.
   static List<WatchEntry> get continueWatching => entries.value.where((e) => e.inContinue).toList();
 
-  /// Seconds into [media] (that episode, for shows) where you left it, or 0 when you didn't or
-  /// finished it: where it carries on from.
   static double resumeSeconds(Media media, {int? season, int? episode}) {
     final s = find(media);
     if (s == null || s.season != season || s.episode != episode || s.fraction >= finishedAt) return 0;
@@ -234,7 +212,6 @@ class WatchProgress {
     );
   }
 
-  /// Updates stored poster/backdrop art on an existing watch entry without disturbing progress.
   static void refreshMedia(Media updated) {
     final clean = sanitizeMedia(updated);
     var changed = false;
@@ -271,7 +248,6 @@ class WatchProgress {
     if (changed) _set(next);
   }
 
-  /// Records where playback is. Anything actually started counts.
   static void record(
     Media media, {
     required Duration position,
@@ -310,22 +286,14 @@ class WatchProgress {
     ].take(_max).toList());
   }
 
-  // ── watched and unwatched, by hand ──
-
-  /// The film itself, as a mark's key.
   static const film = 'film';
 
-  /// What a mark is about: an episode ("S1E2"; anime are season 0), or [film].
   static String itemKey({int? season, int? episode}) => season == null || episode == null ? film : 'S${season}E$episode';
 
-  /// Whether [media] (that episode, for a show) counts as watched here.
   static bool isSeen(Media media, {int? season, int? episode}) => find(media)?.seen(itemKey(season: season, episode: episode)) ?? false;
 
   static int _ms(DateTime t) => t.millisecondsSinceEpoch;
 
-  /// Marks a film watched (finished, as if played to the end: it leaves Continue watching) or
-  /// unwatched (back at the start, and off Continue watching). [runtime] (minutes) is for a film
-  /// never started here. False when it already was.
   static bool markFilm(Media media, {required bool watched, int? runtime, DateTime? at}) {
     final now = at ?? DateTime.now();
     final old = find(media);
@@ -340,10 +308,6 @@ class WatchProgress {
     return true;
   }
 
-  /// Marks episodes of a show (or an anime) watched or unwatched. Watched counts as played to
-  /// the end; unwatched takes the tick off. Continue watching follows: the episode it's on
-  /// leaves it when marked watched, and an episode marked watched while nothing is on the go
-  /// becomes where the show is. Returns the episodes that changed (ones already so are left).
   static List<EpisodeMark> markEpisodes(Media media, List<EpisodeMark> list, {required bool watched, DateTime? at}) {
     final now = at ?? DateTime.now();
     final old = find(media);
@@ -389,7 +353,6 @@ class WatchProgress {
     return changed;
   }
 
-  /// Puts [e] in place of its title's entry, in date order.
   static void _put(WatchEntry e) {
     final rest = entries.value.where((x) => !_same(x.media, e.media)).toList();
     final i = rest.indexWhere((x) => !x.updated.isAfter(e.updated));
@@ -397,10 +360,6 @@ class WatchProgress {
     _set(rest.take(_max).toList());
   }
 
-  // ── watched elsewhere ──
-
-  /// Watches from Trakt or Simkl, title by title: [WatchEntry]s changed or made for them.
-  /// Returns how many titles changed. Nothing here is sent anywhere.
   static int applyWatched(List<({Media media, Map<String, DateTime> items, int? runtime})> titles) {
     final list = [...entries.value];
     var n = 0;
@@ -421,11 +380,7 @@ class WatchProgress {
     return n;
   }
 
-  /// [old] (null: nothing here yet) with watches from elsewhere: [items] by "S1E2" (or [film])
-  /// and when. Watched is a union: one watched here already stays as it is, and one marked
-  /// unwatched here after that watch stays unwatched. The newest watch moves the title on, as
-  /// playing it here would, unless it's older than what was last done here or something else is
-  /// on the go here. Null when nothing changes.
+  /// Watched is a union, but a later unwatched mark here wins. Null when nothing changes.
   @visibleForTesting
   static WatchEntry? withWatched(WatchEntry? old, Media media, Map<String, DateTime> items, {int? runtime}) {
     final episodes = {...?old?.episodes};
@@ -435,7 +390,7 @@ class WatchProgress {
       final m = marks[k];
       if (m != null && m < 0 && -m >= _ms(at)) continue; // marked unwatched here since
       if (k == film) {
-        if (old != null && (old.finished || (old.inContinue && !at.isAfter(old.updated)))) continue; // seen, or being watched again here
+        if (old != null && (old.finished || (old.inContinue && !at.isAfter(old.updated)))) continue;
       } else {
         if ((episodes[k] ?? 0) >= finishedAt) continue;
         episodes[k] = 1;
@@ -455,7 +410,7 @@ class WatchProgress {
     final current = old?.season == null || old?.episode == null ? null : itemKey(season: old!.season, episode: old.episode);
     if (old == null || (newer && (last.key == current || !old.inContinue))) {
       final se = RegExp(r'^S(\d+)E(\d+)$').firstMatch(last.key)!;
-      final on = last.key == current ? old : null; // finished where it was
+      final on = last.key == current ? old : null;
       final d = on != null && on.duration > Duration.zero ? on.duration : Duration(minutes: runtime ?? 45);
       return WatchEntry(
         media: old?.media ?? media,
@@ -475,9 +430,7 @@ class WatchProgress {
     return old.copyWith(updated: updated, episodes: episodes, marks: marks);
   }
 
-  /// One title's entry from two places (this device and the account) as one: the newer copy's
-  /// place in the title and progress, and each episode's watched state from whichever copy
-  /// marked it last (a mark made by hand beats a watch with no time; a watch beats a tie).
+  /// Each episode's state comes from whichever copy marked it last (a manual mark beats an untimed watch; a watch beats a tie).
   @visibleForTesting
   static WatchEntry combine(WatchEntry mine, WatchEntry theirs) {
     final base = mine.updated.isAfter(theirs.updated) ? mine : theirs;
@@ -490,7 +443,6 @@ class WatchProgress {
       final mineWins = b == null || (a != null && _beats(a, b));
       final w = mineWins ? a : b;
       if (w == null) {
-        // neither says watched or unwatched: how far in, the furthest
         episodes[k] = math.max(fa ?? 0, fb ?? 0);
         continue;
       }
@@ -521,8 +473,6 @@ class WatchProgress {
     );
   }
 
-  /// What [e] says about episode [k]: watched or not, and since when (null: some time before).
-  /// The episode it's on was watched as of its last update.
   static (bool, int?)? _claim(WatchEntry e, String k) {
     final m = e.marks[k];
     if (m != null) return (m > 0, m.abs());
@@ -538,18 +488,13 @@ class WatchProgress {
     return a.$1;
   }
 
-  /// Off the Continue watching row only.
   static void dismiss(Media media) =>
       _set([for (final e in entries.value) _same(e.media, media) ? e.copyWith(hidden: true) : e]);
 
-  /// Out of History altogether.
   static void remove(Media media) => _set(entries.value.where((e) => !_same(e.media, media)).toList());
 
   static void clear() => _set(const []);
 
-  /// Titles brought in from another service (Trakt, Simkl, AniList). One only
-  /// replaces what's here when it's newer, and keeps the episodes already watched here. The
-  /// oldest fall off the end first, so an import never pushes out recent watching.
   static void merge(List<WatchEntry> incoming) {
     final byKey = {for (final e in entries.value) e.media.key: e};
     for (final w in incoming) {
@@ -581,13 +526,8 @@ class WatchProgress {
     _set(list.take(_max).toList());
   }
 
-  // ── account sync ──
-
   static Future<Map<String, Map<String, dynamic>>> syncSnapshot() async => {for (final e in entries.value) e.media.key: e.toJson()};
 
-  /// The account's copy of a title (null: removed from History on another device). Combined
-  /// with this device's ([combine]): marks made here that the account hasn't heard of yet
-  /// stay, and go up with the next change.
   static Future<void> syncApply(String key, Map<String, dynamic>? data) async {
     final old = entries.value.where((e) => e.media.key == key).firstOrNull;
     final list = entries.value.where((e) => e.media.key != key).toList();
@@ -599,7 +539,6 @@ class WatchProgress {
     _set(list.take(_max).toList());
   }
 
-  /// This device's copy and the account's, combined, for the first sync after signing in.
   static Map<String, dynamic> syncMerge(Map<String, dynamic> mine, Map<String, dynamic> theirs) {
     final a = _tryParse(mine), b = _tryParse(theirs);
     if (a == null || b == null) return b == null ? mine : theirs;

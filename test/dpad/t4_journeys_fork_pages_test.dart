@@ -1,6 +1,3 @@
-// The pages that came with WizardOfXerox's fork (2026-12-09), with a remote on a TV:
-// Settings > LAN Sync and Backup & Restore. Each is reached and walked with arrows, the ring
-// stays on screen, Back works everywhere, and a pushed page has one Back, never two.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/core/platform/platform_detector.dart';
@@ -8,8 +5,6 @@ import 'package:vyse_tv/core/platform/platform_detector.dart';
 import 'bed/phase8_pages.dart' show openSettings;
 import 'harness.dart';
 
-/// Walks [steps] arrows, and says where the ring went (each control once: cards alike in
-/// words are told apart by which they are).
 Future<List<String>> _walk(WidgetTester t, List<Future<void> Function(WidgetTester)> steps) async {
   String here() => '${Bed.focused()} #${identityHashCode(_focus)}';
   final seen = <String>[here()];

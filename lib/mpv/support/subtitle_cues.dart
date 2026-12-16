@@ -1,32 +1,21 @@
-// VyseTV addition (not in upstream).
-//
-// Subtitle files read into lines with their times, for the one engine that cannot draw
-// subtitles itself: the LG webOS one, where the TV's own player shows the picture and the app
-// draws the text over it (platform/player_webos.dart). mpv and Media3 read these files
-// themselves and never come here.
-//
-// SubRip (.srt), WebVTT (.vtt) and Advanced SubStation (.ass, .ssa) are understood. A styled
-// ASS line keeps its words and loses its styling: positions, colours, karaoke and drawings are
-// libass's business, and there is no libass on that engine.
+// Only for LG webOS, where the app draws subtitle text over the TV's own player; mpv and Media3 read files
+// themselves. ASS styling is dropped: there is no libass on that engine.
 
-/// One line of a subtitle file: what it says, and from when to when (seconds of the film).
 class SubtitleCue {
   const SubtitleCue(this.start, this.end, this.text);
 
   final double start;
   final double end;
 
-  /// Plain text; a line break is `\n`.
   final String text;
 
   @override
   String toString() => '[${start.toStringAsFixed(3)} → ${end.toStringAsFixed(3)}] $text';
 }
 
-/// The lines of one subtitle file, in order, asked "what shows at this second?".
 class SubtitleCues {
   SubtitleCues(List<SubtitleCue> cues) : cues = List.unmodifiable(cues..sort((a, b) => a.start.compareTo(b.start))) {
-    // the longest line bounds how far back from a time one has to look for lines still showing
+    // The longest line bounds how far back from a time to look for lines still showing.
     var longest = 0.0;
     for (final c in this.cues) {
       if (c.end - c.start > longest) longest = c.end - c.start;
@@ -41,8 +30,7 @@ class SubtitleCues {
 
   bool get isEmpty => cues.isEmpty;
 
-  /// Reads a subtitle file's text. The format is told from the text itself, never from a name.
-  /// Nothing readable gives [empty].
+  /// The format is told from the text itself, never from a name.
   static SubtitleCues parse(String content) {
     var text = content;
     if (text.startsWith('﻿')) text = text.substring(1);
@@ -59,11 +47,8 @@ class SubtitleCues {
     return cues.isEmpty ? empty : SubtitleCues(cues);
   }
 
-  /// What shows at [seconds]: the lines whose time holds it, earliest first, one per row.
-  /// Nothing showing is the empty string.
   String textAt(double seconds) {
     if (cues.isEmpty) return '';
-    // the first line that starts after `seconds`
     var lo = 0, hi = cues.length;
     while (lo < hi) {
       final mid = (lo + hi) >> 1;
@@ -89,8 +74,6 @@ class SubtitleCues {
     return one ?? '';
   }
 
-  /// When what shows at [seconds] next changes (a line starts or ends), or null after the last
-  /// line. For a clock that wakes only when there is something to change.
   double? nextChangeAfter(double seconds) {
     double? next;
     void take(double t) {
@@ -113,8 +96,6 @@ class SubtitleCues {
     }
     return next;
   }
-
-  // ── SubRip and WebVTT: blocks of "time --> time" and the rows under it ──
 
   static final _timing = RegExp(
     r'^\s*((?:\d+:)?\d{1,2}:\d{1,2}(?:[.,]\d{1,3})?)\s*-->\s*((?:\d+:)?\d{1,2}:\d{1,2}(?:[.,]\d{1,3})?)',
@@ -168,15 +149,11 @@ class SubtitleCues {
     return total;
   }
 
-  /// Markup taken out: `<i>`, `<font ...>`, WebVTT's `<c.class>` and `<00:01.000>`, and the ASS
-  /// tags some SubRip files carry (`{\an8}`).
   static String _plain(String s) {
     var t = s.replaceAll(RegExp(r'\{\\[^}]*\}'), '').replaceAll(RegExp(r'</?[A-Za-z0-9:.][^>\n]*>'), '');
     t = t.replaceAll('&nbsp;', ' ').replaceAll('&amp;', '&').replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&lrm;', '').replaceAll('&rlm;', '');
     return t.split('\n').map((r) => r.trim()).where((r) => r.isNotEmpty).join('\n');
   }
-
-  // ── Advanced SubStation: "Dialogue:" rows under [Events], laid out by its Format row ──
 
   static List<SubtitleCue> _ass(String text) {
     final out = <SubtitleCue>[];

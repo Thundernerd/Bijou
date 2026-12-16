@@ -28,30 +28,24 @@ class SubtitleTrack {
   final String lang;
   final String language;
 
-  /// The file's release name, when the provider gives one.
   final String release;
   final String url;
   final String format;
 
-  /// Machine translated on demand (SubtitleCat), not a real file in this language.
   final bool translated;
 
-  /// What the file's host wants asked with it (a plugin's captions: its Referer and
-  /// Origin; without them they answer 404). Empty for most.
+  /// Some hosts (a plugin's captions) answer 404 without their Referer and Origin.
   final Map<String, String> headers;
 
   bool get hearingImpaired => RegExp(r'\b(sdh|hi|cc|hearing)\b', caseSensitive: false).hasMatch(release);
 }
 
-/// The subtitle language picked in Settings, as a code ("en", "es"…).
-/// Falls back to 'en' when set to 'Off' / 'None' so lists still have a default sort order.
 String preferredLang() {
   final raw = AppSettings.subtitleLanguage.value.trim();
   if (raw.isEmpty || raw.toLowerCase() == 'off' || raw.toLowerCase() == 'none') return 'en';
   return exactLanguage(raw) ?? 'en';
 }
 
-/// Builds a [SubtitleTrack] from a local `.srt`, `.vtt`, `.ass`, `.ssa`, or `.sub` path.
 SubtitleTrack localSubtitleTrack(String filePath) {
   final fileName = filePath.split(RegExp(r'[\\/]')).last;
   final dot = fileName.lastIndexOf('.');
@@ -78,7 +72,6 @@ SubtitleTrack localSubtitleTrack(String filePath) {
   );
 }
 
-/// [tracks] in [lang], exact matches first ("pt" also takes "pt-br").
 List<SubtitleTrack> inLanguage(Iterable<SubtitleTrack> tracks, String lang) {
   final base = lang.split('-').first;
   return [
@@ -87,12 +80,9 @@ List<SubtitleTrack> inLanguage(Iterable<SubtitleTrack> tracks, String lang) {
   ];
 }
 
-/// Every provider at once, deduplicated, the Settings language first, then by language.
 Future<List<SubtitleTrack>> fetchSubtitles(Media media, {int? season, int? episode}) =>
     fetchSubtitlesFor(media.id, tv: media.isTv, season: season, episode: episode);
 
-/// The same, for a TMDB title known by its id alone (an anime episode found on TMDB,
-/// data/anime/anime_tmdb.dart).
 Future<List<SubtitleTrack>> fetchSubtitlesFor(int tmdbId, {required bool tv, int? season, int? episode}) async {
   final q = _Query(tmdbId, tv, season, episode);
   final batches = await Future.wait([
@@ -121,8 +111,6 @@ Future<List<SubtitleTrack>> fetchSubtitlesFor(int tmdbId, {required bool tv, int
   return all;
 }
 
-/// The subtitle text, translated first when the track is a machine translation, without the
-/// sites' advertising lines ([withoutAds]).
 Future<String> fetchSubtitleContent(SubtitleTrack track) async {
   final mark = track.url.indexOf('#tl=');
   final url = mark < 0 ? track.url : track.url.substring(0, mark);
@@ -131,8 +119,6 @@ Future<String> fetchSubtitleContent(SubtitleTrack track) async {
   return _translateSrt(text, Uri.decodeComponent(track.url.substring(mark + 4)));
 }
 
-/// What subtitle sites and rippers put in a file besides the film's lines: "Subtitles by…",
-/// "Support us and become VIP member", "Watch free movies at…", a Telegram channel.
 final _adWords = RegExp(
   r'\b(?:opensubtitles|subscene|yify|yts|addic7ed|subtitles?\s+(?:by|ripped|synced|downloaded|provided)|'
   r'sync(?:ed)?\s+(?:and|&)\s+correct(?:ed|ions)?|advertise\s+your|become\s+(?:a\s+)?vip|support\s+us\s+and|livestream|'
@@ -142,10 +128,6 @@ final _adWords = RegExp(
 );
 final _webAddress = RegExp(r'(?:https?://|www\.)|\b[\w-]+\.(?:com|org|net|tv|to|io|me|cc|xyz|site)\b', caseSensitive: false);
 
-/// [text] (SubRip or WebVTT) without the cues that are advertising. A cue goes when it says one
-/// of [_adWords] and either names a web address or is among the file's first or last three:
-/// that is where the credits and the ads sit, and a film's own line that happens to say
-/// "livestream" mid-film stays.
 String withoutAds(String text) {
   final normalized = text.replaceAll('\r\n', '\n');
   if (!_adWords.hasMatch(normalized)) return text;
@@ -170,11 +152,9 @@ String withoutAds(String text) {
   ].join('\n\n');
 }
 
-/// A subtitle file's bytes. Cinejoy's relay asks for names with a "+" in them unescaped, which
-/// the file's host reads as a space (One Piece's are like that): when the relay can't get a
-/// file, it's fetched from its host directly.
+/// Cinejoy's relay leaves "+" in names unescaped (the host reads a space): when it fails, the host
+/// is asked directly.
 Future<List<int>> _download(String url, [Map<String, String> headers = const {}]) async {
-  // a file on this device (a download's own subtitle)
   if (url.startsWith('file:')) return File(Uri.parse(url).toFilePath()).readAsBytes();
   try {
     return await _get(url, headers);
@@ -191,8 +171,6 @@ Future<List<int>> _get(String url, [Map<String, String> headers = const {}]) asy
   return r.bodyBytes;
 }
 
-/// Where a Cinejoy relay link's file really is (the relay's link carries it in base64), its name
-/// escaped the way that host expects; null for any other link.
 String? cinejoyOrigin(String url) {
   const relay = 'https://subs.wing.st/sub/';
   if (!url.startsWith(relay)) return null;
@@ -207,7 +185,6 @@ String? cinejoyOrigin(String url) {
   }
 }
 
-/// UTF-8 when it is; otherwise the Windows code page old SRTs in that language were saved in.
 String _decode(List<int> bytes, String lang) {
   try {
     return utf8.decode(bytes).replaceFirst('﻿', '');
@@ -226,8 +203,6 @@ String _decode(List<int> bytes, String lang) {
     return decodeWindows(bytes, cp);
   }
 }
-
-// ──────────────────── Shared lookups ────────────────────
 
 class _Query {
   _Query(this.id, this.isTv, this.season, this.episode);
@@ -259,8 +234,6 @@ Future<dynamic> _json(String url, {Map<String, String>? headers, int seconds = 6
   if (r.statusCode != 200) throw http.ClientException('HTTP ${r.statusCode}', Uri.parse(url));
   return json.decode(r.body);
 }
-
-// ──────────────────── Providers ────────────────────
 
 const _osMirrors = ['https://opensubtitles-v3.strem.io', 'https://opensubtitles.stremio.homes', 'https://opensubtitles.strem.io'];
 
@@ -314,8 +287,6 @@ Future<List<SubtitleTrack>> _movy(_Query q) async {
   ];
 }
 
-/// CineSrc's subtitle search (subs.bright67.online), by TMDB id: SubRip, WebVTT and SubStation
-/// files (it serves OpenSubtitles' among others, converted on request).
 Future<List<SubtitleTrack>> _cineSrc(_Query q) async {
   final url = 'https://subs.bright67.online/search?id=${q.id}${q.isEpisode ? '&season=${q.season}&episode=${q.episode}' : ''}';
   final list = await _json(url, headers: const {'Referer': 'https://cinesrc.st/'}, seconds: 5);
@@ -328,7 +299,6 @@ Future<List<SubtitleTrack>> _cineSrc(_Query q) async {
             final file = (item['url'] ?? item['r2Url']) as String;
             final said = '${item['format'] ?? ''}'.toLowerCase();
             final format = said == 'ssa' ? 'ass' : (said.isNotEmpty ? said : (file.toLowerCase().contains('.vtt') ? 'vtt' : 'srt'));
-            // (the release it was made for; SDH and machine-translated said in it, as the menu reads them)
             final release = [
               '${item['release'] ?? item['fileName'] ?? item['media'] ?? ''}'.trim(),
               if (item['isHearingImpaired'] == true) 'SDH',
@@ -357,18 +327,11 @@ Future<List<SubtitleTrack>> _cinejoy(_Query q) async {
   ];
 }
 
-/// A subtitle file that came with a stream, its language read from [rawLang]
-/// ("English", "en", "Portuguese - Brazil"…).
 SubtitleTrack subtitleTrack(String id, String provider, String rawLang, String url, {String release = '', String format = 'srt', Map<String, String> headers = const {}}) =>
     _track(id, provider, rawLang, url, release: release, format: format, headers: headers);
 
-/// What the id of a subtitle file that came with the link playing starts with (a plugin's
-/// own captions, [streamSubtitle]): the player lists them first, and only while that link plays.
 const _streamId = 'stream-';
 
-/// A plugin's own subtitle file for one of its links, asked
-/// with [headers]. [rawLang] as the source gives it; when it says nothing ("und"), the language
-/// is read from the file's name ("albanian.vtt").
 SubtitleTrack streamSubtitle(
   int n,
   String provider,
@@ -386,7 +349,6 @@ SubtitleTrack streamSubtitle(
   return _track('$_streamId$n', provider, lang, url, release: release, format: format, headers: headers);
 }
 
-/// It came with the link playing ([streamSubtitle]).
 bool fromStream(SubtitleTrack t) => t.id.startsWith(_streamId);
 
 SubtitleTrack _track(String id, String provider, String rawLang, String url, {String release = '', String format = 'srt', bool translated = false, Map<String, String> headers = const {}}) {
@@ -403,8 +365,6 @@ SubtitleTrack _track(String id, String provider, String rawLang, String url, {St
     headers: headers,
   );
 }
-
-// ──────────────────── SubtitleCat ────────────────────
 
 const _catBase = 'https://www.subtitlecat.com';
 const _stop = {'the', 'a', 'an', 'of', 'in', 'on', 'at', 'to', 'for', 'and', 'or'};
@@ -507,7 +467,6 @@ Future<List<SubtitleTrack>> _subtitleCat(_Query q) async {
   final out = <SubtitleTrack>[];
   final urls = <String>{};
   final have = <String>{};
-  // Real files first.
   for (final (i, html) in pages.indexed) {
     for (final m in dlRe.allMatches(html ?? '')) {
       final url = '$_catBase${_encPath(m[2]!)}';
@@ -517,7 +476,6 @@ Future<List<SubtitleTrack>> _subtitleCat(_Query q) async {
       out.add(t);
     }
   }
-  // Then machine translations, only for languages no real file covers.
   for (final (i, html) in pages.indexed) {
     if (html == null) continue;
     String? orig;
@@ -544,8 +502,6 @@ Future<List<SubtitleTrack>> _subtitleCat(_Query q) async {
   }
   return out;
 }
-
-// ──────────────────── On-demand translation ────────────────────
 
 final _translated = <String, Future<String>>{};
 
@@ -599,8 +555,6 @@ Future<String> _google(String text, String target) async {
   final data = json.decode(r.body) as List;
   return [for (final p in (data.first as List? ?? const [])) if (p is List && p.first is String) p.first as String].join();
 }
-
-// ──────────────────── Languages ────────────────────
 
 typedef _Lang = ({String name, String code});
 
@@ -896,11 +850,8 @@ _Lang _normLang(String input) {
   return (name: '${clean[0].toUpperCase()}${clean.substring(1)}', code: 'und');
 }
 
-/// Full name for a language code or name (`eng`, `es-419`, `Arabic`).
 String languageName(String codeOrName) => _normLang(codeOrName).name;
 
-/// The language a single word names exactly ("en", "eng", "English"), or null: for reading a
-/// language out of a subtitle file's name.
 String? exactLanguage(String word) {
   final c = word.toLowerCase().trim();
   if (c.length < 2) return null;

@@ -11,13 +11,8 @@ object AssHeaderParser {
     "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text"
   private val assEventsSuffix = ("\n" + ASS_EVENTS).toByteArray(Charsets.UTF_8)
 
-  /**
-   * Matroska CodecPrivate data may omit the events section and end with one or more NUL
-   * terminators. Remove every terminator before checking or appending the section so an
-   * embedded NUL cannot hide the event format from libass.
-   *
-   * https://github.com/jellyfin/jellyfin-ffmpeg/issues/506
-   */
+  // Matroska CodecPrivate may omit [Events] and end in NULs that would hide the appended
+  // event format from libass: https://github.com/jellyfin/jellyfin-ffmpeg/issues/506
   private fun normalizeHeader(buffer: ByteArray): ByteArray {
     var contentLength = buffer.size
     while (contentLength > 0 && buffer[contentLength - 1] == 0.toByte()) {
@@ -37,8 +32,5 @@ object AssHeaderParser {
     }
   }
 
-  /**
-   * Parses and normalizes the ASS header from the initialization data of the given [format].
-   */
   fun parse(format: Format): ByteArray = normalizeHeader(format.initializationData[1])
 }

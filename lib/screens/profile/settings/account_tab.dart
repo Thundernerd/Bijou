@@ -85,7 +85,6 @@ class AccountTab extends StatelessWidget {
               trailing: SettingsSmallButton(label: 'Rename', onTap: () => _rename(context)),
             ),
           ),
-          // Who's watching? (profiles/profiles_page.dart)
           ValueListenableBuilder<List<Profile>>(
             valueListenable: Profiles.list,
             builder: (context, list, _) => SettingsRow(
@@ -169,8 +168,6 @@ class AccountTab extends StatelessWidget {
   );
 }
 
-/// A computer: your Discord status says what you're doing here (data/discord). Phones and TVs
-/// have no way to set one, so they have no such section.
 class _DiscordSection extends StatelessWidget {
   const _DiscordSection();
 
@@ -204,8 +201,6 @@ class _DiscordSection extends StatelessWidget {
   );
 }
 
-/// AniList, Simkl and Trakt: what you watch here keeps your lists there up to
-/// date. Each sign-in stays on this device.
 class _ConnectedServices extends StatelessWidget {
   const _ConnectedServices();
 

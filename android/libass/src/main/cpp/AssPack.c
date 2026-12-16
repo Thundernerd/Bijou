@@ -4,32 +4,26 @@
 #include <stdlib.h>
 #include <string.h>
 
-// A tile is a <= atlasMaxW x atlasMaxH sub-rect of an ASS_Image. A single image
-// can exceed one atlas page only when the render frame is larger than a page
-// (>4K, or a GPU whose max texture is below the frame) — multi-page can't split
-// one image across pages (a quad samples one texture), so tiling does, keeping
-// the never-drop guarantee. (#1436 itself was atlas-AREA overflow, fixed by the
-// multi-page pack below, not oversized single images.) Tiles are built in list
-// order (= libass blend/painter order, preserved for emission); the single-page
-// pack runs height-sorted via a separate key array so emission order is untouched.
+// Images larger than a page are tiled, since a quad samples only one texture. Tiles stay in
+// libass painter order for emission; the single-page pack sorts a separate key array.
 typedef struct {
-  ASS_Image* img;  // source image (for bitmap/stride/color/dst_x/dst_y)
-  int ox, oy;      // tile offset within the source bitmap
-  int tw, th;      // tile size (<= atlasMaxW x atlasMaxH)
-  int page;        // atlas page the tile is packed into; -1 if dropped for capacity
-  int sx, sy;      // packed slot within the page; valid when page >= 0
+  ASS_Image* img;
+  int ox, oy;  // offset within the source bitmap
+  int tw, th;
+  int page;  // -1 if dropped for capacity
+  int sx, sy;
 } PackTile;
 
 typedef struct {
-  int th;   // tile height (the sort key)
-  int idx;  // index into the build-order tiles[] array
+  int th;
+  int idx;
 } TileSortKey;
 
 static int compareTileKeysByHeightDesc(const void* a, const void* b) {
   return ((const TileSortKey*)b)->th - ((const TileSortKey*)a)->th;
 }
 
-// 8 floats per vertex (x, y, u, v, r, g, b, a) x 6 vertices; layout must match
+// 8 floats per vertex (x, y, u, v, r, g, b, a) x 6 vertices; must match
 // BYTES_PER_QUAD/VERTEX in AssSubtitleAtlasPipeline.kt.
 static void emitQuad(
     float* vx, float x0, float y0, float x1, float y1, float u0, float v0, float u1, float v1, float r, float g,
@@ -48,15 +42,8 @@ static void emitQuad(
   }
 }
 
-// Flattens the whole image list into one premultiplied RGBA rect (the union
-// bounding box) at the start of `atlasPixels`, emitted as a single quad. The
-// blend is libass painter-order src-over, the same math the GL path applies to
-// alpha-atlas quads, so output is visually identical — memory just becomes
-// O(union area <= frame area) instead of O(sum of image areas). Used for
-// frames whose summed image area cannot fit ASS_PACK_MAX_PAGES alpha pages
-// (#1868: ~150 overlapping paint-strokes put ~5 pages of tiles at 1080p and
-// ~19 at 4K behind a 4-page cap, silently dropping the painter-order tail —
-// the sign's text).
+// Flattens the frame into one premultiplied RGBA rect using the same src-over blend as the GL
+// path, so memory is bounded by frame area for frames too dense for the paged atlas (#1868).
 static void compositeFrame(
     ASS_Image* image, uint8_t* atlasPixels, size_t atlasCap, size_t pageBytes, float* vertices, size_t vertexCap,
     AssPackResult* out) {
@@ -76,9 +63,7 @@ static void compositeFrame(
   out->requiredPages = (int)((rgbaBytes + pageBytes - 1) / pageBytes);
   out->pageCount = 1;
   if (rgbaBytes > atlasCap || vertexCap < 192) {
-    // Buffers too small for the flattened rect: report the needed capacity and
-    // write nothing — the caller grows and re-renders (same contract as the
-    // multi-page atlas grow). truncated flags the frame as not presentable.
+    // Write nothing; the caller grows and re-renders. truncated marks the frame unpresentable.
     out->truncated = out->totalTiles;
     return;
   }
@@ -125,15 +110,11 @@ int ass_pack_frame(
   out->requiredPages = 1;
   out->pageCount = 1;
 
-  // 48 floats per quad x 4 bytes = 192 bytes/quad
   const int maxQuads = (int)(vertexCap / 192);
   const size_t pageBytes = (size_t)atlasMaxW * atlasMaxH;
   int providedPages = (int)(atlasCap / pageBytes);
   if (providedPages > ASS_PACK_MAX_PAGES) providedPages = ASS_PACK_MAX_PAGES;
 
-  // Split every image into <= atlasMaxW x atlasMaxH tiles, then pack the tiles.
-  // tiles[] stays in list order (= blend/painter order for emission); keys[] is
-  // sorted by height for the single-page pack so it produces tight rows.
   int total = 0;
   for (ASS_Image* img = image; img != NULL; img = img->next) {
     if (img->w > 0 && img->h > 0) {
@@ -170,8 +151,6 @@ int ass_pack_frame(
   }
   int truncated = 0;
 
-  // Pass 1a: height-sorted single page — the common case, minimal packed height
-  // (byte-identical to the prior single-page packer when the frame fits one page).
   qsort(keys, (size_t)n, sizeof(TileSortKey), compareTileKeysByHeightDesc);
   int cursorX = 0, cursorY = 0, rowH = 0, packedH = 0, accepted = 0;
   for (int i = 0; i < n; i++) {
@@ -183,7 +162,7 @@ int ass_pack_frame(
       cx = 0;
       rh = 0;
     }
-    if (cy + t->th > atlasMaxH) continue;  // doesn't fit a single page
+    if (cy + t->th > atlasMaxH) continue;
     t->page = 0;
     t->sx = cx;
     t->sy = cy;
@@ -198,9 +177,8 @@ int ass_pack_frame(
     out->pageHeights[0] = packedH;
     out->pageQuads[0] = accepted;
   } else {
-    // Pass 1b: the frame overflows one page. Re-pack in list order, starting a new
-    // page whenever a tile won't fit the current one. List order keeps the page
-    // index monotonic in painter order, so each page's quads stay one contiguous run.
+    // Re-pack in list order so page index is monotonic in painter order and each page's quads
+    // stay one contiguous run.
     for (int i = 0; i < n; i++) {
       tiles[i].page = -1;
       tiles[i].sx = -1;
@@ -234,9 +212,7 @@ int ass_pack_frame(
       rh = (t->th > rh) ? t->th : rh;
     }
     if (requiredPages > ASS_PACK_MAX_PAGES || n > maxQuads) {
-      // The frame can never fit the paged alpha atlas: its tiles exceed the page
-      // cap or the vertex budget outright. Flatten instead of dropping the
-      // painter-order tail (#1868).
+      // Can never fit the paged atlas; flatten rather than drop the painter-order tail (#1868).
       free(tiles);
       free(keys);
       memset(out->pageHeights, 0, sizeof(out->pageHeights));
@@ -259,14 +235,10 @@ int ass_pack_frame(
     return 1;
   }
 
-  // Clear only the packed rows of each written page.
   for (int p = 0; p < out->pageCount; p++) {
     memset(atlasPixels + (size_t)p * pageBytes, 0, (size_t)atlasMaxW * out->pageHeights[p]);
   }
 
-  // Emit tiles in list order (= libass's painter/blend order), copying each placed
-  // tile into its page slot and emitting its quad. Monotonic page assignment makes
-  // each page's quads a contiguous run, matching pageQuads[] for the per-page draw.
   int qi = 0;
   for (int i = 0; i < n; i++) {
     PackTile* t = &tiles[i];

@@ -34,16 +34,12 @@ import 'open_link.dart';
 import '../home/addon_home.dart' show AddonGenreGrid, AddonHome, NoMetadata, afterBuild;
 import '../player/player_page.dart';
 
-/// Search: a glowing bar up top, then sliders. Before typing you get recents, suggestions,
-/// trending and genres; while typing, a Top result spotlight plus Movies / TV / People rows.
 class SearchPage extends StatefulWidget {
   const SearchPage({super.key, this.query});
 
-  /// How long the typing has to have stopped before a better spelling is looked for (tests: none).
   @visibleForTesting
   static Duration spellingPause = const Duration(milliseconds: 700);
 
-  /// Opens already searching for this (a Stremio link's search, opened over another page).
   final String? query;
 
   @override
@@ -58,22 +54,18 @@ class _SearchPageState extends State<SearchPage> {
   Timer? _remember;
   String _query = '';
 
-  /// A search to show as typed, never respelled: "Search instead for …" was pressed on it.
   String? _exact;
 
-  // A link in the bar (a video's address, or a magnet link) plays instead of being searched for.
-  String _before = ''; // the bar's text before this change, to tell a paste from typing
+  String _before = '';
   bool _opening = false;
   PastedLink? get _link => PastedLink.parse(_text.text);
 
   @override
   void initState() {
     super.initState();
-    // "Couldn't reach TMDB": Encrypted DNS turned on by itself, then a key of your own offered
     installTmdbHelp();
     final q = widget.query?.trim() ?? '';
     if (q.isNotEmpty) {
-      // opened on a search: its results, with the bar holding it (and no keyboard)
       _text.text = q;
       _before = q;
       _query = q;
@@ -106,12 +98,11 @@ class _SearchPageState extends State<SearchPage> {
     if (link != null) {
       _debounce?.cancel();
       _remember?.cancel();
-      setState(() => _query = ''); // nothing to search for
-      // pasted in one go (not typed out letter by letter): play it straight away
+      setState(() => _query = '');
       if (now != before && now.length - before.length > 8 && PastedLink.parse(before) == null) _open(link);
       return;
     }
-    setState(() {}); // clear button + spinner
+    setState(() {});
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 320), () {
       final q = _text.text.trim();
@@ -121,13 +112,11 @@ class _SearchPageState extends State<SearchPage> {
         if (q != _exact) _exact = null;
       });
       if (_scroll.hasClients) _scroll.jumpTo(0);
-      // Settled on something for a moment: remember it.
       _remember?.cancel();
       _remember = Timer(const Duration(milliseconds: 1600), () => RecentSearches.add(q));
     });
   }
 
-  /// Plays the link in the bar. One at a time: a second Enter while it's getting ready does nothing.
   Future<void> _open(PastedLink link) async {
     if (_opening) return;
     _opening = true;
@@ -157,7 +146,6 @@ class _SearchPageState extends State<SearchPage> {
     _focus.requestFocus();
   }
 
-  /// "Search instead for [q]": its own results, as typed (the bar holds it already).
   void _searchExactly(String q) {
     _debounce?.cancel();
     setState(() {
@@ -178,7 +166,6 @@ class _SearchPageState extends State<SearchPage> {
       _ => _Results(key: ValueKey('q/$_query'), query: _query, onPick: _searchFor, onExact: _searchExactly),
     };
 
-    // opened over another page (a Stremio link's search): a way back, as on Discover
     final pushed = widget.query != null && Navigator.of(context).canPop();
     return ColoredBox(
       color: VyseColors.bg,
@@ -215,7 +202,6 @@ class _SearchPageState extends State<SearchPage> {
               ),
             ),
             SliverToBoxAdapter(
-              // (lean: the page just changes; no fade of the whole page, see core/lean.dart)
               child: Lean.on
                   ? body
                   : AnimatedSwitcher(
@@ -261,7 +247,6 @@ class _BackLink extends StatelessWidget {
   );
 }
 
-/// A link is in the bar: what it is, how it will play, and a button (Enter does the same).
 class _LinkCard extends StatelessWidget {
   const _LinkCard({super.key, required this.link, required this.onPlay});
   final PastedLink link;
@@ -325,7 +310,6 @@ class _LinkCard extends StatelessWidget {
 class _Glow extends StatelessWidget {
   const _Glow();
 
-  // (not on the weakest TV boxes: see PageGlow; nor in the TV look, TV Material 3 has none)
   @override
   Widget build(BuildContext context) {
     final haze = VyseColors.haze(.15);
@@ -339,8 +323,6 @@ class _Glow extends StatelessWidget {
       );
   }
 }
-
-// ───────────────────────── Search bar ─────────────────────────
 
 class _SearchBar extends StatefulWidget {
   const _SearchBar({
@@ -380,10 +362,8 @@ class _SearchBarState extends State<_SearchBar> {
 
   void _onFocus() => setState(() => _focused = widget.focus.hasFocus);
 
-  /// The box itself: Back clears the text, then leaves the box.
   Widget _field({required double size, required String hint, required Color cursor, required Color ink, required Color faint, required bool hasText}) =>
       CallbackShortcuts(
-        // Back (Escape, a remote's Back, a controller's B): clears the text, then leaves the box
         bindings: backBindings(() {
           if (hasText) {
             widget.onClear();
@@ -402,7 +382,6 @@ class _SearchBarState extends State<_SearchBar> {
           cursorRadius: const Radius.circular(2),
           style: TextStyle(fontSize: size, fontWeight: FontWeight.w500, color: ink),
           decoration: InputDecoration.collapsed(
-            // says what else the bar takes: a pasted link plays, a magnet lists its files
             hintText: hint,
             hintMaxLines: 1,
             hintStyle: TextStyle(fontSize: size, color: faint),
@@ -410,8 +389,6 @@ class _SearchBarState extends State<_SearchBar> {
         ),
       );
 
-  /// The TV look: TV M3's search field, a 56 dp pill that a border goes round under focus (no
-  /// glow: nothing to blur on a weak TV).
   Widget _tvBar(BuildContext context, bool hasText) {
     final scheme = Theme.of(context).colorScheme;
     final tv = TvTheme.maybeOf(context);
@@ -454,7 +431,6 @@ class _SearchBarState extends State<_SearchBar> {
               ),
             ),
           ),
-          // say what to look for
           if (VoiceSearch.offered) ...[
             const SizedBox(width: 8),
             VoiceSearchButton(controller: widget.controller, onHeard: widget.onSubmit, prompt: 'Movies, shows and people', size: 36),
@@ -464,7 +440,6 @@ class _SearchBarState extends State<_SearchBar> {
     );
   }
 
-  // VyseTV's own look (Settings > Appearance > Style); Material 3's, or the TV look's, in _m3
   @override
   Widget build(BuildContext context) => classicLook ? _vyse(context) : _m3(context);
 
@@ -473,8 +448,6 @@ class _SearchBarState extends State<_SearchBar> {
     final hasText = widget.controller.text.isNotEmpty;
     if (tvLook) return _tvBar(context, hasText);
 
-    // phone and PC: M3's search bar, a 56 dp pill on surfaceContainerHigh (no glow); a
-    // keyboard's focus outlines it in the primary
     final s = Theme.of(context).colorScheme;
     return MouseRegion(
       cursor: SystemMouseCursors.text,
@@ -573,7 +546,6 @@ class _SearchBarState extends State<_SearchBar> {
             const SizedBox(width: 14),
             Expanded(
               child: CallbackShortcuts(
-                // Back (Escape, a remote's Back, a controller's B): clears the text, then leaves the box
                 bindings: backBindings(() {
                   if (hasText) {
                     widget.onClear();
@@ -591,7 +563,6 @@ class _SearchBarState extends State<_SearchBar> {
                   cursorRadius: const Radius.circular(2),
                   style: TextStyle(fontSize: phone ? 15.5 : 17, fontWeight: FontWeight.w500, color: VyseColors.text),
                   decoration: InputDecoration.collapsed(
-                    // says what else the bar takes: a pasted link plays, a magnet lists its files
                     hintText: phone ? 'Search, or paste a link or magnet' : 'Movies, shows and people, or paste a magnet or stream link',
                     hintMaxLines: 1,
                     hintStyle: TextStyle(fontSize: phone ? 15.5 : 17, color: VyseColors.textFaint),
@@ -618,7 +589,6 @@ class _SearchBarState extends State<_SearchBar> {
                 ),
               ),
             ),
-            // on a TV: say what to look for
             if (VoiceSearch.offered) ...[
               const SizedBox(width: 10),
               VoiceSearchButton(controller: widget.controller, onHeard: widget.onSubmit, prompt: 'Movies, shows and people', size: 34),
@@ -630,8 +600,6 @@ class _SearchBarState extends State<_SearchBar> {
   }
 }
 
-// ───────────────────────── Before typing ─────────────────────────
-
 class _Idle extends StatefulWidget {
   const _Idle({super.key, required this.onPick});
   final ValueChanged<String> onPick;
@@ -641,8 +609,6 @@ class _Idle extends StatefulWidget {
 }
 
 class _IdleState extends State<_Idle> {
-  /// What to try searching for: TMDB's trending titles, or with TMDB off your first catalog's
-  /// (asked again when that changes in Settings > Addons).
   CatalogRef? get _source => Addons.tmdbOn
       ? null
       : [
@@ -778,10 +744,8 @@ class _ChipSection extends StatelessWidget {
   final IconData icon;
   final List<Widget> children;
 
-  /// At the end of the heading (a Clear link).
   final Widget? trailing;
 
-  /// Between the heading and the chips.
   final Widget? lead;
 
   @override
@@ -802,8 +766,6 @@ class _ChipSection extends StatelessWidget {
       ]);
 }
 
-/// Genres mixed three ways (any of, must have, not), under "Explore genres": the titles that
-/// match come up in a row below as the chips change, and All opens them in Discover.
 class _GenreMix extends StatefulWidget {
   const _GenreMix();
 
@@ -814,10 +776,8 @@ class _GenreMix extends StatefulWidget {
 class _GenreMixState extends State<_GenreMix> {
   DiscoverQuery _q = const DiscoverQuery();
 
-  /// What the row shows: the chips as they were a moment ago (null: no genre picked).
   DiscoverQuery? _shown;
 
-  /// How many TMDB has for what the row shows, and how many came in its first page.
   ({DiscoverQuery q, int total, int found})? _count;
   Timer? _wait;
 
@@ -932,8 +892,6 @@ class _SuggestionChip extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback? onRemove;
 
-  // TV M3's or M3's chip; a recent search's cross beside it is a button of its own
-  // VyseTV's own look (Settings > Appearance > Style); Material 3's, or the TV look's, in _m3
   @override
   Widget build(BuildContext context) => classicLook ? _vyse(context) : _m3(context);
 
@@ -994,25 +952,19 @@ class _SuggestionChip extends StatelessWidget {
       );
 }
 
-// ───────────────────────── Results ─────────────────────────
-
 class _Results extends StatefulWidget {
   const _Results({super.key, required this.query, required this.onPick, required this.onExact, this.exact = false});
   final String query;
   final ValueChanged<String> onPick;
 
-  /// "Search instead for …": the search as it was typed, never respelled.
   final ValueChanged<String> onExact;
 
-  /// Shown as typed, even when it finds nothing ("Search instead for" was pressed).
   final bool exact;
 
   @override
   State<_Results> createState() => _ResultsState();
 }
 
-/// What a search found: TMDB's films, shows, people and studios, and the other kinds of titles
-/// your addons found (anime, channels…), by kind.
 class _Found {
   const _Found(this.movies, this.shows, this.people, this.studios, this.others, {required this.query, this.typed});
   final List<Media> movies;
@@ -1021,11 +973,8 @@ class _Found {
   final List<Studio> studios;
   final List<(String, List<Media>)> others;
 
-  /// What these are the results for.
   final String query;
 
-  /// What was typed, when these are the results for a better spelling of it ("Showing results
-  /// for", as Google has it).
   final String? typed;
 
   _Found respelling(String typed) => _Found(movies, shows, people, studios, others, query: query, typed: typed);
@@ -1034,11 +983,8 @@ class _Found {
 
   bool get isEmpty => movies.isEmpty && shows.isEmpty && people.isEmpty && studios.isEmpty && others.isEmpty;
 
-  /// No titles, nor anyone well known: what a misspelling finds.
   bool get missed => titles.isEmpty && !people.any((p) => p.photo != null && p.popularity >= 2);
 
-  /// A few little-known titles, none named like what was typed: what a misspelling often finds
-  /// ("the boyz").
   bool thin(String typed) {
     final t = titles;
     if (t.isEmpty || t.length > 4) return false;
@@ -1046,11 +992,8 @@ class _Found {
     return !t.any((m) => Spelling.norm(m.title).contains(n)) && t.every((m) => m.voteCount < 50);
   }
 
-  /// How well known the best known of its titles is (TMDB's votes).
   int get best => titles.fold(0, (most, m) => math.max(most, m.voteCount));
 
-  /// The better spelling as one of its titles writes it ("Interstellar" for "interstellar"), or
-  /// as it was suggested.
   String get named {
     final n = Spelling.norm(query);
     return titles.where((m) => Spelling.norm(m.title) == n).firstOrNull?.title ?? query;
@@ -1061,16 +1004,10 @@ class _ResultsState extends State<_Results> {
   // (its failure is the builder's to show, even when it fails before the builder is told of it)
   late Future<_Found> _all = _load()..ignore();
 
-  /// A better spelling's results, for a search that found a few little-known titles: offered as
-  /// "Did you mean" over them when it comes (null: not looked for).
   Future<_Found?>? _better;
 
-  /// Nothing was found, and a better spelling is being looked for (its results take the page's
-  /// place when it comes).
   bool _respelling = false;
 
-  /// The search failed: it asks again by itself when TMDB can be reached again (VyseTV turned
-  /// Encrypted DNS on, or a key of your own was added: data/catalog/tmdb_reach.dart).
   bool _failed = false;
 
   @override
@@ -1095,11 +1032,6 @@ class _ResultsState extends State<_Results> {
         _all = _load()..ignore();
       });
 
-  /// What [widget.query] finds, shown as soon as it's found. When that is nothing (or next to
-  /// nothing) and a better spelling finds more, as Google does: nothing found, the better
-  /// spelling's results take its place ("Showing results for", with a way back to what was
-  /// typed); a few little-known titles, "Did you mean" over them. A search that finds what it
-  /// should asks nothing more.
   Future<_Found> _load() async {
     _failed = false;
     final q = widget.query;
@@ -1110,7 +1042,6 @@ class _ResultsState extends State<_Results> {
       if (found.missed) {
         unawaited(_lookForBetter(q, found));
       } else if (found.thin(q)) {
-        // (a few titles found: they show at once, and "Did you mean" comes over them when known)
         _better = _respell(q, found).timeout(const Duration(seconds: 6), onTimeout: () => null);
       }
       return found;
@@ -1120,10 +1051,7 @@ class _ResultsState extends State<_Results> {
     }
   }
 
-  /// Nothing found: a better spelling of [q], looked for once the typing has stopped, its results
-  /// taking the page's place when it comes. (Nothing found used to be held back for up to six
-  /// seconds while the spelling services answered, and each half-typed word, which finds nothing,
-  /// waited for them: searching felt slow, the user said, 2026-12-11.)
+  /// Nothing found: a better spelling of [q], looked for once the typing has stopped (not awaited, so searching stays fast).
   Future<void> _lookForBetter(String q, _Found found) async {
     await Future<void>.delayed(SearchPage.spellingPause);
     if (!mounted || widget.query != q) return;
@@ -1136,8 +1064,6 @@ class _ResultsState extends State<_Results> {
     });
   }
 
-  /// The results for a better spelling of [typed] (the first of two that finds titles better
-  /// known than [first]'s), or null when there is none.
   Future<_Found?> _respell(String typed, _Found first) async {
     try {
       final tries = [...await Spelling.suggest(typed)];
@@ -1150,14 +1076,10 @@ class _ResultsState extends State<_Results> {
         if (f.titles.isNotEmpty && f.best > first.best && !f.thin(t)) return f.respelling(typed);
       }
     } catch (_) {
-      // (no better spelling: what was typed stays)
     }
     return null;
   }
 
-  /// TMDB's films, shows, people and studios (while TMDB is on), with what your addons' catalogs
-  /// found merged in: their films and shows into TMDB's rows, other kinds (anime, channels…) in
-  /// rows of their own. A title both found comes once, as TMDB's.
   Future<_Found> _search(String q) async {
     final feed = HomeFeed.instance;
     final tmdb = Addons.tmdbOn
@@ -1198,8 +1120,8 @@ class _ResultsState extends State<_Results> {
           (others[MetaAddons.typeLabel(kind)] ??= []).add(m);
       }
     }
-    // TMDB's and the addons' in turn, best matches of each first: a row shows twenty, and
-    // what the addons found mustn't all fall past the end of TMDB's
+    // TMDB's and the addons' in turn: a row shows twenty, and the addons' results mustn't all fall
+    // past the end of TMDB's
     List<Media> turns(List<Media> a, List<Media> b) => [
       for (var i = 0; i < a.length || i < b.length; i++) ...[if (i < a.length) a[i], if (i < b.length) b[i]],
     ];
@@ -1213,7 +1135,6 @@ class _ResultsState extends State<_Results> {
     );
   }
 
-  /// Most popular title among the closest matches (to [query]) from both catalogues.
   Media? _topResult(String query, List<Media> movies, List<Media> shows, [List<Media> others = const []]) {
     final q = query.toLowerCase();
     final pool = [...movies.take(6), ...shows.take(6), ...others.take(6)].where((m) => m.backdropPath != null).toList();
@@ -1234,7 +1155,6 @@ class _ResultsState extends State<_Results> {
     final phone = ff == FormFactor.phone;
     final inset = Layout.inset(context);
     final right = phone ? 16.0 : 40.0;
-    // (the TV look: TV M3's cards, their titles under them)
     final tv = tvLook;
     final posterW = tv ? 124.0 : switch (ff) {
       FormFactor.phone => 112.0,
@@ -1246,7 +1166,6 @@ class _ResultsState extends State<_Results> {
       future: _all,
       builder: (context, snap) {
         if (snap.hasError) {
-          // (with no network at all it says so: nothing VyseTV changes would help)
           return ValueListenableBuilder<bool>(
             valueListenable: TmdbReach.offline,
             builder: (context, offline, _) => _Empty(
@@ -1259,7 +1178,6 @@ class _ResultsState extends State<_Results> {
         }
         if (!snap.hasData) return _ResultsSkeleton(posterW: posterW);
 
-        // TMDB off, and none of your addons takes a search
         if (!Addons.tmdbOn && !MetaAddons.searchable) {
           return const _Empty(
             icon: Icons.extension_outlined,
@@ -1282,7 +1200,6 @@ class _ResultsState extends State<_Results> {
           );
         }
 
-        // (results for a better spelling: the top result is the one closest to that)
         final q = found.query;
         final top = _topResult(q, movies, shows, [for (final o in others) ...o.$2]);
         List<Media> withPosters(List<Media> l) => l.where((m) => m.posterPath != null && m != top).toList();
@@ -1290,8 +1207,6 @@ class _ResultsState extends State<_Results> {
         final better = _better;
 
         return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          // a misspelling: the better spelling's results, and a way back to what was typed; or
-          // what was typed found a few little-known titles: the better spelling, offered
           if (typed != null)
             _SpellingNote.showing(better: found.named, typed: typed, onTyped: () => widget.onExact(typed))
           else if (better != null)
@@ -1331,7 +1246,6 @@ class _ResultsState extends State<_Results> {
               itemHeight: posterW * 1.5 + (tv ? TvCard.textHeight(context) : 38),
               itemBuilder: (_, m, _) => _TitledPoster(media: m, heroTag: 'search/shows/${m.key}'),
             ),
-          // what your addons found that is neither a film nor a show: anime, channels…
           for (final (kind, list) in others)
             if (withPosters(list).isNotEmpty)
               Shelf<Media>(
@@ -1367,24 +1281,16 @@ class _ResultsState extends State<_Results> {
   }
 }
 
-/// Over the results of a misspelt search, as Google has it: "Showing results for Interstellar /
-/// Search instead for intersteller" (what was typed found nothing), or "Did you mean
-/// Interstellar?" (it found a few little-known titles). What can be pressed is a link, a stop of
-/// its own for a D-pad: Down from the search box lands on it, Down again on the top result.
 class _SpellingNote extends StatelessWidget {
   const _SpellingNote.showing({required this.better, required String this.typed, required VoidCallback this.onTyped}) : onBetter = null;
   const _SpellingNote.didYouMean({required this.better, required VoidCallback this.onBetter}) : typed = null, onTyped = null;
 
-  /// The better spelling.
   final String better;
 
-  /// What was typed, when the results are the better spelling's.
   final String? typed;
 
-  /// Back to what was typed ("Search instead for").
   final VoidCallback? onTyped;
 
-  /// Search for the better spelling ("Did you mean").
   final VoidCallback? onBetter;
 
   @override
@@ -1426,8 +1332,6 @@ class _SpellingNote extends StatelessWidget {
   }
 }
 
-/// A word to press inside a line of text: in the accent colour, underlined under the mouse or
-/// a D-pad's focus (whose ring goes round it, a little outside the letters).
 class _Link extends StatelessWidget {
   const _Link({required this.label, required this.size, required this.onTap, this.bold = false});
   final String label;
@@ -1461,7 +1365,6 @@ class _Link extends StatelessWidget {
   );
 }
 
-/// Spotlight card for the best match: backdrop, poster, meta, overview and actions.
 class _TopResult extends StatelessWidget {
   const _TopResult({required this.media});
   final Media media;
@@ -1572,9 +1475,8 @@ class _TopResult extends StatelessWidget {
                       ),
                     ],
                     SizedBox(height: tvLook ? 16 : 14),
-                    // one row to a D-pad, entered on Play: Down from the search box lands there
-                    // whichever button happens to sit under the middle of the box
-                    // (they wrap on a narrow phone rather than run off the card)
+                    // one row to a D-pad, entered on Play; otherwise Down from the search box lands on whichever
+                    // button happens to sit under the middle of the box
                     DpadRail(child: Wrap(spacing: tvLook ? 12 : 8, runSpacing: 8, children: [
                       _MiniPill(
                         icon: Icons.play_arrow_rounded,
@@ -1618,10 +1520,8 @@ class _MiniPill extends StatelessWidget {
   final VoidCallback onTap;
   final bool primary;
 
-  /// Where a D-pad enters the row of buttons.
   final bool railEntry;
 
-  // VyseTV's own look (Settings > Appearance > Style); Material 3's, or the TV look's, in _m3
   @override
   Widget build(BuildContext context) => classicLook ? _vyse(context) : _m3(context);
 
@@ -1659,7 +1559,6 @@ class _MiniPill extends StatelessWidget {
       );
 }
 
-/// Poster with its title and year underneath (search results need the names visible).
 class _TitledPoster extends StatelessWidget {
   const _TitledPoster({required this.media, required this.heroTag});
   final Media media;
@@ -1667,7 +1566,6 @@ class _TitledPoster extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => tvLook
-      // (the TV look: the card's own title, under it)
       ? PosterCard(media: media, heroTag: heroTag)
       : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Expanded(child: PosterCard(media: media, heroTag: heroTag)),
@@ -1694,12 +1592,10 @@ class _PersonTile extends StatelessWidget {
 
   String get _tag => 'search/person/${person.id}';
 
-  // VyseTV's own look (Settings > Appearance > Style); Material 3's, or the TV look's, in _m3
   @override
   Widget build(BuildContext context) => classicLook ? _vyse(context) : _m3(context);
 
   Widget _m3(BuildContext context) => tvLook
-      // (the TV look: TV M3's card, as for a title's cast)
       ? TvCard(
           onTap: () => openPerson(context, id: person.id, name: person.name, profilePath: person.profilePath, heroTag: _tag),
           aspectRatio: 2 / 3,

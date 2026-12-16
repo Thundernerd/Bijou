@@ -1,8 +1,3 @@
-// Media3 handover to mpv must not skip to another addon stream.
-//
-// As the engine tests are: on a PC, with the bed standing in for the Media3 plugin
-// (Bed.exoCalls for what the app asks of it, Bed.exoEvent and Bed.exoProperty for what it tells
-// the app), and two made-up addon streams in place of the real ones.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/core/platform/platform_detector.dart';
@@ -23,7 +18,6 @@ void main() {
     PlayerEngine.debugOffered = true;
     Player.debugExoOnAnyPlatform = true;
     AppSettings.playerEngine.set('');
-    // Two sources with a link each, in this order. Both links answer when they are checked.
     Bed.streams = [
       FoundStream(url: 'http://files.test/first.mkv', type: 'mkv'),
       FoundStream(url: 'http://files.test/second.mkv', type: 'mkv'),
@@ -40,15 +34,12 @@ void main() {
   });
   final tv = OnScreens([Screens.tv]);
 
-  /// The links the player was asked to open, oldest first.
   List<String> opened() => [
     for (final c in Bed.exoCalls)
       if (c.startsWith('open ')) RegExp(r'files\.test/(\w+)\.mkv').firstMatch(c)?[1] ?? c,
   ];
 
-  // The start-up watch gives a link picked for you 25 seconds to get going, then tries the next.
-  // Its clock ran on from when Media3 opened the link, through the hand-over: on a host that is
-  // slow to answer, mpv had a few seconds left, and the link was dropped while mpv was opening it.
+  // The 25 s start-up clock used to keep running through the Media3-to-mpv hand-over.
   testWidgets('Media3 hands a film to mpv 20 seconds in: mpv gets its own 25 seconds, and the note says what Media3 could not play', (t) async {
     Bed.exoCalls.clear();
     await Bed.openPlayer(t);
@@ -76,14 +67,13 @@ void main() {
     await Bed.exoEvent(t, 'backend-switched', {'kind': 'stream', 'reason': 'Source error'});
     expect(find.text('The stream stalled on Media3 · trying mpv'), findsOneWidget);
     await t.pump(const Duration(seconds: 12));
-    await Bed.exoProperty(t, 'duration', 7260.0); // mpv read the file: it has a length
+    await Bed.exoProperty(t, 'duration', 7260.0);
     await t.pump(const Duration(seconds: 40));
     await Bed.settle(t, rounds: 2);
     expect(opened(), ['first']);
     await Bed.closePlayer(t);
   }, variant: tv);
 
-  // Nothing changed for a link that just never starts: 25 seconds, then the next.
   testWidgets('a link that never gets going on Media3 is still moved on from after 25 seconds', (t) async {
     Bed.exoCalls.clear();
     await Bed.openPlayer(t);
@@ -108,12 +98,10 @@ void main() {
     expect(note('stuck', 'Playback stalled while buffering for 12000ms'), 'Media3 got stuck · using mpv');
     expect(note('error'), "Media3 can't play this one · using mpv");
     expect(PlayerEngine.handOverNote(null), "Media3 can't play this one · using mpv", reason: 'an older plugin says nothing more');
-    // a codec with no plain name is not shown as its technical one
     expect(note('audio', 'Audio track present but no decoder available (audio/x-unknown)'), "Media3 can't play this sound · using mpv");
   });
-  // A tester (2026-11-19): a 4K film lagged "massively" on "media3". The report card said it was
-  // mpv, after a hand-over, decoding in software: the plugin replays the mpv properties the app
-  // queued on the mpv it hands a video to, and hardware decoding was never among them.
+  // The plugin replays only the mpv properties the app queued, so hardware decoding must be among
+  // them.
   testWidgets('the mpv that Media3 hands a video to is asked to decode in hardware, from the start', (t) async {
     Bed.exoCalls.clear();
     await Bed.openPlayer(t);

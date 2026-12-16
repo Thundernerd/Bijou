@@ -1,8 +1,3 @@
-// The Samsung TV player's Dart side (lib/mpv/player/platform/player_tizen.dart), with this test
-// playing the TV: a stand-in for Samsung's plugin answers the player's calls and sends the
-// events the TV's player sends, as Samsung's plugin hands them to Dart.
-//
-// What this proves is the logic on this side of Samsung's plugin. It says nothing about a TV.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -23,7 +18,6 @@ import 'package:vyse_tv/mpv/models.dart' as m;
 import 'package:vyse_tv/mpv/player/platform/player_tizen.dart';
 import 'package:vyse_tv/mpv/player/player.dart';
 
-/// Samsung's plugin, as far as the player uses it: what it was asked, and its answers.
 class _Tv extends VideoPlayerPlatform {
   final calls = <String>[];
   final sources = <DataSource>[];
@@ -32,8 +26,6 @@ class _Tv extends VideoPlayerPlatform {
   final modes = <DisplayMode>[];
   final speeds = <double>[];
   int _next = 0;
-  // Where the TV's film is: [position] when last set, and on from there while it plays (null:
-  // the TV says nothing, and the player's own clock is all there is).
   int? position;
   Stopwatch? _running;
 
@@ -143,13 +135,11 @@ class _Tv extends VideoPlayerPlatform {
   Future<void> restore(int playerId, {DataSource? dataSource, int resumeTime = -1}) async => calls.add('restore $playerId');
 }
 
-/// The TV converter (core/platform/tv_converter.dart), as far as the player uses it: what it
-/// was asked, and its answers.
 class _Converter extends TvConverter {
   final calls = <String>[];
   final plans = <Map<String, Object?>>[];
   final closed = <String>[];
-  final asked = <(int, int)>[]; // (track, from ms)
+  final asked = <(int, int)>[];
   Map<String, Object?> answer = _filmProbe;
   Object? probeFails;
   Object? openFails;
@@ -196,8 +186,6 @@ class _Converter extends TvConverter {
   Future<List<String>> log() async => const ['index: 812 keyframes (usable)'];
 }
 
-/// A torrent's 4K film as the converter's probe describes it: Dolby Vision 7, TrueHD 7.1 and
-/// Dolby Digital, a SubRip track and two Blu-ray picture tracks.
 const _filmProbe = <String, Object?>{
   'ok': true,
   'format': 'matroska,webm',
@@ -339,11 +327,9 @@ void main() {
     expect(player.state.duration, const Duration(minutes: 90));
     expect(player.state.seekable, isTrue);
     expect(player.state.tracks.audio.map((a) => '${a.id} ${a.language} ${a.codec} ${a.channels}'), ['1 eng eac3 6', '2 fra ac3 2']);
-    // (the TV said the French one is on)
     expect(player.state.track.audio?.id, '2');
     expect(player.state.tracks.subtitle.map((s) => '${s.id} ${s.language} ${s.codec}'), ['tv:0 eng subrip', 'tv:1 fra hdmv_pgs_subtitle']);
     expect(player.currentVideoSize, (3840, 2160));
-    // the start is a seek before the first play
     expect(tv.calls.where((c) => c.startsWith('seek') || c.startsWith('play')), ['seek 0 720000', 'play 0']);
 
     await say(t, _playing(true));
@@ -406,24 +392,20 @@ void main() {
 
     await say(t, _line([r'<i>Hello</i>', r'{\an8}there\Nfriend'], 2000));
     expect(player.currentSubText, 'Hello\nthere\nfriend');
-    // the TV says for how long: taken down by the app's clock
     await t.pump(const Duration(milliseconds: 2100));
     expect(player.currentSubText, '');
 
-    // later by a second (the sync panel): shown a second after the TV hands it over
     await player.setProperty('sub-delay', '1.0');
     await say(t, _line(['Later'], 2000));
     expect(player.currentSubText, '');
     await t.pump(const Duration(milliseconds: 1100));
     expect(player.currentSubText, 'Later');
 
-    // hidden and shown again
     await player.setProperty('sub-visibility', 'no');
     expect(player.currentSubText, '');
     await player.setProperty('sub-visibility', 'yes');
     expect(player.currentSubText, 'Later');
 
-    // off
     await player.selectSubtitleTrack(m.SubtitleTrack.off);
     await t.pump();
     expect(player.currentSubText, '');
@@ -466,15 +448,12 @@ void main() {
     tv.moveTo(10200);
     await t.pump(const Duration(milliseconds: 600));
     expect(player.currentSubText, 'First');
-    // the TV's position moves on as it plays, and the line comes down on time
     await t.pump(const Duration(milliseconds: 1900));
     expect(player.currentSubText, '');
     tv.moveTo(13500);
     await t.pump(const Duration(milliseconds: 600));
     expect(player.currentSubText, 'Second');
 
-    // paused, the clock stands still and so does the line (the TV's position too: the clock
-    // follows it)
     await tv.pause(0);
     await say(t, _playing(false));
     await t.pump(const Duration(seconds: 5));
@@ -519,7 +498,6 @@ void main() {
     final player = await opened(t);
     final errors = <m.PlayerError>[];
     player.streams.error.listen(errors.add);
-    // (before the video was ready, the streaming player gives way to the basic one first)
     tv.events[0]!.addError(PlatformException(code: 'PlusPlayer error', message: 'Error: Not supported file'));
     for (var i = 0; i < 6; i++) {
       await t.pump();
@@ -541,7 +519,6 @@ void main() {
     const typefind = '{"detail_info":"gstbasesrc.c(3248): gst_base_src_loop (): /GstPlayBin3:playbin/GstHLSDemux:hlsdemux0: '
         'streaming stopped, reason not-negotiated (-4)"}';
     expect(PlayerTizen.errorNote(typefind), "The TV can't read this stream (streaming stopped, reason not-negotiated (-4), in GstHLSDemux)");
-    // (cut short, as it can reach the app)
     expect(PlayerTizen.gstreamerLine('{"detail_info":"x.c(1): f (): /GstFoo:foo:\\nstreaming stopped, reason not-linked (-1)'),
         'streaming stopped, reason not-linked (-1), in GstFoo');
     expect(PlayerTizen.gstreamerLine('Not supported media format'), isNull);
@@ -602,7 +579,7 @@ void main() {
     player.streams.log.listen(logs.add);
     await t.pump(const Duration(seconds: 3));
     for (var round = 1; round <= 2; round++) {
-      tv.position = null; // (it says no position: neither playing nor paused)
+      tv.position = null;
       tv.events[round - 1]!.addError(PlatformException(code: 'PlusPlayer error', message: 'Error: Not supported media format'));
       for (var i = 0; i < 4; i++) {
         await t.pump(const Duration(seconds: 1));
@@ -637,7 +614,6 @@ void main() {
     expect(PlayerTizen.soundInstead(tracks, 1), 3, reason: "'en' is 'eng'; French is not put on in its place");
     expect(PlayerTizen.soundInstead([a(1, 'audio/x-dts', 'eng'), a(2, 'audio/x-ac3', 'fra')], 1), isNull);
     expect(PlayerTizen.soundInstead([a(1, 'audio/x-dts', 'und'), a(2, 'audio/x-ac3', 'fra')], 1), 1, reason: 'no language said: any it plays');
-    // (a track the TV does not list, its language unknown: the first it lists that it plays)
     expect(PlayerTizen.soundInstead([a(2, 'audio/x-dts', 'eng'), a(3, 'audio/x-aac', 'eng')], 9), 1);
   });
 
@@ -652,7 +628,6 @@ void main() {
     final player = await opened(t);
     final logs = <m.PlayerLog>[];
     player.streams.log.listen(logs.add);
-    // (said while it prepares: the switch waits until it plays)
     tv.events[0]!.addError(PlatformException(code: 'PlusPlayer error', message: 'Error: Not supported audio codec but video can be played'));
     await t.pump();
     await say(t, _loaded());
@@ -753,7 +728,6 @@ void main() {
     expect(tv.modes.last, DisplayMode.dstRoi);
     expect(tv.geometries.last[3], h);
 
-    // a TV that will not crop: the whole picture
     tv.crops = false;
     await player.setBoxFitMode(1);
     expect(tv.modes.last, DisplayMode.croppedFull);
@@ -912,7 +886,7 @@ void main() {
         'audio_mode': 'ac3',
         'audio_channels': 6,
         'strip_dovi': true,
-        'subtitles': [3, 4], // every track of lines, and the pictures in your language
+        'subtitles': [3, 4],
         'segment': 2.0,
         'timeout_ms': 90000,
         'name': 'Film.2160p.mkv',
@@ -924,11 +898,9 @@ void main() {
         'vyseBufferConfig': {'buffering_timeout_in_sec_for_play': 90},
       });
       expect(player.converting, isTrue);
-      // (the source answered: its length is known before the TV has it)
       expect(player.state.duration, const Duration(minutes: 90));
       await say(t, _loaded());
       expect(tv.calls, containsAllInOrder(['seek 0 180000', 'play 0']), reason: 'where it was asked to start');
-      // the film's own tracks, not the one sound the TV was given
       expect(player.state.tracks.audio.map((a) => '${a.id} ${a.language} ${a.codec}'), ['1 eng truehd', '2 fre ac3']);
       expect(player.state.track.audio?.id, '1');
       expect(player.state.tracks.subtitle.map((s) => s.id), ['conv:3', 'conv:4', 'conv:5']);
@@ -992,7 +964,6 @@ void main() {
       player.streams.log.listen(logs.add);
       tv.events[0]!.addError(PlatformException(code: 'PrepareFailed', message: "The TV's player could not prepare the video."));
       await settle(t);
-      // the basic player, with the same converted film (not made again)
       expect(tv.sources[1].uri, 'http://127.0.0.1:5555/k/f1/index.m3u8');
       expect(tv.sources[1].playerOptions?['vyseBasicPlayer'], isTrue);
       expect(conv.plans, hasLength(1));
@@ -1048,7 +1019,6 @@ void main() {
       await t.pump(const Duration(milliseconds: 2100));
       await settle(t, 4);
       expect(player.currentSubText, '');
-      // off: no more asking
       await player.selectSubtitleTrack(m.SubtitleTrack.off);
       final n = conv.asked.length;
       await t.pump(const Duration(seconds: 3));
@@ -1075,7 +1045,6 @@ void main() {
       await t.pump(const Duration(milliseconds: 2000));
       await settle(t, 4);
       expect(player.currentSubPicture, isNull);
-      // the French pictures are not read: the film is made again with them, where it is
       await player.selectSubtitleTrack(player.state.tracks.subtitle[2]);
       await settle(t);
       expect(conv.plans.last['subtitles'], [3, 4, 5]);

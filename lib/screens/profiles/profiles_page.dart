@@ -13,11 +13,6 @@ import '../shell/floating.dart' show FloatingLayer;
 import '../shell/shell.dart' show AppShell;
 import 'profile_switch.dart';
 
-/// "Who's watching?": the profiles, up to five, as a row of pictures. OK on one watches as it:
-/// another profile than the one in use is put in place while the app runs, and Home opens for
-/// it. Manage profiles (or holding OK on one) names them, colours them and removes them.
-///
-/// [atStart]: shown as VyseTV opens; picking the profile in use (or Back) goes on to [then].
 class WhoIsWatchingPage extends StatefulWidget {
   const WhoIsWatchingPage({super.key, this.atStart = false, this.then});
   final bool atStart;
@@ -30,7 +25,6 @@ class WhoIsWatchingPage extends StatefulWidget {
 class _WhoIsWatchingPageState extends State<WhoIsWatchingPage> {
   bool _manage = false;
 
-  /// The profile being put in place, while it is.
   String? _switching;
   final _first = FocusNode(debugLabel: "Who's watching: the profile in use");
 
@@ -46,12 +40,10 @@ class _WhoIsWatchingPageState extends State<WhoIsWatchingPage> {
     super.dispose();
   }
 
-  /// With a D-pad, the ring starts on the profile in use.
   void _focusFirst() => WidgetsBinding.instance.addPostFrameCallback((_) {
     if (mounted && InputModeTracker.currentMode == InputMode.keyboard && _first.canRequestFocus) _first.requestFocus();
   });
 
-  /// The profiles to show: before a second one is made, just "you".
   List<Profile> get _profiles {
     final l = Profiles.list.value;
     if (l.isNotEmpty) return l;
@@ -69,7 +61,6 @@ class _WhoIsWatchingPageState extends State<WhoIsWatchingPage> {
     transitionsBuilder: (_, a, _, child) => FadeTransition(opacity: CurvedAnimation(parent: a, curve: Curves.easeOutCubic), child: child),
   );
 
-  /// On as the profile in use: back where you were (from Settings), or the app (as it opens).
   void _goOn() {
     final next = widget.then;
     if (next == null) {
@@ -79,7 +70,6 @@ class _WhoIsWatchingPageState extends State<WhoIsWatchingPage> {
     Navigator.of(context).pushReplacement(_fade(next()));
   }
 
-  /// Home, built afresh for the profile now in place.
   void _home() {
     Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(_fade(const AppShell()), (_) => false);
     // (the floating player's layer goes with the old pages; the new ones put it back)
@@ -122,14 +112,13 @@ class _WhoIsWatchingPageState extends State<WhoIsWatchingPage> {
 
   Future<void> _edit(Profile p) async {
     if (_switching != null) return;
-    if (p.id.isEmpty) return _add(); // ("you", before there are profiles: make the first)
+    if (p.id.isEmpty) return _add();
     final did = await showDialog<String>(context: context, useRootNavigator: true, builder: (_) => _ProfileDialog(profile: p, youName: _youName));
     if (!mounted) return;
     if (did == 'remove') await _remove(p);
     if (mounted) setState(() {});
   }
 
-  /// Removes [p] (asked first, in its box). The one in use: another is put in place first.
   Future<void> _remove(Profile p) async {
     if (p.id != Profiles.active.value) {
       await Profiles.remove(p.id);
@@ -144,7 +133,7 @@ class _WhoIsWatchingPageState extends State<WhoIsWatchingPage> {
       _switching = null;
       _manage = false;
     });
-    if (widget.then == null) _home(); // (from Settings: Home for the profile now in use)
+    if (widget.then == null) _home();
   }
 
   @override
@@ -153,7 +142,6 @@ class _WhoIsWatchingPageState extends State<WhoIsWatchingPage> {
     final tv = tvLook;
     final size = phone ? 96.0 : (tv ? 140.0 : 128.0);
     return CallbackShortcuts(
-      // Back: out of Manage profiles first; as VyseTV opens, on as the profile in use
       bindings: backBindings(() {
         if (_switching != null) return;
         if (_manage) {
@@ -162,14 +150,12 @@ class _WhoIsWatchingPageState extends State<WhoIsWatchingPage> {
           _goOn();
         }
       }),
-      // (a Material, not a plain colour: it opens over the whole app, where nothing above it
-      // gives the text its style)
+      // a Material, not a plain colour: it opens over the whole app, where nothing above gives the text its style
       child: Material(
         color: VyseColors.bg,
         child: Stack(
           fit: StackFit.expand,
           children: [
-            // a soft light from above, in the theme's colour
             DecoratedBox(
               decoration: BoxDecoration(
                 gradient: RadialGradient(
@@ -264,7 +250,6 @@ class _WhoIsWatchingPageState extends State<WhoIsWatchingPage> {
                 },
               ),
             ),
-            // putting a profile in place: a moment with its name, over everything
             IgnorePointer(
               ignoring: _switching == null,
               child: AnimatedOpacity(
@@ -292,7 +277,6 @@ class _WhoIsWatchingPageState extends State<WhoIsWatchingPage> {
   }
 }
 
-/// One profile's picture and name (or Add profile).
 class _Tile extends StatelessWidget {
   const _Tile({
     required this.name,
@@ -314,7 +298,6 @@ class _Tile extends StatelessWidget {
   final FocusNode? focusNode;
   final VoidCallback onTap;
 
-  /// Holding OK (a long press): change it.
   final VoidCallback? onHold;
 
   @override
@@ -340,7 +323,7 @@ class _Tile extends StatelessWidget {
                 duration: const Duration(milliseconds: 180),
                 width: size,
                 height: size,
-                // (the ring round it is the app's own focus ring; no shadow: a TV draws no blurs)
+                // no shadow: a TV draws no blurs
                 decoration: BoxDecoration(
                   color: add ? VyseColors.ink.withValues(alpha: hovered ? .12 : .05) : null,
                   borderRadius: radius,
@@ -353,7 +336,6 @@ class _Tile extends StatelessWidget {
                 child: add
                     ? Icon(Icons.add_rounded, size: size * .4, color: hovered ? VyseColors.text : VyseColors.textDim)
                     : Stack(fit: StackFit.expand, alignment: Alignment.center, children: [
-                        // (in Manage profiles the pencil takes the letter's place)
                         if (!editing) Center(child: Text(
                           name.characters.first.toUpperCase(),
                           style: TextStyle(
@@ -401,9 +383,6 @@ class _Tile extends StatelessWidget {
   }
 }
 
-/// Make a profile, or change one ([profile]): its name and colour; a new one can start with the
-/// settings and addons of the profile in use. Pops 'saved', or 'remove' once removing it was
-/// agreed to (the page does it).
 class _ProfileDialog extends StatefulWidget {
   const _ProfileDialog({this.profile, required this.youName});
   final Profile? profile;
@@ -529,7 +508,6 @@ class _ProfileDialogState extends State<_ProfileDialog> {
   }
 }
 
-/// A dialog in the app's look, its buttons in a row a remote moves along.
 class _Box extends StatelessWidget {
   const _Box({required this.title, required this.body, required this.actions});
   final String title;
@@ -546,7 +524,6 @@ class _Box extends StatelessWidget {
   );
 }
 
-/// Opens Who's watching? over the app (Settings > Account > Profiles).
 Future<void> openProfiles(BuildContext context) => Navigator.of(context, rootNavigator: true).push(PageRouteBuilder(
   transitionDuration: const Duration(milliseconds: 320),
   reverseTransitionDuration: const Duration(milliseconds: 220),

@@ -1,11 +1,7 @@
 import '../player_native.dart';
 import '../video_rect_support.dart';
 
-/// VyseTV addition: upstream's iOS/macOS mpv backend, plus [VideoRectSupport].
-///
-/// Upstream's Apple video layer always fills the window; VyseTV also shows video
-/// inside a tile (the minimized player), so the layer follows the [Video] widget's bounds
-/// (`setVideoRect` / `vyseSetVideoRect` in Runner/MpvPlayer, marked "VyseTV").
+/// Upstream only plays full screen; VyseTV also shows video in a tile, so the layer follows the [Video] bounds.
 class PlayerAppleMpv extends PlayerNative with VideoRectSupport {
   PlayerAppleMpv();
 }

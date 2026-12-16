@@ -1,5 +1,3 @@
-// T5 for the kit: the ring itself, drawn on the kinds of control the app has, saved as a
-// picture to look at (docs/dpad/pictures/phase1). It checks nothing but that it renders.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/core/theme.dart';
@@ -82,7 +80,6 @@ void main() {
         ),
       ),
     ));
-    // one row per focused control, so every look is in one picture
     for (var i = 0; i < 5; i++) {
       await t.pumpWidget(RepaintBoundary(
         key: Bed.frame,

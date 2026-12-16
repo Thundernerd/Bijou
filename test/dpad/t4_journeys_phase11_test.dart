@@ -1,6 +1,3 @@
-// T4 for phase 11: the app on a TV (Android TV, Google TV), told apart by its system features.
-// The bed is told it is one (TvDetectionService's force-TV switch): what changes there is that
-// the app opens in D-pad mode, and that the on-screen keyboard comes up only when asked for.
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -68,7 +65,6 @@ void main() {
     expect(volumes.last, contains('value: 100'), reason: 'full volume');
     String subs() => [for (final c in Bed.videoCalls) if (c.contains('sub-pos')) c].join(' | ');
     final before = subs();
-    // the controls hide by themselves, then OK brings them back
     await t.pump(const Duration(seconds: 5));
     await Bed.settle(t, rounds: 2);
     await Bed.ok(t);
@@ -101,7 +97,7 @@ void main() {
     await Bed.openSection(t, 'search');
     await Bed.settle(t, rounds: 4);
     expect(find.byType(SearchPage), findsOneWidget);
-    if (_typing()) await Bed.down(t); // (off the box, if the page opened in it)
+    if (_typing()) await Bed.down(t);
     expect(_typing(), isFalse);
     for (var i = 0; i < 4 && !_typing(); i++) {
       await Bed.up(t);

@@ -13,19 +13,7 @@ import androidx.media3.extractor.ts.LatmReader
 import androidx.media3.extractor.ts.TsPayloadReader
 import java.io.EOFException
 
-/**
- * TrackOutput wrapper that unwraps LOAS/LATM-framed AAC (MKV A_MS/ACM with
- * WAVEFORMATEX tag 0x1602) into raw AAC access units MediaCodec can decode.
- *
- * Each MKV block payload is one or more complete LOAS AudioSyncStream frames.
- * Blocks are buffered between sampleData() and sampleMetadata(), then fed to
- * media3's LatmReader, which parses the StreamMuxConfig (emitting a proper AAC
- * Format with AudioSpecificConfig) and outputs byte-aligned raw AAC samples.
- *
- * The parent extractor's audio/x-unknown Format is swallowed; its track-selection
- * metadata (id, label, language, selection flags) is merged onto the Format
- * LatmReader derives from the stream.
- */
+/** Unwraps LOAS/LATM AAC (MKV A_MS/ACM, WAVEFORMATEX 0x1602) via media3's LatmReader. */
 class LatmTrackOutput(
   private val delegate: TrackOutput,
   private val trackId: Int
@@ -41,13 +29,11 @@ class LatmTrackOutput(
   private var originalFormat: Format? = null
   private val parsable = ParsableByteArray()
 
-  // Reusable block buffer — grown as needed, never shrunk
   private var buf = ByteArray(INITIAL_BUFFER_SIZE)
   private var bufLen = 0
   private var readBuf = ByteArray(INITIAL_BUFFER_SIZE)
   private var errorCount = 0
 
-  /** Forwards LatmReader's decoded Format merged with the original track metadata. */
   private val mergeProxy = object : TrackOutput {
     override fun format(format: Format) {
       val original = originalFormat
@@ -84,8 +70,6 @@ class LatmTrackOutput(
         it.createTracks(readerExtractorOutput, TsPayloadReader.TrackIdGenerator(trackId, 1))
       }
     }
-    // Swallow the parent's audio/x-unknown Format; LatmReader emits the real
-    // AAC Format (with AudioSpecificConfig) from the first StreamMuxConfig.
   }
 
   override fun sampleData(
@@ -114,8 +98,7 @@ class LatmTrackOutput(
     offset: Int,
     cryptoData: TrackOutput.CryptoData?
   ) {
-    // offset counts down to 0 across a laced BlockGroup; the buffer holds the
-    // whole block's data, so slice this sample out and clear at the last one.
+    // offset counts down to 0 across a laced BlockGroup; the buffer holds the whole block.
     val start = bufLen - offset - size
     val reader = latmReader
     if (reader == null || start < 0) {
@@ -134,12 +117,11 @@ class LatmTrackOutput(
       if (errorCount++ < MAX_LOGGED_ERRORS) {
         Log.e(TAG, "LATM parse failed (${size}B), dropping sample", e)
       }
-      reader.seek() // resync on the next LOAS syncword
+      reader.seek()
     }
     if (offset == 0) bufLen = 0
   }
 
-  /** Drops buffered MKV data while retaining the LATM StreamMuxConfig. */
   fun reset() {
     bufLen = 0
   }

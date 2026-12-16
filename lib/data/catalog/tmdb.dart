@@ -46,28 +46,20 @@ class Media {
   final double popularity;
   final int voteCount;
 
-  /// Release / first-air date as TMDB sends it (yyyy-mm-dd), for sorting merged lists.
   final String date;
 
-  /// An anime from AniList, not a TMDB title: its pages, player and episodes are the anime ones,
-  /// and [posterPath] / [backdropPath] are full image addresses.
+  /// From AniList, not TMDB: [posterPath] / [backdropPath] are full image addresses.
   final bool anime;
 
-  /// A title from a Stremio metadata addon: the id the addons know it by (`tt0944947`,
-  /// `kitsu:7442`). Its details, episodes and sources come from the addons, [posterPath] and
-  /// [backdropPath] are full image addresses, and [id] is TMDB's only once the title has been
-  /// matched to TMDB ([tmdbKnown]); until then it is a negative number of its own.
+  /// [id] is TMDB's only once matched ([tmdbKnown]); until then it is a negative number of its own.
   final String? addonId;
 
-  /// What the addons call its kind (movie, series, channel, tv…): what they are asked for it as.
   final String? addonType;
 
   bool get isAddon => addonId != null;
 
-  /// Whether [id] is TMDB's (always, for a TMDB title; an addon title once it has been matched).
   bool get tmdbKnown => !isAddon || id > 0;
 
-  /// The same title under TMDB's id [tmdbId] (an addon title matched to TMDB): its key stays.
   Media withTmdb(int tmdbId) => Media(
     id: tmdbId,
     title: title,
@@ -86,7 +78,6 @@ class Media {
     addonType: addonType,
   );
 
-  /// The number an addon title goes by until it is matched to TMDB: its own, never a real id.
   static int addonNumber(String addonId) {
     var h = 0x811c9dc5;
     for (final c in addonId.codeUnits) {
@@ -95,8 +86,6 @@ class Media {
     return -(h == 0 ? 1 : h);
   }
 
-  /// What the hand-written copies of a title (My List, progress) add for an addon
-  /// title, so it comes back as one ([Media.fromJson] reads them).
   Map<String, dynamic> get addonFields => {'sid': ?addonId, 'stype': ?addonType};
 
   factory Media.fromJson(Map<String, dynamic> j, {bool? tv}) {
@@ -123,8 +112,6 @@ class Media {
 
   String get kind => anime ? 'Anime' : (isAddon ? addonKind(addonType, isTv: isTv) : (isTv ? 'Series' : 'Movie'));
 
-  /// Stable identity across rows, lists and TMDB URLs, e.g. `tv/1399` (an addon title:
-  /// `meta/tt0944947`, whichever addon it came from).
   String get key => anime ? 'anime/$id' : (isAddon ? 'meta/$addonId' : '${isTv ? 'tv' : 'movie'}/$id');
   String get tmdbUrl => anime
       ? 'https://anilist.co/anime/$id'
@@ -136,7 +123,6 @@ class Media {
   static String? _image(String? path, String size) => path == null ? null : (path.startsWith('http') ? path : '$_imageBase/$size$path');
 }
 
-/// What a kind of addon title is called (Movie, Series, Anime, Channel, TV…).
 String addonKind(String? type, {bool isTv = false}) => switch (type) {
   'movie' => 'Movie',
   'series' => 'Series',
@@ -147,7 +133,6 @@ String addonKind(String? type, {bool isTv = false}) => switch (type) {
   final t => '${t[0].toUpperCase()}${t.substring(1)}',
 };
 
-/// "S2:E5", or "E5" for anime (numbered straight through, season 0).
 String episodeLabel(int? season, int episode, {String gap = ':'}) =>
     season == null || season == 0 ? 'E$episode' : 'S$season${gap}E$episode';
 
@@ -167,14 +152,12 @@ class TmdbException implements Exception {
 }
 
 class Tmdb {
-  // (asked with your own TMDB key when you added one, VyseTV's otherwise: tmdb_key.dart)
   static Future<Map<String, dynamic>> _get(String path, [Map<String, String> query = const {}]) async {
     final res = await TmdbKey.get(path, query: {'language': 'en-US', ...query});
     if (res.statusCode != 200) {
       throw TmdbException('TMDB returned ${res.statusCode} for $path');
     }
-    // (from the bytes, and a big answer on another isolate: a title's page with its credits,
-    // videos and recommendations is a few hundred KB, read during the page's own transition)
+    // decoded off-isolate when big: a title page is a few hundred KB, read during the page transition
     return await decodeJsonBytes(res.bodyBytes) as Map<String, dynamic>;
   }
 
@@ -201,7 +184,6 @@ class Tmdb {
     return (json['results'] as List).cast<Map<String, dynamic>>().map(Person.fromJson).toList();
   }
 
-  /// Raw JSON for endpoints that need paging metadata (e.g. /discover).
   static Future<Map<String, dynamic>> get(String path, [Map<String, String> query = const {}]) => _get(path, query);
 
   static Future<List<Media>> list(String path, {Map<String, String> query = const {}, bool? tv}) async {
@@ -224,7 +206,6 @@ class Tmdb {
     return MediaDetails.fromJson(m, json);
   }
 
-  /// The title's logo artwork (English or language-neutral), if TMDB has one.
   static Future<String?> logo(Media m) async {
     if (m.anime) return null;
     final json = await _get('/${m.isTv ? 'tv' : 'movie'}/${m.id}/images', {'include_image_language': 'en,null'});
@@ -234,7 +215,6 @@ class Tmdb {
     return '$_imageBase/w500${pick['file_path']}';
   }
 
-  /// Best-voted poster with no text on it (TMDB's language-less posters), for portrait screens.
   static Future<String?> textlessPoster(Media m) async {
     if (m.anime) return null;
     final json = await _get('/${m.isTv ? 'tv' : 'movie'}/${m.id}/images', {'include_image_language': 'null'});
@@ -244,7 +224,6 @@ class Tmdb {
     return '$_imageBase/w780${posters.first['file_path']}';
   }
 
-  /// Big streamers, in the order we want to show them.
   static const _featuredProviders = [
     8, 337, 9, 1899, 15, 350, 2303, 283, 386, 43, 34, 526, 520, 1768, 73, 300, 207, 538, 257, 2383, 299, 457, 430, 99,
     151, 87, 258, 11, 191, 212, 192, 188, 2, 10, 3, 7,
@@ -289,14 +268,12 @@ const homeGenres = [
   Genre(14, 'Fantasy', [0xFF9C7BFF, 0xFF2B1A6B]),
 ];
 
-/// Every row on the home page, fetched in parallel. Created once so the intro can warm it up.
 class HomeFeed {
   HomeFeed._();
   static final instance = HomeFeed._();
 
   final _cache = <String, Future<Object>>{};
 
-  /// Shares one request per row; a failed request is forgotten so the next call retries.
   Future<T> _memo<T extends Object>(String key, Future<T> Function() fetch) {
     final cached = _cache[key];
     if (cached != null) return cached as Future<T>;
@@ -308,8 +285,6 @@ class HomeFeed {
     return f;
   }
 
-  // (the rows' titles not out yet are left out as they are asked for, as Settings > Appearance >
-  // Unreleased titles says at the time: unreleased.dart. Coming soon is what lists them.)
   Future<List<Media>> hero() => _memo('hero', () => Tmdb.list('/trending/all/week')).then(Unreleased.browsing);
   Future<List<Media>> topMoviesToday() => _memo('topMovies', () => Tmdb.list('/trending/movie/day', tv: false)).then(Unreleased.browsing);
   Future<List<WatchProvider>> providers() => _memo('providers', Tmdb.providers);
@@ -332,8 +307,7 @@ class HomeFeed {
   Future<PersonDetails> person(int id) => _memo('person/$id', () => Tmdb.person(id));
   Future<Studio> network(int id) => _memo('network/$id', () => Tmdb.network(id));
 
-  /// Studios from TMDB's company search, plus TV networks matched against [knownNetworks]
-  /// (TMDB has no network search). Networks are confirmed against TMDB's own name before showing.
+  /// TMDB has no network search: networks come from [knownNetworks], confirmed against TMDB's own name.
   Future<List<Studio>> searchStudios(String q) => _memo('search/studio/${q.toLowerCase()}', () async {
         final needle = _norm(q);
         final candidates = knownNetworks.where((n) => _norm(n.$2).contains(needle) || needle.contains(_norm(n.$2)));
@@ -347,13 +321,10 @@ class HomeFeed {
           }
         }));
         final companies = await Tmdb.searchCompanies(q);
-        // Studios with logos are the recognisable ones; keep them first.
         companies.sort((a, b) => (b.logoPath != null ? 1 : 0) - (a.logoPath != null ? 1 : 0));
         return [...networks.nonNulls, ...companies.take(20)];
       });
 
-  // (an addon title's details are kept by MetaAddons, with the rest of what its addons said; a
-  // show's seasons are as its layout has them now: season_layouts.dart)
   Future<MediaDetails> details(Media m) => m.isAddon ? MetaAddons.details(m) : _memo('details/${m.key}', () => Tmdb.details(m)).then((d) => m.isTv ? SeasonLayouts.apply(m, d) : d);
 
   Future<List<Media>> because(Media m) => m.anime || m.isAddon ? Future.value(const []) : _memo(
@@ -361,7 +332,6 @@ class HomeFeed {
 
   final _phoneArt = <String, Future<String?>>{};
 
-  /// Portrait art for the phone hero: a textless poster, or null to fall back to the backdrop.
   Future<String?> phoneArt(Media m) {
     final key = m.key;
     if (m.isAddon) return Future.value();
@@ -374,7 +344,6 @@ class HomeFeed {
   final _logos = <String, Future<String?>>{};
   Future<String?> logo(Media m) {
     final key = m.key;
-    // (an addon title's: what its catalog or details said, asked each time, never kept as none)
     if (m.isAddon) return MetaAddons.logo(m);
     return _logos[key] ??= Tmdb.logo(m).catchError((Object _) {
       _logos.remove(key);
@@ -388,16 +357,12 @@ class HomeFeed {
       })).then(Unreleased.browsing);
 
   void warmUp() {
-    // (TMDB turned off in Settings > Addons: Home is made from your addons)
     if (!Addons.tmdbOn) return;
-    // Errors surface later in the rows themselves.
     for (final f in [hero(), topMoviesToday(), providers(), popularTv()]) {
       f.ignore();
     }
   }
 }
-
-// ───────────────────────── Details ─────────────────────────
 
 class CastMember {
   const CastMember(this.id, this.name, this.character, this.profilePath);
@@ -424,7 +389,6 @@ class Season {
   final String? year;
   final String? posterPath;
 
-  /// Called by its name, not its number ("Cour 2", of a split that isn't seasons).
   final bool named;
 
   String get label => number == 0 ? 'Specials' : (named ? name : 'Season $number');
@@ -460,7 +424,6 @@ class Video {
   String get url => 'https://www.youtube.com/watch?v=$key';
   String get thumbnail => 'https://i.ytimg.com/vi/$key/hqdefault.jpg';
 
-  /// Official trailers first, then teasers, clips, featurettes.
   int get rank {
     final i = const ['Trailer', 'Teaser', 'Clip', 'Featurette'].indexOf(type);
     return (i == -1 ? 8 : i * 2) + (official ? 0 : 1);
@@ -503,7 +466,6 @@ class MediaDetails {
   final String? tagline;
   final String? certification;
 
-  /// Directors for films, creators for series.
   final List<String> directors;
   final List<String> writers;
   final List<Studio> studios;
@@ -520,16 +482,12 @@ class MediaDetails {
   final List<Video> videos;
   final List<Media> recommendations;
 
-  /// A collection's films (from a metadata addon such as TMDB Collections), each a title of its
-  /// own. Empty for a film or a show.
   final List<Media> parts;
 
-  /// The film series a TMDB film is part of (its `belongs_to_collection`), for its Franchise row.
   final ({int id, String name})? collection;
 
   Video? get trailer => videos.firstOrNull;
 
-  /// The same, its episodes split into [seasons].
   MediaDetails withSeasons(List<Season> seasons) => MediaDetails(
     media: media,
     runtime: runtime,
@@ -655,8 +613,6 @@ class SavedTitle {
   final DateTime added;
 }
 
-/// "My List", kept on this device. [saved] holds the keys for the + / Save buttons; [items] the
-/// full titles (newest first) for the My List page.
 class MyList {
   static final saved = ValueNotifier<Set<String>>(const {});
   static final items = ValueNotifier<List<SavedTitle>>(const []);
@@ -672,13 +628,11 @@ class MyList {
     } catch (_) {}
   }
 
-  /// Reads it again (another profile's is in place).
   static Future<void> reload() async {
     _set(const [], persist: false);
     await initialize();
   }
 
-  /// My List as a profile's own store (data/profiles/profile_stores.dart).
   static final store = ProfileStore(
     name: 'mylist',
     keys: const {_key},
@@ -726,8 +680,6 @@ class MyList {
     }
   }
 
-  // ── account sync ──
-
   static Future<Map<String, Map<String, dynamic>>> syncSnapshot() async => {for (final s in items.value) s.media.key: _toJson(s)};
 
   static Future<void> syncApply(String key, Map<String, dynamic>? data) async {
@@ -752,8 +704,6 @@ class MyList {
 
   static void removeAll(Set<String> keys) => _set(items.value.where((s) => !keys.contains(s.media.key)).toList());
 
-  /// Titles brought in from another service, each dated when it was listed there. Ones already
-  /// saved stay as they are.
   static void addAll(Iterable<SavedTitle> titles) {
     final keys = {...saved.value};
     final add = [for (final s in titles) if (keys.add(s.media.key)) s];
@@ -796,7 +746,6 @@ class Person {
   String get tmdbUrl => 'https://www.themoviedb.org/person/$id';
 }
 
-/// Recent searches for this session, newest first.
 class RecentSearches {
   static final items = ValueNotifier<List<String>>(const []);
 
@@ -811,7 +760,6 @@ class RecentSearches {
 
 String _norm(String s) => s.toLowerCase().replaceAll(RegExp(r'[^a-z0-9+]'), '');
 
-/// A production company or a TV network.
 class Studio {
   const Studio(this.id, this.name, this.logoPath, {required this.isNetwork, this.country});
   final int id;
@@ -832,7 +780,6 @@ class Studio {
   String get kind => isNetwork ? 'TV network' : 'Studio';
 }
 
-/// Major networks by TMDB id. Used only to find candidates; names and logos come from TMDB.
 const knownNetworks = <(int, String)>[
   (213, 'Netflix'), (49, 'HBO'), (3186, 'Max'), (2739, 'Disney+'), (2552, 'Apple TV+'),
   (1024, 'Prime Video'), (453, 'Hulu'), (4330, 'Paramount+'), (3353, 'Peacock'), (1112, 'Crunchyroll'),
@@ -843,7 +790,6 @@ const knownNetworks = <(int, String)>[
   (1, 'Fuji TV'), (98, 'TV Tokyo'), (94, 'MBS'), (866, 'tvN'), (885, 'JTBC'), (342, 'KBS2'), (156, 'SBS'),
 ];
 
-/// One role in someone's filmography (merged if they did several jobs on the same title).
 class Credit {
   const Credit(this.media, this.role, this.department, {this.episodes = 0});
   final Media media;
@@ -881,7 +827,6 @@ class PersonDetails {
   final String? twitter;
   final String? tiktok;
 
-  /// Department ("Acting", "Directing", ...) → credits, newest first, undated (upcoming) on top.
   final Map<String, List<Credit>> credits;
   final List<Media> knownFor;
 
@@ -928,7 +873,6 @@ class PersonDetails {
     final credits = {
       for (final e in byDept.entries) e.key: e.value.values.toList()..sort(newestFirst),
     };
-    // Their main department first, then by size.
     final dept = (j['known_for_department'] ?? 'Acting') as String;
     final ordered = Map.fromEntries(credits.entries.toList()
       ..sort((a, b) => a.key == dept ? -1 : (b.key == dept ? 1 : b.value.length.compareTo(a.value.length))));

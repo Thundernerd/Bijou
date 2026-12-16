@@ -17,7 +17,6 @@ class ImageLinks {
     return null;
   }
 
-  /// A warning for links that work now but break later.
   static String? warning(String url) {
     final host = Uri.tryParse(url.trim())?.host.toLowerCase() ?? '';
     if (host.endsWith('discordapp.com') || host.endsWith('discordapp.net') || host.endsWith('discord.com')) {
@@ -26,7 +25,6 @@ class ImageLinks {
     return null;
   }
 
-  /// Where to load [url] from at about [width]×[height] pixels.
   static String sized(String url, {int? width, int? height}) {
     final host = Uri.tryParse(url)?.host.toLowerCase() ?? '';
     // the app's own avatar sources need no proxy

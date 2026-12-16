@@ -1,9 +1,4 @@
-// Anime episodes on TMDB (lib/data/anime/anime_tmdb.dart), for the subtitle sites, and the sites'
-// advertising taken out of their files (lib/data/subtitles/subtitles.dart withoutAds).
-//
-// The rules are tested here with made-up seasons. With VYSE_LIVE_ANIME=1 the matcher also runs
-// against AniList's titles on ani.zip and TMDB, and CineSrc's subtitle search is asked:
-//   $env:VYSE_LIVE_ANIME=1; flutter test test/anime_tmdb_test.dart
+// Set VYSE_LIVE_ANIME=1 to also run against live AniList, TMDB and CineSrc.
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -15,7 +10,6 @@ DateTime d(String s) => DateTime.parse(s);
 
 void main() {
   group('the rules', () {
-    // A show TMDB keeps in three seasons of 25, 12 and 22, as Attack on Titan.
     final seasons = [
       TmdbSeason(0, 8, d('2013-07-07')),
       TmdbSeason(1, 25, d('2013-04-07')),
@@ -136,7 +130,6 @@ void main() {
       // Frieren: one season of 28
       final frieren = await spot(154587, 28);
       expect((frieren?.tmdbId, frieren?.season, frieren?.episode), (209867, 1, 28));
-      // a few more, written down for a look
       await spot(20, 100); // Naruto
       await spot(21, 1000); // One Piece
       await spot(21, 1150); // One Piece, past what ani.zip knows of it

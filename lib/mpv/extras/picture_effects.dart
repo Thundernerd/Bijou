@@ -1,9 +1,5 @@
-// VyseTV: picture effects for the mpv player — upscaling shaders and
-// ambient lighting. Shader chains and the ambient-lighting shader generator are
-// from upstream (GPL-3.0: shader_asset_loader.dart,
-// shader_service.dart, ambient_lighting_service.dart). The shader files in
-// assets/shaders are MIT (Anime4K by bloc97; ArtCNN by Joao Chrisostomo and
-// Kacper Michajłow; NVIDIA Image Scaling).
+// Shader chains and the ambient-lighting generator are from upstream (GPL-3.0). The shaders in assets/shaders
+// are MIT (Anime4K by bloc97; ArtCNN by Joao Chrisostomo and Kacper Michajłow; NVIDIA Image Scaling).
 
 import 'dart:async';
 import 'dart:io';
@@ -15,7 +11,6 @@ import 'package:path_provider/path_provider.dart';
 import '../../core/platform/platform_detector.dart';
 import '../player/player.dart';
 
-/// An upscaling preset: mpv GLSL shaders run in order on every frame.
 class Upscaler {
   const Upscaler(this.id, this.label, this.detail, this.files);
   final String id;
@@ -42,21 +37,16 @@ class Upscaler {
 
   static Upscaler byId(String id) => all.firstWhere((u) => u.id == id, orElse: () => off);
 
-  /// What this device offers. A TV gets Off and NVIDIA Image Scaling only: on a TV's graphics
-  /// chip the neural ones lagged, shook the picture or crashed the app (Anime4K's high quality
-  /// did), while NVIDIA's ran smoothly (testers, 2026-11-17). Desktops keep them all.
+  /// TVs get only NVIDIA Image Scaling: the neural upscalers lagged, shook the picture or crashed on TV GPUs.
   static List<Upscaler> get offered => TvDetectionService.isTVSync() ? const [off, nvscaler] : all;
 
-  /// The upscaler [id] stands for here: one this device does not offer (picked before a TV
-  /// stopped offering it, or a setting carried over) is Off.
   static Upscaler chosen(String id) {
     final u = byId(id);
     return offered.contains(u) ? u : off;
   }
 }
 
-/// Applies an [Upscaler] and ambient lighting to one player. Calls are queued, so a quick
-/// series of changes always lands in order.
+/// Calls are queued so a quick series of changes lands in order.
 class PictureEffects {
   PictureEffects(this._player);
   final Player _player;
@@ -65,24 +55,18 @@ class PictureEffects {
   String? _ambientPath;
   bool _ambientOn = false;
 
-  /// What mpv was last given: the upscaler, and the picture's shape when ambient lighting is
-  /// on. A call that would give it the same again does nothing. (Android's player moves the
-  /// picture between the video plane and the GPU renderer whenever the shader list goes empty
-  /// or stops being empty, and the picture jumps each time. The player page calls this every
-  /// time mpv reports the picture's size, which it does again whenever a source opens, as
-  /// switching to another language's server does: with an upscaler on, the picture shook.)
+  /// Skips identical re-applies: Android's player moves the picture between the video plane and the GPU renderer
+  /// whenever the shader list empties or fills, making it jump, and this is called on every size report.
   String? _applied;
   Upscaler? _appliedUpscaler;
 
-  /// Rebuilds mpv's shader chain: the upscaler's shaders, then ambient lighting last.
-  /// [videoAspect] (width / height) is needed for ambient lighting; without it, it stays off.
+  /// [videoAspect] is needed for ambient lighting; without it, it stays off.
   Future<void> apply({required Upscaler upscaler, required bool ambient, double? videoAspect}) {
     return _queue = _queue.then((_) => _apply(upscaler, ambient, videoAspect)).catchError((Object _) {});
   }
 
   Future<void> _apply(Upscaler upscaler, bool ambient, double? videoAspect) async {
-    // NVIDIA Image Scaling is an SDR filter: on HDR it only crushes the picture, so skip it there.
-    // (While mpv can't say, between files or as its output is rebuilt, the last answer stands.)
+    // NVIDIA Image Scaling is SDR-only and crushes HDR. While mpv can't say, the last answer stands.
     var chosen = upscaler;
     if (upscaler.id == 'nvscaler') {
       final peak = double.tryParse(await _safeGet('video-params/sig-peak') ?? '');
@@ -115,7 +99,6 @@ class PictureEffects {
     if (files.isEmpty) {
       await _safeCommand(['change-list', 'glsl-shaders', 'clr', '']);
     } else {
-      // (a list of paths: ':' between them, ';' on Windows)
       await _safeCommand(['change-list', 'glsl-shaders', 'set', files.join(Platform.isWindows ? ';' : ':')]);
     }
     if (wantAmbient && !_ambientOn) {
@@ -144,7 +127,7 @@ class PictureEffects {
     } catch (_) {}
   }
 
-  /// mpv reads shaders from disk: copies one bundled shader out once and returns its path.
+  /// mpv reads shaders from disk.
   static Future<String> _extract(String asset) async {
     final dir = await getApplicationSupportDirectory();
     final file = File(path.join(dir.path, 'shaders', asset));
@@ -156,11 +139,8 @@ class PictureEffects {
     return file.path;
   }
 
-  // ── ambient lighting (upstream's generator) ──
-  //
-  // `keepaspect=no` makes mpv scale the frame to the whole window; the shader then draws the
-  // sharp picture centred at its own aspect over a blurred, dimmed copy of its edges. It reads
-  // mpv's input_size / target_size every frame, so resizes need no rewrite.
+  // keepaspect=no scales the frame to the whole window; the shader draws the picture at its own aspect over a
+  // blurred copy of its edges, reading input_size/target_size every frame so resizes need no rewrite.
 
   static const _brightness = 0.3;
 

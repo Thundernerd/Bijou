@@ -7,7 +7,6 @@ import 'package:flutter/material.dart';
 import '../../core/theme.dart';
 import '../../data/app_settings.dart';
 
-/// The chosen character, or the default gradient avatar.
 class ProfileAvatar extends StatelessWidget {
   const ProfileAvatar({super.key, required this.size});
   final double size;

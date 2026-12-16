@@ -8,7 +8,6 @@ import '../subtitles/subtitles.dart' show SubtitleTrack;
 
 const sdkUA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
 
-/// One stream returned by a plugin.
 class FoundStream {
   // ignore: prefer_initializing_formals
   const FoundStream({
@@ -26,16 +25,10 @@ class FoundStream {
   final String url;
   final String? thumbsVtt;
 
-  /// Subtitle files the server gives with this stream, made for it.
   final List<SubtitleTrack> subtitles;
 
-  /// The same stream in every size its server lists (this one among them), best first, when the
-  /// server lists more than one. [url] is the one that plays unless another is picked.
   final List<({String label, String url})> qualities;
 
-  /// The language this link's sound is in, in the source's own words ('Hindi', 'English sub'),
-  /// when the source says. Null when it doesn't: usually the original, or one stream with
-  /// several languages inside it (those show up as audio tracks once it plays).
   final String? audio;
   final String server;
   final String? label;
@@ -43,8 +36,6 @@ class FoundStream {
   final String? _type;
   final Map<String, String> headers;
 
-  /// 'hls', 'dash' or 'mp4', as formatStreamResult guesses it when the plugin doesn't say.
-  /// Scrapers also hand back the API's own words for it ('m3u8', 'mkv'…): those fold into these three.
   String get type {
     final t = (_type ?? '').toLowerCase();
     if (t == 'hls' || t == 'm3u8') return 'hls';
@@ -57,7 +48,6 @@ class FoundStream {
   String toString() => '[$type] $server ($quality) $url ${headers.isEmpty ? '' : headers}';
 }
 
-/// A source's word for a link's language, tidied. Null when it says nothing useful.
 String? audioOf(dynamic v) {
   if (v is! String) return null;
   final s = v.trim();
@@ -77,7 +67,6 @@ class HttpError implements Exception {
 
 const _defaultTimeout = Duration(seconds: 15);
 
-/// fetch(): any status, any method.
 Future<http.Response> fetchRaw(
   String url, {
   String method = 'GET',
@@ -98,27 +87,21 @@ Future<http.Response> fetchRaw(
   return http.Response.fromStream(res).timeout(timeout);
 }
 
-/// helpers.js fetchText: throws on a non-2xx status.
 Future<String> fetchText(String url, {String method = 'GET', Map<String, String> headers = const {}, Object? body, Duration timeout = _defaultTimeout}) async {
   final r = await fetchRaw(url, method: method, headers: headers, body: body, timeout: timeout);
   if (r.statusCode < 200 || r.statusCode >= 300) throw HttpError(r.statusCode, url);
   return utf8.decode(r.bodyBytes, allowMalformed: true);
 }
 
-/// helpers.js fetchJson: throws on a non-2xx status.
 Future<dynamic> fetchJson(String url, {String method = 'GET', Map<String, String> headers = const {}, Object? body, Duration timeout = _defaultTimeout}) async =>
     json.decode(await fetchText(url, method: method, headers: headers, body: body, timeout: timeout));
 
-/// TMDB's v3 API at [path] ('/movie/5') with [query], as JSON: asked with VyseTV's TMDB key, or
-/// yours when you added one (tmdb_key.dart), not the SDK's. Throws on a non-2xx status, as
-/// fetchJson does.
 Future<dynamic> tmdbJson(String path, {Map<String, String> query = const {}, Duration timeout = _defaultTimeout}) async {
   final r = await TmdbKey.get(path, query: query, timeout: timeout);
   if (r.statusCode < 200 || r.statusCode >= 300) throw HttpError(r.statusCode, 'https://api.themoviedb.org/3$path');
   return json.decode(utf8.decode(r.bodyBytes, allowMalformed: true));
 }
 
-/// A field of decoded JSON, or null when the shape isn't what was expected (JS's `a?.b?.c`).
 dynamic dig(dynamic v, List<Object> path) {
   for (final k in path) {
     if (k is String && v is Map) {
@@ -132,10 +115,8 @@ dynamic dig(dynamic v, List<Object> path) {
   return v;
 }
 
-/// JS truthiness for decoded JSON values.
 bool truthy(dynamic v) => !(v == null || v == false || v == 0 || v == '' || (v is double && v.isNaN));
 
-/// `a || b || c` over JSON values.
 dynamic firstTruthy(Iterable<dynamic> vs) {
   for (final v in vs) {
     if (truthy(v)) return v;
@@ -166,7 +147,6 @@ class TmdbMeta {
 
 final _metaCache = <String, Future<TmdbMeta>>{};
 
-/// helpers.js getTmdbMetadata.
 Future<TmdbMeta> getTmdbMetadata(String id, bool isTv) => _metaCache.putIfAbsent('$id-$isTv', () async {
       final type = isTv ? 'tv' : 'movie';
       try {

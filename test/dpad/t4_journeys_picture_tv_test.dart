@@ -1,6 +1,3 @@
-// The picture's shape on a TV (2026-11-19, docs/dpad/PLAN.md note 96): Settings > More >
-// Picture > Aspect ratio, walked with a remote, on a Media3 player (the bed answers for its
-// plugin: Bed.exoCalls). The phone's side is t4_journeys_picture_test.dart.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/core/platform/platform_detector.dart';
@@ -22,7 +19,6 @@ void main() {
   late FakeRoute route;
   setUp(() {
     AppSettings.pictureShape.set('fit');
-    // a fake addon with one link that answers: the player opens it on Media3
     Bed.streams = [
       FoundStream(url: 'http://files.test/first.mkv', type: 'mkv'),
     ];

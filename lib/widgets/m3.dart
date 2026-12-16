@@ -1,21 +1,13 @@
-// The phone and PC look: Material 3's controls, drawn on the app's own Pressable so the D-pad
-// engine (lib/dpad) still owns focus (one focus node per control, its ring for a keyboard).
-// Colours, shapes and sizes are M3's, from the theme's ColorScheme and TextTheme; the TV look
-// has its own kit (tv.dart).
 import 'package:flutter/material.dart';
 
 import 'common.dart' show Pressable;
 
-/// M3's state layer: the content colour over the container, 8 % under a pointer, 10 % pressed.
 Color _layer(Color base, Color on, bool hovered, bool pressed) => Color.alphaBlend(on.withValues(alpha: pressed ? .10 : (hovered ? .08 : 0)), base);
 
 const _quick = Duration(milliseconds: 150);
 
-/// The kinds of M3 button.
 enum M3Kind { filled, tonal, outlined, text }
 
-/// M3's `FilledButton`, `FilledButton.tonal`, `OutlinedButton` and `TextButton`: a 40 dp pill,
-/// label large.
 class M3Button extends StatelessWidget {
   const M3Button({
     super.key,
@@ -39,11 +31,9 @@ class M3Button extends StatelessWidget {
   final bool autofocus, autofocusFallback, railEntry;
   final FocusNode? focusNode;
 
-  /// As wide as it is given.
   final bool expand;
   final String? tooltip;
 
-  /// A destructive action: in the scheme's error colours.
   final bool danger;
 
   @override
@@ -93,10 +83,8 @@ class M3Button extends StatelessWidget {
   }
 }
 
-/// The kinds of M3 icon button.
 enum M3IconKind { standard, tonal, outlined, filled }
 
-/// M3's `IconButton` (standard, filled, tonal, outlined): a 40 dp circle, 24 dp icon.
 class M3IconButton extends StatelessWidget {
   const M3IconButton({
     super.key,
@@ -113,7 +101,6 @@ class M3IconButton extends StatelessWidget {
   final VoidCallback? onTap;
   final M3IconKind kind;
 
-  /// A toggle that is on: filled in the primary.
   final bool selected;
   final double size;
   final FocusNode? focusNode;
@@ -148,8 +135,6 @@ class M3IconButton extends StatelessWidget {
   }
 }
 
-/// M3's chips, 32 dp with 8 dp corners: a filter chip when [selected] is given (a tick and a
-/// tonal fill when on), an assist or suggestion chip when it isn't.
 class M3Chip extends StatelessWidget {
   const M3Chip({super.key, required this.label, required this.onTap, this.selected, this.icon, this.autofocusFallback = false, this.trailing});
   final String label;
@@ -158,7 +143,6 @@ class M3Chip extends StatelessWidget {
   final IconData? icon;
   final bool autofocusFallback;
 
-  /// After the label (an input chip's cross: a control of its own).
   final Widget? trailing;
 
   @override
@@ -202,8 +186,6 @@ class M3Chip extends StatelessWidget {
   }
 }
 
-/// M3's primary tab: the label, and under the one showing a 3 dp bar in the primary as wide as
-/// its words. Put the row of them in a `DpadRail`.
 class M3Tab extends StatelessWidget {
   const M3Tab({super.key, required this.label, required this.selected, required this.onTap});
   final String label;
@@ -216,7 +198,6 @@ class M3Tab extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     return Pressable(
       onTap: onTap,
-      // where a D-pad comes into the row, and where the page starts with nothing else marked
       railEntry: selected,
       focusRadius: 8,
       focusInset: const EdgeInsets.fromLTRB(-8, 4, -8, 4),
@@ -250,14 +231,11 @@ class M3Tab extends StatelessWidget {
   }
 }
 
-/// M3's `Switch`: a 52 x 32 track; on, the primary with its handle in onPrimary; off, an outlined
-/// track with a small handle.
 class M3Switch extends StatelessWidget {
   const M3Switch({super.key, required this.value, required this.onChanged, this.color});
   final bool value;
   final ValueChanged<bool> onChanged;
 
-  /// The track while on, when not the primary.
   final Color? color;
 
   @override
@@ -294,8 +272,6 @@ class M3Switch extends StatelessWidget {
   }
 }
 
-/// M3's `SegmentedButton` (single choice): outlined segments 40 dp tall, the chosen one tonal
-/// with a tick.
 class M3Segments<T> extends StatelessWidget {
   const M3Segments({super.key, required this.value, required this.options, required this.label, required this.onChanged});
   final T value;
@@ -307,7 +283,6 @@ class M3Segments<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
-    // (shrunk to fit a narrow row rather than run off it)
     return FittedBox(
       fit: BoxFit.scaleDown,
       alignment: Alignment.centerLeft,
@@ -352,8 +327,6 @@ class M3Segments<T> extends StatelessWidget {
   }
 }
 
-/// M3's `NavigationDrawer` item / extended rail item: a 56 dp pill, the selected one in
-/// secondaryContainer.
 class M3NavPill extends StatelessWidget {
   const M3NavPill({
     super.key,
@@ -370,7 +343,6 @@ class M3NavPill extends StatelessWidget {
   final VoidCallback onTap;
   final bool autofocusFallback;
 
-  /// The words and icon when not selected, when not the scheme's (a warning).
   final Color? color;
 
   @override

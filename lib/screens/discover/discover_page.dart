@@ -20,8 +20,6 @@ import '../../widgets/page_scrollbar.dart';
 import '../../widgets/section_chrome.dart' show NetImage, GenreChip, GenreLegend, VyseSearchField;
 import '../home/addon_home.dart' show NoMetadata, afterBuild;
 
-/// One logical source/extension in Discover's top bar, grouping its feeds (e.g., Popular, Latest,
-/// Recently Uploaded) under a single pill instead of repeating the extension name per catalog.
 @immutable
 class DiscoverCatalogGroup {
   const DiscoverCatalogGroup({
@@ -104,7 +102,6 @@ class DiscoverCatalogGroup {
           ),
       ]..sort((a, c) => a.rank != c.rank ? a.rank.compareTo(c.rank) : a.index.compareTo(c.index));
 
-      // (a group named for one of a repository's plugins: which repository it is from)
       final showNote = distinctRepos > 1 && !b.addon.name.toLowerCase().contains(b.label.toLowerCase());
       out.add(
         DiscoverCatalogGroup(
@@ -120,10 +117,6 @@ class DiscoverCatalogGroup {
   }
 }
 
-/// Browse everything on TMDB: a filter column on the left, sort pills and an endless poster grid
-/// on the right. On tablets and phones the filters live in a sheet. With metadata addons on, a
-/// row of their catalogs above lets you browse one of those instead (its genres in place of the
-/// sort and filters); with TMDB off, only those.
 class DiscoverPage extends StatefulWidget {
   const DiscoverPage({
     super.key,
@@ -139,10 +132,8 @@ class DiscoverPage extends StatefulWidget {
   final String subtitle;
   final DiscoverQuery initial;
 
-  /// Studio / network logo shown above the title.
   final String? logo;
 
-  /// Opens on one of your metadata addons' catalogs, at [genre] when given.
   final CatalogRef? catalog;
   final String? genre;
 
@@ -151,9 +142,7 @@ class DiscoverPage extends StatefulWidget {
 }
 
 class _DiscoverPageState extends State<DiscoverPage> {
-  /// The addon catalogs this page can show (its type's, for the Movies and TV Shows pages).
-  /// None on a page that is TMDB's own (a studio, a service, a genre of TMDB's). Read again when
-  /// your addons change in Settings (a section's page stays while you're away from it).
+  /// Read again when your addons change in Settings (a section's page stays alive while you're away).
   late List<CatalogRef> _catalogs = _fitting();
   late List<DiscoverCatalogGroup> _groups = DiscoverCatalogGroup.group(_catalogs);
 
@@ -170,10 +159,8 @@ class _DiscoverPageState extends State<DiscoverPage> {
     return [if (widget.catalog != null && !all.contains(widget.catalog)) widget.catalog!, ...all];
   }
 
-  /// Where it starts: the catalog asked for, or with TMDB off the first group's default feed.
   late final CatalogRef? _first = widget.catalog ?? (Addons.tmdbOn ? null : _groups.firstOrNull?.defaultCatalog);
 
-  /// TMDB is off and none of your catalogs fits this page: nothing to ask anyone.
   bool get _empty => !Addons.tmdbOn && (_made?.catalog ?? _first) == null && _catalogs.isEmpty;
 
   DiscoverCatalogGroup? _groupFor(CatalogRef? cat) {
@@ -184,8 +171,6 @@ class _DiscoverPageState extends State<DiscoverPage> {
     return null;
   }
 
-  /// Your addons changed: the catalogs on offer follow, and what's on show moves to one that is
-  /// still there (TMDB turned off: the first catalog; back on, or the catalog gone: TMDB).
   void _onAddons() {
     if (!mounted) return;
     if (afterBuild(_onAddons)) return;
@@ -248,8 +233,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
     }
   }
 
-  /// TMDB can be reached again (data/catalog/tmdb_reach.dart): a page that failed asks again; one
-  /// still on its way asks again if it fails.
+  /// A page that failed asks again; one still on its way asks again if it fails.
   void _onReach() {
     final c = _made;
     if (!mounted || c == null || c.catalog != null) return;
@@ -293,8 +277,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
     super.dispose();
   }
 
-  // With short pages (dense TMDB genre filters, or short initial extension pages on wide screens),
-  // a single batch may leave the viewport short of scroll threshold; auto-load up to a cap.
+  // Short pages may leave the viewport short of the scroll threshold; auto-load up to a cap.
   int _fillFor = -1, _fills = 0;
   void _fill() {
     final c = _c, q = c.query;
@@ -329,7 +312,6 @@ class _DiscoverPageState extends State<DiscoverPage> {
     return 'Show ${fmtThousands(_c.total)} titles';
   }
 
-  /// Desktop: a panel that slides in from the right edge, results stay visible beside it.
   void _openFilterDrawer() {
     showGeneralDialog<void>(
       context: context,
@@ -517,7 +499,6 @@ class _DiscoverPageState extends State<DiscoverPage> {
     return ColoredBox(
       color: VyseColors.bg,
       child: Stack(children: [
-        // Soft haze in the theme's accent, in the corner so the page isn't a flat slab.
         const Positioned(top: -220, right: -160, child: _Haze()),
         ListenableBuilder(
           listenable: _c,
@@ -526,7 +507,6 @@ class _DiscoverPageState extends State<DiscoverPage> {
             final cat = _c.catalog;
             final group = _groupFor(cat);
             final feeds = group?.feeds ?? (cat == null ? const <({CatalogRef ref, String label})>[] : [(ref: cat, label: cat.catalog.name)]);
-            // TMDB (while it's on) and grouped extension sources, when there's a choice
             final choices = (Addons.tmdbOn && widget.catalog == null ? 1 : 0) + _groups.length;
             final hasFilters = cat == null || cat.catalog.genres.isNotEmpty || feeds.length > 1;
             return _Results(
@@ -571,7 +551,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
 class _Haze extends StatelessWidget {
   const _Haze();
 
-  // (not on the weakest TV boxes: see PageGlow)
+  // Not on the weakest TV boxes (see PageGlow).
   @override
   Widget build(BuildContext context) {
     final haze = VyseColors.haze(.12);
@@ -622,7 +602,6 @@ class _Header extends StatelessWidget {
           ),
           if (total > 0) ...[
             Text('  ·  ', style: TextStyle(color: VyseColors.textFaint, fontSize: 13)),
-            // Count rolls to the new number instead of jumping.
             TweenAnimationBuilder<double>(
               tween: Tween(end: total.toDouble()),
               duration: const Duration(milliseconds: 700),
@@ -660,8 +639,6 @@ class _BackLink extends StatelessWidget {
       );
 }
 
-// ───────────────────────── Results column ─────────────────────────
-
 class _Results extends StatelessWidget {
   const _Results({
     required this.controller,
@@ -692,10 +669,8 @@ class _Results extends StatelessWidget {
   final void Function(DiscoverQuery q, {bool debounce}) onApply;
   final VoidCallback? onOpenFilters;
 
-  /// The grouped sources to browse (TMDB + extensions), when there's a choice.
   final Widget? sources;
 
-  /// The selected extension's feeds (e.g., Popular, Latest, Recently Uploaded).
   final List<({CatalogRef ref, String label})>? extensionFeeds;
   final String? selectedGenre;
   final ValueChanged<CatalogRef>? onPickFeed;
@@ -773,7 +748,6 @@ class _Results extends StatelessWidget {
                   onOpenFilters: onOpenFilters,
                 ),
               const SizedBox(height: 16),
-              // Thin progress line while a new result set is on its way.
               AnimatedOpacity(
                 opacity: c.reloading ? 1 : 0,
                 duration: const Duration(milliseconds: 200),
@@ -792,7 +766,6 @@ class _Results extends StatelessWidget {
         ),
         SliverPadding(
           padding: EdgeInsets.fromLTRB(side, 0, right, 0),
-          // (names under posters: Settings > Appearance > Home, followed at once)
           sliver: ValueListenableBuilder<bool>(
             valueListenable: PosterNames.changes,
             builder: (context, _, _) => _grid(context, maxExtent),
@@ -810,9 +783,9 @@ class _Results extends StatelessWidget {
 
   Widget _grid(BuildContext context, double maxExtent) {
     final c = controller;
-    // an addon catalog of square or landscape pictures: cards of that shape
+    // An addon catalog of square or landscape pictures gets cards of that shape.
     final shape = c.catalog == null ? 'poster' : MetaAddons.shapeOf(c.catalog!);
-    // each title's name under its card, the same height under every one (the rows stay level)
+    // Same height under every card so the rows stay level.
     final named = PosterNames.on;
     final nameH = named ? CardName.heightOf(context) : 0.0;
     final delegate = PosterGridDelegate(
@@ -866,7 +839,7 @@ class _Results extends StatelessWidget {
       return SliverToBoxAdapter(
         child: c.error != null
             ? ValueListenableBuilder<bool>(
-                // (with no network at all it says so: nothing VyseTV changes would help)
+                // With no network at all it says so: nothing VyseTV changes would help.
                 valueListenable: TmdbReach.offline,
                 builder: (context, offline, _) => _Message(
                   icon: Icons.wifi_off_rounded,
@@ -962,7 +935,6 @@ class _DiscoverCard extends StatelessWidget {
   final Media media;
   final bool showKind;
 
-  /// Its name and year under it ([PosterNames]); under the mouse only its rating then.
   final bool named;
 
   @override
@@ -973,8 +945,8 @@ class _DiscoverCard extends StatelessWidget {
       onTap: () => openDetails(context, media, heroTag: tag),
       below: named ? CardName(title: media.title, detail: media.year ?? media.kind) : null,
       builder: (hovered) => Stack(fit: StackFit.expand, children: [
-        // Decoded at the card's size (an addon's poster can be 2000 pixels wide), worked out
-        // outside the Hero so that its flight back keeps this very copy.
+        // Decoded at the card's size (an addon's poster can be 2000px wide), worked out outside the Hero so its flight
+        // back keeps this copy.
         LayoutBuilder(
           builder: (context, c) => Hero(
             tag: tag,
@@ -1023,7 +995,6 @@ class _DiscoverCard extends StatelessWidget {
               duration: const Duration(milliseconds: 220),
               curve: Curves.easeOutCubic,
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                // (named: the name is under the card already)
                 if (!named) ...[
                   Text(media.title,
                       maxLines: 2,
@@ -1057,10 +1028,6 @@ class _DiscoverCard extends StatelessWidget {
   }
 }
 
-// ───────────────────────── Addon catalogs ─────────────────────────
-
-/// What the page browses: TMDB, or one pill per grouped extension/addon. One row to a D-pad,
-/// entered on the one on show.
 class _CatalogBar extends StatelessWidget {
   const _CatalogBar({required this.groups, required this.tmdb, required this.selectedGroup, required this.onPickGroup});
   final List<DiscoverCatalogGroup> groups;
@@ -1079,8 +1046,6 @@ class _CatalogBar extends StatelessWidget {
       );
 }
 
-/// An extension's feeds (e.g., Popular, Latest, Recently Uploaded) shown in the same spot as
-/// TMDB's sort bar.
 class _FeedBar extends StatelessWidget {
   const _FeedBar({required this.feeds, required this.selected, required this.onPick});
   final List<({CatalogRef ref, String label})> feeds;
@@ -1100,7 +1065,6 @@ class _FeedBar extends StatelessWidget {
   }
 }
 
-/// Pills in the sort bar's look, scrolling sideways; the one picked has the accent dot.
 class _PillRow extends StatelessWidget {
   const _PillRow({required this.options, required this.selected, required this.onPick});
   final List<({String key, String label, String? note})> options;
@@ -1168,8 +1132,6 @@ class _PillRow extends StatelessWidget {
     ),
   );
 }
-
-// ───────────────────────── Sort + active filters ─────────────────────────
 
 class _SortBar extends StatelessWidget {
   const _SortBar({required this.sort, required this.onChanged});
@@ -1271,7 +1233,6 @@ class _FiltersButton extends StatelessWidget {
       );
 }
 
-/// Removable pills for every active filter, so you always see (and can undo) what's narrowing the grid.
 class _ActiveFilters extends StatelessWidget {
   const _ActiveFilters({required this.query, required this.onChanged});
   final DiscoverQuery query;
@@ -1280,7 +1241,6 @@ class _ActiveFilters extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final q = query;
-    // (a genre's pill wears its chip's colour and mark: any of, must have, not)
     (String, DiscoverQuery, GenreMode) genre(String g, String label, GenreMode m) => (label, q.withGenre(g, GenreMode.off), m);
     final pills = <(String, DiscoverQuery, GenreMode)>[
       for (final g in q.genres) genre(g, g, GenreMode.or),
@@ -1325,7 +1285,6 @@ class _ActiveFilters extends StatelessWidget {
   }
 }
 
-/// Filled in as provider logos load, so pills can show names rather than ids.
 final _providerNames = <int, String>{};
 
 class _RemovablePill extends StatelessWidget {
@@ -1333,7 +1292,6 @@ class _RemovablePill extends StatelessWidget {
   final String label;
   final VoidCallback onRemove;
 
-  /// A genre's pill: in its chip's colour, with its mark.
   final GenreMode genre;
 
   @override
@@ -1360,8 +1318,6 @@ class _RemovablePill extends StatelessWidget {
     );
   }
 }
-
-// ───────────────────────── Filter panel ─────────────────────────
 
 class _ExtensionActiveFilters extends StatelessWidget {
   const _ExtensionActiveFilters({
@@ -1802,7 +1758,6 @@ class _Toggle extends StatelessWidget {
       );
 }
 
-/// Chip-styled dropdown that opens a dark popup menu under itself.
 class _MenuButton<T> extends StatelessWidget {
   const _MenuButton({required this.label, required this.active, required this.options, required this.onSelected});
   final String label;
@@ -1950,8 +1905,6 @@ class _ProviderPickerState extends State<_ProviderPicker> {
         },
       );
 }
-
-// ───────────────────────── Formatting ─────────────────────────
 
 String _short(int n) => n >= 1000 ? '${n ~/ 1000}K' : '$n';
 

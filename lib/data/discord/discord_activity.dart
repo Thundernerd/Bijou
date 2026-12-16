@@ -1,41 +1,25 @@
-// What your Discord status says, for everything VyseTV can be doing. Pure: a snapshot of what is
-// on goes in, the activity Discord is sent comes out (discord_presence.dart sends it).
-//
-// How it reads in Discord:
-//   a film       Watching · "Interstellar (2014)" / "Movie", the poster, a progress bar
-//   an episode   Watching · "Breaking Bad" / "S2 · E5 · Breakage"
-//   anime        Watching · "Frieren" / "Episode 12 · ...", or "Anime film"
-//   browsing     Playing VyseTV · "Browsing Home", time since VyseTV opened
-// Media sets the member list's line to the title ("Watching Interstellar (2014)");
-// paused media says "Paused" and where, with no clock running. Every state has the buttons
-// "Get VyseTV" and "Join the VyseTV Discord" (Discord shows them to everyone else).
-//
 // Never shown: titles and pictures with Show titles off, and adult anime by name.
 
 import '../../widgets/common.dart' show discordInvite;
 
-/// VyseTV's application on Discord and the pictures and links its status uses.
 abstract final class VyseDiscord {
-  /// The "VyseTV" application in Discord's Developer Portal (a public value).
+  /// Public value.
   static const clientId = '1430114242815725579';
   static const site = 'https://vysetv.cc';
   static const icon = 'https://vysetv.cc/assets/icon-512.png';
   static const invite = discordInvite;
 }
 
-/// Discord's kinds of activity (RPC takes these four).
 abstract final class DiscordType {
   static const playing = 0;
   static const watching = 3;
 }
 
-/// Which line the member list shows after "Watching" / "Listening to" / "Playing".
 abstract final class DiscordLine {
   static const name = 0; // "Playing VyseTV"
   static const details = 2; // "Watching Interstellar (2014)"
 }
 
-/// A film, an episode or an anime in the video player.
 class NowWatching {
   const NowWatching({
     required this.title,
@@ -57,15 +41,12 @@ class NowWatching {
   final String title;
   final String? year;
 
-  /// The poster (an https address, already checked by whoever made this).
   final String? image;
 
-  /// The title's page (TMDB, AniList): the title and the poster link there.
   final String? link;
   final bool show;
   final bool anime;
 
-  /// AniList marks it 18+: never named.
   final bool adult;
   final int? season;
   final int? episode;
@@ -74,11 +55,9 @@ class NowWatching {
   final Duration duration;
   final bool paused;
 
-  /// When [position] was read.
   final DateTime at;
 }
 
-/// Everything on at one moment.
 class PresenceSnapshot {
   const PresenceSnapshot({
     required this.started,
@@ -87,23 +66,19 @@ class PresenceSnapshot {
     this.video,
   });
 
-  /// When VyseTV opened (browsing shows the time since).
   final DateTime started;
 
-  /// The navbar section on screen (core/nav_sections.dart ids).
   final String section;
   final bool inSettings;
   final NowWatching? video;
 }
 
-/// The activity for [s]. [titles] off: what kind of thing, never which.
 Map<String, dynamic> discordActivity(PresenceSnapshot s, {required bool titles, required DateTime now}) {
   final v = s.video;
   if (v != null) return _video(v, titles: titles && !v.adult);
   return _browsing(s);
 }
 
-/// What browsing each part of the app reads as.
 String browsingLine(String section, {bool settings = false}) {
   if (settings) return 'In Settings';
   return switch (section) {
@@ -121,11 +96,8 @@ String browsingLine(String section, {bool settings = false}) {
   };
 }
 
-// ───────── the states ─────────
-
 Map<String, dynamic> _video(NowWatching v, {required bool titles}) {
   final ep = v.episode;
-  // anime is numbered straight through (season 0): no season
   final noSeason = v.anime || v.season == null || v.season == 0;
   final shortEp = !v.show || ep == null ? null : (noSeason ? 'Episode $ep' : 'S${v.season} · E$ep');
   final longEp = !v.show || ep == null ? null : (noSeason ? 'Episode $ep' : 'Season ${v.season}, Episode $ep');
@@ -158,9 +130,6 @@ Map<String, dynamic> _browsing(PresenceSnapshot s) => _activity(
       timestamps: {'start': s.started.millisecondsSinceEpoch},
     );
 
-// ───────── putting one together ─────────
-
-/// [image] null: the VyseTV icon is the big picture and there is no small one.
 Map<String, dynamic> _activity({
   required int type,
   required int line,
@@ -182,7 +151,6 @@ Map<String, dynamic> _activity({
     'state': ?fitDiscordText(state),
     'timestamps': ?timestamps,
     'assets': big == null
-        // (no picture of its own: the icon, still with its text)
         ? {'large_image': VyseDiscord.icon, 'large_text': fitDiscordText(imageText) ?? 'Bijou', 'large_url': VyseDiscord.site}
         : {
             'large_image': big,
@@ -200,8 +168,6 @@ Map<String, dynamic> _activity({
   return a;
 }
 
-/// The same activity with only the fields every Discord build takes (no line choice, no links
-/// on the text or pictures): sent instead when Discord refuses the full one.
 Map<String, dynamic> basicDiscordActivity(Map<String, dynamic> full) {
   final a = Map<String, dynamic>.of(full)
     ..remove('status_display_type')
@@ -216,14 +182,12 @@ Map<String, dynamic> basicDiscordActivity(Map<String, dynamic> full) {
   return a;
 }
 
-/// A film's bar: when it began (as if played without a stop) and when it ends.
 Map<String, int>? _bar(DateTime at, Duration position, Duration duration) {
   final start = at.subtract(position).millisecondsSinceEpoch;
   if (duration <= Duration.zero) return {'start': start};
   return {'start': start, 'end': start + duration.inMilliseconds};
 }
 
-/// "1:12:04 of 2:49:00" (or just where, with no length known).
 String _at(Duration position, Duration duration) =>
     duration > Duration.zero ? '${_clock(position)} of ${_clock(duration)}' : _clock(position);
 
@@ -243,8 +207,7 @@ String? _clean(String? s) {
   return t == null || t.isEmpty ? null : t;
 }
 
-/// Discord takes 2 to 128 characters per line: longer is cut with an ellipsis (never through
-/// a character made of two), one character gets an invisible second one.
+/// Discord takes 2 to 128 characters per line: longer is cut (never through a surrogate pair), one character gets an invisible second.
 String? fitDiscordText(String? s) {
   var t = _clean(s);
   if (t == null) return null;
@@ -258,9 +221,7 @@ String? fitDiscordText(String? s) {
   return t;
 }
 
-/// [url] when it is fit for everyone on Discord to load: https, a name rather than an address,
-/// no port, not a home server, and nothing in it that looks like a key or a sign-in. Null
-/// otherwise (the VyseTV icon is shown instead).
+/// Only https, a host name, no port, not a home server, nothing that looks like a key: everyone on Discord loads it.
 String? discordImage(String? url) {
   final t = url?.trim();
   if (t == null || t.isEmpty || t.length > 256) return null;
@@ -268,7 +229,7 @@ String? discordImage(String? url) {
   if (u == null || u.scheme != 'https' || u.host.isEmpty || u.userInfo.isNotEmpty) return null;
   if (u.hasPort && u.port != 443) return null;
   final host = u.host.toLowerCase();
-  if (host.contains(':') || RegExp(r'^\d+(\.\d+){3}$').hasMatch(host)) return null; // an address
+  if (host.contains(':') || RegExp(r'^\d+(\.\d+){3}$').hasMatch(host)) return null;
   if (host == 'localhost' || !host.contains('.')) return null;
   for (final home in const ['.local', '.lan', '.home', '.internal', '.localhost', '.home.arpa']) {
     if (host.endsWith(home)) return null;
@@ -277,7 +238,6 @@ String? discordImage(String? url) {
   return t;
 }
 
-/// A link on the title or the picture: https and short enough.
 String? _url(String? url) {
   final t = url?.trim();
   if (t == null || t.isEmpty || t.length > 256 || !t.startsWith('https://')) return null;

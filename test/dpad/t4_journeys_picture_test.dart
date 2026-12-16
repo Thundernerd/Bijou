@@ -1,11 +1,3 @@
-// The picture's shape and a phone's rotate button (2026-11-19). The user: "the users want
-// aspect ratio controls. and a rotate button on the phone ... they all want a fullscreen/rotate
-// button because they dont wanna ... unlock their orientation lock". docs/dpad/PLAN.md note 96.
-//
-// The real player page, booted as Android: on a phone (mpv, the bed's channel stands in for it:
-// Bed.videoCalls) and on a TV (Media3: Bed.exoCalls, in t4_journeys_picture_tv_test.dart). What each shape tells the engines was
-// checked against the app's own libmpv (16:9 to 4:3 on a 640 by 360 picture: 640 by 480, playing
-// or paused); here it is what the page asks of them.
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/data/app_settings.dart';
@@ -19,7 +11,6 @@ void main() {
   late FakeRoute route;
   setUp(() {
     AppSettings.pictureShape.set('fit');
-    // a fake addon with one link that answers, so the player gets past "No sources"
     Bed.streams = [
       FoundStream(url: 'http://files.test/first.mkv', type: 'mkv'),
     ];
@@ -32,19 +23,15 @@ void main() {
     Bed.http.route = route;
   });
 
-  // A phone on its side. (The bed runs on a PC, where the page can't tell a touch screen: it
-  // lays a screen out as a phone's only when it is under 640 wide, which a small phone turned
-  // sideways is. A real phone keeps the phone's controls whatever its width.)
+  // Under 640 wide the bed lays out as a phone (on a PC the page can't tell a touch screen).
   const sideways = Size(568, 320);
   final phone = OnScreens([Screens.phone]);
 
-  /// mpv properties the player set, oldest first, as "name=value".
   List<String> mpvSets(String name) => [
     for (final c in Bed.videoCalls)
       if (c.startsWith('setProperty ') && c.contains('name: $name,')) '$name=${RegExp(r'value: ([^,}]*)').firstMatch(c)?[1]}',
   ];
 
-  /// What the page asked of the phone's orientation, oldest first.
   final turns = <List<String>>[];
   void listenForTurns(WidgetTester t) {
     turns.clear();
@@ -91,7 +78,7 @@ void main() {
       await t.tap(find.byTooltip('Turn sideways'));
       await Bed.settle(t, rounds: 2);
       expect(turns.last, ['landscapeLeft', 'landscapeRight'], reason: 'sideways either way round, whatever the rotation lock says');
-      await turnScreen(t, sideways); // Android turns it
+      await turnScreen(t, sideways);
       expect(find.byTooltip('Turn upright'), findsOneWidget, reason: 'on its side the button turns it back');
       await Bed.picture(t, 'picture/phone_2_sideways');
 
@@ -134,7 +121,6 @@ void main() {
     expect(AppSettings.pictureShape.value, 'fit');
     await Bed.closePlayer(t);
 
-    // remembered: the next player starts with it, and tells mpv as the file opens
     AppSettings.pictureShape.set('fill');
     Bed.videoCalls.clear();
     await Bed.openPlayer(t);
@@ -142,7 +128,6 @@ void main() {
     expect(mpvSets('panscan'), contains('panscan=1.0'));
     await Bed.closePlayer(t);
   }, variant: phone);
-  // The most tools there are (a series: Episodes and Next as well) on the narrowest phone.
   testWidgets('a series on a 320-wide phone: all seven tools fit, upright and sideways', (t) async {
     final errors = await Bed.overflows(() async {
       await Bed.openPlayer(t, series: true);

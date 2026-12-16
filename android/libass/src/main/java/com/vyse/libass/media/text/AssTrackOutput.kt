@@ -10,9 +10,6 @@ import com.vyse.libass.media.AssHandler
 import com.vyse.libass.media.extractor.AssMatroskaExtractor
 import java.util.regex.Pattern
 
-/**
- * This class is only used by the overlay renderer. It's needed to get the start time of the subtitles.
- */
 @UnstableApi
 class AssTrackOutput(
   private val delegate: TrackOutput,

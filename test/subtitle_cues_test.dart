@@ -1,5 +1,3 @@
-// The subtitle reader of the LG webOS engine (lib/mpv/support/subtitle_cues.dart): the TV's own
-// player shows the picture there and the app draws the text, so it has to read the files itself.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/mpv/support/subtitle_cues.dart';
 
@@ -36,7 +34,7 @@ second row
       expect(s.textAt(0.5), '');
       expect(s.textAt(1.0), 'Hello there.');
       expect(s.textAt(3.49), 'Hello there.');
-      expect(s.textAt(3.5), ''); // a line is gone at its end
+      expect(s.textAt(3.5), '');
       expect(s.textAt(5), 'Up top\nsecond row');
       expect(s.textAt(4000), '');
     });

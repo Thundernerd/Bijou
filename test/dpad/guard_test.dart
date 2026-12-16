@@ -1,19 +1,11 @@
-// T6: the guard. It reads the interface's source and fails when someone adds something a D-pad
-// cannot deal with: a tap detector that is not a Pressable, a control told to be passed over,
-// or an autofocus, without it being looked at and listed here with its reason.
-//
-// It holds the files of finished phases to the rules ([donePhase]); the others are counted in
-// docs/dpad/inventory.md and wait their turn.
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
 import 'bed/source_scan.dart';
 
-/// The last phase of docs/dpad/PLAN.md that is finished.
 const donePhase = 10;
 
-/// One reviewed exception: every line in [file] whose text is [line] ([count] of them).
 class Reviewed {
   const Reviewed(this.file, this.line, this.count, this.why);
   final String file;
@@ -22,7 +14,6 @@ class Reviewed {
   final String why;
 }
 
-/// Tap detectors that are not Pressable, and stay.
 const rawTaps = [
   Reviewed('lib/widgets/common.dart', 'child: GestureDetector(', 3,
       'Pressable itself (the mechanism), and the two toasts: a toast comes and goes by itself and is never a focus stop (plan 3.5).'),
@@ -62,7 +53,6 @@ const rawTaps = [
       'The shade behind the open rail: a touch outside closes the rail. With a D-pad the rail closes when focus leaves it.'),
 ];
 
-/// Pressables a D-pad passes over (`focusable: false`), each with what it uses instead.
 const passedOver = [
   Reviewed('lib/widgets/media_rows.dart', 'focusable: false,', 1, 'A row\'s paging arrows. A D-pad pages a row by moving along it.'),
   Reviewed('lib/widgets/hero_carousel.dart', 'focusable: false,', 1, 'The hero\'s slide dots (4 px each). Slides are browsed in the spotlight: Up from the hero, then Left and Right.'),
@@ -73,7 +63,6 @@ const passedOver = [
   Reviewed('lib/widgets/tv.dart', 'focusable: false,', 1, 'TV M3\'s carousel dots (8 dp each), for a mouse. Slides are browsed in the spotlight: Up from the hero, then Left and Right.'),
 ];
 
-/// `autofocus: true` in the files of finished phases.
 const autofocus = <Reviewed>[
   Reviewed('lib/screens/details/details_page.dart', 'autofocus: true,', 1,
       'The page-wide key handler (Escape and Backspace leave the page) holding focus while a mouse is in charge. It is not a focus stop: in D-pad mode focus goes to Play.'),
@@ -167,7 +156,6 @@ void main() {
   });
 
   test('the tests and the kit keep out of lib/services and lib/models', () {
-    // lib/services and lib/models are gone: nothing may bring an import of them back.
     final bad = <String>[];
     for (final root in const ['test/dpad', 'lib/dpad', 'tool']) {
       for (final f in Directory(root).listSync(recursive: true).whereType<File>().where((f) => f.path.endsWith('.dart'))) {

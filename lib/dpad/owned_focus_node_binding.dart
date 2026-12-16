@@ -6,8 +6,6 @@ typedef FocusNodeFactory = FocusNode Function(String? debugLabel);
 
 FocusNode _createFocusNode(String? debugLabel) => FocusNode(debugLabel: debugLabel);
 
-/// Owns either a caller-provided focus node or an internally-created one and
-/// keeps one listener attached to exactly the active node.
 class OwnedFocusNodeBinding {
   OwnedFocusNodeBinding() : _createNode = _createFocusNode;
 

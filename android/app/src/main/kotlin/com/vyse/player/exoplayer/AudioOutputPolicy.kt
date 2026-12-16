@@ -31,31 +31,12 @@ internal fun isPassthroughAudioMimeType(mimeType: String): Boolean = when (mimeT
 
 internal fun shouldBlockDirectOutputForPassthrough(mimeType: String, audioPassthroughEnabled: Boolean): Boolean = !audioPassthroughEnabled && isPassthroughAudioMimeType(mimeType)
 
-/**
- * The DTS-family mimes the bundled FFmpeg decoder claims (`FfmpegLibrary` maps both to `dca`).
- *
- * DTS Express (`audio/vnd.dts.hd;profile=lbr`) and DTS:X (`audio/vnd.dts.uhd`) are deliberately
- * excluded: FFmpeg does not claim them, so hiding their platform decoders would leave those
- * streams with no decoder at all.
- */
+/** DTS Express and DTS:X are excluded: FFmpeg does not claim them, so they would have no decoder. */
 internal fun isFfmpegDtsMimeType(mimeType: String): Boolean = mimeType == MimeTypes.AUDIO_DTS || mimeType == MimeTypes.AUDIO_DTS_HD
 
 /**
- * Whether a DTS stream should decode in the app's FFmpeg decoder instead of a platform
- * MediaCodec decoder.
- *
- * Platform DTS decoders cannot be trusted with decode. On Amlogic-based Google TV boxes (the
- * Onn family) DTS decode is license-gated in firmware, so `c2.amlogic.audio.decoder.dtshd`
- * initialises, drains and advances the playback position while rendering silence — and collapses
- * 5.1 to stereo where it does produce sound (#1995). FFmpeg decodes the whole `dca` family to
- * full multichannel PCM everywhere, which is what mpv and Kodi ship on the same hardware.
- *
- * Scoped to streams that are actually going to decode: [directOutputBlocked] (passthrough off,
- * downmix, normalization, the AudioTrack-failure blocklist) or a route that cannot bitstream DTS
- * in any shape ([routeCanBitstreamDts] false — the Android TV default leaves passthrough on, so
- * the setting alone cannot identify the decode path). Bitstream-capable routes are left exactly
- * alone: media3 selects direct output before it ever consults the decoder list, and leaving the
- * platform decoder visible there keeps the hardware-decoder tunneling gate unchanged.
+ * Platform DTS decoders can't be trusted: Amlogic (Onn) firmware license-gates DTS and renders
+ * silence (#1995). Only applies when the stream will actually decode rather than bitstream.
  */
 internal fun shouldForceFfmpegDtsDecode(
   mimeType: String,
@@ -63,10 +44,6 @@ internal fun shouldForceFfmpegDtsDecode(
   routeCanBitstreamDts: () -> Boolean
 ): Boolean = isFfmpegDtsMimeType(mimeType) && (directOutputBlocked() || !routeCanBitstreamDts())
 
-/**
- * Linear PCM output encodings, i.e. the sink decoded the bitstream instead of
- * passing it through. Mirrors the platform's `AudioFormat.ENCODING_PCM_*` set.
- */
 internal fun isPcmEncoding(encoding: Int): Boolean = when (encoding) {
   AudioFormat.ENCODING_PCM_8BIT,
   AudioFormat.ENCODING_PCM_16BIT,
@@ -76,10 +53,8 @@ internal fun isPcmEncoding(encoding: Int): Boolean = when (encoding) {
   else -> false
 }
 
-/** The IEC 61937 track shape a codec's spdif burst rides. */
 internal enum class MpvIecShape { STEREO_48K, STEREO_192K, SURROUND_192K }
 
-/** The order the fork's audiotrack AO tries a codec's transports in. */
 private enum class MpvTransportOrder { RAW_THEN_CARRIER, CARRIER_THEN_RAW }
 
 private class MpvSpdifCodec(
@@ -90,31 +65,9 @@ private class MpvSpdifCodec(
 )
 
 /**
- * mpv `audio-spdif` codec names, the platform encoding a route must advertise to carry that
- * bitstream, and the track shape the fork's `ao_audiotrack` opens for it.
- *
- * Since the raw-passthrough patch (0102), the AO feeds AC3, E-AC3 and the DTS core to a raw
- * `ENCODING_AC3`/`E_AC3`/`DTS` track at 48kHz/stereo — the transport ExoPlayer and Kodi use —
- * and only falls back to the IEC 61937 carrier when the route rejects the raw encoding
- * outright. Raw tracks keep the platform's Dolby/DTS transcoder in the path; a pre-packed IEC
- * track bypasses it and drains into silence on routes whose sink cannot decode the codec
- * itself (#2177's Shield in front of a Dolby-Digital-only Sonos).
- *
- * DTS-HD and TrueHD have both transports in the other order: the AO keeps the 8-channel 192kHz
- * IEC carrier wherever the route takes it, and unwraps the burst into a raw track only when the
- * route refuses the carrier — the one transport a TCL C8K's eARC port offers (#2333). For DTS-HD
- * (0117) that raw track is `ENCODING_DTS_HD` at 48kHz/7.1; Fire OS advertises it, opens it and
- * renders silence (#1988) while its carrier plays. For TrueHD it is Kodi's raw shape,
- * `ENCODING_DOLBY_TRUEHD` at 192kHz/7.1 fed whole access units rebuilt from the MAT frames:
- * media3's shape, the stream's own 48kHz, took one write and never played on #1804's box and
- * froze a Box R, both routes whose carrier plays. A raw TrueHD track that stops draining demotes
- * TrueHD to decoding for the rest of the process.
- *
- * `dts-hd` supersedes plain `dts`: that literal is what selects the lossless `spdif_dts_hd`
- * decoder, and it enables spdif for the whole `dts` codec while doing so, with the core burst
- * still chosen per file for tracks that are not HD (`ad_spdif.c:240-249`, `:400-418`). HRA rides
- * a 2ch/192kHz burst under the same name, so gating it on the 8-channel shapes is the
- * conservative choice.
+ * AC3, E-AC3 and the DTS core go raw first with the IEC carrier as fallback (a pre-packed IEC track
+ * bypasses the platform transcoder, #2177); TrueHD and DTS-HD go carrier first (#2333, #1988, #1804).
+ * `dts-hd` supersedes `dts`: it enables spdif for the whole dts codec (`ad_spdif.c`).
  */
 private val MPV_SPDIF_CODECS: List<MpvSpdifCodec> = listOf(
   MpvSpdifCodec("ac3", C.ENCODING_AC3, MpvIecShape.STEREO_48K, MpvTransportOrder.RAW_THEN_CARRIER),
@@ -125,26 +78,9 @@ private val MPV_SPDIF_CODECS: List<MpvSpdifCodec> = listOf(
 )
 
 /**
- * Builds an `audio-spdif` value naming only the codecs the route can carry: [supportsEncoding]
- * advertises the codec's encoding *and* a transport the AO's ladder can open exists —
- * [supportsRawTrack] for the raw bitstream track, [supportsShape] for the IEC 61937 burst —
- * probed in the order the AO tries them, so the cheaper first choice spares the second probe.
- * Plain `dts` is dropped whenever `dts-hd` qualifies, which already covers the core burst.
- *
- * mpv force-passes through every codec named here and has no decode fallback, so an
- * unsupported name leaves the file rendering video against a dead audio output (#1703).
- *
- * The gate is the exact encoding rather than media3's passthrough probe on purpose. That
- * probe answers by downgrading (DTS-HD to the DTS core, E-AC3 JOC to E-AC3) and rejects
- * channel counts above the route's PCM maximum, neither of which describes what a
- * passthrough track carries.
- *
- * [sinkDecodes] vetoes a codec the HDMI sink itself does not decode, whatever the platform
- * advertises. A platform encoding can be backed by the HAL's own decoder rather than by the
- * sink: an Amlogic Mi Box S (Android 14) in front of a Samsung TV lists `ENCODING_DTS` and
- * `ENCODING_DTS_HD`, drains the 192kHz carrier into silence, and decodes a raw DTS track to
- * stereo only (`dtsx_sink_support_multich_pcm=0`). With the codec left out, mpv decodes DTS-HD
- * MA itself to the multichannel PCM that sink takes.
+ * mpv force-passes every codec named here with no decode fallback (#1703). Gated on the exact
+ * encoding, not media3's passthrough probe, which answers by downgrading. [sinkDecodes] vetoes codecs
+ * the HDMI sink itself can't decode even when the HAL advertises them.
  */
 internal fun mpvSpdifCodecs(
   supportsEncoding: (Int) -> Boolean,
@@ -164,32 +100,7 @@ internal fun mpvSpdifCodecs(
   return (if (dtsHd) carried.filterNot { it.name == "dts" } else carried).joinToString(",") { it.name }
 }
 
-/**
- * [mpvSpdifCodecs] resolved against the audio route [context] is currently routed to.
- *
- * Three conditions per codec, all required:
- * - The route must accept a track shape the AO's ladder actually opens. For AC3, E-AC3 and the
- *   DTS core that is the raw bitstream track probed by [supportsMpvRawTrack], with the IEC
- *   stereo shapes ([supportsMpvIecShape], [supportsMpvHighRateIecShape]) as the AO's fallback
- *   transport; TrueHD and DTS-HD MA take the 192kHz/7.1 carrier ([supportsIecCarrier]) or, without
- *   it, the raw track the AO opens instead: 192kHz/7.1 `ENCODING_DOLBY_TRUEHD`, 48kHz/7.1
- *   `ENCODING_DTS_HD`.
- *   A route that takes one transport need not take the other: #1991's Shield strands playback
- *   on every mpv IEC attempt while bitstreaming AC3 raw.
- *   The probes are independent, so none of them may veto the whole list: a route that takes the
- *   192kHz carrier but no raw track still bitstreams TrueHD and DTS-HD MA.
- * - The platform must accept the codec's raw encoding on the current [AudioCapabilities].
- *   This says the playback path takes the codec, not that the receiver decodes it: the
- *   platform may transcode a raw track, or decode it in the HAL.
- * - For the DTS family, the HDMI sink must advertise DTS itself ([hdmiSinkDecodesDts]). An
- *   Amlogic HAL advertises `ENCODING_DTS_HD` because it can decode DTS, then either drains the
- *   IEC carrier into silence or decodes a raw track to stereo on a sink with no DTS
- *   descriptor. Passthrough is transport, not transcoding, so such a sink gets DTS decoded by
- *   mpv instead. Dolby codecs are not gated this way: the same HAL carries TrueHD as MAT to a
- *   sink whose profiles do not list it.
- */
-// Deprecated only in favour of an overload that also takes spatializer channel masks, which
-// do not affect bitstream routing. Same probe ExoPlayerCore's TrueHD decision uses.
+// The non-deprecated overload only adds spatializer channel masks, irrelevant to bitstream routing.
 @Suppress("DEPRECATION")
 @OptIn(UnstableApi::class)
 internal fun supportedMpvSpdifCodecs(context: Context): String {
@@ -200,7 +111,6 @@ internal fun supportedMpvSpdifCodecs(context: Context): String {
     Log.w(TAG, "Audio route capabilities unavailable; mpv will decode instead of bitstreaming", error)
     return ""
   }
-  // Every probe costs real route calls and may be shared by more than one codec, so probe once.
   val shapeProbed = HashMap<MpvIecShape, Boolean>(3)
   val rawProbed = HashMap<Int, Boolean>(3)
   val sinkDecodesDts by lazy { hdmiSinkDecodesDts(context) }
@@ -224,7 +134,6 @@ private fun routeTakesIecShape(context: Context, shape: MpvIecShape): Boolean = 
   MpvIecShape.SURROUND_192K -> supportsIecCarrier(context)
 }
 
-/** The track shape mpv's audiotrack AO opens for an AC3 or DTS-core burst: stereo at the mixer rate. */
 private const val MPV_IEC_SAMPLE_RATE = 48_000
 private const val MPV_IEC_CHANNEL_COUNT = 2
 private const val MPV_IEC_HIGH_SAMPLE_RATE = 192_000
@@ -232,8 +141,7 @@ private const val MPV_IEC_HIGH_SAMPLE_RATE = 192_000
 internal fun supportsMpvIecShape(context: Context): Boolean = iecRouteSupported(
   sdkInt = Build.VERSION.SDK_INT,
   canSizeBuffer = { canSizeIecBuffer(MPV_IEC_SAMPLE_RATE, AudioFormat.CHANNEL_OUT_STEREO) },
-  // The SDK_INT guards repeat iecRouteSupported's tiering only because lint's NewApi
-  // check cannot see through the injected lambdas.
+  // SDK_INT guards repeat iecRouteSupported's tiering only because lint's NewApi can't see through lambdas.
   bitstreamSupported = {
     Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
       iecBitstreamSupported(iecProbeFormat(MPV_IEC_SAMPLE_RATE, AudioFormat.CHANNEL_OUT_STEREO))
@@ -245,29 +153,14 @@ internal fun supportsMpvIecShape(context: Context): Boolean = iecRouteSupported(
   hdmiRouteAdvertised = { hdmiAdvertisesIecRoute(context, MPV_IEC_SAMPLE_RATE, MPV_IEC_CHANNEL_COUNT) }
 )
 
-/**
- * Whether the route takes a raw bitstream `AudioTrack` for [encoding] at the shape the fork's
- * `ao_audiotrack` opens ([mpvRawSampleRate], [mpvRawChannelMask]): stereo at the codec frame rate
- * for AC3, E-AC3 and the DTS core (Kodi's raw shape; the HAL reads the real channel layout from
- * the bitstream), 48kHz/7.1 for DTS-HD MA, and 192kHz/7.1 for TrueHD. Same probe tiering as the
- * IEC shapes, with two differences:
- * - On API 33+ any direct mode `getDirectPlaybackSupport` reports counts, not only the
- *   bitstream bit ([rawTrackDirectModeUsable]).
- * - Below API 29 no runtime oracle exists for raw tracks and media3 gates its raw path on the
- *   advertised encoding alone — which [supportedMpvSpdifCodecs] already requires via
- *   [AudioCapabilities]. #1991's API 28 Shield bitstreams AC3 exactly this way. The carrier-first
- *   codecs are the exception ([mpvRawTrackWithoutOracle]): the AO opens them raw only when the
- *   route oracle refuses the carrier, and with no oracle it keeps the carrier, so on that tier
- *   only [supportsIecCarrier] can qualify them.
- */
+/** Below API 29 there's no oracle: raw-first codecs rely on the advertised encoding (#1991). */
 internal fun supportsMpvRawTrack(context: Context, encoding: Int): Boolean {
   val sampleRate = mpvRawSampleRate(encoding)
   val channelMask = mpvRawChannelMask(encoding)
   return iecRouteSupported(
     sdkInt = Build.VERSION.SDK_INT,
     canSizeBuffer = { canSizeDirectBuffer(sampleRate, channelMask, encoding) },
-    // The SDK_INT guards repeat iecRouteSupported's tiering only because lint's NewApi
-    // check cannot see through the injected lambdas.
+    // SDK_INT guards repeat iecRouteSupported's tiering only because lint's NewApi can't see through lambdas.
     bitstreamSupported = {
       Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
         rawTrackDirectSupported(directProbeFormat(encoding, sampleRate, channelMask))
@@ -280,46 +173,27 @@ internal fun supportsMpvRawTrack(context: Context, encoding: Int): Boolean {
   )
 }
 
-/**
- * Whether the AO opens [encoding]'s raw track on a route it cannot probe (below API 29): only
- * for the raw-first codecs. The carrier-first ones keep the carrier there.
- */
 internal fun mpvRawTrackWithoutOracle(encoding: Int): Boolean = MPV_SPDIF_CODECS.any { it.encoding == encoding && it.order == MpvTransportOrder.RAW_THEN_CARRIER }
 
-/** The rate the fork's AO opens a raw track at: the codec frame rate, and Kodi's 192kHz for TrueHD. */
 internal fun mpvRawSampleRate(encoding: Int): Int = if (encoding == C.ENCODING_DOLBY_TRUEHD) MPV_IEC_HIGH_SAMPLE_RATE else MPV_IEC_SAMPLE_RATE
 
-/** The channel mask the fork's AO opens a raw track with: the burst's own, 7.1 for TrueHD and DTS-HD MA. */
 internal fun mpvRawChannelMask(encoding: Int): Int = when (encoding) {
   C.ENCODING_DTS_HD, C.ENCODING_DOLBY_TRUEHD -> AudioFormat.CHANNEL_OUT_7POINT1_SURROUND
   else -> AudioFormat.CHANNEL_OUT_STEREO
 }
 
 /**
- * Whether a `getDirectPlaybackSupport` answer lets the fork open its raw AC3/E-AC3/DTS track:
- * any direct mode does. The answer only names the flag on the output profile that matched the
- * tuple, and a HAL that declares its passthrough port `DIRECT|COMPRESS_OFFLOAD` reports
- * offload-only for the very port it bitstreams through — #2333's TCL C8K has no other
- * encoded-format port, ExoPlayer plays E-AC3 5.1 on it, and demanding the bitstream bit refused
- * every codec. The AudioTrack open (`getProfileForOutput`, which prefers offload-capable
- * profiles), the API 29–32 tier (`isDirectPlaybackSupported`) and media3's `AudioCapabilities`
- * all accept such a profile; this was the one probe that did not.
- *
- * The IEC shapes keep the bitstream bit ([iecShapeDirectModeUsable]). The offload-only answer
- * was measured to lie for raw TrueHD on the boxes behind #1804, so mpv opens TrueHD raw only
- * where that carrier gate refuses, and demotes it to decoding if the raw track stops draining.
+ * Any direct mode counts: HALs that declare their passthrough port DIRECT|COMPRESS_OFFLOAD report
+ * offload-only for the port they bitstream through (#2333). IEC shapes still require the bitstream bit.
  */
 internal fun rawTrackDirectModeUsable(support: Int): Boolean = support != AudioManager.DIRECT_PLAYBACK_NOT_SUPPORTED
 
-/** Whether a `getDirectPlaybackSupport` answer vouches for an IEC 61937 shape: only the bitstream bit does. */
 internal fun iecShapeDirectModeUsable(support: Int): Boolean = (support and AudioManager.DIRECT_PLAYBACK_BITSTREAM_SUPPORTED) != 0
 
-/** E-AC3's geometry: the stereo shape at the 192kHz burst rate, same route tiering as the others. */
 internal fun supportsMpvHighRateIecShape(context: Context): Boolean = iecRouteSupported(
   sdkInt = Build.VERSION.SDK_INT,
   canSizeBuffer = { canSizeIecBuffer(MPV_IEC_HIGH_SAMPLE_RATE, AudioFormat.CHANNEL_OUT_STEREO) },
-  // The SDK_INT guards repeat iecRouteSupported's tiering only because lint's NewApi
-  // check cannot see through the injected lambdas.
+  // SDK_INT guards repeat iecRouteSupported's tiering only because lint's NewApi can't see through lambdas.
   bitstreamSupported = {
     Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
       iecBitstreamSupported(iecProbeFormat(MPV_IEC_HIGH_SAMPLE_RATE, AudioFormat.CHANNEL_OUT_STEREO))
@@ -332,38 +206,14 @@ internal fun supportsMpvHighRateIecShape(context: Context): Boolean = iecRouteSu
 )
 
 /**
- * Whether this route can carry a packed bitstream inside IEC 61937 at 192kHz/7.1 — TrueHD as MAT
- * (#1804) and DTS-HD MA as DTS type IV (#1988) both ride this exact tuple.
- *
- * This is Kodi's test, and deliberately not media3's. Kodi asks the AudioTrack layer whether it can
- * size a buffer for one exact tuple — `getMinBufferSize(rate, mask, encoding) > 0` — and gates the
- * carrier on the 192kHz/7.1 IEC combination specifically. media3 instead asks the audio policy
- * layer about the encoding, which on the boxes measured for this issue answers "TrueHD is
- * offload-capable" and says nothing about whether a raw TrueHD track will ever drain.
- *
- * Both are consulted: `getMinBufferSize` proves a track can be built, and a route oracle proves
- * the route will actually bitstream it rather than silently decode or wedge. Sizing alone is
- * not sufficient — on a Shield it answers yes for this tuple and the AudioTrack then fails to
- * initialise.
- *
- * The oracle is tiered by what the platform offers:
- * - API 33+: `getDirectPlaybackSupport`, whose bitstream flag also rules out offload-only answers.
- * - API 29–32: `AudioTrack.isDirectPlaybackSupported` for the same tuple. Coarser — it cannot tell
- *   bitstream from offload — but an IEC 61937 track is PCM-shaped by definition, so direct support
- *   for it means the route carries the frames. Fire OS 8 (API 30) devices bitstream TrueHD this way
- *   and lost passthrough entirely under an API 33 gate (#1863). A route that still lies here fails
- *   AudioTrack initialisation, which the audio recovery path answers by force-decoding.
- * - API 24–28: no runtime oracle exists, so the HDMI `AudioDeviceInfo` must explicitly advertise
- *   IEC 61937 at 192kHz/8ch. Shield Experience 8.x is API 28, and the previous flat `false` on
- *   this tier force-decoded TrueHD on routes that genuinely carry it (#1991). A route that
- *   advertises and still refuses the track fails AudioTrack initialisation into the same
- *   recovery path as the tier above.
+ * Kodi's test, deliberately not media3's (which calls TrueHD offload-capable on boxes where it never
+ * drains): getMinBufferSize for the 192kHz/7.1 IEC tuple plus a per-API route oracle. Sizing alone
+ * lies on Shield. Below API 29 the HDMI device must explicitly advertise IEC 61937 (#1991, #1863).
  */
 internal fun supportsIecCarrier(context: Context): Boolean = iecRouteSupported(
   sdkInt = Build.VERSION.SDK_INT,
   canSizeBuffer = { canSizeIecBuffer(IecCarrier.SAMPLE_RATE, AudioFormat.CHANNEL_OUT_7POINT1_SURROUND) },
-  // The SDK_INT guards repeat iecRouteSupported's tiering only because lint's NewApi
-  // check cannot see through the injected lambdas.
+  // SDK_INT guards repeat iecRouteSupported's tiering only because lint's NewApi can't see through lambdas.
   bitstreamSupported = {
     Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
       iecBitstreamSupported(iecProbeFormat(IecCarrier.SAMPLE_RATE, AudioFormat.CHANNEL_OUT_7POINT1_SURROUND))
@@ -376,11 +226,8 @@ internal fun supportsIecCarrier(context: Context): Boolean = iecRouteSupported(
 )
 
 /**
- * Whether the route carries the IEC 61937 tuple, the platform advertises DTS-HD, *and* the HDMI
- * sink itself advertises DTS. TrueHD rides the same tuple, so carrying it says nothing about
- * whether the receiver decodes DTS-HD. The platform encoding alone is not enough either: an
- * Amlogic HAL advertises `ENCODING_DTS_HD` because it can decode DTS itself, and the carrier
- * bypasses that decoder ([sinkAdvertisesDts]).
+ * Amlogic HALs advertise `ENCODING_DTS_HD` because they decode DTS themselves; the carrier bypasses
+ * that decoder, so the HDMI sink must advertise DTS too.
  */
 internal fun dtsHdCarrierUsable(
   supportsEncoding: (Int) -> Boolean,
@@ -388,26 +235,19 @@ internal fun dtsHdCarrierUsable(
   sinkDecodesDts: () -> Boolean = { true }
 ): Boolean = supportsEncoding(C.ENCODING_DTS_HD) && sinkDecodesDts() && supportsCarrier()
 
-/** [dtsHdCarrierUsable] resolved against the audio route [context] is currently routed to. */
 internal fun supportsDtsHdIecCarrier(context: Context): Boolean = dtsHdCarrierUsable(
-  // Encoding first: it skips the carrier tiering's several route calls.
   supportsEncoding = { encoding -> routeSupportsEncoding(context, encoding) },
   supportsCarrier = { supportsIecCarrier(context) },
   sinkDecodesDts = { hdmiSinkDecodesDts(context) }
 )
 
-/** The mpv spdif table's DTS entries: the codecs [hdmiSinkDecodesDts] gates. */
 internal fun isDtsEncoding(encoding: Int): Boolean = encoding == C.ENCODING_DTS || encoding == C.ENCODING_DTS_HD
 
 private const val ENCODING_DTS_UHD_P1 = 27
 private const val ENCODING_DTS_HD_MA = 29
 private const val ENCODING_DTS_UHD_P2 = 30
 
-/**
- * Any DTS-family encoding an HDMI sink can list for a DTS short audio descriptor. The API 34
- * `AudioFormat` constants are repeated as literals so the check also reads them on older
- * platforms, where they can still appear in a HAL's profile list.
- */
+/** API 34 constants as literals so older platforms' HAL profile lists still match. */
 private fun isDtsSinkEncoding(encoding: Int): Boolean = when (encoding) {
   AudioFormat.ENCODING_DTS,
   AudioFormat.ENCODING_DTS_HD,
@@ -418,20 +258,8 @@ private fun isDtsSinkEncoding(encoding: Int): Boolean = when (encoding) {
 }
 
 /**
- * Whether the HDMI sinks in [hdmiSinkEncodings] (each an `AudioDeviceInfo.getEncodings()`
- * array) advertise DTS themselves.
- *
- * A sink counts as described only when it lists a compressed codec. PCM is not one, and
- * neither is `ENCODING_IEC61937`, which is a transport. #1458's Dynalink (Amlogic, Android TV
- * 14) reports `pcm16|iec61937` alone for a sink that does decode E-AC3. If no sink is given,
- * or any of them is undescribed, the route probes keep the verdict (returns true): the
- * undescribed one may be the sink in use, and a HAL that reports no codecs never loses DTS
- * bitstreaming.
- *
- * Otherwise a sink without a DTS entry does not decode DTS. On a Mi Box S (Android 14) in front
- * of a Samsung QE55S95F with an HW-Q930F, the output lists
- * `pcm16|e-ac3-joc|ac3|e-ac3|iec61937`, the HAL logs `get_sink_dts_capability: PCM_16_BIT`, and
- * the DTS-HD carrier plays silent although the platform advertises `ENCODING_DTS_HD`.
+ * A sink listing no compressed codec (only PCM/IEC61937, #1458) is undescribed and keeps the verdict
+ * (true). Otherwise a sink without a DTS entry does not decode DTS.
  */
 internal fun sinkAdvertisesDts(hdmiSinkEncodings: List<IntArray>): Boolean {
   val undescribed = { encodings: IntArray -> encodings.none { !isPcmEncoding(it) && it != AudioFormat.ENCODING_IEC61937 } }
@@ -439,19 +267,8 @@ internal fun sinkAdvertisesDts(hdmiSinkEncodings: List<IntArray>): Boolean {
   return hdmiSinkEncodings.any { encodings -> encodings.any(::isDtsSinkEncoding) }
 }
 
-/** An audio output as `AudioDeviceInfo` or `AudioDeviceAttributes` describes it. */
 internal class AudioOutputRef(val type: Int, val address: String, val encodings: IntArray = IntArray(0))
 
-/**
- * The encodings of the HDMI sinks a movie would play through, from every output [outputs] and
- * the active movie route [activeRoute] (`getAudioDevicesForAttributes`, API 33+; null below).
- *
- * - No active route known (below API 33, or the lookup returned nothing): every HDMI output.
- * - An active route with no HDMI device (optical, USB, Bluetooth): none. There is no HDMI sink
- *   to judge, so [sinkAdvertisesDts] leaves the verdict to the route probes.
- * - Otherwise the active HDMI outputs, matched by type and address, or every HDMI output
- *   when none matches.
- */
 internal fun movieSinkEncodings(
   outputs: List<AudioOutputRef>,
   activeRoute: List<AudioOutputRef>?,
@@ -486,13 +303,7 @@ private fun movieHdmiSinkEncodings(manager: AudioManager): List<IntArray> {
 
 @Volatile private var lastLoggedSinkVerdict: String? = null
 
-/**
- * [sinkAdvertisesDts] resolved against the HDMI outputs a movie would play through. When the
- * sink advertises no DTS, [mpvSpdifCodecs] names no DTS codec (mpv decodes DTS-HD MA to the
- * multichannel PCM the sink takes, where the Mi Box HAL would decode a raw DTS track to stereo
- * only) and [dtsHdCarrierUsable] keeps DTS-HD off the carrier. Logs only when the verdict or
- * the encodings change, since ExoPlayer asks on every format-support query.
- */
+/** Logs only when the verdict changes: ExoPlayer asks on every format-support query. */
 private fun hdmiSinkDecodesDts(context: Context): Boolean = try {
   val manager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
   val hdmiSinkEncodings = movieHdmiSinkEncodings(manager)
@@ -519,12 +330,6 @@ private fun routeSupportsEncoding(context: Context, encoding: Int): Boolean = tr
   false
 }
 
-/**
- * [supportsIecCarrier]/[supportsMpvIecShape] with the platform probes injected. Probes are only
- * consulted on the API tiers where they exist: [bitstreamSupported] (`getDirectPlaybackSupport`)
- * on 33+, [directPlaybackSupported] (`AudioTrack.isDirectPlaybackSupported`) on 29–32, and
- * [hdmiRouteAdvertised] (explicit HDMI `AudioDeviceInfo` advertisement) on 24–28 (#1991).
- */
 internal fun iecRouteSupported(
   sdkInt: Int,
   canSizeBuffer: () -> Boolean,
@@ -572,12 +377,8 @@ private fun iecDirectPlaybackSupported(format: AudioFormat): Boolean = try {
 }
 
 /**
- * Whether an HDMI output *explicitly* advertises IEC 61937 at [sampleRate]/[channelCount] —
- * the only oracle below API 29 (#1991).
- *
- * Empty `AudioDeviceInfo` capability arrays mean "unspecified" and deliberately fail this
- * check: an unvouched IEC track that initialises on a route that then renders it as PCM plays
- * the carrier as full-scale noise, which the AudioTrack-init recovery path cannot catch.
+ * Empty capability arrays mean "unspecified" and must fail: an unvouched IEC track rendered as PCM
+ * plays the carrier as full-scale noise, which the AudioTrack-init recovery can't catch.
  */
 private fun hdmiAdvertisesIecRoute(context: Context, sampleRate: Int, channelCount: Int): Boolean = try {
   val manager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -592,7 +393,6 @@ private fun hdmiAdvertisesIecRoute(context: Context, sampleRate: Int, channelCou
   false
 }
 
-/** The exact tuple an IEC output's `AudioTrack` is built with; see [VyseRenderersFactory]. */
 private fun iecProbeFormat(sampleRate: Int, channelMask: Int): AudioFormat = directProbeFormat(AudioFormat.ENCODING_IEC61937, sampleRate, channelMask)
 
 private fun directProbeFormat(encoding: Int, sampleRate: Int, channelMask: Int): AudioFormat = AudioFormat.Builder()

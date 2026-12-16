@@ -9,13 +9,8 @@ internal object SubtitleCueLayout {
 
   fun layout(cues: List<Cue>, positionPercent: Int, fontSize: Float): List<Cue> = applyPosition(stackUnpositioned(cues), positionPercent, fontSize)
 
-  // SRT carries no per-cue positioning, so SubripParser emits cues with
-  // lineType = TYPE_UNSET. SubtitlePainter then renders every such cue at the
-  // same default bottom-anchored position, causing visible overlap when more
-  // than one is active. Reassign line numbers from the bottom up so concurrent
-  // unpositioned cues stack instead. Workaround for
-  // https://github.com/androidx/media/issues/2237; can be removed once
-  // https://github.com/androidx/media/pull/3151 lands and we upgrade Media3.
+  // SRT cues are all unpositioned and overlap at the bottom; stack them. Workaround for
+  // https://github.com/androidx/media/issues/2237, removable once androidx/media#3151 lands.
   private fun stackUnpositioned(cues: List<Cue>): List<Cue> {
     if (cues.size < 2) return cues
     val toStack = cues.indices.filter {
@@ -24,7 +19,6 @@ internal object SubtitleCueLayout {
     if (toStack.size < 2) return cues
     val rebuilt = cues.toMutableList()
     var nextRow = -1
-    // Reverse so the last cue in the group lands on row -1 (bottom).
     for (idx in toStack.reversed()) {
       val cue = cues[idx]
       rebuilt[idx] = cue.buildUpon()

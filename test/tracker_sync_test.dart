@@ -1,8 +1,3 @@
-// Trakt and Simkl sync (lib/data/trackers): when a watch here counts as watched on the services
-// (TrackerHub's live sessions, seen through the write-ahead record in the outbox), how Simkl's
-// library rows read (SimklTracker.entry, fed rows in the shapes Simkl's own API reference
-// documents for /sync/all-items), that those rows tick films and episodes in History (the
-// watched indicators), and the ids an addon title goes by.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vyse_tv/data/app_settings.dart';
@@ -14,8 +9,6 @@ import 'package:vyse_tv/data/trackers/outbox.dart';
 import 'package:vyse_tv/data/trackers/simkl_tracker.dart';
 import 'package:vyse_tv/data/trackers/tracker.dart';
 import 'package:vyse_tv/data/trackers/tracker_hub.dart';
-
-// ── Simkl rows, as its API reference shows them (ids come as strings) ──
 
 /// GET /sync/all-items/shows/watching?extended=full&episode_watched_at=yes
 const walkingDead = {
@@ -44,8 +37,6 @@ const walkingDead = {
   ],
 };
 
-/// A show completed in one go: include_all_episodes=yes fills in its episodes, all stamped with
-/// the time it was last watched.
 const gameOfThrones = {
   'added_to_watchlist_at': '2026-05-16T14:02:10Z',
   'last_watched_at': '2026-05-16T20:00:00Z',
@@ -75,7 +66,6 @@ const gameOfThrones = {
   ],
 };
 
-/// Without episodes (the default read, or a library too big for them): a count only.
 const cowboyBebop = {
   'added_to_watchlist_at': '2026-05-15T00:13:09Z',
   'last_watched_at': '2026-05-15T00:13:09Z',
@@ -143,13 +133,10 @@ const charmed = {
 
 DateTime t(String iso) => DateTime.parse(iso);
 
-// ── TrackerHub sessions ──
-
 const length = Duration(minutes: 40);
 
 MediaRef filmRef(int id) => MediaRef(kind: MediaKind.movie, key: 'movie/$id', title: 'Film $id', tmdb: id);
 
-/// The player reporting every [step] while playing from [from] to [to] (fractions of [length]).
 void play(Object owner, MediaRef ref, double from, double to, {Duration step = const Duration(seconds: 20)}) {
   var p = length * from;
   final end = length * to;
@@ -173,7 +160,7 @@ void main() {
       expect(r.status, 'watching');
       expect((r.tmdb, r.imdb, r.tvdb), (null, 'tt1520211', 153021));
       expect(r.watched, {'S1E2': t('2026-05-15T00:32:20Z'), 'S1E3': t('2026-05-15T00:32:21Z')});
-      expect((r.season, r.episode), (1, 3)); // the newest one
+      expect((r.season, r.episode), (1, 3));
       expect(r.at, t('2026-05-15T00:32:21Z'));
       expect(r.episodes, {'S1E2', 'S1E3'});
     });
@@ -325,7 +312,7 @@ void main() {
       final ref = filmRef(9004), first = Object();
       play(first, ref, 0, .85);
       TrackerHub.playerClosed(first);
-      Outbox.remove(Outbox.find(TrackerId.trakt, 'watched', ref.itemKey)!); // it went out
+      Outbox.remove(Outbox.find(TrackerId.trakt, 'watched', ref.itemKey)!);
       final second = Object();
       play(second, ref, .85, 1);
       expect(queuedAsWatched(ref), isFalse);

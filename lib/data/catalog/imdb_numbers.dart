@@ -1,19 +1,11 @@
-// VyseTV addition (not in upstream).
-//
-// Where IMDb counts an episode of a TMDB show. The two can differ: TMDB has The Apothecary
-// Diaries as one season of 60, IMDb (and TheTVDB, and the releases' own names) as seasons of 24,
-// so TMDB's season 1 episode 25 is season 2 episode 1 there. Stream addons asked by an IMDb id,
-// torrents and the subtitle sites all go by IMDb's numbers.
-//
-// IMDb's numbers are read from Cinemeta, the catalog Stremio itself asks its addons by. TMDB's
-// numbers stay the app's own (watch progress, trackers, the pages): these are only for asking.
+// TMDB and IMDb can split seasons differently (The Apothecary Diaries: one season of 60 vs seasons of 24).
+// Stream addons, torrents and subtitle sites go by IMDb's numbers (read from Cinemeta); TMDB's stay the app's own.
 
 import 'dart:async';
 
 import '../net.dart';
 import 'tmdb.dart';
 
-/// An episode as one of the databases lists it.
 typedef NumberedEpisode = ({int season, int episode, String name, DateTime? aired});
 
 abstract final class ImdbNumbers {
@@ -21,20 +13,17 @@ abstract final class ImdbNumbers {
   static final _tmdbSeasons = <String, Future<List<NumberedEpisode>>>{};
   static final _ids = <String, Future<String?>>{};
 
-  /// The IMDb id of the TMDB show (or film) [tmdb]; null when it has none.
   static Future<String?> imdbOf(int tmdb, {bool tv = true}) => _ids['${tv ? 'tv' : 'movie'}/$tmdb'] ??= Tmdb.get('/${tv ? 'tv' : 'movie'}/$tmdb/external_ids').then(
     (j) {
       final id = '${j['imdb_id'] ?? ''}';
       return id.startsWith('tt') ? id : null;
     },
     onError: (Object _) {
-      _ids.remove('${tv ? 'tv' : 'movie'}/$tmdb'); // (asked again next time)
+      _ids.remove('${tv ? 'tv' : 'movie'}/$tmdb');
       return null;
     },
   );
 
-  /// Where IMDb counts [season] x [episode] of the TMDB show [tmdb]: the same numbers when the
-  /// two agree, or when it can't be told.
   static Future<(int, int)> of(int tmdb, int season, int episode, {String? imdb}) async {
     final same = (season, episode);
     if (season < 1) return same; // (specials are listed in no common order)
@@ -50,9 +39,7 @@ abstract final class ImdbNumbers {
     }
   }
 
-  /// The episode of [theirs] that [season] x [episode] of [ours] is. The numbers stay when they
-  /// name the same episode in both; otherwise it's the one that aired that day (a day either
-  /// side, for time zones), by name when several did. Null when there's no telling.
+  /// Same numbers when they name the same episode; else the one aired that day (a day either side, for time zones).
   static (int, int)? match(List<NumberedEpisode> ours, List<NumberedEpisode> theirs, int season, int episode) {
     final regular = [for (final e in theirs) if (e.season > 0) e];
     final own = ours.where((e) => e.season == season && e.episode == episode).firstOrNull;
@@ -69,7 +56,6 @@ abstract final class ImdbNumbers {
     final near = [for (final e in regular) if ((apart(e) ?? 99) <= 1) e];
     final byName = near.where(named).toList();
     if (byName.length == 1) return (byName.single.season, byName.single.episode);
-    // (episodes out on one day are told apart by their order that day)
     final sameDay = [for (final e in ours) if (e.aired != null && _days(aired, e.aired!) == 0) e]..sort(_order);
     final at = sameDay.indexOf(own);
     for (final days in const [0, 1]) {
@@ -79,7 +65,6 @@ abstract final class ImdbNumbers {
     return null;
   }
 
-  /// "Episode 7": a name that only says its number.
   static final _numbered = RegExp(r'^(episode|ep\.?|part|chapter)?\s*\d+$', caseSensitive: false);
   static String _plain(String s) => s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]', unicode: true), '');
   static int _days(DateTime a, DateTime b) => DateTime.utc(b.year, b.month, b.day).difference(DateTime.utc(a.year, a.month, a.day)).inDays;
@@ -99,7 +84,7 @@ abstract final class ImdbNumbers {
             (season: s.toInt(), episode: e.toInt(), name: '${v['name'] ?? v['title'] ?? ''}', aired: DateTime.tryParse('${v['released'] ?? v['firstAired'] ?? ''}')),
       ];
     } catch (_) {
-      _episodes.remove(imdb)?.ignore(); // (asked again next time)
+      _episodes.remove(imdb)?.ignore();
       rethrow;
     }
   }();

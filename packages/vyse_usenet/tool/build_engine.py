@@ -48,10 +48,9 @@ NATIVE = ENGINE / "third_party" / "rapidyenc-native"
 WRAPPER = ENGINE / "third_party" / "rapidyenc"
 PROGRAM = "./cmd/vyse-usenet"
 LIBRARY = "./cmd/libvyse-usenet"
-# The iPhone and Apple TV library: this engine and the torrent engine in one Go program
 APPLE = HERE.parent / "apple"
 GO_SHIM = HERE.parent.parent / "torrserver_flutter" / "tool" / "go-shim"
-TORRSERVER_TAG = "MatriX.151"  # (as the torrent engine's own build scripts in GO_SHIM)
+TORRSERVER_TAG = "MatriX.151"  # keep in sync with the build scripts in GO_SHIM
 IOS_MIN = "15.5"
 TVOS_MIN = "17.0"
 
@@ -74,7 +73,6 @@ def go_env(**extra):
 
 
 def cmake_rapidyenc(build: Path, out_name: str, *defs):
-    """Compiles the yEnc decoder's C++ as a static library into third_party/rapidyenc."""
     shutil.rmtree(build, ignore_errors=True)
     run(["cmake", "-S", NATIVE, "-B", build, "-DCMAKE_BUILD_TYPE=Release", "-DDISABLE_SHARED=ON",
          "-DDISABLE_TOOL=ON", "-DDISABLE_CRC=ON", *defs])
@@ -83,8 +81,6 @@ def cmake_rapidyenc(build: Path, out_name: str, *defs):
     shutil.copyfile(lib, WRAPPER / out_name)
     print("rapidyenc ->", WRAPPER / out_name)
 
-
-# ── Android ──
 
 RUNTIME_TIME_FILE = Path("src") / "runtime" / "os_linux32.go"
 RUNTIME_TIME_ANCHOR = "func configure64bitsTimeOn32BitsArchitectures() {\n"
@@ -99,12 +95,7 @@ RUNTIME_TIME_PATCH = """\t// Android 8.0-10 app seccomp filters kill the process
 
 
 def android_time32_goroot(workdir: Path):
-    """A copy of Go whose 32-bit Android runtime uses the 32-bit time syscalls.
-
-    Go picks futex_time64 and timer_settime64 from the kernel version alone, so a 32-bit
-    program on Android 8.0 to 10 with a 5.1 or newer kernel (Fire OS 7 on a 5.4 kernel) is
-    killed by the app sandbox before it starts. Only 32-bit builds compile the patched file.
-    """
+    """Go picks time64 syscalls by kernel version alone; Android 8-10 seccomp kills 32-bit apps for them."""
     source = Path(subprocess.check_output(["go", "env", "GOROOT"], text=True).strip())
     text = (source / RUNTIME_TIME_FILE).read_text()
     if text.count(RUNTIME_TIME_ANCHOR) != 1:
@@ -141,11 +132,8 @@ def build_android(target: str, out: Path):
              "-o", out / "libvyse_usenet.so", PROGRAM], cwd=ENGINE, env=env)
 
 
-# ── Windows, Linux, Mac ──
-
 def build_windows(out: Path):
-    # (a GUI-subsystem program: no console window flashes up when the app starts it, and its
-    # stdin and stdout, which the app hands it as pipes, work all the same)
+    # GUI subsystem so no console window flashes up; piped stdin/stdout still work.
     run(["go", "build", "-trimpath", "-buildvcs=false", "-ldflags=-s -w -buildid= -H windowsgui",
          "-o", out / "vyse-usenet.exe", PROGRAM], cwd=ENGINE, env=go_env(GOOS="windows", GOARCH="amd64", CC="gcc", CXX="g++"))
 
@@ -169,13 +157,11 @@ def build_darwin(out: Path):
     run(["lipo", "-info", out / "vyse-usenet"])
 
 
-# ── LG and Samsung TVs ──
-
 def build_webos(out: Path):
     cmake_rapidyenc(ENGINE / "build" / "rapidyenc-webos", "librapidyenc_linux_arm.a",
                     "-DCMAKE_SYSTEM_NAME=Linux", "-DCMAKE_SYSTEM_PROCESSOR=armv7", "-DTARGET_ARCH=armv7",
                     "-DCMAKE_C_COMPILER=arm-linux-gnueabihf-gcc", "-DCMAKE_CXX_COMPILER=arm-linux-gnueabihf-g++")
-    # (netgo/osusergo: Go's own name lookup, so nothing of glibc is wanted at run time)
+    # netgo/osusergo: no glibc needed at run time.
     run(["go", "build", "-trimpath", "-buildvcs=false", "-tags=netgo,osusergo",
          "-ldflags=-s -w -buildid= -linkmode=external -extldflags=-static",
          "-o", out / "vyse-usenet", PROGRAM], cwd=ENGINE,
@@ -190,10 +176,8 @@ def build_tizen(out: Path):
         if not need.exists():
             raise SystemExit(f"missing: {need} (tool/tizen/setup.sh installs it)")
     gcc, gxx = toolchain / "arm-linux-gnueabi-gcc", toolchain / "arm-linux-gnueabi-g++"
-    # (Tizen's C library and the TV's own libraries are soft-float ARM EABI, the compiler's own
-    # default; GOARM=7 uses the FPU inside Go code only)
-    # (the compiler was made with a system folder of Samsung's build machine as its default: every
-    # call must name the TV's, CMake's own compiler checks included, or it looks there and fails)
+    # The TV is soft-float ARM EABI; GOARM=7 uses the FPU inside Go code only.
+    # The compiler's default sysroot is a path on Samsung's build machine: every call must pass --sysroot.
     cmake_rapidyenc(ENGINE / "build" / "rapidyenc-tizen", "librapidyenc_linux_arm.a",
                     "-DCMAKE_SYSTEM_NAME=Linux", "-DCMAKE_SYSTEM_PROCESSOR=armv7", "-DTARGET_ARCH=armv7",
                     f"-DCMAKE_C_COMPILER={gcc}", f"-DCMAKE_CXX_COMPILER={gxx}", f"-DCMAKE_SYSROOT={sysroot}",
@@ -206,14 +190,11 @@ def build_tizen(out: Path):
     (out / "libvyse_usenet.h").unlink(missing_ok=True)
 
 
-# ── iPhone/iPad and Apple TV ──
-
 def build_apple_library(target: str, out: Path):
     sdk, cmake_system, min_flag, minimum, name = {
         "ios-arm64": ("iphoneos", "iOS", "-miphoneos-version-min", IOS_MIN, "VyseUsenet-ios"),
         "tvos-arm64": ("appletvos", "tvOS", "-mtvos-version-min", TVOS_MIN, "VyseUsenet-tvos"),
-        # (the simulator: its own SDK and version flag; the linker tells a simulator object from
-        # a device one by the platform these give it)
+        # The linker tells simulator from device objects by this SDK and version flag.
         "tvos-sim-arm64": ("appletvsimulator", "tvOS", "-mtvos-simulator-version-min", TVOS_MIN, "VyseUsenet-tvos"),
     }[target]
     archive_name = "VyseUsenet-tvos-simulator" if target == "tvos-sim-arm64" else name
@@ -224,25 +205,19 @@ def build_apple_library(target: str, out: Path):
     cmake_rapidyenc(ENGINE / "build" / f"rapidyenc-{target}", "librapidyenc_ios_arm64.a",
                     f"-DCMAKE_SYSTEM_NAME={cmake_system}", "-DCMAKE_OSX_ARCHITECTURES=arm64",
                     f"-DCMAKE_OSX_SYSROOT={sysroot}", f"-DCMAKE_OSX_DEPLOYMENT_TARGET={minimum}",
-                    # (a simulator SDK as the sysroot: CMake gives the simulator's version flag)
                     "-DCMAKE_SYSTEM_PROCESSOR=aarch64", "-DTARGET_ARCH=arm64")
     stage = ENGINE / "build" / name
     shutil.rmtree(stage, ignore_errors=True)
     (stage / "include").mkdir(parents=True)
-    # Both engines in one Go program (../apple/main.go says why): TorrServer's source first, at
-    # the release the torrent engine's own scripts use (its web pages come ready-made with it)
     source = GO_SHIM / "torrserver-src"
     if not (source / "server" / "go.mod").exists():
         shutil.rmtree(source, ignore_errors=True)
         run(["git", "clone", "--depth", "1", "--branch", TORRSERVER_TAG, "https://github.com/YouROK/TorrServer.git", source])
-    # (nosqlite and checklinkname=0: as the torrent engine has always been built)
     run(["go", "build", "-buildmode=c-archive", "-trimpath", "-buildvcs=false", "-tags=nosqlite",
          "-ldflags=-s -w -buildid= -checklinkname=0", "-o", stage / "libvyse_usenet_go.a", "."], cwd=APPLE,
         env=go_env(GOOS="ios", GOARCH="arm64", CC=f"{clang} {flags}", CXX=f"{clangxx} {flags}",
                    CGO_CFLAGS=flags, CGO_LDFLAGS=flags))
-    # A c-archive holds Go's own objects only: the yEnc decoder's library it links against goes
-    # into the same archive, or the app is left without its functions (the 1.0.4 iPhone and
-    # Apple TV builds: "Undefined symbol: _rapidyenc_decode_init").
+    # A c-archive holds Go's objects only; merge rapidyenc in or the app lacks its symbols.
     run(["libtool", "-static", "-o", stage / "libvyse_usenet.a", stage / "libvyse_usenet_go.a",
          WRAPPER / "librapidyenc_ios_arm64.a"])
     (stage / "libvyse_usenet_go.a").unlink()
@@ -255,7 +230,7 @@ def build_apple_library(target: str, out: Path):
     runtimes = sum(1 for line in every.splitlines() if line.endswith(" __rt0_arm64_ios_lib"))
     if runtimes != 1:
         raise SystemExit(f"libvyse_usenet.a: {runtimes} Go runtimes in it, one wanted")
-    # (Go writes a header for the main package's entry points only; Swift's declares both sets)
+    # Go's header covers only the main package; VyseUsenetEngine.h declares both engines.
     (stage / "libvyse_usenet_go.h").unlink()
     shutil.copyfile(HERE.parent / "ios" / "Classes" / "VyseUsenetEngine.h", stage / "include" / "VyseUsenetEngine.h")
     framework = stage / f"{name}.xcframework"

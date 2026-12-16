@@ -18,8 +18,6 @@ import 'import_dialog.dart';
 // (An LG TV says it is Linux, and has no browser that comes back to the app: it signs in as a phone does.)
 bool get _desktop => !kIsWeb && !LinuxTv.isTv && (Platform.isWindows || Platform.isMacOS || Platform.isLinux);
 
-/// Connects AniList. On a computer it signs in through the browser and comes back
-/// by itself; AniList can also take a pasted token (the only way on phones for now).
 Future<void> connectTracker(BuildContext context, TrackerId id) async {
   if (id == TrackerId.simkl || id == TrackerId.trakt) return _connectByCode(context, id);
   final browser = _desktop && TrackerKeys.anilistClientId.isNotEmpty;
@@ -41,7 +39,6 @@ Future<void> connectTracker(BuildContext context, TrackerId id) async {
   _connected(context, id, name);
 }
 
-/// Says so, then offers to bring in what's already there.
 void _connected(BuildContext context, TrackerId id, String name) {
   showToast(
     context,
@@ -54,8 +51,8 @@ void _connected(BuildContext context, TrackerId id, String name) {
 class _SignIn extends StatefulWidget {
   const _SignIn({required this.id, required this.browser, required this.paste});
   final TrackerId id;
-  final bool browser; // sign in through the browser, coming back by itself
-  final bool paste; // AniList: paste a token instead
+  final bool browser;
+  final bool paste;
 
   @override
   State<_SignIn> createState() => _SignInState();
@@ -181,7 +178,6 @@ class _SignInState extends State<_SignIn> {
   }
 }
 
-/// Simkl and Trakt: a short code to enter on their site (the button opens the page).
 Future<void> _connectByCode(BuildContext context, TrackerId id) async {
   final name = await showDialog<String>(context: context, barrierDismissible: false, builder: (_) => _DeviceCodeDialog(id: id));
   if (name == null || !context.mounted) return;
@@ -305,7 +301,6 @@ class _DeviceCodeDialogState extends State<_DeviceCodeDialog> {
   }
 }
 
-/// "Connect Trakt" with the service's logo.
 Widget _title(TrackerId id) => Row(children: [
   ServiceLogo(switch (id) {
     TrackerId.anilist => Service.anilist,

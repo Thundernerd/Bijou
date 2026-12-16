@@ -4,16 +4,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'exceptions.dart';
 
-/// Resolves the filesystem path to the native TorrServer binary on subprocess platforms.
 class BinaryLocator {
-  /// Locates the appropriate TorrServer executable for the current platform and architecture.
-  ///
-  /// Checks the `TORRSERVER_FLUTTER_LOCAL_BINARIES` environment variable first,
-  /// followed by application bundle paths, app support directories, AppImage mount directories,
-  /// and working directory.
-  ///
-  /// Ensures execution permissions (`chmod 755`) on Unix-based systems, copying to a writable
-  /// cache directory if running from a read-only filesystem (e.g. AppImage / squashfs).
   static Future<String> locateBinary({
     String? customBinaryPath,
     bool autoDownload = true,
@@ -38,10 +29,8 @@ class BinaryLocator {
       }
     }
 
-    // Check executable directory, AppImage environment, and application support paths
     final searchDirs = <Directory>[];
 
-    // On Android, query nativeLibraryDir directly from the plugin MethodChannel
     if (Platform.isAndroid) {
       try {
         const channel = MethodChannel('torrserver_flutter');
@@ -53,7 +42,6 @@ class BinaryLocator {
       } catch (_) {}
     }
 
-    // On Linux AppImage, check $APPDIR
     final appDir = Platform.environment['APPDIR'];
     if (appDir != null && appDir.isNotEmpty) {
       searchDirs.add(Directory(p.join(appDir, 'lib')));
@@ -72,7 +60,6 @@ class BinaryLocator {
       searchDirs.add(Directory(p.join(exeDir.path, 'bin')));
       searchDirs.add(Directory(p.join(exeDir.path, 'data', 'flutter_assets')));
 
-      // macOS App Bundle Resources & Frameworks
       if (Platform.isMacOS) {
         searchDirs.add(Directory(p.join(exeDir.path, '..', 'Resources')));
         searchDirs
@@ -93,7 +80,6 @@ class BinaryLocator {
       searchDirs.add(Directory(p.join(appSupport.path, 'bin')));
     } catch (_) {}
 
-    // System-wide, homebrew, and official TorrServer installer directories
     if (Platform.isMacOS) {
       searchDirs.add(Directory('/Users/Shared/TorrServer'));
       searchDirs.add(Directory('/usr/local/bin'));
@@ -127,7 +113,6 @@ class BinaryLocator {
           .add(Directory(p.join(Directory.current.path, '..', 'macos', 'bin')));
     }
 
-    // Check system PATH
     final pathEnv = Platform.environment['PATH'];
     if (pathEnv != null && pathEnv.isNotEmpty) {
       final separator = Platform.isWindows ? ';' : ':';
@@ -148,7 +133,6 @@ class BinaryLocator {
       }
     }
 
-    // Auto-download fallback if binary is not found locally
     if (autoDownload) {
       try {
         return await _downloadBinary();
@@ -176,9 +160,8 @@ class BinaryLocator {
     final candidateNames = _getCandidateFilenames();
     for (final name in candidateNames) {
       final file = File(p.join(dir.path, name));
-      // VyseTV: a real engine only. The macOS pod leaves an empty placeholder when it
-      // was installed without network; taking that for the engine would stop the
-      // fetch-on-first-use below from ever running.
+      // The macOS pod leaves an empty placeholder when installed offline; accepting it would
+      // block the fetch-on-first-use.
       if (await file.exists() && await file.length() > 0) {
         return file.path;
       }
@@ -198,7 +181,6 @@ class BinaryLocator {
         'TorrServer.exe',
       ];
     } else if (Platform.isLinux) {
-      // VyseTV: a 32-bit ARM Linux (an LG webOS TV) takes the arm7 build and no other
       if (arch == 'arm7') return ['torrserver-linux-arm7', 'TorrServer-linux-arm7', 'torrserver', 'TorrServer'];
       return [
         'torrserver-linux-$arch',
@@ -242,7 +224,7 @@ class BinaryLocator {
     } else if (version.contains('armv7') || version.contains('arm7')) {
       return 'arm7';
     } else if (Platform.isLinux && version.contains('linux_arm"')) {
-      // VyseTV: Dart names 32-bit ARM Linux "linux_arm" (64-bit is "linux_arm64", taken above)
+      // Dart names 32-bit ARM Linux "linux_arm" (64-bit is "linux_arm64", matched above)
       return 'arm7';
     } else if (version.contains('ia32') ||
         (version.contains('x86') && !version.contains('x64'))) {
@@ -263,17 +245,15 @@ class BinaryLocator {
       }
     } catch (_) {}
 
-    // Check if the file already has execute permissions (e.g. read-only mount)
     try {
       final stat = await File(sourcePath).stat();
-      // Check if any execute bit is set (0111 octal = 73 decimal = 0x49)
+      // 0x49 == 0111: any execute bit
       if ((stat.mode & 0x49) != 0) {
         return sourcePath;
       }
     } catch (_) {}
 
-    // Fallback for read-only squashfs (AppImage) where chmod fails & lacks +x:
-    // Copy binary to writable app support directory and make executable
+    // Read-only squashfs (AppImage) without +x: copy somewhere writable.
     try {
       final appSupport = await getApplicationSupportDirectory();
       final binDir = Directory(p.join(appSupport.path, 'torrserver_bin'));
@@ -294,7 +274,6 @@ class BinaryLocator {
     }
   }
 
-  /// Downloads the native TorrServer binary on-demand from official releases when not found locally.
   static Future<String> _downloadBinary() async {
     final platformName = Platform.operatingSystem;
     final arch = _getArchitecture();

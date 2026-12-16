@@ -11,51 +11,25 @@ import androidx.media3.exoplayer.trackselection.ExoTrackSelection
 import androidx.media3.exoplayer.upstream.Allocator
 
 /**
- * A [LoadControl] that remembers whether it last said playback may start.
+ * Records DefaultLoadControl's shouldStartPlayback verdict, since it can't be re-derived faithfully
+ * (playout duration or a full byte target, via private allocator accounting).
  *
- * The buffering stall watchdog ([BufferingStallPolicy]) needs to tell apart a player that is
- * buffering because the load control is holding it back — an ordinary rebuffer, not its business —
- * from one the load control has released that still refuses to move, which is the failure it exists
- * to catch.
- *
- * Re-deriving that condition cannot be done faithfully: `DefaultLoadControl.shouldStartPlayback`
- * releases playback on buffered *playout* duration (media duration divided by playback speed) or,
- * with `prioritizeTimeOverSizeThresholds` disabled, as soon as its byte target is full — which on a
- * high bitrate stream happens well below any duration bar, and depends on allocator accounting that
- * no public API exposes. So ask the object ExoPlayer asks, and record its answer.
- *
- * Note what this does *not* reach: `ExoPlayerImplInternal.shouldTransitionToReadyState` returns
- * early when the renderers are not ready, so it never asks at all in the case the watchdog was
- * written for — a renderer stuck forever. [BufferingStallPolicy] therefore also takes
- * `Player.isLoading`, which stays observable throughout.
- *
- * Every member is forwarded explicitly, and that is not a style choice: Kotlin's `by` delegation
- * only generates forwarders for *abstract* interface members, so a Java interface like this one —
- * where all but `getAllocator` carry default implementations that throw
- * `IllegalStateException("... not implemented")` — would inherit those throwing defaults and blow up
- * inside `ExoPlayer.Builder.build()`. [ObservingLoadControlTest] builds a real player through this
- * wrapper so a media3 upgrade that adds another such method fails a test rather than a device.
+ * Every member is forwarded explicitly: Kotlin `by` only forwards abstract members, and this Java
+ * interface's defaults throw, which would blow up inside `ExoPlayer.Builder.build()`.
  */
 @OptIn(UnstableApi::class)
 class ObservingLoadControl(private val delegate: LoadControl) : LoadControl {
 
-  /**
-   * The delegate's most recent verdict, or null if it has not been asked since [reset].
-   *
-   * ExoPlayer asks on every playback-loop iteration while buffering, so a reader running on the
-   * watchdog's schedule sees a current answer; null only means "not yet asked".
-   */
+  /** Null only means "not asked since [reset]". */
   @Volatile
   var startPlaybackVerdict: Boolean? = null
     private set
 
-  /** Forgets the recorded verdict, for a watchdog arming a fresh buffering window. */
   fun reset() {
     startPlaybackVerdict = null
   }
 
-  // The Parameters overloads are the ones ExoPlayer 1.10 calls; the older signatures are deprecated
-  // shims that route through them.
+  // ExoPlayer 1.10 calls the Parameters overloads; the older signatures are deprecated shims.
   override fun shouldStartPlayback(parameters: LoadControl.Parameters): Boolean {
     val verdict = delegate.shouldStartPlayback(parameters)
     startPlaybackVerdict = verdict

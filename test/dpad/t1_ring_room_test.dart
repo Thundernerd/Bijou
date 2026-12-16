@@ -1,5 +1,3 @@
-// Where a control's focus ring goes when the control has no room for one, and how far a
-// focused control says it draws (lib/dpad/focus_chrome.dart).
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/dpad/focus_chrome.dart';
@@ -18,7 +16,6 @@ void main() {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // a link in a line of them: a studio's name on a film's page
           Pressable(onTap: () {}, builder: (_, _, _) => const Text('Northlight Pictures,')),
           const SizedBox(width: 40),
           Pressable(onTap: () {}, focusScale: 1.1, builder: (_, _, _) => const Padding(padding: EdgeInsets.all(10), child: Text('Play'))),
@@ -29,8 +26,6 @@ void main() {
     ),
   ));
 
-  // A tester: "if a studio portion is selectable there's a border crop issue". The ring was
-  // drawn inside the edge of the text's own box and cut through its first and last letters.
   testWidgets('a control that is only text wears its ring round the text, not over it', (t) async {
     await t.pumpWidget(page());
     await Bed.settle(t, rounds: 2);
@@ -41,9 +36,8 @@ void main() {
     expect(chromes[2].debugRoom, const EdgeInsets.all(3), reason: 'it said where its ring goes');
   });
 
-  // While it has its focus look a control is a layer of its own, and a layer says how far its
-  // picture reaches. What it draws past that can be left as it was on a renderer that redraws
-  // only what changed: a ring outside the box, or the grown edge of a card, cut off at the box.
+  // A focused control is its own layer; drawing past its bounds would be left stale on renderers
+  // that redraw only what changed.
   testWidgets('a focused control says it draws past its box, and only while focused', (t) async {
     await t.pumpWidget(page());
     await Bed.settle(t, rounds: 2);

@@ -36,44 +36,7 @@ import 'player_page.dart' show PlayerEpisode;
 import 'subtitle_sync.dart';
 import 'subtitle_sync_panel.dart' show SyncCue;
 
-/// What a player is doing, kept apart from how it is drawn: the engine and the video it has
-/// open (how far in, how long, whether it is playing or loading, what went wrong). The page
-/// ([PlayerPage]'s state) owns one for its whole life, listens to it, and draws from it; its
-/// focus, menus, animations and dialogs stay with the page.
-///
-/// Anything here that changes what the page shows says so with [notifyListeners], and the
-/// page rebuilds.
-///
-/// A load's life goes through actions, each of which changes what it owns and tells the page:
-/// [startLoad] (a film or an episode from scratch, the last one's state reset), [note],
-/// [found], [failed], [showFailure] and [clearError] (the spinner's line, the source found,
-/// what went wrong), [moveTo] (another episode), the subtitle timing ([clearSubOffset],
-/// [applySubDelay]) and [leave]. The engine can be handed in (a test's fake); left out, the
-/// real one is made. So can what the automatic subtitle sync hears the film with and reads its
-/// file's index with.
-///
-/// The automatic subtitle sync is its [sync] (subtitle_sync.dart): it follows [positions],
-/// gives way on [bufferingChanges], sets [subOffset] to the timing it settles on, and keeps the
-/// status the subtitle menu shows. The page tells it what happens to the subtitle and what you
-/// ask of it.
-///
-/// It listens to its engine itself, from when it is made until [dispose]: whether it plays or
-/// loads, the position, the length, the end, the tracks. What follows from those is decided
-/// here: progress saved every 10 seconds and on pause, the trackers and Discord told, the Up
-/// next card and the skippable parts looked at, a seek's target held, a load's first frame
-/// taken once (see "what the engine says" below). The page hears the moments it still reacts
-/// to from [positions], [bufferingChanges], [playingChanges], [firstFrames] and [ends].
-///
-/// What to try when a source doesn't play is its [recovery] (source_recovery.dart): it opens
-/// sources through [stream], moves on from one that never starts, stalls or fails by what
-/// [queue] lines up, steps a picture too big for the decoder down, and tells the page what
-/// became of them. The page hands in what only it can do: asking you about peer to peer
-/// ([askP2p] in the constructor) and opening a video in another app ([openElsewhere]).
-///
-/// Moved out of player_page.dart a piece at a time. Still in the page: the report card, the
-/// embedded subtitles scan, the picture (its size, shape and style), picture-in-picture, the
-/// sleep timer and the content warning. What has no action yet the page still reads and
-/// writes through its `_c`, inside its own setState.
+/// Playback state and its rules, apart from drawing: the page owns one for its life and rebuilds on [notifyListeners].
 class PlayerController extends ChangeNotifier {
   PlayerController({
     required this.fullScreen,
@@ -99,108 +62,68 @@ class PlayerController extends ChangeNotifier {
     stream.host = recovery;
   }
 
-  /// The automatic subtitle sync (subtitle_sync.dart), from when the player is made until
-  /// [dispose]. [ear] (its sound listener) and [readSubtitleIndex] are handed to it; left out,
-  /// the real ones.
   late final SubtitleSync sync;
 
-  /// The engine handed in (a test's fake); null: [player] makes the real one.
   final pz.Player? _engine;
 
-  /// The episode the player was opened on: whether it plays a show's episodes ([store]).
   final PlayerEpisode? _opened;
 
-  /// What it plays: see [PlayerPage] for each of these.
   final Media media;
   final AnimeTarget? anime;
 
-  /// Played from outside the catalogue (a link, a download): its stream, subtitles and
-  /// episodes, with your progress going back to it instead of the history.
+  /// Progress goes back to it instead of the history.
   final OutsidePlayback? server;
 
-  /// Opened as a full-screen player, not in the small window: on an Android TV that is where
-  /// Media3 plays (PlayerEngine.forFullScreen), unless Settings says mpv.
+  /// On an Android TV the full-screen player is where Media3 plays (PlayerEngine.forFullScreen) unless Settings says mpv.
   final bool fullScreen;
 
   bool _disposed = false;
 
-  /// Gone with its page: nothing answering late (a lookup, a timer) touches it any more. The
-  /// page's `mounted`, for what has moved here.
   bool get disposed => _disposed;
 
-  /// [notifyListeners], unless the page has gone.
   void changed() {
     if (!_disposed) notifyListeners();
   }
 
-  // ── the engine (lib/mpv); the video is a native surface behind Flutter ──
-
-  /// On an Android TV the engine is Media3 unless Settings says mpv (PlayerEngine). Made the
-  /// first time it is asked for, as the page's own was, unless one was handed in.
   late final pz.Player player = _engine ?? pz.Player(useExoPlayer: PlayerEngine.forFullScreen && fullScreen);
 
-  /// This player is a Media3 one. Subtitles, seeking and the picture go through what both of its
-  /// cores understand (Media3, and the mpv it hands a video to when it can't play it), never
-  /// through mpv's own commands; and what only mpv can do stays out of the menus.
+  /// Subtitles, seeking and the picture go through what both Media3 and its mpv fallback understand, never mpv's commands.
   late final bool media3 = player.playerType == 'exoplayer';
 
-  /// This player is a TV's own (an LG TV's, webOS, or a Samsung TV's, Tizen): the TV fetches,
-  /// decodes and shows the video itself, and hands subtitle lines over for the app to draw.
   late final bool tvPlayer = player.playerType == 'webos' || player.playerType == 'tizen';
 
-  /// Not mpv itself: Media3, or an LG TV's player. A subtitle file is handed over through the
-  /// player's own interface and its tracks are read from what it lists, never through mpv's
-  /// properties and commands; HLS is seeked by the engine; and the menus leave out what only
-  /// mpv does (its shaders, its second subtitle).
+  /// Subtitle files go through the player's interface and HLS is seeked by the engine; mpv-only menus are hidden.
   late final bool notMpv = media3 || tvPlayer;
 
-  /// The picture, sound and display settings as this engine takes them, and which it offers
-  /// (engine_settings.dart).
   late final EngineSettings engineSettings = EngineSettings(player);
 
-  // ── the video playing ──
-
-  /// Where the bar is. mpv reports the position every frame; this moves a few times a second
-  /// (each change rebuilds the bar), and holds on a seek's target until the player gets there.
+  /// Updated a few times a second (each change rebuilds the bar), holding on a seek's target until the player gets there.
   final position = ValueNotifier(Duration.zero);
   final duration = ValueNotifier(Duration.zero);
 
-  /// How far ahead the player has it.
   final buffered = ValueNotifier(Duration.zero);
 
   bool playing = false;
   bool buffering = true;
 
-  /// The first frame has shown; the backdrop stays away after that.
   bool started = false;
 
-  /// Why it isn't playing, said on screen.
   String? error;
 
-  /// The picture's size, once the engine says (0 until then).
   int videoW = 0, videoH = 0;
 
-  // ── what plays, and from where ──
-
-  /// The episode being played, when the title is a show. Moves on with Next, the Up next card
-  /// and the episodes list.
   PlayerEpisode? ep;
 
-  /// Playing a source picked from your addons: it plays as it is (no server search), and the
-  /// next episode comes from the same addon, the same release when it can. Picked by hand, or
-  /// chosen for you ([queue]).
+  /// An addon pick plays as is (no server search); the next episode comes from the same addon, same release if possible.
   AddonPick? get pick => queue.current;
 
-  /// The title's own language, as TMDB writes it ('en'): the sources' country tags and the
-  /// servers in your language (Settings > Playback) go by it.
+  /// As TMDB writes it ('en'); source country tags and same-language servers go by it.
   String? ownLanguage;
 
   List<StreamSource> sources = [];
-  bool loadingSources = true; // still looking for the first server that plays
+  bool loadingSources = true;
   int source = 1; // index into [sources]
 
-  /// Opens the server playing and moves about in it: which quality, seeks, reopens, and where a
-  /// trimmed playlist begins in the film (stream_opener.dart).
   late final stream = StreamOpener(
     player,
     engine: () => !notMpv ? OpenEngine.mpv : (tvPlayer ? OpenEngine.tv : (player.mpvCore ? OpenEngine.media3OnMpv : OpenEngine.media3)),
@@ -210,44 +133,29 @@ class PlayerController extends ChangeNotifier {
   String get playUrl => stream.playUrl; // upstream playlist being played: the source, or one of its variants
   pz.Media? get lastOpened => stream.lastOpened; // what the player opened last (the sound is heard from it)
 
-  Duration? resumeAt; // where this film or episode was left last time
+  Duration? resumeAt;
   Duration? resumeOverride; // switching source mid-video: carry on from here
 
   String? torrent; // info hash of the torrent playing (through our engine)
-  String? torrentNote; // "12 peers · 4.1 MB/s", under the spinner while it loads
-  String? loadNote; // "Getting it from Real-Debrid…"
+  String? torrentNote;
+  String? loadNote;
   Timer? torrentTimer;
 
-  /// The newest load ([PlayerPage]'s `_loadAndPlay`): anything an older one started that
-  /// answers late is dropped.
+  /// Anything an older load answers late with is dropped.
   int loadId = 0;
   int get openSeq => stream.openSeq; // the newest open; an older one that finishes late is ignored
 
   Duration? seekTarget; // where the bar stays until the player catches up
   DateTime seekAt = clock.now();
 
-  // ── the addon source playing, and the ones lined up behind it ──
-  // "Autoplay the best source" (Settings → Playback) never plays anything by itself. You pick
-  // the first source; the Next episode button (the Up next card too) then plays the best match
-  // for the next one, by your autoplay order. The queue decides which, and what plays next when
-  // one doesn't.
+  // Autoplay never plays anything by itself: you pick the first source, then Next plays the best match for the next
+  // episode by your autoplay order.
 
   late final SourceQueue queue;
 
-  /// Opens sources and moves on from one that doesn't play (source_recovery.dart); [stream]'s
-  /// host.
   late final SourceRecovery recovery;
 
-  // ── a load: the film or episode [ep] is (re)started from scratch ──
-
-  /// Starts a new load of [ep] (the page's `_loadAndPlay`): everything the last one found (its
-  /// sources, subtitles, the skippable parts, an error) goes, the engine stops, and where to
-  /// carry on from is looked up in your progress: [resumeOverride] when a source was switched
-  /// mid-video, else where you left this film or episode (unless you finished it). The subtitle
-  /// you had then, and its timing, come back with it ([restoreSub]).
-  ///
-  /// Returns the new load's id (anything an older load answers late with is dropped by it) and
-  /// whether Next asked for it (SourceQueue.takeNextPress, taken here).
+  /// Returns the new load's id and whether Next asked for it (SourceQueue.takeNextPress, consumed here).
   ({int id, bool viaNext}) startLoad() {
     final id = ++loadId;
     final ep = this.ep;
@@ -256,7 +164,7 @@ class PlayerController extends ChangeNotifier {
     resumeAt = resumeOverride ??
         (saved != null && saved.season == ep?.season && saved.episode == ep?.number && saved.fraction < WatchProgress.finishedAt ? saved.position : null);
     resumeOverride = null;
-    // carrying on with this film or episode: the subtitle and timing you had beat Settings
+    // Carrying on with this film or episode: the subtitle and timing you had beat Settings.
     final sameEp = saved != null && saved.season == ep?.season && saved.episode == ep?.number;
     final restore = restoreSub = sameEp ? saved.subtitle : null;
     double? timed;
@@ -265,7 +173,6 @@ class PlayerController extends ChangeNotifier {
       // timed by the automatic sync, not by you: it may be timed again (another source, a later spot)
       if (restore['autoSync'] == true) timed = subOffset;
     }
-    // (whatever the automatic sync was timing stops)
     sync.newLoad(timed: timed, timedFor: timed == null ? null : restore!['url'] as String?);
     player.stop();
     subPath = null;
@@ -296,29 +203,21 @@ class PlayerController extends ChangeNotifier {
     return (id: id, viaNext: viaNext);
   }
 
-  /// [id] is still the newest load, and the page is still there to show it.
   bool current(int id) => !_disposed && id == loadId;
 
-  // ── loading, and what went wrong: the line under the spinner, the error in its place ──
-
-  /// Why it did not play, in words for the middle of the screen (PlaybackFailure), when the
-  /// player gave it up. [error] holds its one-line form.
   ({String title, String why, String hint})? failure;
 
-  /// [failure] while it is still the trouble on screen: anything that clears or replaces
-  /// [error] (a new open, a search for the next link) takes it down with it.
+  /// Anything that clears or replaces [error] takes it down too.
   ({String title, String why, String hint})? get failureNow {
     final f = failure;
     return f != null && error == PlaybackFailure.line(f) ? f : null;
   }
 
-  /// The line under the spinner ("Getting it from Real-Debrid…"); null takes it away.
   void note(String? line) {
     loadNote = line;
     changed();
   }
 
-  /// The load gave up: [why] goes where the spinner was.
   void failed(String why) {
     loadingSources = false;
     loadNote = null;
@@ -326,9 +225,7 @@ class PlayerController extends ChangeNotifier {
     changed();
   }
 
-  /// The video is said to have failed, in [words] (PlaybackFailure.words): in the middle of the
-  /// screen, the error line with it. [stopped]: the player gave the video up, so nothing is
-  /// loading any more either (not so for a picture that went while the sound plays on).
+  /// [stopped]: the player gave the video up (not so for a picture lost while the sound plays on).
   void showFailure(({String title, String why, String hint}) words, {bool stopped = true}) {
     failure = words;
     error = PlaybackFailure.line(words);
@@ -340,7 +237,6 @@ class PlayerController extends ChangeNotifier {
     changed();
   }
 
-  /// The load found what to play: [src], the only source; the spinner's search is over.
   void found(StreamSource src) {
     sources = [src];
     source = 0;
@@ -349,14 +245,12 @@ class PlayerController extends ChangeNotifier {
     changed();
   }
 
-  /// A new open: the error on screen, and the failure behind it, go.
   void clearError() {
     error = null;
     failure = null;
     changed();
   }
 
-  /// What's playing, for the Sources menu: your own server, or the picked addon.
   ({String name, String? note})? get playingFrom => switch ((server, pick?.stream)) {
     (final s?, _) => (name: s.label, note: s.note),
     (_, final s?) => (name: s.addon.name, note: [?s.source, ?s.hdr, ?s.sizeLabel, if (s.cached) 'cached'].join(' · ')),
@@ -369,9 +263,7 @@ class PlayerController extends ChangeNotifier {
     position.value = t;
   }
 
-  /// The quality playing: the picture's own size once it is showing (a server's label can
-  /// promise more than it sends: a 1080p film was marked 4K, 2026-12-10), the server's labels
-  /// until then.
+  /// The picture's own size once showing: a server's label can promise more than it sends.
   String get nowQuality {
     if (videoW > 0) return qualityLabel(videoW, videoH);
     final v = variant;
@@ -380,17 +272,13 @@ class PlayerController extends ChangeNotifier {
     return sources.isEmpty ? '' : sources[source].quality;
   }
 
-  /// A master playlist offers "Auto"; separate per-quality streams don't.
   bool get hasAuto => sources.isNotEmpty && sources[source].qualities.isEmpty && variants.length > 1;
 
-  /// The quality to keep to when swapping: the picture's own size once it showed, else what the
-  /// source said.
   String get swapQuality {
     if (videoW > 0) return qualityLabel(videoW, videoH);
     return pick?.stream.quality ?? (sources.isEmpty ? '' : sources[source].quality);
   }
 
-  /// The badges for what's on screen: the addon stream's, or the picture size on our own servers.
   List<SourceBadge> get nowBadges {
     final p = pick?.stream;
     if (p != null) return p.badges;
@@ -399,7 +287,6 @@ class PlayerController extends ChangeNotifier {
     return Badges.of(w >= 3000 ? '2160p' : (w >= 1800 ? '1080p' : (w >= 1200 ? '720p' : '480p')));
   }
 
-  /// Peers and speed for the torrent playing, once a second, for the line under the spinner.
   void watchTorrent(String hash) {
     torrent = hash;
     torrentTimer?.cancel();
@@ -420,13 +307,10 @@ class PlayerController extends ChangeNotifier {
 
   bool get reopening => stream.reopening;
 
-  // ── tracks: the sound, and the subtitles (the menus' lists and what is on) ──
-
   List<pz.AudioTrack> audioTracks = const [];
   pz.AudioTrack? audioNow;
 
-  /// The sound picked in the Audio menu while watching, by its name; it comes before Settings >
-  /// Playback > Audio language for the rest of this sitting.
+  /// Picked while watching; beats Settings' audio language for the rest of this sitting.
   String? audioWanted;
   int audioSetFor = -1; // the load whose sound was already put on the language wanted
 
@@ -440,25 +324,23 @@ class PlayerController extends ChangeNotifier {
   String? subPath; // the subtitle in use, as a file mpv loads with every open
   double subOffset = 0; // seconds added to subtitle times
   String subtitle =AppSettings.subtitlesEnabled ? AppSettings.subtitleLanguage.value : 'Off';
-  List<SyncCue> cues = const []; // lines of the subtitle in use, for the sync panel
+  List<SyncCue> cues = const [];
   bool subsLoading = true;
-  List<sub.SubtitleTrack> addonSubs = const []; // your subtitle addons' files for this video
+  List<sub.SubtitleTrack> addonSubs = const [];
   List<sub.SubtitleTrack> siteSubs = const []; // anime: the subtitle sites', by the episode's place on TMDB
-  int? siteSubsFor; // the load they were asked for (once each)
-  final subFailed = <String>{}; // subtitle links that wouldn't load for this video
+  int? siteSubsFor;
+  final subFailed = <String>{};
   final subCache = <String, String>{};
 
-  /// The subtitle you had when you left this film or episode, to put back (WatchEntry.subtitle).
   Map<String, dynamic>? restoreSub;
 
-  int subsPicked = -1; // the load whose subtitle was picked automatically
+  int subsPicked = -1;
   int subSeq = 0; // the newest pick; an older one that finishes late is dropped
   String? subRetried; // the subtitle file Media3 was handed a second time (never a third)
-  int subLooks = 0; // times Media3 was looked at again for the file just picked, while it reloaded
+  int subLooks = 0;
   (String, String)? rePick; // a built-in subtitle to find again after Media3 handed over to mpv
   Timer? subCheckTimer;
 
-  /// The subtitle timing back to none (another episode, a subtitle gone). Whether it was off.
   bool clearSubOffset() {
     if (subOffset == 0) return false;
     subOffset = 0;
@@ -466,13 +348,10 @@ class PlayerController extends ChangeNotifier {
     return true;
   }
 
-  /// The engine is told the subtitle timing ([subOffset]), in the opened file's time.
   void applySubDelay() {
     player.setProperty('sub-delay', (subOffset - stream.fileStart).toStringAsFixed(3));
   }
 
-  /// Puts the sound on the language wanted ([audioWanted], or Settings > Playback > Audio
-  /// language) once a load's tracks are known, when the video has it and isn't on it already.
   void audioByLanguage(List<pz.AudioTrack> audio) {
     final want = audioWanted ?? AppSettings.audioLanguage.value;
     if (want.isEmpty || audio.length < 2 || audioSetFor == openSeq) return;
@@ -481,7 +360,7 @@ class PlayerController extends ChangeNotifier {
         audio.where((t) => (t.title ?? '').toLowerCase().contains(want.toLowerCase())).firstOrNull;
     if (match == null) return;
     audioSetFor = seq;
-    // (after the track the file starts on is reported, so the change isn't undone by it)
+    // After the file's starting track is reported, so the change isn't undone by it.
     Timer(const Duration(milliseconds: 250), () {
       if (_disposed || seq != openSeq || audioNow?.id == match.id) return;
       unawaited(player.selectAudioTrack(match).catchError((Object _) {}));
@@ -506,19 +385,14 @@ class PlayerController extends ChangeNotifier {
     ].whereType<String>().join(' · ');
   }
 
-  /// A subtitle track inside the video file, as the list names it: `mpv-sid:3` (mpv's number
-  /// for it), `exo-sid:3_0` (Media3's) or `lgs-sid:tv:0` (an LG TV's). All three are as long:
-  /// what follows the first eight characters is the engine's own id.
+  /// All three prefixes are eight characters; the rest is the engine's own id.
   static bool isBuiltIn(String url) => url.startsWith('mpv-sid:') || url.startsWith('exo-sid:') || url.startsWith('lgs-sid:');
 
-  /// It came with the video: a track inside its file, or a subtitle file in its torrent. Made for
-  /// this very video, so it is in time as it is and the automatic sync never touches it.
+  /// Made for this very video, so it's in time and the automatic sync never touches it.
   static bool cameWithVideo(sub.SubtitleTrack? t) => t != null && (t.provider == 'Built in' || isBuiltIn(t.url));
 
   String get sidPrefix => tvPlayer ? 'lgs-sid:' : (media3 ? 'exo-sid:' : 'mpv-sid:');
 
-  /// The subtitle file the video engine is handed, as it was downloaded. [second]: the second
-  /// subtitle of two, kept in a file of its own.
   Future<String> writeSub(sub.SubtitleTrack track, String content, {bool second = false}) async {
     final dir = Directory('${Directory.systemTemp.path}${Platform.pathSeparator}vyse_subs');
     await dir.create(recursive: true);
@@ -529,7 +403,6 @@ class PlayerController extends ChangeNotifier {
     return file.path;
   }
 
-  /// A subtitle file of ours, the way Media3 is handed one.
   pz.SubtitleTrack subFile(String path) => pz.SubtitleTrack.uri(
     Uri.file(path).toString(),
     title: activeSubTrack?.language,
@@ -537,8 +410,6 @@ class PlayerController extends ChangeNotifier {
     isDefault: true,
   );
 
-  /// [tracks] with the playing link's own subtitle files first (made
-  /// for that very stream), in place of any other link's.
   List<sub.SubtitleTrack> withStreamSubs(List<sub.SubtitleTrack> tracks) {
     final own = sources.isEmpty || source >= sources.length ? const <sub.SubtitleTrack>[] : sources[source].subtitles;
     final rest = tracks.where((t) => !sub.fromStream(t));
@@ -546,8 +417,6 @@ class PlayerController extends ChangeNotifier {
     return [...own, ...rest];
   }
 
-  /// What to remember with your progress: the subtitle on, "off" if you turned them off, or null
-  /// when nothing was chosen (Settings decides next time).
   Map<String, dynamic>? get subMemo {
     final t = activeSubTrack;
     if (t != null) {
@@ -560,15 +429,13 @@ class PlayerController extends ChangeNotifier {
         'url': t.url,
         'format': t.format,
         if (t.translated) 'translated': true,
-        // the timing is the automatic sync's, not yours (see startLoad)
         if (sync.timedIt) 'autoSync': true,
       };
     }
     return subsChosen ? const {'off': true} : null;
   }
 
-  /// What mpv has for subtitles, written to the log; and if the file you picked isn't the one
-  /// selected (a reload can leave another track on, or none), it's put back.
+  /// A reload can leave another track on, or none; the picked file is put back.
   Future<void> checkSubs(String why, {bool retried = false}) async {
     if (notMpv) return checkSubsMedia3(why);
     final mpv = player;
@@ -606,7 +473,7 @@ class PlayerController extends ChangeNotifier {
       }
       if (path == null) return;
       if (ours == null) {
-        // mpv may still be loading it with the video: look again before adding a second copy
+        // mpv may still be loading it with the video: look again before adding a second copy.
         if (!retried) {
           subCheckTimer?.cancel();
           subCheckTimer = Timer(const Duration(milliseconds: 1500), () => checkSubs('look again', retried: true));
@@ -623,9 +490,7 @@ class PlayerController extends ChangeNotifier {
     }
   }
 
-  /// The same check on a Media3 player, through what it reports itself: the track that should
-  /// be on is on, and with subtitles off nothing is (Media3 turns a file's default track on by
-  /// itself).
+  /// Media3 turns a file's default track on by itself, even with subtitles off.
   Future<void> checkSubsMedia3(String why) async {
     try {
       final tracks = player.state.tracks.subtitle;
@@ -644,19 +509,16 @@ class PlayerController extends ChangeNotifier {
         if (onId != null && activeSubTrack == null) await player.selectSubtitleTrack(pz.SubtitleTrack.off);
         return;
       }
-      if (tracks.isEmpty && player.state.tracks.audio.isEmpty) return; // nothing is loaded yet
+      if (tracks.isEmpty && player.state.tracks.audio.isEmpty) return;
       final uri = Uri.file(path).toString();
       final name = path.split(Platform.pathSeparator).last;
       final ours = tracks.where((x) => x.isExternal && (x.uri == uri || (x.uri ?? '').endsWith(name))).firstOrNull;
       if (ours != null) {
-        // (an earlier file can still be attached, and Media3 may have put that one on)
+        // An earlier file can still be attached, and Media3 may have put that one on.
         if (ours.id != onId) await player.selectSubtitleTrack(ours);
       } else if (why == 'after pick' || (buffering && subLooks < 8)) {
-        // Media3 is preparing the video again with the file, and still lists the tracks from
-        // before: look once that has had time, and again while the video is still loading (a TV
-        // reloading slowly isn't a file that failed: handing it over again then started yet
-        // another reload). (Handing it over again now, as this did, spent the one retry before
-        // there was anything to retry.)
+        // Media3 re-prepares with the file and still lists the old tracks: look again once it has had time, and keep looking
+        // while it loads (handing it over again started yet another reload on slow TVs).
         subLooks++;
         subCheckTimer?.cancel();
         subCheckTimer = Timer(const Duration(milliseconds: 2500), () => checkSubs('look again'));
@@ -670,7 +532,6 @@ class PlayerController extends ChangeNotifier {
     }
   }
 
-  /// Removes subtitle files mpv still holds from earlier picks (and second copies of [keep]).
   Future<void> dropOtherSubs(String keep) async {
     final mpv = player;
     String norm(String x) => x.replaceAll('\\', '/').toLowerCase();
@@ -703,13 +564,8 @@ class PlayerController extends ChangeNotifier {
 
   static String secs(Duration d) => '${(d.inMilliseconds / 1000).toStringAsFixed(2)}s';
 
-  // ── progress: Continue watching and History, the trackers, Discord ──
-
-  /// When progress was last saved: the position saves again every 10 seconds of playing.
   DateTime savedAt = DateTime.fromMillisecondsSinceEpoch(0);
 
-  /// For the home page's Continue watching row.
-  /// Simkl follows what's playing here: start, pause and stop, as they happen.
   void track({bool? playing}) {
     if (server != null) return; // it keeps its own place
     final d = duration.value;
@@ -724,13 +580,10 @@ class PlayerController extends ChangeNotifier {
     );
   }
 
-  /// Your Discord status, on a computer: what's on, which episode, where, and whether it's
-  /// paused (data/discord). Told on play and pause, a landed seek, and with every save.
   void discord() {
     if (!DiscordStatus.here || _disposed || !started) return;
     final m = media, ep = this.ep, server = this.server != null;
     final at = ep == null ? null : SeasonLayouts.shown(m, ep.season, ep.number);
-    // (from outside the catalogue, only TMDB's pictures and no page are shown)
     final tmdbPoster = !(m.posterPath ?? 'http').startsWith('http');
     DiscordStatus.video.show(
       this,
@@ -741,7 +594,6 @@ class PlayerController extends ChangeNotifier {
         link: server || !m.tmdbKnown && !m.anime ? null : m.tmdbUrl,
         show: m.isTv && ep != null,
         anime: m.anime || anime != null,
-        // AniList's 18+ mark; an anime played without its details only when adult titles were never allowed
         adult: anime?.anime.isAdult ?? (m.anime && AppSettings.animeAdult.value),
         season: at?.$1,
         episode: at?.$2,
@@ -785,8 +637,6 @@ class PlayerController extends ChangeNotifier {
       record();
     }
     savedAt = clock.now();
-    // an anime episode (or film) watched to VyseTV's "finished" point: AniList
-    // hear about it
     final anime = this.anime;
     final n = ep?.number ?? (anime?.anime.isMovie == true ? 1 : null);
     if (anime != null && n != null && this.position.value.inMilliseconds >= d.inMilliseconds * WatchProgress.finishedAt) {
@@ -795,13 +645,8 @@ class PlayerController extends ChangeNotifier {
     track();
   }
 
-  // ── the next episode, and the parts to skip ──
-
-  /// The episodes handed in (a test's); null: [store] makes the title's own.
   final EpisodeSource? _episodes;
 
-  /// A show's episodes (or the outside player's), for Next, Previous, the episodes list and the
-  /// Up next card. Null for a film.
   late final EpisodeSource? store = server != null
       ? server!.episodes
       : _opened == null || !media.isTv
@@ -809,23 +654,20 @@ class PlayerController extends ChangeNotifier {
       : _episodes ?? (anime != null ? AnimeEpisodes(anime!.anime) : ShowEpisodes(media));
 
   Episode? upNext;
-  Episode? nextInfo; // looked up when an episode starts
-  bool upNextDismissed = false; // put away over the credits
-  bool endDismissed = false; // put away once the episode ended
+  Episode? nextInfo;
+  bool upNextDismissed = false;
+  bool endDismissed = false;
   bool atEnd = false; // the episode has played to its end (the engine said so)
   bool upNextAtEnd = false; // the card on show is the one for the end, not the credits'
   List<Segment> segments = const []; // intro / recap / credits / preview from TheIntroDB
-  Segment? segNow; // the skippable segment playing right now
+  Segment? segNow;
   final segDismissed = <Segment>{};
 
-  /// The sleep timer (the page runs it): -1 pauses at the end of this episode, so the next
-  /// one doesn't play by itself.
+  /// -1 pauses at the end of this episode.
   int? sleepMinutes; // null: off
 
-  /// Whether the next episode plays by itself once this one ends.
   bool get autoNext => AppSettings.autoNext.value && sleepMinutes != -1;
 
-  /// Finds the next episode ahead of time; the card itself waits for the end of this one.
   void scheduleUpNext() {
     nextInfo = null;
     upNextDismissed = false;
@@ -838,9 +680,7 @@ class PlayerController extends ChangeNotifier {
     }, onError: (Object _) {});
   }
 
-  /// The card shows for the last stretch of the episode, where the credits usually roll:
-  /// 4% of its length, kept between 30 and 90 seconds. Seeking back before that hides it.
-  /// Which skippable part is playing. Show credits hand over to the up-next card instead.
+  /// Which skippable part is playing; show credits hand over to the Up next card instead.
   void checkSegment(Duration p) {
     final d = duration.value;
     if (d <= Duration.zero) return;
@@ -857,11 +697,7 @@ class PlayerController extends ChangeNotifier {
     }
   }
 
-  /// The next episode is offered in two places. Over the credits, as their skip button, unless
-  /// that button is off (Settings > Playback > Skip buttons): then the credits play with nothing
-  /// over them. And once the episode has ended: with Auto next episode on, the card counts down
-  /// there and plays it. It never counts down before the end: the credits, and any scene after
-  /// them, are the episode's too.
+  /// Never counts down before the end: the credits, and any scene after them, are the episode's too.
   void checkUpNext(Duration p) {
     final next = nextInfo, d = duration.value;
     if (next == null || d <= Duration.zero || seekTarget != null) return;
@@ -872,7 +708,6 @@ class PlayerController extends ChangeNotifier {
     final inCredits = skipOffered(SegmentKind.credits) && (credits != null ? p >= credits.start : p >= d - lead);
     final show = ended && autoNext ? !endDismissed : inCredits && !upNextDismissed;
     if (!ended && !inCredits) {
-      // back before the credits: offered again when they come round
       upNextDismissed = false;
       endDismissed = false;
     }
@@ -885,12 +720,8 @@ class PlayerController extends ChangeNotifier {
     }
   }
 
-  /// Moving on to the next episode from this one's credits (the Up next card, OK on the
-  /// picture, Next): this one counts as watched, as if it had played to the end. It used to be
-  /// saved where it was, short of the 95% that counts as finished, so it stayed unwatched and
-  /// Continue watching kept it (a tester's Android TV, 2026-12-10). Skipped before its credits,
-  /// it is left as it is. Trakt and Simkl hear from the playback itself (it counts from 80%);
-  /// AniList hears here, since it is only told at the finish.
+  /// Counts as watched (saved short of 95% it stayed in Continue watching). AniList hears here since it's only told at
+  /// the finish; Trakt and Simkl hear from playback.
   void finishedOnMoving() {
     final ep = this.ep, d = duration.value, p = position.value;
     if (ep == null || !started || d <= Duration.zero) return;
@@ -900,7 +731,7 @@ class PlayerController extends ChangeNotifier {
     if (!inCredits) return;
     final server = this.server;
     if (server != null) {
-      server.progress(d, d, paused: true); // (it keeps its own place)
+      server.progress(d, d, paused: true);
       return;
     }
     WatchProgress.markEpisodes(media, [(season: ep.season, number: ep.number, name: ep.name, runtime: ep.runtime)], watched: true);
@@ -908,10 +739,6 @@ class PlayerController extends ChangeNotifier {
     if (anime != null) TrackerHub.animeEpisodeFinished(anime.anime, ep.number);
   }
 
-  /// Moves on from this episode to [to] (Next, Previous, the Up next card, the episodes list):
-  /// where you are in this one is saved, and with [finished] (moving on from its credits) it
-  /// counts as watched ([finishedOnMoving]). The Up next card goes, and [to] starts at no
-  /// subtitle delay. Loading it is the next thing: see [startLoad].
   void moveTo(PlayerEpisode to, {bool finished = false}) {
     saveProgress();
     if (finished) finishedOnMoving();
@@ -921,10 +748,7 @@ class PlayerController extends ChangeNotifier {
     changed();
   }
 
-  /// The episode Next plays: the one after this in [store], once it is out. An anime opened
-  /// without a list of episodes goes by its count instead: the next number, while there is one.
-  /// Null when there is none to play, or the list couldn't be had (the page says it is the
-  /// latest). Moving there is [moveTo]'s.
+  /// An anime opened without an episode list goes by its count instead.
   Future<PlayerEpisode?> episodeAfter() async {
     final store = this.store, ep = this.ep;
     if (store == null) {
@@ -938,32 +762,21 @@ class PlayerController extends ChangeNotifier {
     return next == null || next.upcoming ? null : next.toPlayer();
   }
 
-  /// The episode Previous plays: the one before this in [store] (from a season's first, the
-  /// last of the season before). Null when there is none, or the list couldn't be had.
   Future<PlayerEpisode?> episodeBefore() async {
     final store = this.store, ep = this.ep;
     if (store == null || ep == null) return null;
     return (await store.before(ep).catchError((Object _) => null))?.toPlayer();
   }
 
-  /// The player is closing: your place is saved (after the page has gone, see [saveProgress]),
-  /// the trackers hear it stopped, and a torrent playing stops downloading.
   void leave() {
     saveProgress(closing: true);
     if (server case final s?) unawaited(s.close()); // lets it save its place
-    TrackerHub.playerClosed(this); // (see [track])
+    TrackerHub.playerClosed(this);
     torrentTimer?.cancel();
-    if (torrent case final t?) unawaited(Torrents.release(t)); // stop downloading it
+    if (torrent case final t?) unawaited(Torrents.release(t));
   }
 
-  // ── what the engine says: listened to here, from the start to [dispose] ──
-  //
-  // The rules for when things happen live here: progress saved every 10 seconds of playing and
-  // on every pause, the trackers and Discord told on play, the Up next card and the skippable
-  // parts looked at as the position moves, a seek's target held until the player gets there,
-  // and a load's first frame ([started]) taken once. The page hears the moments it still draws
-  // or acts on from the streams below, each told after what it says is set here (so [playing],
-  // [buffering], [started] already say so) and before the rules that follow from it run.
+  // Each stream below is told after the state it reports is set, and before the rules that follow from it run.
 
   final _engineSubs = <StreamSubscription<Object?>>[];
   final _positions = StreamController<Duration>.broadcast(sync: true);
@@ -972,25 +785,17 @@ class PlayerController extends ChangeNotifier {
   final _firstFrames = StreamController<void>.broadcast(sync: true);
   final _ends = StreamController<void>.broadcast(sync: true);
 
-  /// Each position the engine reports that counts: none while a reopen swaps streams
-  /// ([reopening]), nor while the bar holds on a seek's target that the player hasn't reached
-  /// (it lands, or 15 seconds go by). Every report, not the bar's few a second: the automatic
-  /// subtitle sync ([sync]) follows the film by it.
+  /// None while a reopen swaps streams or while the bar holds on an unreached seek target (up to 15 s). Every report,
+  /// not the bar's few a second: the subtitle sync follows it.
   Stream<Duration> get positions => _positions.stream;
 
-  /// The engine stopped to load (true) or went on (false); [buffering] already says so. The
-  /// sound the subtitle [sync] listens to gives way to it, and the page's own reactions hang off
-  /// it: the report card's rebuffer count, and the source swap armed for a stall.
   Stream<bool> get bufferingChanges => _bufferingChanges.stream;
 
-  /// The engine started (true) or paused (false); [playing] already says so.
   Stream<bool> get playingChanges => _playingChanges.stream;
 
-  /// A load's first frame has shown, once per load ([startLoad] starts the count again);
-  /// [started] is already true.
   Stream<void> get firstFrames => _firstFrames.stream;
 
-  /// The video played to its end. Told before the Up next card for the end is looked for.
+  /// Told before the Up next card for the end is looked for.
   Stream<void> get ends => _ends.stream;
 
   void _listen() {
@@ -1037,13 +842,12 @@ class PlayerController extends ChangeNotifier {
       final landed = (p - target).abs() < const Duration(milliseconds: 1500);
       if (!landed && clock.now().difference(seekAt) < const Duration(seconds: 15)) return;
       seekTarget = null;
-      position.value = p; // land the bar right away
-      discord(); // (Discord's bar too)
+      position.value = p;
+      discord();
     }
     _positions.add(p);
     if (_disposed) return;
-    // mpv reports the position every frame; the bar only needs a few updates a second,
-    // and each update rebuilds it
+    // Each bar update rebuilds it; a few a second is enough.
     if ((p - position.value).abs() >= const Duration(milliseconds: 200)) position.value = p;
     checkUpNext(p);
     checkSegment(p);
@@ -1053,7 +857,6 @@ class PlayerController extends ChangeNotifier {
       changed();
       discord();
       _firstFrames.add(null);
-      // (where it played from, for picking it up again)
       final pick = this.pick, ep = this.ep;
       if (pick != null) LastSource.remember(media, pick.stream, season: ep?.season, episode: ep?.number);
     }
@@ -1071,17 +874,13 @@ class PlayerController extends ChangeNotifier {
     audioTracks = audio;
     changed();
     audioByLanguage(audio);
-    // after every load (a reopen for a seek, a quality or server switch), make sure the
-    // subtitle you picked is the one showing
-    // (on Media3 always: it turns a file's default track on by itself, also with subtitles off)
+    // After every load make sure the picked subtitle is showing; on Media3 always, since it turns default tracks on.
     if (subPath != null || embeddedSid != null || media3) {
       subCheckTimer?.cancel();
       subCheckTimer = Timer(const Duration(milliseconds: 700), () => checkSubs('tracks changed'));
     }
   }
 
-  /// Lets go of the engine, and stops listening to it. The page calls it from its own dispose,
-  /// where it let go of it before.
   @override
   void dispose() {
     _disposed = true;

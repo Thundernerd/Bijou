@@ -19,16 +19,6 @@ import 'player_stream_controllers.dart';
 import 'player_streams.dart';
 import 'vyse_extras.dart';
 
-/// Abstract base class for player implementations.
-///
-/// This class contains shared logic for both [PlayerAndroid] (ExoPlayer)
-/// and [PlayerNative] (MPV) implementations, including:
-/// - State management
-/// - Stream controller setup
-/// - Event handling infrastructure
-/// - Property change handlers
-/// - Track parsing and selection
-/// - Common lifecycle methods
 abstract class PlayerBase with PlayerStreamControllersMixin, VyseExtrasMixin implements Player {
   PlayerState _state = const PlayerState();
 
@@ -41,8 +31,6 @@ abstract class PlayerBase with PlayerStreamControllersMixin, VyseExtrasMixin imp
   @override
   bool get audioPassthroughActive => false;
 
-  /// Gapless-audio arming — meaningful only on the audio players, which
-  /// override this. Video backends ignore it.
   @override
   Future<void> setNext(Media? media) async {}
 
@@ -61,38 +49,20 @@ abstract class PlayerBase with PlayerStreamControllersMixin, VyseExtrasMixin imp
   int _lastCacheStateMs = 0;
   int _positionMs = 0;
 
-  /// Overlapping-seek bookkeeping. Each [runSeek] optimistically writes its own
-  /// target, so only the last of a group to settle can tell where the backend
-  /// actually left the playhead — and because the backend applies commands in
-  /// the order they were issued, "which one landed" is decided by request
-  /// order, not by which reply came back first.
-  ///
-  /// A playhead move from outside [runSeek] detaches the active group: it is
-  /// newer information than any of that group's outcomes, and seeks starting
-  /// after it belong to a fresh group anchored where it left the playhead.
-  /// Issue-time id for anything that asks the playhead to move — a seek
-  /// request, a relocation claim, a source install. Monotonic, so it also
-  /// orders [runSeek] calls inside a group.
+  /// Monotonic issue-time id for anything that moves the playhead. The backend applies commands in issue order, so
+  /// within an overlapping seek group request order (not reply order) decides which one landed.
   int _playheadOperations = 0;
 
-  /// The newest operation the backend actually accepted. A completion may only
-  /// speak for the playhead while nothing newer has been accepted; asking is
-  /// not owning, so a rejected request never silences an accepted one.
+  /// Asking is not owning: a rejected request never silences an accepted one.
   int _acceptedOperation = 0;
 
-  /// A relocation whose destination arrived while a newer seek was still in
-  /// flight. Held rather than published: that seek will define the playhead if
-  /// it lands, and this is still the truth if it does not.
+  /// Arrived while a newer seek was in flight: held, since that seek defines the playhead if it lands.
   ({int token, Duration? position})? _deferredRelocation;
 
-  /// Which operation last wrote a position into state. Compared by identity,
-  /// not by value: a successor seeking to the same timestamp is still a
-  /// different write and must not be repaired away by its predecessor.
+  /// Compared by identity, not value: a successor seeking to the same timestamp is a different write.
   int _lastPositionWriter = 0;
 
-  /// Stands in for the backend in [_lastPositionWriter]: a reported position is
-  /// authoritative and beats anything Dart wrote optimistically, whatever its
-  /// value happens to be.
+  /// A backend report beats any optimistic Dart write, whatever its value.
   static const int _backendReportedWriter = -1;
 
   _SeekGroup? _activeSeekGroup;
@@ -101,59 +71,32 @@ abstract class PlayerBase with PlayerStreamControllersMixin, VyseExtrasMixin imp
   Duration? get outgoingSourcePosition => _outgoingSourcePosition;
   Duration? _outgoingSourcePosition;
 
-  /// The last position the backend reported *for the source now playing*, as
-  /// distinct from [_positionMs], which also carries Dart's optimistic writes.
-  /// Only an observation can say where a source actually got to, and an
-  /// observation of one source says nothing about the next — so installing a
-  /// source clears this rather than letting it carry over.
+  /// Backend-reported only (unlike [_positionMs]); cleared on source install, since it says nothing about the next.
   int _lastReportedPositionMs = 0;
 
-  /// Set by [freezeOutgoingSourcePosition] when a source boundary is seen on
-  /// the same flow that carries position reports. Preferred by
-  /// [takeSourceOwnership], which cannot make that ordering guarantee itself.
+  /// Preferred by [takeSourceOwnership], which can't guarantee ordering against position reports.
   int? _frozenOutgoingPositionMs;
 
-  /// Wall-clock slack added to a seek's flight time before converting to media
-  /// time, absorbing tick granularity and clock jitter.
+  /// Absorbs tick granularity and clock jitter.
   static const _landedProgressSlack = Duration(milliseconds: 250);
 
-  /// Claim the playhead for a relocation whose destination the backend has not
-  /// reported yet, and take the token that says so.
-  ///
-  /// Claiming is what makes two overlapping relocations distinguishable:
-  /// reading a shared revision would let them both think they still speak for
-  /// the playhead.
-  ///
-  /// Claiming alone changes nothing else. A command that is then rejected never
-  /// moved the playhead, so an in-flight seek group stays authoritative and
-  /// reconciles its own outcome. A command that is accepted hands the token to
-  /// [commitPlayheadRelocation], which takes ownership even when the
-  /// destination cannot be read back, and then to [publishPlayheadRelocation]
-  /// when there is a destination to report.
+  /// Claiming makes overlapping relocations distinguishable; on its own it changes nothing else. An accepted command
+  /// passes the token to [commitPlayheadRelocation], then [publishPlayheadRelocation].
   @protected
   int beginPlayheadRelocation() => ++_playheadOperations;
 
-  /// Record that a claimed relocation actually moved the playhead, even though
-  /// its destination could not be read back.
-  ///
-  /// Unknown movement is still movement: an in-flight seek group settling
-  /// afterwards must not roll back across it, so ownership passes here while
-  /// the position itself waits for the backend's next tick.
+  /// Unknown movement is still movement: an in-flight seek group must not roll back across it.
   @protected
   void commitPlayheadRelocation(int token) {
     if (_disposed || token < _acceptedOperation) return;
     _takeOperationOwnership(token);
-    // A newer seek is still in flight: keep its group so it can arbitrate
-    // against this relocation when it resolves. Recorded without a destination,
-    // because an accepted command moved the playhead whether or not its
-    // position can be read — the group must not roll back across it.
+    // A newer seek is in flight: keep its group to arbitrate; recorded without a destination so it can't roll back
+    // across this.
     if (_hasUnresolvedSeekNewerThan(token)) {
       _deferredRelocation = (token: token, position: null);
       return;
     }
-    // The claim already made this token the owner; taking the playhead from the
-    // seek group is all that is left. The token stays valid so the same
-    // relocation can still publish a destination once it reads one back.
+    // The token stays valid so this relocation can still publish a destination once it reads one.
     _activeSeekGroup = null;
   }
 
@@ -165,42 +108,27 @@ abstract class PlayerBase with PlayerStreamControllersMixin, VyseExtrasMixin imp
   bool _primaryMediaLoadStarted = false;
   bool _primaryMediaReadyEmitted = false;
 
-  /// Whether the current load reached `file-loaded`, and the last error-level
-  /// log line since its `start-file`: a load that ends `stop` before loading
-  /// was abandoned mid-open (a newer open, a stop, a disposal), and mpv
-  /// reports its underlying failure only in the log, never in the event.
+  /// mpv reports a load abandoned mid-open (`stop` before `file-loaded`) only in the log, never in the event.
   bool _primaryFileLoaded = false;
   String? _lastErrorLogText;
   int? _activeSourceId;
   bool _activeSourceReadyEmitted = false;
 
-  /// The active file's previous `demuxer-cache-state` reader sample, the
-  /// baseline [_detectDemuxerProgress] compares against. Cleared at
-  /// `start-file` so one file's sample never measures the next.
   ({double? readerPts, int? totalBytes})? _lastDemuxerReaderSample;
 
-  /// Set between an open's [clearTracks] and the incoming load's `start-file`:
-  /// until that event every `track-list` mpv publishes still describes the
-  /// OUTGOING file (#2323).
+  /// Until the incoming `start-file`, every `track-list` still describes the outgoing file (#2323).
   bool _deferringTrackList = false;
 
-  /// How long a disposing player waits for its predecessor's native release
-  /// before force-disposing with its own [nativeInstanceId] (the native side
-  /// no-ops a stale token, so this can never tear down a successor's core).
+  /// The native side no-ops a stale token, so force-disposing can't tear down a successor's core.
   @visibleForTesting
   static Duration debugNativeOwnershipDisposeTimeout = const Duration(seconds: 3);
 
-  /// How long a command waits for a predecessor's native release before
-  /// giving up. Longer than the dispose-side wait: a slow but healthy
-  /// teardown should delay the next session's first command, not fail it.
+  /// Longer than the dispose-side wait: a slow but healthy teardown should delay the next command, not fail it.
   @visibleForTesting
   static Duration debugNativeOwnershipInvokeTimeout = const Duration(seconds: 8);
 
-  /// Identifies this instance to the native side across `initialize` and
-  /// `dispose`, so a dispose that lost the ownership race is provably stale
-  /// and can be sent anyway instead of being skipped. Skipping is what used
-  /// to leave a hung predecessor's release chained forever (the permanent
-  /// "Playback could not be started" wedge).
+  /// Lets a dispose that lost the ownership race be sent anyway (provably stale) instead of skipped, which used to
+  /// wedge playback permanently.
   static int _nativeInstanceCounter = 0;
   final int nativeInstanceId = ++_nativeInstanceCounter;
 
@@ -224,15 +152,11 @@ abstract class PlayerBase with PlayerStreamControllersMixin, VyseExtrasMixin imp
     return round ? milliseconds.round() : milliseconds.toInt();
   }
 
-  /// A source time the backend reported, in seconds, as a timeline position
-  /// in milliseconds; see [configureTimeline].
   int? _timelineMsFromSourceSeconds(Object? value, {bool round = false}) {
     final sourceMs = _millisecondsFromSeconds(value, round: round);
     return sourceMs == null ? null : sourceMs + _timelineOffsetMs;
   }
 
-  /// [timelinePosition] in the open source's own time, for commands the
-  /// backend executes against that source (seek targets, the start offset).
   @protected
   Duration sourcePositionFor(Duration timelinePosition) {
     final source = timelinePosition - Duration(milliseconds: _timelineOffsetMs);
@@ -265,10 +189,8 @@ abstract class PlayerBase with PlayerStreamControllersMixin, VyseExtrasMixin imp
     _logSubscription = logController.stream.listen(_forwardToAppLogger);
   }
 
-  /// VyseTV: false for an engine driven through another plugin's API rather than a native side
-  /// of its own (Samsung's TV player, platform/player_tizen.dart). No event stream is listened
-  /// to and no native dispose is sent; such an engine answers [invoke] itself. (Read in this
-  /// constructor: a subclass answers it with a constant.)
+  /// False for an engine driven through another plugin's API (Samsung's): no event stream, no native dispose.
+  /// Read in the constructor, so subclasses answer with a constant.
   @protected
   bool get usesNativeChannels => true;
 
@@ -289,13 +211,8 @@ abstract class PlayerBase with PlayerStreamControllersMixin, VyseExtrasMixin imp
     }
   }
 
-  /// Backends expose static per-backend [EventChannel]s, so two overlapping
-  /// instances (episode handoff, quick exit/reopen) share one channel name.
-  /// The engine allows a single active stream per channel: a newer instance's
-  /// listen displaces the older sink, and the older instance's late cancel
-  /// would then tear down the *newer* stream — leaving it eventless — while
-  /// the final cancel gets an engine "No active stream to cancel" error.
-  /// Only the instance recorded here may send the native cancel.
+  /// Overlapping instances share a channel name and a newer listen displaces the older sink, so an older instance's
+  /// late cancel would kill the newer stream. Only the instance recorded here may send the native cancel.
   static final Map<String, PlayerBase> _eventChannelOwners = {};
 
   void _setupEventListener() {
@@ -309,12 +226,7 @@ abstract class PlayerBase with PlayerStreamControllersMixin, VyseExtrasMixin imp
     );
   }
 
-  /// The (name, format) registrations every backend makes at init — the
-  /// properties [handlePropertyChange] needs for core [PlayerState].
-  /// `track-list` is registered separately because mpv uses node format on
-  /// Apple platforms; backend-specific extras (mpv: secondary-sid /
-  /// demuxer-cache-state / audio-device*; ExoPlayer: demuxer-cache-time)
-  /// are appended by the subclasses.
+  /// `track-list` is registered separately because mpv uses node format on Apple.
   static const List<(String, String)> corePropertyObservations = [
     ('time-pos', 'double'),
     ('duration', 'double'),
@@ -328,15 +240,12 @@ abstract class PlayerBase with PlayerStreamControllersMixin, VyseExtrasMixin imp
     ('sid', 'string'),
   ];
 
-  /// Register [corePropertyObservations] plus `track-list` in the
-  /// backend's preferred format. Called from each subclass's initialize.
   @protected
   Future<void> observeCoreProperties({required String trackListFormat}) async {
     for (final (name, format) in corePropertyObservations) {
       await observeProperty(name, format);
     }
     await observeProperty('track-list', trackListFormat);
-    // VyseTV: sub-text and video size (see vyse_extras.dart).
     for (final (name, format) in VyseExtrasMixin.vyseObservations) {
       await observeProperty(name, format);
     }
@@ -371,7 +280,7 @@ abstract class PlayerBase with PlayerStreamControllersMixin, VyseExtrasMixin imp
 
   void handlePropertyChange(String name, dynamic value, {int? sourceId}) {
     if (_disposed) return;
-    if (vyseHandleProperty(name, value)) return; // VyseTV
+    if (vyseHandleProperty(name, value)) return;
     switch (name) {
       case 'pause':
         final playing = value == false;
@@ -402,12 +311,9 @@ abstract class PlayerBase with PlayerStreamControllersMixin, VyseExtrasMixin imp
         if (positionMs != null) {
           final pos = Duration(milliseconds: positionMs);
           _positionMs = positionMs;
-          // The backend has spoken, so no Dart-side optimistic write is on top
-          // any more — whatever the value happens to be.
           _lastPositionWriter = _backendReportedWriter;
           _lastReportedPositionMs = positionMs;
-          // Only allocate PlayerState + emit at ~4Hz (250ms). The raw integer
-          // remains current for synchronous position reads on every tick.
+          // Emit at ~4Hz; the raw integer stays current for synchronous reads.
           final nowMs = _throttleSw.elapsedMilliseconds;
           if (nowMs - _lastEmitMs >= 250) {
             _lastEmitMs = nowMs;
@@ -483,18 +389,14 @@ abstract class PlayerBase with PlayerStreamControllersMixin, VyseExtrasMixin imp
           final result = parseTrackList(trackList);
           _state = _state.copyWith(tracks: result.tracks);
           tracksController.add(result.tracks);
-          // Derive selection from mpv's "selected" field in the track data.
-          // This is the source of truth and handles cases where aid/sid
-          // values don't match track IDs (e.g. "auto", "0", "no").
+          // mpv's `selected` field is the source of truth; aid/sid values may be "auto", "0" or "no".
           if (result.selectedAudioId != null) {
             updateSelectedAudioTrack(result.selectedAudioId);
           }
           if (result.selectedSubtitleId != null) {
             updateSelectedSubtitleTrack(result.selectedSubtitleId);
           }
-          // Deselection still arrives through the secondary-sid observation
-          // ('no'), which stays the clearing path; track-list only ever
-          // asserts a selection it can attribute via main-selection.
+          // Deselection still arrives via secondary-sid ('no'); track-list only asserts selections it can attribute.
           if (result.selectedSecondarySubtitleId != null) {
             updateSelectedSecondarySubtitleTrack(result.selectedSecondarySubtitleId);
           }
@@ -539,7 +441,6 @@ abstract class PlayerBase with PlayerStreamControllersMixin, VyseExtrasMixin imp
     }
   }
 
-  /// Parse demuxer-cache-state property to extract seekable ranges and buffer end.
   void _handleDemuxerCacheState(dynamic value, {int? sourceId}) {
     if (value is String && value.isNotEmpty) {
       // Throttle JSON parsing to avoid ANR on low-end devices
@@ -551,11 +452,9 @@ abstract class PlayerBase with PlayerStreamControllersMixin, VyseExtrasMixin imp
     if (cacheState == null) return;
     if (sourceId == null || sourceId == _activeSourceId) _detectDemuxerProgress(cacheState);
 
-    // Extract cache-end for the single buffer duration (replaces demuxer-cache-time)
     final cacheEndMs = _timelineMsFromSourceSeconds(cacheState['cache-end']);
     final buffer = cacheEndMs == null ? _state.buffer : Duration(milliseconds: cacheEndMs);
 
-    // Extract seekable-ranges array
     List<BufferRange>? parsedRanges;
     final seekableRanges = cacheState['seekable-ranges'];
     if (seekableRanges is List) {
@@ -592,12 +491,7 @@ abstract class PlayerBase with PlayerStreamControllersMixin, VyseExtrasMixin imp
     }
   }
 
-  /// Emit [demuxerProgressController] when [cacheState] shows the file moving
-  /// toward its next frame since the previous sample: the decoders took
-  /// packets (`reader-pts` moved), or a reader starving a decoder
-  /// (`underrun`) received data (`total-bytes` moved). Bytes alone are not
-  /// progress — a decode pipeline that stopped pulling still lets the demuxer
-  /// read ahead until its cache is full.
+  /// Bytes alone are not progress: a stalled decoder still lets the demuxer read ahead until its cache fills.
   void _detectDemuxerProgress(Map<Object?, Object?> cacheState) {
     final sample = (
       readerPts: _finiteDouble(cacheState['reader-pts']),
@@ -670,9 +564,7 @@ abstract class PlayerBase with PlayerStreamControllersMixin, VyseExtrasMixin imp
             sourceFailedController.add(PlayerSourceFailed(sourceId));
           }
         } else if (reason == 'stop' && loadAbandoned) {
-          // App-initiated (a newer open, a stop, a disposal), so not an error
-          // to the screen — but an open that failed and was then abandoned
-          // ends exactly like this, with its real failure only in the log.
+          // App-initiated, so not an error on screen; a failed-then-abandoned open's real failure is only in the log.
           appLogger.w(
             '[$logPrefix] load stopped before file-loaded source=$sourceId'
             '${_lastErrorLogText == null ? '' : ' lastError=$_lastErrorLogText'}',
@@ -685,8 +577,7 @@ abstract class PlayerBase with PlayerStreamControllersMixin, VyseExtrasMixin imp
       case 'file-loaded':
         if (sourceId != null && sourceId != _activeSourceId) break;
         _primaryFileLoaded = true;
-        // ExoPlayer reports no start-file: its media-item transition is the
-        // only "new file" boundary before the frame it renders next.
+        // ExoPlayer reports no start-file; its media-item transition is the only new-file boundary.
         _state = _state.copyWith(completed: false, hasRenderedFrame: false);
         completedController.add(false);
         fileLoadedController.add(null);
@@ -732,8 +623,6 @@ abstract class PlayerBase with PlayerStreamControllersMixin, VyseExtrasMixin imp
     }
   }
 
-  /// `mpv_error_string` for the codes an end-file event can carry, for a
-  /// backend that forwarded the code but latched no message.
   static String? _mpvErrorDescription(int code) => switch (code) {
     -13 => 'loading failed',
     -14 => 'audio output initialization failed',
@@ -751,9 +640,7 @@ abstract class PlayerBase with PlayerStreamControllersMixin, VyseExtrasMixin imp
       if (track is! Map || track['external'] == true) continue;
       final type = track['type'];
       if (type == 'audio') return true;
-      // mpv exposes embedded/external cover art as a video track. It is not
-      // evidence that the primary audio file has finished discovery, so it
-      // must not start the external-sidecar timeout on its own.
+      // Cover art shows up as a video track but isn't evidence that discovery finished.
       if (type == 'video' && track['albumart'] != true) return true;
     }
     return false;
@@ -795,8 +682,7 @@ abstract class PlayerBase with PlayerStreamControllersMixin, VyseExtrasMixin imp
         final rawExternalFilename = track['external-filename'];
         final externalFilename = rawExternalFilename is String ? rawExternalFilename : null;
         final externalMetadata = externalFilename == null ? null : _externalSubtitleMetadataByUri[externalFilename];
-        // Container sidecars are opened only to expose their subtitle tracks.
-        // Do not let their audio streams participate in normal track matching.
+        // Container sidecars are opened only for their subtitle tracks.
         if (externalMetadata?.any((metadata) => metadata.isContainer) == true) continue;
 
         if (selected) selectedAudioId = id;
@@ -814,10 +700,7 @@ abstract class PlayerBase with PlayerStreamControllersMixin, VyseExtrasMixin imp
         );
       } else if (type == 'sub') {
         if (selected) {
-          // mpv marks both the `sid` and the `--secondary-sid` track as
-          // selected; `main-selection` (0 = primary, 1 = secondary) tells them
-          // apart. Backends that never report it (ExoPlayer) keep the plain
-          // selected-means-primary reading.
+          // mpv marks both sid and secondary-sid selected; `main-selection` (0 primary, 1 secondary) tells them apart.
           final mainSelection = _finiteInt(track['main-selection']);
           if (mainSelection == null || mainSelection == 0) {
             selectedSubtitleId = id;
@@ -849,10 +732,7 @@ abstract class PlayerBase with PlayerStreamControllersMixin, VyseExtrasMixin imp
         subtitleTracks.add(
           SubtitleTrack(
             id: id,
-            // mpv may synthesize a container track title from the signed
-            // source filename. Source-catalog metadata is both safer and more
-            // accurate there, including on builds that drop disposition flags.
-            // Ordinary sidecars still fall back to metadata reported by mpv.
+            // mpv may synthesize a container title from the signed source filename; catalog metadata is safer.
             title: isContainer
                 ? matchedMetadata?.title
                 : matchedMetadata?.title ?? cleanSubtitleTitle(rawTitle is String ? rawTitle : null, codec: codec),
@@ -921,16 +801,12 @@ abstract class PlayerBase with PlayerStreamControllersMixin, VyseExtrasMixin imp
     tracksController.add(empty);
   }
 
-  /// Ignore `track-list` updates until the next load's `start-file`. Property
-  /// updates reach Dart asynchronously, so one describing the file an open is
-  /// replacing can land after it and re-seed the list [clearTracks] emptied.
+  /// Property updates arrive asynchronously, so one about the replaced file can re-seed the list [clearTracks] emptied.
   @protected
   void deferTrackListUntilLoadStarts() {
     _deferringTrackList = true;
   }
 
-  /// Lift [deferTrackListUntilLoadStarts] when no load started, so the file
-  /// still playing keeps publishing its tracks.
   @protected
   void resumeTrackListAdoption() {
     _deferringTrackList = false;
@@ -978,54 +854,28 @@ abstract class PlayerBase with PlayerStreamControllersMixin, VyseExtrasMixin imp
     seekableController.add(seekable);
   }
 
-  /// Lay the next source onto the playback timeline. [duration] overrides
-  /// the backend's own (a transcode reports a growing one; a stacked item
-  /// spans several files), and [offset] is where the source begins on the
-  /// timeline: every position the backend reports is shifted by it, and
-  /// every position Dart sends back is shifted the other way
-  /// ([sourcePositionFor]). Consumers only ever see timeline positions.
+  /// Positions the backend reports are shifted by [offset]; positions sent back are shifted the other way.
   @protected
   void configureTimeline({Duration? duration, Duration offset = Duration.zero}) {
     _timelineDuration = duration;
     _timelineOffsetMs = offset.inMilliseconds;
   }
 
-  /// Report that something is moving the playhead discontinuously, to [target]
-  /// — or somewhere only the backend knows, when [target] is null. Announced
-  /// when the move is requested, so it is intent rather than an observed
-  /// landing; see `PlayerStreams.playheadJump`.
-  ///
-  /// Guards disposal: several callers announce after an await, by which point
-  /// the controllers may already be closed.
+  /// Announced on request (intent, not landing). Guards disposal: callers announce after an await.
   @protected
   void announcePlayheadJump(Duration? target) {
     if (_disposed) return;
     playheadJumpController.add(target);
   }
 
-  /// Publish a playhead position the backend chose for itself, after a command
-  /// that relocates it without going through [runSeek].
-  ///
-  /// Writes state as well as announcing: `PlayerState.position` is what
-  /// consumers rebase relative seeks from, and its tick updates are throttled,
-  /// so announcing alone would leave them working off the pre-command position.
-  ///
-  /// Arbitration is by acceptance, not by request: a seek that has only been
-  /// asked for does not invalidate a relocation the backend already took, and a
-  /// destination arriving while a newer seek is still unresolved is held rather
-  /// than published — publishing would read as a foreign jump to whoever is
-  /// coalescing that seek, and discarding would lose the cue if it is rejected.
+  /// Writes state too: consumers rebase relative seeks from the throttled `PlayerState.position`. Arbitration is by
+  /// acceptance: a destination arriving while a newer seek is unresolved is held, not published or discarded.
   @protected
   void publishPlayheadRelocation(Duration position, {int? token}) {
     if (_disposed) return;
-    // Something newer has claimed or moved the playhead since this relocation
-    // started, so its answer is stale.
+    // Something newer claimed or moved the playhead since; this answer is stale.
     if (token != null && token < _acceptedOperation) return;
-    // A newer seek is still in flight, so it — not this answer about the past —
-    // will define where the playhead ends up if it lands. Publishing now would
-    // read as a foreign jump to whoever is coalescing that seek and cost them
-    // the burst; discarding would lose the cue if that seek is then rejected.
-    // Hold it until the group resolves.
+    // A newer seek is in flight and defines the playhead if it lands; hold this until its group resolves.
     if (token != null && _hasUnresolvedSeekNewerThan(token)) {
       _deferredRelocation = (token: token, position: position);
       return;
@@ -1038,19 +888,10 @@ abstract class PlayerBase with PlayerStreamControllersMixin, VyseExtrasMixin imp
     announcePlayheadJump(position);
   }
 
-  /// Where the playhead is, given [target] was accepted [since] ago.
-  ///
-  /// A reported position at or shortly past the target is playback running on
-  /// from it and is fresher than the target itself; anything else is a stale
-  /// observation from before the seek. "Shortly" is the media time the elapsed
-  /// wall clock could actually cover at the current rate — a fixed window would
-  /// rewind real progress at 8x and preserve stale ticks in slow motion — and a
-  /// paused player covers none at all.
+  /// A report shortly past the target is playback running on from it. "Shortly" is the media time the elapsed wall
+  /// clock covers at the current rate (none when paused); a fixed window would break at 8x or in slow motion.
   Duration _progressedFrom(Duration target, Stopwatch? since) {
-    // Only the backend observes playback. `_positionMs` also carries Dart's own
-    // optimistic writes, and a rejected request's target sitting a few
-    // milliseconds past an accepted one is not progress — reading it as such
-    // would keep the position the backend refused.
+    // Only the backend observes playback; a rejected target just past an accepted one is not progress.
     if (_lastPositionWriter != _backendReportedWriter) return target;
     final observed = Duration(milliseconds: _positionMs);
     final drift = observed - target;
@@ -1063,121 +904,80 @@ abstract class PlayerBase with PlayerStreamControllersMixin, VyseExtrasMixin imp
     return drift <= covered ? observed : target;
   }
 
-  /// Mark [operation] as the newest thing the backend accepted, retiring any
-  /// relocation that was waiting to see whether it would land.
   void _takeOperationOwnership(int operation) {
     _acceptedOperation = operation;
     if ((_deferredRelocation?.token ?? operation) < operation) _deferredRelocation = null;
   }
 
-  /// Settle a held relocation now that the group arbitrating it has drained.
-  ///
-  /// It wins when it is newer than anything that group landed; otherwise the
-  /// group's own outcome stands and the cue is history either way.
+  /// It wins when newer than anything the group landed.
   bool _resolveDeferredRelocation(_SeekGroup group) {
     final deferred = _deferredRelocation;
     _deferredRelocation = null;
     if (deferred == null || _disposed || deferred.token <= group.landedRequest) return false;
     _takeOperationOwnership(deferred.token);
-    // Winning without a destination still means the group must not undo itself
-    // across this relocation; there is simply nothing new to publish, and the
-    // backend's next tick supplies the position.
+    // Winning without a destination: nothing to publish; the next tick supplies the position.
     final position = deferred.position;
     if (position != null) {
       _setPlaybackPosition(position);
       announcePlayheadJump(position);
       return true;
     }
-    // Destination unknown, and suppressing the group's rollback would leave a
-    // rejected request's optimistic target on top of state — certainly not
-    // where an accepted relocation put the playhead.
+    // Otherwise a rejected request's optimistic target would stay on top of state.
     _repairRejectedWrite(group);
-    // The null this relocation sent before dispatch predates the seek it was
-    // waiting on, so that seek's own echo has since re-armed any coalescing
-    // consumer. Say again that the playhead is somewhere they did not put it.
+    // The earlier null announcement predates the seek it waited on, so say again that the playhead moved.
     announcePlayheadJump(null);
     return true;
   }
 
-  /// Record where the playing source got to, before its successor can report
-  /// anything.
-  ///
-  /// [takeSourceOwnership] runs from the backend's event flow, which is not
-  /// ordered against the property flow carrying position reports, so by then an
-  /// incoming report may already have replaced the outgoing one. Callers that
-  /// observe the boundary *on the property flow* can close that window by
-  /// calling this; whoever finalises the outgoing item then gets its real last
-  /// position instead of its successor's first.
+  /// [takeSourceOwnership] runs on the event flow, unordered against position reports; callers seeing the boundary on
+  /// the property flow call this so the outgoing item gets its real last position.
   @protected
   void freezeOutgoingSourcePosition() {
     if (_disposed) return;
     _frozenOutgoingPositionMs = _lastReportedPositionMs;
   }
 
-  /// The handover this froze a position for is not going to happen. Drop it, or
-  /// a later advance whose boundary edge is dropped would prefer this snapshot
-  /// over the position actually reported since.
+  /// Otherwise a later advance with a dropped boundary edge would prefer this stale snapshot.
   @protected
   void discardFrozenOutgoingPosition() => _frozenOutgoingPositionMs = null;
 
-  /// The backend rolled into a different source on its own — a gapless
-  /// advance. Nothing that was in flight against the old one may speak for the
-  /// playhead any more.
   @protected
   void takeSourceOwnership() {
     if (_disposed) return;
-    // Recorded before anything below overwrites it: whoever finalises the
-    // outgoing item needs where it got to, and every position reachable from
-    // here on belongs to the new source.
+    // Before anything below overwrites it.
     _outgoingSourcePosition = Duration(milliseconds: _frozenOutgoingPositionMs ?? _lastReportedPositionMs);
     _frozenOutgoingPositionMs = null;
     _lastReportedPositionMs = 0;
     _takeOperationOwnership(++_playheadOperations);
     _activeSeekGroup = null;
-    // A gapless advance starts the new source at its beginning, which is known
-    // rather than guessed. Published unconditionally: the alternative is to
-    // preserve whatever position was last reported, and at this boundary that
-    // is far more likely to be the outgoing track's last tick than an early
-    // one from the incoming track. If an early new-source tick really did
-    // arrive, its successor corrects this within one tick.
+    // A gapless advance starts the new source at zero; the last report is likelier the outgoing track's last tick.
     _lastPositionWriter = _playheadOperations;
     _setPlaybackPosition(Duration.zero);
     announcePlayheadJump(Duration.zero);
   }
 
-  /// Lift a rejected request's optimistic target off state, if it is still the
-  /// thing on top.
-  ///
-  /// What replaces it is the closest position actually known: what the backend
-  /// last reported, else the newest target this group had accepted, else where
-  /// it started. Nothing is announced — a rejected request's abandonment is
-  /// announced by whoever rejected it.
+  /// Nothing is announced: whoever rejected the request announces its abandonment.
   void _repairRejectedWrite(_SeekGroup group) {
     if (_disposed) return;
-    // A later group is running: its optimistic write owns state, and even a
-    // backend report arriving now belongs inside its window, not this one's.
+    // A later group's optimistic write owns state.
     if (_activeSeekGroup != null && !identical(_activeSeekGroup, group)) return;
 
     if (_lastPositionWriter == _backendReportedWriter) {
-      // The backend has reported since, so it is authoritative whatever the
-      // value — this must be checked before anything that infers ownership from
-      // the value itself. `PlayerState.position` is throttled and can still be
-      // showing an abandoned target, so bring it into line.
+      // The backend reported since, so it's authoritative; the throttled `PlayerState.position` may still show an
+      // abandoned target.
       final ticked = Duration(milliseconds: _positionMs);
       if (_state.position != ticked) _setPlaybackPosition(ticked);
       return;
     }
 
     if (group.landedRequest == group.newestRequest) return;
-    // Someone else wrote since; their value stands even if it happens to match
-    // this group's target.
+    // Someone else wrote since; their value stands even if it matches.
     if (_lastPositionWriter != group.newestRequest) return;
     _setPlaybackPosition(group.landedTarget ?? group.anchor);
   }
 
   bool _hasUnresolvedSeekNewerThan(int token) {
-    // Asked of the requests still outstanding, not of the group's newest: that
-    // one may already have settled while an older sibling holds the group open.
+    // Ask the outstanding requests: the newest may have settled while an older sibling holds the group open.
     final group = _activeSeekGroup;
     return group != null && group.unsettled.any((request) => request > token);
   }
@@ -1188,19 +988,12 @@ abstract class PlayerBase with PlayerStreamControllersMixin, VyseExtrasMixin imp
   @override
   Duration get timelineOffset => Duration(milliseconds: _timelineOffsetMs);
 
-  /// Install a freshly opened source at [position] (timeline time).
-  ///
-  /// An in-place reload — dead-stream recovery, a quality/version switch, a
-  /// background-suspend resume — places the playhead here rather than through
-  /// [runSeek], so this is the second way it can move discontinuously.
+  /// In-place reloads place the playhead here rather than through [runSeek].
   @protected
   void resetPlaybackProgress(Duration position) {
     _positionMs = position.inMilliseconds;
-    // A source is being installed at this position; nothing has been reported
-    // about it yet, and its predecessor's position says nothing about it.
-    // Neither does its predecessor's rendered frame: `open()` resolves before
-    // the backend's `start-file`, and a binding made in that window must not
-    // read the outgoing file's frame as the new file's readiness.
+    // Nothing is reported about the new source yet; `open()` resolves before `start-file`, so the outgoing file's
+    // frame must not read as the new file's readiness.
     _lastReportedPositionMs = position.inMilliseconds;
     _state = _state.copyWith(
       completed: false,
@@ -1228,11 +1021,7 @@ abstract class PlayerBase with PlayerStreamControllersMixin, VyseExtrasMixin imp
     trackController.add(snapshot.track);
   }
 
-  /// Put back the state a failed open tore down.
-  ///
-  /// [resetPlaybackProgress] already announced the start position the open was
-  /// aiming for, so undoing it has to be announced too — otherwise a consumer
-  /// that pinned the abandoned resume target keeps building on it.
+  /// [resetPlaybackProgress] announced the start position, so undoing it must be announced too.
   @protected
   void restorePlaybackProgress(PlayerState snapshot, {Duration? position}) {
     final restoredPosition = position ?? snapshot.position;
@@ -1352,13 +1141,9 @@ abstract class PlayerBase with PlayerStreamControllersMixin, VyseExtrasMixin imp
   @override
   Future<String> runtimePlayerType() async => playerType;
 
-  // VyseTV (see Player): the mpv backends, where mpv always plays and subtitle files go in
-  // through its own commands.
   @override
   bool get mpvCore => true;
 
-  /// VyseTV (see Player.maxVolume): mpv goes to 130 (its `volume-max`); an engine with no mpv
-  /// doing the playing stops at 100.
   @override
   double get maxVolume => mpvCore ? 130 : 100;
 
@@ -1373,7 +1158,6 @@ abstract class PlayerBase with PlayerStreamControllersMixin, VyseExtrasMixin imp
 
   @override
   Future<bool> requestAudioFocus() async {
-    // Default returns true, overridden by Android
     return true;
   }
 
@@ -1408,32 +1192,12 @@ abstract class PlayerBase with PlayerStreamControllersMixin, VyseExtrasMixin imp
   @override
   Future<AudioRenderingMode?> getAudioRenderingMode() async => null;
 
-  /// mpv loudnorm targeting streaming-style loudness; Android uses
-  /// [_androidNormalizationFilter] instead.
-  ///
-  /// Dynamic-mode loudnorm always outputs float64 at 192 kHz, which made the
-  /// AO open at f64/192k and forced the OS mixer to convert/resample on the
-  /// deadline-critical path (~4x the per-cycle DSP work), underrunning during
-  /// playback startup (#1720). The trailing mpv-native format filter pins the
-  /// chain back to 48 kHz float, so the conversion runs once on the buffered
-  /// decode side. mpv's own `format` filter is used instead of lavfi
-  /// `aformat` because the bundled Linux ffmpeg prunes lavfi filters.
+  /// Dynamic loudnorm outputs f64/192 kHz, forcing a costly OS resample that underran at startup (#1720); mpv's
+  /// `format` filter pins 48 kHz (lavfi `aformat` is pruned from the bundled Linux ffmpeg).
   static const String _loudnormFilter = 'loudnorm=I=-14:TP=-3:LRA=4,format=srate=48000:format=floatp';
 
-  /// Android's normalization: acompressor as a slow AGC toward -14 LUFS, then
-  /// alimiter as the -3 dB ceiling, with the parameters of ExoPlayer's
-  /// DynamicsProcessing (AudioNormalizationEffect.kt). `link=maximum` drives
-  /// every channel's gain from the loudest one, so 5.1 keeps its balance
-  /// without a fold to stereo.
-  ///
-  /// loudnorm is too heavy here: it runs on mpv's core thread, which also
-  /// hands video frames to the output, and on 32-bit TV boxes its f64/192 kHz
-  /// pass made those frames late (#2654). This chain stays at the source rate
-  /// and costs about 2% of loudnorm on 5.1. The platform effect is no
-  /// substitute either: attached to the AudioTrack's session (mpv-build's
-  /// `audiotrack-normalize`), DynamicsProcessing overflowed its ring buffer on
-  /// a Galaxy Z Fold6's 5.1 route, silencing audio and stuttering video
-  /// (#2832), and left a Fold3's spatialized 5.1 untouched.
+  /// loudnorm runs on mpv's core thread and made frames late on 32-bit TV boxes (#2654); platform DynamicsProcessing
+  /// overflowed on some 5.1 routes (#2832). Mirrors ExoPlayer's AudioNormalizationEffect.kt parameters.
   static const String _androidNormalizationFilter =
       'acompressor=threshold=-34dB:ratio=4:knee=6dB:attack=30:release=300:makeup=15dB:link=maximum,'
       'alimiter=limit=-3dB:attack=1:release=60:level=false';
@@ -1444,11 +1208,8 @@ abstract class PlayerBase with PlayerStreamControllersMixin, VyseExtrasMixin imp
     await setProperty('af', enabled ? filter : '');
   }
 
-  /// mpv's `audio-channels` for each limit. The 5.1 limit is a list so stereo
-  /// sources stay stereo instead of being padded to 5.1, while 7.1 and 6.1
-  /// fold to 5.1 and quad or 5.0 are padded to it. A list also keeps the
-  /// decoder's own downmix out of it: mpv only asks the decoder when the list
-  /// has a single entry, which is what `stereo` relies on.
+  /// The 5.1 limit is a list so stereo stays stereo; mpv only asks the decoder to downmix for a single entry, which
+  /// `stereo` relies on.
   static String _audioChannelsFor(AudioChannelLimit limit) => switch (limit) {
     AudioChannelLimit.original => 'auto-safe',
     AudioChannelLimit.surround51 => 'stereo,5.1',
@@ -1467,16 +1228,11 @@ abstract class PlayerBase with PlayerStreamControllersMixin, VyseExtrasMixin imp
       await setProperty('audio-normalize-downmix', 'no');
       return;
     }
-    // Kodi's mechanism: center coefficient = 10^((-3 + boost)/20); the
-    // surround (-3 dB) and LFE (dropped) swresample defaults already match.
-    // Only a stereo fold mixes the center away, so only it takes the boost.
+    // Kodi's center coefficient = 10^((-3 + boost)/20); only a stereo fold mixes the center away.
     final centerMixLevel = limit == AudioChannelLimit.stereo
         ? 'center_mix_level=${math.pow(10, (-3 + centerBoostDb.clamp(0, 12)) / 20).toStringAsFixed(4)}'
         : '';
-    // Swresample AVOptions are read once at audio-filter creation, so they
-    // must land before audio-channels triggers the chain (re)build.
-    // `audio-normalize-downmix` is swresample's `rematrix_maxval`, so it
-    // guards the 7.1 → 5.1 fold against clipping just as it does stereo.
+    // Swresample options are read at filter creation, so they must land before audio-channels rebuilds the chain.
     await setProperty('audio-swresample-o', centerMixLevel);
     await setProperty('audio-normalize-downmix', normalize ? 'yes' : 'no');
     // Bounce through auto-safe so option changes re-apply while the same limit
@@ -1498,7 +1254,6 @@ abstract class PlayerBase with PlayerStreamControllersMixin, VyseExtrasMixin imp
         await setProperty('sub-font', SubtitleFontLoader.fontName);
       }
     } catch (e) {
-      // Font configuration is not critical - continue without it
       logController.add(
         PlayerLog(prefix: 'fonts', level: PlayerLogLevel.warn, text: 'Failed to configure subtitle fonts: $e'),
       );
@@ -1511,39 +1266,24 @@ abstract class PlayerBase with PlayerStreamControllersMixin, VyseExtrasMixin imp
     positionController.add(position);
   }
 
-  /// Run a backend-specific seek call, swallowing the common "not ready" errors
-  /// the native channel throws when the engine was torn down mid-seek.
-  ///
-  /// Seeks can overlap, and each one optimistically writes its own target, so
-  /// no single call knows where the playhead really ended up. The last of an
-  /// overlapping group to settle owns the correction: if any of them landed the
-  /// backend is at that target, and if none did, nothing moved and the position
-  /// from before the group is the truth.
+  /// Overlapping seeks each write their target optimistically; the last of a group to settle owns the correction.
   @protected
   Future<void> runSeek(Duration position, Future<void> Function() seekFn) async {
     if (_disposed) return;
 
     final request = ++_playheadOperations;
-    // Measures how much media time playback could legitimately have covered
-    // while the command was in flight; a fixed media-time window cannot tell a
-    // fast-rate advance from a stale pre-seek tick.
+    // Media time playback could cover in flight; a fixed window can't tell a fast-rate advance from a stale tick.
     final elapsedInFlight = Stopwatch()..start();
     final group = _activeSeekGroup ??= _SeekGroup(Duration(milliseconds: _positionMs));
     group.unsettled.add(request);
     group.newestRequest = request;
     _lastPositionWriter = request;
     _setPlaybackPosition(position);
-    // Announce the request, not its completion: consumers coalescing their own
-    // seeks need to know the playhead moved out from under them while the
-    // backend is still working, which is exactly the window a late signal would
-    // miss.
+    // Announce the request, not completion: coalescing consumers need to know while the backend is still working.
     announcePlayheadJump(position);
 
     void settle({required bool landed}) {
-      // A newer request in this group has already displaced the playhead
-      // optimistically, so nothing here can read the backend's position: record
-      // the exact target and let the group reconcile once that newer request
-      // resolves.
+      // A newer request already displaced the playhead optimistically: record the target and let the group reconcile.
       if (landed && request != group.newestRequest) {
         if (request > group.landedRequest) {
           group.landedRequest = request;
@@ -1562,10 +1302,7 @@ abstract class PlayerBase with PlayerStreamControllersMixin, VyseExtrasMixin imp
           group.landedSince = elapsedInFlight;
         }
         if (request > _acceptedOperation) {
-          // Newest thing the backend has accepted, so the playhead is here.
-          // Applied now rather than at group drain: the group may be detached
-          // by a relocation or still waiting on an older member, and neither
-          // changes the fact that nothing newer has been accepted.
+          // Applied now, not at group drain: nothing newer has been accepted.
           _takeOperationOwnership(request);
           if (_positionMs != authoritative.inMilliseconds || _state.position != authoritative) {
             _setPlaybackPosition(authoritative);
@@ -1575,13 +1312,8 @@ abstract class PlayerBase with PlayerStreamControllersMixin, VyseExtrasMixin imp
       group.unsettled.remove(request);
       if (group.unsettled.isNotEmpty) return;
       if (!identical(_activeSeekGroup, group)) {
-        // Detached: something outside the group took the playhead after it
-        // started — a relocation, or a different source starting. A deferred
-        // relocation is deliberately left alone here — it is held against
-        // whichever group is active now, which may well be a later one than
-        // this, and resolving it from here would publish into that group's
-        // window or restore an anchor from a timeline it never saw. Its own
-        // rejected write is still its to clean up, though.
+        // Detached by a relocation or a new source. A deferred relocation is left alone: it is held against whichever
+        // group is active now.
         _repairRejectedWrite(group);
         return;
       }
@@ -1595,13 +1327,9 @@ abstract class PlayerBase with PlayerStreamControllersMixin, VyseExtrasMixin imp
       final newestRequestFailed = group.landedRequest != group.newestRequest;
 
       if (landedTarget != null) {
-        // Something landed and already applied itself. Only a rejected newest
-        // request needs undoing here: its optimistic write is still on top, and
-        // the accepted target of a newest request went out as its own request.
+        // Only a rejected newest request needs undoing: its optimistic write is still on top.
         if (newestRequestFailed) {
-          // The rejected newest request's optimistic write is still on top.
-          // Replace it with the accepted target, or with a tick that has since
-          // run on from it — rewinding real progress would be its own bug.
+          // Replace it with the accepted target or a tick run on from it; rewinding real progress would be its own bug.
           final settled = _progressedFrom(landedTarget, group.landedSince);
           _setPlaybackPosition(settled);
           announcePlayheadJump(settled);
@@ -1609,14 +1337,9 @@ abstract class PlayerBase with PlayerStreamControllersMixin, VyseExtrasMixin imp
         return;
       }
 
-      // Every seek in the group was rejected, so the playhead never went where
-      // it was announced. Undo it in state and on the stream, or a consumer
-      // keeps building on a position the backend refused.
+      // Every seek was rejected: undo the announced position, or consumers keep building on it.
       if (_lastPositionWriter == _backendReportedWriter) {
-        // The backend reported a position while the group was in flight, so the
-        // pre-group position is not what to restore — but `PlayerState.position`
-        // is throttled and can still be showing an abandoned target, so publish
-        // the reported value rather than leaving that on display.
+        // The backend reported mid-group; publish that rather than the throttled state's abandoned target.
         final ticked = Duration(milliseconds: _positionMs);
         _setPlaybackPosition(ticked);
         announcePlayheadJump(ticked);
@@ -1642,16 +1365,7 @@ abstract class PlayerBase with PlayerStreamControllersMixin, VyseExtrasMixin imp
     }
   }
 
-  /// Injects the log + error events that would fire when the server rejects the
-  /// stream with [status]. Used by the in-player debug buttons to preview the
-  /// end-to-end detection path without needing a real misbehaving server: 403
-  /// is a refusal of this account or connection, 500 a shared-user
-  /// bandwidth/transcoding limit, 404 a file the server can no longer read, 503
-  /// a server that keeps refusing the stream (the error event stands in for the
-  /// open-phase watchdog, which cannot arm once playback has a frame). The
-  /// warn-level log mirrors ffmpeg's real wording, which is what
-  /// [PlayerError.httpStatusFromLog] parses; 403 has no cause tag, so the
-  /// latched status alone drives it, as it does for a real mpv open.
+  /// Debug only: injects the log and error events a server rejection with [status] would produce.
   void debugSimulateServerHttpError(int status) {
     if (_disposed) return;
     logController.add(
@@ -1666,16 +1380,10 @@ abstract class PlayerBase with PlayerStreamControllersMixin, VyseExtrasMixin imp
     errorController.add(PlayerError('HTTP $status', cause: cause));
   }
 
-  /// Whether this backend's native `dispose` handler validates the
-  /// `instanceId` token and no-ops a stale one. Only a guarded handler may
-  /// receive a dispose after the ownership wait times out — an unguarded
-  /// handler would tear down whatever core is current, including a
-  /// successor's. Unguarded platforms keep the historical skip-and-chain
-  /// behavior (and with it the theoretical wedge) until they gain the guard.
+  /// Only a handler that no-ops a stale `instanceId` may receive a dispose after the ownership wait times out.
   @protected
   bool get nativeDisposeIsStaleGuarded => false;
 
-  /// Returns whether the native `dispose` may be sent.
   Future<bool> _waitForNativeOwnershipForDispose() async {
     final ready = _nativeOwnershipReady;
     if (ready == null) return true;
@@ -1708,7 +1416,6 @@ abstract class PlayerBase with PlayerStreamControllersMixin, VyseExtrasMixin imp
     _disposed = true;
 
     if (!usesNativeChannels) {
-      // VyseTV: nothing native of ours to release (see [usesNativeChannels]).
       await _logSubscription?.cancel();
       if (!_nativeRelease.isCompleted) _nativeRelease.complete();
       await closeStreamControllers();
@@ -1718,10 +1425,7 @@ abstract class PlayerBase with PlayerStreamControllersMixin, VyseExtrasMixin imp
 
     final channelName = eventChannel.name;
     if (identical(_eventChannelOwners[channelName], this)) {
-      // Keep this owner registered while its native release is pending so a
-      // player created during disposal inherits the complete release chain.
-      // The newer listen cannot interleave before cancel() is invoked on this
-      // isolate; after the first await, ownership is checked again at removal.
+      // Stays registered while its native release is pending so a player created meanwhile inherits the release chain.
       try {
         await _eventSubscription?.cancel();
       } on PlatformException catch (e, st) {
@@ -1730,9 +1434,7 @@ abstract class PlayerBase with PlayerStreamControllersMixin, VyseExtrasMixin imp
         appLogger.d('Player event stream plugin missing during dispose', error: e, stackTrace: st);
       }
     } else {
-      // A newer instance owns the channel; cancelling would send a stray
-      // native 'cancel' that kills *its* stream. Drop ours without cancelling
-      // — the newer listen already replaced this subscription's routing.
+      // A newer instance owns the channel; cancelling would send a native 'cancel' that kills its stream.
       appLogger.d('Player event stream handed off to a newer instance, skipping cancel');
     }
     _eventSubscription = null;
@@ -1740,12 +1442,8 @@ abstract class PlayerBase with PlayerStreamControllersMixin, VyseExtrasMixin imp
     final sendNativeDispose = await _waitForNativeOwnershipForDispose();
     try {
       if (sendNativeDispose) {
-        // Sent even when the ownership wait timed out on a guarded backend:
-        // the token makes a stale dispose provable, so the native side no-ops
-        // it rather than tearing down a successor's core. Skipping instead
-        // used to chain this release onto a predecessor that might never
-        // complete, wedging every future playback session until the app was
-        // killed.
+        // Sent even after an ownership timeout: the token makes a stale dispose a native no-op, whereas skipping it
+        // wedged every later playback session.
         await methodChannel.invokeMethod('dispose', {
           'preserveDisplayMode': preserveDisplayMode,
           'instanceId': nativeInstanceId,
@@ -1759,9 +1457,7 @@ abstract class PlayerBase with PlayerStreamControllersMixin, VyseExtrasMixin imp
       if (sendNativeDispose && !_nativeRelease.isCompleted) _nativeRelease.complete();
     }
 
-    // On the skip path the release above was completed *with* the
-    // predecessor's future, so the ownership slot stays occupied until that
-    // chain settles; on every other path it settles in the finally.
+    // On the skip path this completed with the predecessor's future, so the slot stays occupied until that settles.
     if (_nativeRelease.isCompleted) {
       unawaited(
         _nativeRelease.future.whenComplete(() {
@@ -1772,29 +1468,21 @@ abstract class PlayerBase with PlayerStreamControllersMixin, VyseExtrasMixin imp
       );
     }
     await closeStreamControllers();
-    await closeVyseExtras(); // VyseTV
+    await closeVyseExtras();
   }
 }
 
-/// One run of overlapping [PlayerBase.runSeek] calls.
-///
-/// Each seek writes its own target optimistically, so no single call knows
-/// where the backend actually ended up; the last one to settle reconciles the
-/// group. [anchor] is where the playhead was before the first of them started.
+/// [anchor] is where the playhead was before the first seek started.
 class _SeekGroup {
   _SeekGroup(this.anchor);
 
   final Duration anchor;
 
-  /// The source this group was issued against.
   final Set<int> unsettled = <int>{};
   int newestRequest = 0;
   int landedRequest = 0;
   Duration? landedTarget;
 
-  /// The winning request's own flight clock, still running. A drain uses it to
-  /// tell playback progressing from [landedTarget] apart from a stale
-  /// observation; restarting it at settlement would undercount media time the
-  /// backend covered while a slow command was still being answered.
+  /// Not restarted at settlement, or a slow command's covered media time would be undercounted.
   Stopwatch? landedSince;
 }

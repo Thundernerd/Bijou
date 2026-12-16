@@ -90,7 +90,6 @@ class PremiumizeService {
 
     List<Map<String, dynamic>> files = [];
 
-    // Direct download (cached)
     try {
       final dlRes = await http.post(
         Uri.parse('https://www.premiumize.me/api/transfer/directdl'),

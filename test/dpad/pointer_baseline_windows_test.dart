@@ -1,5 +1,3 @@
-// T6: nothing changes for mouse and touch. Every big page, as a mouse user sees it on Windows,
-// compared pixel for pixel with the picture taken before the D-pad work began.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

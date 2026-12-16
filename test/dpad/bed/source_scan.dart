@@ -1,9 +1,3 @@
-// Reads the interface's source (lib/screens, lib/widgets, and the shell's own files in lib/core)
-// and lists everything a D-pad has to be able to deal with: what takes a tap, what opens over
-// the page, what takes text, what only reacts to a mouse, what is dragged. The inventory
-// (tool/dpad_inventory.dart) and the guard test (guard_test.dart) both read it from here.
-//
-// It never looks inside lib/services or lib/models.
 import 'dart:io';
 
 class Hit {
@@ -12,26 +6,22 @@ class Hit {
   final String file;
   final int line;
 
-  /// The source line, trimmed.
   final String text;
 
   String get at => '$file:$line';
 }
 
-/// Where the interface lives.
 const interfaceRoots = ['lib/screens', 'lib/widgets'];
 
-/// Which phase of docs/dpad/PLAN.md handles a file. The first match wins.
+/// The first match wins.
 const _phases = <(String, int)>[
   ('lib/widgets/common.dart', 2),
   ('lib/widgets/section_chrome.dart', 2),
   ('lib/widgets/media_rows.dart', 2),
   ('lib/screens/home/continue_watching.dart', 2),
-  ('lib/screens/home/up_next.dart', 2), // (no controls: what Continue watching's Up next cards show)
+  ('lib/screens/home/up_next.dart', 2),
   ('lib/widgets/hero_carousel.dart', 2),
-  // the TV look's components (TV Material 3), drawn on the kit: phase 2's cards and buttons
   ('lib/widgets/tv.dart', 2),
-  // the phone and PC look's components (Material 3), drawn on the kit: phase 2's controls
   ('lib/widgets/m3.dart', 2),
   ('lib/widgets/page_scrollbar.dart', 2),
   ('lib/widgets/service_logos.dart', 2),
@@ -41,12 +31,12 @@ const _phases = <(String, int)>[
   ('lib/screens/shell/floating.dart', 3),
   ('lib/screens/home/home_page.dart', 3),
   ('lib/screens/home/addon_home.dart', 3),
-  ('lib/screens/home/home_look.dart', 3), // (no controls: Home's look, read from Settings)
+  ('lib/screens/home/home_look.dart', 3),
   ('lib/screens/discover/discover_page.dart', 3),
   ('lib/screens/library/my_list_page.dart', 3),
   ('lib/screens/library/history_page.dart', 3),
   ('lib/screens/details/details_page.dart', 4),
-  ('lib/screens/details/details_providers.dart', 4), // what the title's page fetches (no widgets)
+  ('lib/screens/details/details_providers.dart', 4),
   ('lib/screens/details/anime_details_page.dart', 4),
   ('lib/screens/details/person_page.dart', 4),
   ('lib/screens/details/episode_explorer.dart', 4),
@@ -57,9 +47,9 @@ const _phases = <(String, int)>[
   ('lib/widgets/dialogs/torrent_file_dialog.dart', 4),
   ('lib/widgets/dialogs/update_dialog.dart', 4),
   ('lib/widgets/dialogs/link_qr.dart', 4),
-  ('lib/widgets/dialogs/tmdb_help.dart', 4), // "Couldn't reach TMDB": Encrypted DNS turned on, a key of your own (2026-12-10)
+  ('lib/widgets/dialogs/tmdb_help.dart', 4),
   ('lib/screens/profile/account_sheet.dart', 4),
-  ('lib/screens/profile/server_setup.dart', 4), // the account server, picked on the first start (2026-12-15)
+  ('lib/screens/profile/server_setup.dart', 4),
   ('lib/screens/player/', 5),
   ('lib/screens/player/subtitle_sync_panel.dart', 5),
   ('lib/screens/anime/anime_page.dart', 6),
@@ -67,24 +57,21 @@ const _phases = <(String, int)>[
   ('lib/screens/shell/intro_screen.dart', 6),
   ('lib/screens/profile/profile_page.dart', 8),
   ('lib/screens/profile/profile_avatar.dart', 8),
-  ('lib/screens/profile/settings/', 8), // Settings' tabs and their row kit, split out of profile_page.dart
+  ('lib/screens/profile/settings/', 8),
   ('lib/screens/profile/avatar_picker.dart', 8),
   ('lib/screens/profile/phone_edit_dialog.dart', 8),
   ('lib/screens/profile/recent_playbacks.dart', 8),
-  ('lib/screens/profile/plugin_index_page.dart', 8), // Settings > Addons > Find plugins
-  ('lib/screens/profiles/', 8), // Who's watching? (profiles, 2026-12-04)
-  // from WizardOfXerox's fork (2026-12-09): LAN sync and backup as Settings is
+  ('lib/screens/profile/plugin_index_page.dart', 8),
+  ('lib/screens/profiles/', 8),
   ('lib/screens/profile/lan_sync_settings.dart', 8),
   ('lib/screens/profile/backup_settings.dart', 8),
   ('lib/widgets/trackers/', 8),
 ];
 
 
-/// The phase that deals with [file]; 0 when the plan does not name it.
 int phaseOf(String file) => _phases.where((p) => file.startsWith(p.$1)).firstOrNull?.$2 ?? 0;
 
-/// A constructor call and, when [withAny] is given, the named arguments one of which must be
-/// passed for the call to count (a GestureDetector that only drags is not a tap target).
+/// A GestureDetector that only drags is not a tap target.
 class _Call {
   const _Call(this.kind, this.name, [this.withAny = const []]);
   final String kind;
@@ -126,7 +113,6 @@ final _calls = [
     _Call('material', b),
 ];
 
-/// Plain text patterns, counted wherever they stand.
 final _patterns = <String, RegExp>{
   'onTap' : RegExp(r'\bonTap:'),
   'hover': RegExp(r'\bonHover:'),
@@ -138,7 +124,6 @@ final _patterns = <String, RegExp>{
   'focus node': RegExp(r'\bFocusNode\('),
 };
 
-/// Every Dart file under [roots], sorted, with forward slashes.
 List<String> interfaceFiles([List<String> roots = interfaceRoots]) {
   final out = <String>[];
   for (final root in roots) {
@@ -196,8 +181,6 @@ String _codeOnly(String src) {
   return out.toString();
 }
 
-/// The names of the arguments passed directly to the call whose "(" is at [open] (not those of
-/// calls nested inside it), and where the call ends.
 (Set<String>, int) _namedArgs(String code, int open) {
   final names = <String>{};
   var depth = 0;
@@ -211,7 +194,6 @@ String _codeOnly(String src) {
       depth--;
       if (depth == 0) break;
     } else if (depth == 1 && c == ':') {
-      // the word just before this colon
       var j = i - 1;
       while (j > open && code[j] == ' ') {
         j--;
@@ -259,5 +241,4 @@ List<Hit> scanFile(String path) {
   return hits..sort((a, b) => a.line.compareTo(b.line));
 }
 
-/// Everything in the interface, file by file.
 Map<String, List<Hit>> scanInterface([List<String> roots = interfaceRoots]) => {for (final f in interfaceFiles(roots)) f: scanFile(f)};

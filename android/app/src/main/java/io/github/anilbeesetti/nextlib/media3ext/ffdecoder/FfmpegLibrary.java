@@ -8,7 +8,6 @@ import androidx.media3.common.util.LibraryLoader;
 import androidx.media3.common.util.Log;
 import androidx.media3.common.util.UnstableApi;
 
-/** Configures and queries the underlying native library. */
 @UnstableApi
 public final class FfmpegLibrary {
 
@@ -26,28 +25,20 @@ public final class FfmpegLibrary {
         }
       };
 
-  private static @Nullable String version; // VyseTV: no checker framework in this build
+  private static @Nullable String version;
   private static int inputBufferPaddingSize = C.LENGTH_UNSET;
 
   private FfmpegLibrary() {}
 
-  /**
-   * Override the names of the FFmpeg native libraries. If an application wishes to call this
-   * method, it must do so before calling any other method defined by this class, and before
-   * instantiating a {@link FfmpegAudioRenderer} instance.
-   *
-   * @param libraries The names of the FFmpeg native libraries.
-   */
+  // Must be called before any other method here and before creating a renderer.
   public static void setLibraries(String... libraries) {
     LOADER.setLibraries(libraries);
   }
 
-  /** Returns whether the underlying library is available, loading it if necessary. */
   public static boolean isAvailable() {
     return LOADER.isAvailable();
   }
 
-  /** Returns the version of the underlying library if available, or null otherwise. */
   @Nullable
   public static String getVersion() {
     if (!isAvailable()) {
@@ -59,10 +50,6 @@ public final class FfmpegLibrary {
     return version;
   }
 
-  /**
-   * Returns the required amount of padding for input buffers in bytes, or {@link C#LENGTH_UNSET} if
-   * the underlying library is not available.
-   */
   public static int getInputBufferPaddingSize() {
     if (!isAvailable()) {
       return C.LENGTH_UNSET;
@@ -73,11 +60,6 @@ public final class FfmpegLibrary {
     return inputBufferPaddingSize;
   }
 
-  /**
-   * Returns whether the underlying library supports the specified MIME type.
-   *
-   * @param mimeType The MIME type to check.
-   */
   public static boolean supportsFormat(String mimeType) {
     if (!isAvailable()) {
       return false;
@@ -93,14 +75,9 @@ public final class FfmpegLibrary {
     return true;
   }
 
-  /**
-   * Returns the name of the FFmpeg decoder that could be used to decode the format, or {@code null}
-   * if it's unsupported.
-   */
   @Nullable
   /* package */ static String getCodecName(String mimeType) {
     return switch (mimeType) {
-      // Audio codecs
       case "audio/x-ms-wmav2" -> "wmav2";
       case "audio/x-pcm-dvd" -> "pcm_dvd";
       case MimeTypes.AUDIO_AAC -> "aac";
@@ -118,7 +95,6 @@ public final class FfmpegLibrary {
       case MimeTypes.AUDIO_MLAW -> "pcm_mulaw";
       case MimeTypes.AUDIO_ALAW -> "pcm_alaw";
 
-      // Video codecs
       case MimeTypes.VIDEO_H264 -> "h264";
       case MimeTypes.VIDEO_H265 -> "hevc";
       case MimeTypes.VIDEO_AV1 -> "libdav1d";
@@ -126,7 +102,7 @@ public final class FfmpegLibrary {
       case MimeTypes.VIDEO_MP4V -> "mpeg4";
       case "video/x-ms-wmv2" -> "wmv2";
       case MimeTypes.VIDEO_MPEG2 -> "mpeg2video";
-      case MimeTypes.VIDEO_VC1 -> "vc1"; // VyseTV
+      case MimeTypes.VIDEO_VC1 -> "vc1";
       case MimeTypes.VIDEO_VP8 -> "vp8";
       case MimeTypes.VIDEO_VP9 -> "vp9";
       case MimeTypes.APPLICATION_PGS -> "pgssub";

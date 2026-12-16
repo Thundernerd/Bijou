@@ -24,13 +24,11 @@ target_include_directories(${PLUGIN_NAME} INTERFACE
 
 target_link_libraries(${PLUGIN_NAME} PRIVATE flutter flutter_wrapper_plugin)
 
-# --- TorrServer Native Binary Setup ---
 set(TORRSERVER_VERSION "0.0.8")
 set(TORRSERVER_ZIP_NAME "torrserver-windows-amd64.zip")
 set(TORRSERVER_BIN_NAME "torrserver-windows-amd64.exe")
 set(TORRSERVER_DEST_NAME "torrserver.exe")
 set(LOCAL_BIN_DIR "$ENV{TORRSERVER_FLUTTER_LOCAL_BINARIES}")
-# VyseTV: the release archives ship inside the package (binaries/), so builds never download
 if(NOT LOCAL_BIN_DIR)
   set(LOCAL_BIN_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../binaries")
 endif()
@@ -61,7 +59,6 @@ elseif(NOT EXISTS "${TORRSERVER_CACHED_BIN}")
   )
   list(GET DOWNLOAD_STATUS 0 STATUS_CODE)
   if(STATUS_CODE EQUAL 0)
-    # Verify SHA-256 checksum against release checksums.txt if available
     file(DOWNLOAD "https://github.com/aymanisthedude26-png/torrserver_flutter/releases/download/v${TORRSERVER_VERSION}/checksums.txt"
       "${TORRSERVER_CACHE_DIR}/checksums.txt"
       STATUS CHECKSUM_STATUS
@@ -93,7 +90,6 @@ elseif(NOT EXISTS "${TORRSERVER_CACHED_BIN}")
   endif()
 endif()
 
-# List of absolute paths to libraries that should be bundled with the plugin
 set(torrserver_flutter_bundled_libraries
   "$<TARGET_FILE:${PLUGIN_NAME}>"
   "${TORRSERVER_CACHED_BIN}"

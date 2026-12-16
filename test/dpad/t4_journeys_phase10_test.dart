@@ -1,6 +1,3 @@
-// T4 for phase 10: the two sweeps of the hardening phase. A row of tabs on a title's page is
-// entered on the tab that is showing (as every other row of tabs is), and every place with a
-// Back of its own takes a remote's Back and a controller's B as it takes Escape.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,7 +11,7 @@ import 'harness.dart';
 /// A Back key as the device it comes from sends it (the simulator needs that platform's codes).
 Future<void> _back(WidgetTester t, LogicalKeyboardKey key, {int repeats = 0}) async {
   final (physical, platform) = switch (key) {
-    LogicalKeyboardKey.goBack => (PhysicalKeyboardKey.escape, 'android'), // a remote's Back
+    LogicalKeyboardKey.goBack => (PhysicalKeyboardKey.escape, 'android'),
     LogicalKeyboardKey.gameButtonB => (PhysicalKeyboardKey.gameButtonB, 'android'),
     LogicalKeyboardKey.browserBack => (PhysicalKeyboardKey.browserBack, 'windows'),
     _ => (PhysicalKeyboardKey.escape, 'windows'),
@@ -35,7 +32,7 @@ String _tabLabel(WidgetTester t, int i) => (t.widget(_tabs().at(i)) as dynamic).
 void main() {
   setUpAll(() async {
     await Bed.boot(as: TargetPlatform.windows);
-    await Bed.withContent(); // (an anime's page needs AniList's answers)
+    await Bed.withContent();
   });
   final screen = OnScreens([Screens.laptop]);
 
@@ -50,7 +47,6 @@ void main() {
       await Bed.dpadMode(t);
       final start = Bed.focused();
       expect(_tabs().evaluate().length, greaterThanOrEqualTo(3), reason: 'a page with tabs');
-      // down to the tabs, then OK on the second
       for (var i = 0; i < 12 && !Bed.focused().contains('_SectionTab'); i++) {
         await Bed.down(t);
       }
@@ -59,14 +55,12 @@ void main() {
       await Bed.focus(t, _tabs().at(1));
       await Bed.ok(t);
       await Bed.settle(t, rounds: 3);
-      // along to the third without OK, then down into what the second shows
       await Bed.right(t);
       expect(Bed.focused(), contains(_tabLabel(t, 2)));
       await Bed.down(t);
       expect(Bed.focused(), isNot(contains('_SectionTab')), reason: 'Down goes into what the tab shows');
       await Bed.up(t);
       expect(Bed.focused(), allOf(contains('_SectionTab'), contains(second)), reason: 'back up on the tab that is showing ($second), not the one passed over');
-      // and the page still starts where it did
       await Bed.back(t);
       await Bed.push(t, page.value());
       await Bed.dpadMode(t);
@@ -86,7 +80,6 @@ void main() {
       t.testTextInput.enterText('kite');
       await Bed.settle(t, rounds: 2);
       expect(_typing(), isTrue);
-      // held for a second: still one press, so the text goes and the caret stays
       await _back(t, key, repeats: 30);
       expect(text(), isEmpty, reason: '${key.debugName}: the first Back clears the text');
       expect(_typing(), isTrue, reason: '${key.debugName}: held, it did nothing more');

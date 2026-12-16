@@ -1,10 +1,3 @@
-// Plugins that list titles, browsed like Stremio's metadata addons: a scraper list whose plugins
-// name catalogs (and give their titles' details), and a Vega repository whose providers' catalogs
-// are read when it is added. Their catalogs become the repository addon's (a scraper list's on
-// when it is added, a Vega provider's once picked in Settings > Addons > Catalogs to browse), their
-// titles' pages come from their plugin, and they play from it, asked for their own ids. The engine
-// is a stand-in; t4_journeys_plugins_engine_test.dart runs the real one.
-
 import 'dart:convert';
 import 'dart:io';
 
@@ -186,7 +179,6 @@ void main() {
 
   Addon addon(String url) => Addons.list.value.firstWhere((a) => a.manifestUrl == url);
 
-  /// TMDB on or off, saved the way Settings saves it.
   void tmdb(bool on) {
     final l = [for (final a in Addons.list.value) a.manifestUrl == Addon.tmdb.manifestUrl ? a.copyWith(enabled: on) : a];
     AppSettings.addons.set(jsonEncode([for (final a in l) a.toJson()]));
@@ -228,7 +220,6 @@ void main() {
     }, variant: desktop);
 
     testWidgets('one added before catalogs were read gets them on its next update: its plugins read again once, its catalogs on', (t) async {
-      // as an older version kept it: its plugins without their catalogs, and no choice saved
       final key = PluginRepos.repoKey(_list);
       final kept = Directory('${dir.path}${Platform.pathSeparator}$key')..createSync(recursive: true);
       File('${kept.path}${Platform.pathSeparator}turk.js').writeAsStringSync('// TURK, kept');
@@ -259,7 +250,6 @@ void main() {
       tmdb(false);
       addTearDown(() => tmdb(true));
       await Bed.pumpShell(t);
-      // (the row itself: Home's wrapper round it carries the same key)
       final row = find.byWidgetPredicate((w) => w is CatalogShelf && w.key == ValueKey('catalog/$_list|movie|turk/new'));
       // (Home builds only the rows near the screen, and this one sits lower since the fork's rows)
       await Bed.scrollHomeTo(t, row);

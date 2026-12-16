@@ -7,20 +7,6 @@ import 'models.dart';
 import 'player/player.dart';
 import 'player/video_rect_support.dart';
 
-/// Video widget for displaying player output.
-///
-/// This widget displays the video output from a [Player] instance
-/// and optionally overlays custom controls.
-///
-/// Example usage:
-/// ```dart
-/// final player = Player();
-///
-/// Video(
-///   player: player,
-///   controls: (context) => MyCustomControls(),
-/// )
-/// ```
 class Video extends StatefulWidget {
   final Player player;
   final Widget Function(BuildContext context)? controls;
@@ -40,10 +26,8 @@ class Video extends StatefulWidget {
 }
 
 class _VideoState extends State<Video> {
-  // The integer physical bounds last handed to the native side, and the scale
-  // that went with them. Cached as what was *sent*, not as the logical rect it
-  // was derived from, because the rounding in _updateVideoRect is what decides
-  // whether a layout change is visible to the plane at all.
+  // Cached as what was sent, not the logical rect: the rounding in _updateVideoRect decides whether a layout change
+  // reaches the plane at all.
   bool _hasSentRect = false;
   int _sentLeft = 0;
   int _sentTop = 0;
@@ -73,10 +57,7 @@ class _VideoState extends State<Video> {
     if (oldWidget.player != widget.player) {
       _listenForPlaybackRestart();
       _syncExternalFirstFrame();
-      // The cache describes the old player's native surface. Keeping it would
-      // let the next frame short-circuit as "geometry unchanged", and the
-      // replacement surface stays sizeless — invisible, with no Texture
-      // fallback left to cover for it.
+      // The cache describes the old player's surface; keeping it would leave the replacement sizeless and invisible.
       _hasSentRect = false;
     }
   }
@@ -88,11 +69,8 @@ class _VideoState extends State<Video> {
     super.dispose();
   }
 
-  /// Without an external notifier the first playback-restart reveals the
-  /// surface. With one, the owner decides: the player screen holds the first
-  /// frame behind its loading UI while it negotiates the display mode from
-  /// that frame, and revealing on the restart would show the frame frozen
-  /// through the HDMI blank.
+  /// With an external notifier the owner reveals the surface: the player screen holds the first frame behind its
+  /// loading UI while it negotiates the display mode, or the frame would show frozen through the HDMI blank.
   void _listenForPlaybackRestart() {
     _playbackRestartSubscription?.cancel();
     _playbackRestartSubscription = null;
@@ -120,10 +98,8 @@ class _VideoState extends State<Video> {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          // Video rendering area
           _buildVideoSurface(),
 
-          // Controls overlay
           if (widget.controls != null) widget.controls!(context),
         ],
       ),
@@ -148,44 +124,23 @@ class _VideoState extends State<Video> {
     final renderBox = context.findRenderObject() as RenderBox?;
     if (renderBox == null || !renderBox.hasSize) return;
 
-    // VyseTV: measured in the window, both corners, at the window's own pixel ratio. Under
-    // Settings > Appearance > Interface size the app is laid out at another size and drawn
-    // scaled (InterfaceScale), so the box's own size and MediaQuery's ratio are the app's, not
-    // the window's: mixed with a corner measured in the window, the rect came out off by the
-    // scale, and an LG TV, which takes it back to the window's points with the ratio given,
-    // showed the picture at two thirds of the screen at 150%.
+    // Measured in the window at its own pixel ratio: under Interface size the app is drawn scaled, so the box's size
+    // and MediaQuery's ratio are the app's (an LG TV showed the picture at two thirds of the screen at 150%).
     final topLeft = renderBox.localToGlobal(Offset.zero);
     final bottomRight = renderBox.localToGlobal(renderBox.size.bottomRight(Offset.zero));
     final position = topLeft;
     final size = Size(bottomRight.dx - topLeft.dx, bottomRight.dy - topLeft.dy);
     final dpr = View.maybeOf(context)?.devicePixelRatio ?? MediaQuery.devicePixelRatioOf(context);
 
-    // Rounded outward, the same way the native SetRect biases: it floors the
-    // position and rounds the buffer size up so the plane always covers at
-    // least the region Flutter cut out for it. Truncating the far edges here
-    // would undo that a layer earlier - at a fractional layout position the
-    // plane comes up a physical pixel short and the desktop shows through the
-    // seam, where the point of the plane is that the seam is black. Ceil and
-    // floor are identity on an already-integral value, so an integral layout
-    // sends exactly the numbers it sent before.
+    // Rounded outward, matching the native SetRect, so the plane always covers the region Flutter cut out for it
+    // (otherwise a fractional position leaves a one-pixel seam).
     final left = (position.dx * dpr).floor();
     final top = (position.dy * dpr).floor();
     final right = ((position.dx + size.width) * dpr).ceil();
     final bottom = ((position.dy + size.height) * dpr).ceil();
 
-    // Keyed on the four integers actually sent rather than on a logical-pixel
-    // tolerance. A sub-logical-pixel move is a real move at scale 2 or 3 -
-    // worth up to three physical pixels of stale placement - while anything too
-    // small to change one of these numbers cannot reach the plane at all and is
-    // not worth the channel round-trip.
-    //
-    // The scale is part of what the native side is being told, so it has to be
-    // part of what decides whether to tell it. Moving a window between a
-    // scale-1 and a scale-2 output can leave all four bounds identical while
-    // devicePixelRatio changes, and dropping that call leaves the native
-    // surface at the old buffer resolution: soft at half resolution after
-    // docking to a HiDPI output, overdrawn at double after undocking. The Steam
-    // Deck's dock is exactly this.
+    // Keyed on the integers and scale actually sent: a sub-logical-pixel move is real at scale 2-3, and a scale change
+    // alone (Steam Deck docking) must still resize the native buffer.
     if (_hasSentRect &&
         _sentLeft == left &&
         _sentTop == top &&
@@ -206,15 +161,8 @@ class _VideoState extends State<Video> {
     player.setVideoRect(left: left, top: top, right: right, bottom: bottom, devicePixelRatio: dpr).catchError((
       Object e,
     ) {
-      // Geometry is the only thing that makes the native surface visible,
-      // so a rejected rect is a black video area, not a cosmetic glitch.
-      // Post-frame callbacks have nobody to rethrow to, so route it to the
-      // player's error stream rather than leaving an unhandled async error.
-      //
-      // Drop the sent-rect cache too: it was recorded before the call
-      // resolved, and keeping it would short-circuit every later identical
-      // layout pass, freezing the failure in place. Cleared, the next layout
-      // or resize retries for free.
+      // A rejected rect is a black video area, so report it on the player's error stream, and drop the sent-rect cache so
+      // the next layout pass retries.
       if (mounted &&
           _sentLeft == left &&
           _sentTop == top &&

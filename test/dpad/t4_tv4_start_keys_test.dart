@@ -1,9 +1,3 @@
-// T4 for the fourth round of TV feedback (2026-11-17), with t4_tv4_start_fresh_test.dart: the
-// same slow start (a fresh install, TMDB taking four seconds), and someone pressing the remote
-// while Home is still loading. An arrow with nothing in view to go to must not carry the page
-// down to the first control that happens to be there already (the genres near its foot); an
-// arrow out of the page still leaves it. The bed is told it is a TV.
-//
 // One test per file: Home's answers are asked for once a run, by the first test that opens it.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -31,17 +25,14 @@ void main() {
     await Bed.settle(t, rounds: 15, step: const Duration(milliseconds: 100));
     expect(find.byType(HomePage), findsOneWidget);
     expect(_homeOffset(t), lessThan(1));
-    // Down and Right: nothing in view yet to go to
     await Bed.down(t);
     await Bed.right(t);
     expect(_homeOffset(t), lessThan(1), reason: 'an arrow did not carry the page down to the genres');
     expect(Bed.focused(), isNot(contains('Explore genres')));
-    // Left: out of the page, onto the navbar
     await Bed.left(t);
     expect(Bed.focused(), contains('SideRail'), reason: 'Left leaves a page that is still loading');
     expect(Bed.focusInView(), isTrue);
     expect(_homeOffset(t), lessThan(1));
-    // let everything Home asked for come back, then put it all away
     await Bed.settle(t, rounds: 10, step: const Duration(seconds: 2));
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 1));

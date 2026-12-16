@@ -1,7 +1,3 @@
-// The source queue (lib/data/sources/source_queue.dart) through its interface: the order
-// sources are tried in, which may play by themselves, reported-bad streams, the next source
-// close to a quality, and following on to the next episode on the same addon and release.
-// Plain lists of streams; where it fetches, the test bed's made-up Brook addon answers.
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -78,7 +74,6 @@ void main() {
       AppSettings.disableTorrentDebrid.set(true);
       expect(SourceQueue.eligible(torrent), isFalse);
       expect(SourceQueue.listed(torrent), isFalse);
-      // a hand pick's rest: the ones below it that may play by themselves
       expect(SourceQueue.pickFrom([picked, torrent, direct], picked, _film).rest, [direct]);
     });
 
@@ -210,7 +205,6 @@ void main() {
       expect(finding, isTrue);
       expect(q.current?.stream.bingeGroup, 'brook-web', reason: 'BluRay ranks as high: the release you had leads');
       expect(q.chosenForYou, isTrue);
-      // what's lined up behind it plays by itself (chosen for you)
       expect(q.next()?.stream.bingeGroup, 'brook-bluray');
     });
 

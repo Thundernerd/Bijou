@@ -6,25 +6,7 @@ import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.extractor.TrackOutput
 
-/**
- * TrackOutput wrapper that processes DV Profile 7 HEVC samples based on conversion mode:
- *
- * - DV81: Convert RPU NALs via libdovi mode 2 to Profile 8.1, present as
- *   video/dolby-vision with dvhe.08.XX codec string. Conversion failures drop
- *   that RPU instead of forwarding Profile 7 metadata into a Profile 8.1 stream.
- * - HEVC_STRIP: Strip DV RPU/EL NALs, present as plain video/hevc.
- *
- * Two modes of NAL framing (auto-detected):
- * - Annex B (MKV path): MatroskaExtractor outputs 00 00 00 01 start codes
- * - Length-prefixed (MP4 path): Mp4Extractor outputs 4-byte big-endian lengths
- *
- * NAL processing:
- * - Type 62 (UNSPEC62): DV RPU → convert (DV81) or strip (HEVC_STRIP)
- * - Type 63 (UNSPEC63): DV Enhancement Layer → strip
- * - All other NALs: pass through unchanged, matching Kodi's compatibility path
- *
- * All buffers are reused across samples to minimize GC pressure on the hot path.
- */
+/** DV81 conversion failures drop the RPU rather than forwarding Profile 7 metadata into a P8.1 stream. */
 class DoviConvertingTrackOutput(
   delegate: TrackOutput,
   private val dvMode: DvConversionMode = DvConversionMode.HEVC_STRIP,
@@ -62,11 +44,9 @@ class DoviConvertingTrackOutput(
   val averageSampleProcessingTimeUs: Long
     get() = if (sampleCount > 0) totalSampleProcessingTimeUs / sampleCount else 0L
 
-  // Reusable buffers — grown as needed, never shrunk
   private var outputBuf = ByteArray(INITIAL_BUFFER_SIZE)
   private var outputLen = 0
 
-  // Sample counter for periodic logging
   private var sampleCount = 0L
   private var rpuConversionCallCount = 0L
   private var totalRpuConversionTimeUs = 0L
@@ -96,7 +76,6 @@ class DoviConvertingTrackOutput(
 
         val newFormat = when (dvMode) {
           DvConversionMode.DV81 -> {
-            // Parse DV level from codec string: "dvhe.07.06" → 6
             val level = codecString.split('.').getOrNull(2)?.toIntOrNull() ?: 6
             val newCodecs = "dvhe.08.%02d".format(level)
             val dvConfigRecord = buildDv81ConfigRecord(level)
@@ -109,7 +88,6 @@ class DoviConvertingTrackOutput(
               .build()
           }
           else -> {
-            // HEVC_STRIP: present as plain HEVC
             logInfo("HEVC_STRIP: rewriting to video/hevc")
             format.buildUpon()
               .setSampleMimeType(MimeTypes.VIDEO_H265)
@@ -163,13 +141,7 @@ class DoviConvertingTrackOutput(
     }
   }
 
-  /**
-   * Process a sample, unwrapping Media3 supplemental-data framing when present.
-   *
-   * Samples with C.BUFFER_FLAG_HAS_SUPPLEMENTAL_DATA are stored as:
-   * [4-byte big-endian main sample size][main sample][supplemental data].
-   * Only the main sample contains video NALs and should be rewritten.
-   */
+  /** Supplemental-data samples are [4-byte BE main size][main][supplemental]; only main is rewritten. */
   private fun processSampleData(flags: Int, dataLen: Int): Boolean {
     if ((flags and C.BUFFER_FLAG_HAS_SUPPLEMENTAL_DATA) == 0) {
       processNalUnits(0, dataLen)
@@ -218,13 +190,6 @@ class DoviConvertingTrackOutput(
     return true
   }
 
-  /**
-   * Process NAL units in sampleBuf[dataOffset..dataOffset+dataLen). Auto-detects format:
-   * - Annex B (00 00 00 01 / 00 00 01 start codes) — used by MatroskaExtractor
-   * - Length-prefixed (4-byte big-endian length) — used by Mp4Extractor
-   *
-   * Result is written to outputBuf[0..outputLen).
-   */
   private fun processNalUnits(dataOffset: Int, dataLen: Int) {
     outputLen = 0
     if (dataLen < 4) {
@@ -234,7 +199,6 @@ class DoviConvertingTrackOutput(
       return
     }
 
-    // Auto-detect: Annex B starts with 00 00 00 01 or 00 00 01
     val isAnnexB = (
       dataLen >= 4 &&
         inputBuffer[dataOffset] == 0.toByte() &&
@@ -259,14 +223,12 @@ class DoviConvertingTrackOutput(
     if (isAnnexB) processAnnexBNals(dataOffset, dataLen) else processLengthPrefixedNals(dataOffset, dataLen)
   }
 
-  /** Process Annex B formatted NAL units (MKV path). Scans inline, no list allocation. */
   private fun processAnnexBNals(dataOffset: Int, dataLen: Int) {
     ensureOutputCapacity(dataLen)
     val dataEnd = dataOffset + dataLen
     var kept = 0
     var stripped = 0
 
-    // Find first start code
     var scEnd = -1
     var i = dataOffset
     while (i < dataEnd - 2) {
@@ -283,7 +245,6 @@ class DoviConvertingTrackOutput(
     }
 
     if (scEnd < 0) {
-      // No start codes found — pass through
       System.arraycopy(inputBuffer, dataOffset, outputBuf, 0, dataLen)
       outputLen = dataLen
       sampleCount++
@@ -293,7 +254,6 @@ class DoviConvertingTrackOutput(
     var nalStart = scEnd
 
     while (nalStart < dataEnd) {
-      // Find next start code to determine end of current NAL
       var nalEnd = dataEnd
       i = nalStart
       while (i < dataEnd - 2) {
@@ -337,7 +297,6 @@ class DoviConvertingTrackOutput(
         }
       }
 
-      // Advance past the next start code
       if (nalEnd >= dataEnd) break
       nalStart = if (nalEnd + 3 < dataEnd && inputBuffer[nalEnd + 2] == 0.toByte() && inputBuffer[nalEnd + 3] == 1.toByte()) {
         nalEnd + 4
@@ -355,7 +314,6 @@ class DoviConvertingTrackOutput(
     }
   }
 
-  /** Process length-prefixed NAL units (MP4 path). */
   private fun processLengthPrefixedNals(dataOffset: Int, dataLen: Int) {
     ensureOutputCapacity(dataLen)
     val dataEnd = dataOffset + dataLen
@@ -484,9 +442,7 @@ class DoviConvertingTrackOutput(
       beforeBytes += data.size
       val processed = stripInitializationAnnexB(data)
       if (processed == null) {
-        // Media3's HEVC init data is normally Annex B. Non-AnnexB entries in
-        // Dolby Vision formats are typically dvcC/dvvC records, which must not
-        // be forwarded when advertising plain HEVC.
+        // Non-Annex-B entries in DV formats are dvcC/dvvC records; never forward them as plain HEVC.
         droppedBuffers++
         continue
       }
@@ -576,7 +532,6 @@ class DoviConvertingTrackOutput(
     return null
   }
 
-  /** Classify a NAL at sampleBuf[offset..offset+len) without copying. */
   private fun processNalInline(offset: Int, len: Int): NalAction = classifyNal(inputBuffer, offset, len, convertRpu = dvMode == DvConversionMode.DV81)
 
   private fun isDvProfile7Codec(codecs: String?): Boolean {
@@ -640,15 +595,10 @@ class DoviConvertingTrackOutput(
   }
 
   /**
-   * Build a 24-byte DOVIDecoderConfigurationRecord for DV Profile 8.1.
-   *
-   * Binary layout (from Dolby Vision spec):
-   * byte[0]:    dv_version_major = 1
-   * byte[1]:    dv_version_minor = 0
-   * byte[2]:    dv_profile (7 bits) | dv_level MSB (1 bit)
-   * byte[3]:    dv_level low 5 bits (5 bits) | rpu_present (1) | el_present (1) | bl_present (1)
-   * byte[4]:    bl_compatibility_id (4 bits) | md_compression (2 bits) | reserved (2 bits)
-   * byte[5-23]: reserved (zeros)
+   * 24-byte DOVIDecoderConfigurationRecord for DV Profile 8.1:
+   * byte[2]: dv_profile (7 bits) | dv_level MSB (1 bit)
+   * byte[3]: dv_level low 5 bits | rpu_present | el_present | bl_present
+   * byte[4]: bl_compatibility_id (4 bits) | md_compression (2 bits) | reserved (2 bits)
    */
   private fun buildDv81ConfigRecord(level: Int): ByteArray {
     val record = ByteArray(24)
@@ -657,7 +607,6 @@ class DoviConvertingTrackOutput(
     record[2] = ((8 shl 1) or ((level ushr 5) and 0x01)).toByte() // profile=8 | level MSB
     record[3] = (((level and 0x1F) shl 3) or 0x05).toByte() // level low 5 | rpu=1 el=0 bl=1
     record[4] = (1 shl 4).toByte() // bl_compatibility_id=1 (HDR10)
-    // bytes 5-23 remain 0 (reserved)
     return record
   }
 }

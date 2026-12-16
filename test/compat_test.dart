@@ -1,5 +1,3 @@
-// The older framework calls the app uses so that one source builds on both Flutter versions
-// (lib/core/compat.dart): they have to behave as the newer ones did.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/core/compat.dart';
@@ -15,7 +13,6 @@ void main() {
     test('a row moved down lands where it was dropped, not one further', () {
       // dropped between 3 and 4: the list still counts the row, so the framework says 4
       expect(moved(1, 4), [0, 2, 3, 1, 4]);
-      // dropped after the last row
       expect(moved(0, 5), [1, 2, 3, 4, 0]);
     });
 
@@ -27,8 +24,8 @@ void main() {
     test('a row put back where it was moves nothing', () {
       var calls = 0;
       final onReorder = reorderTo((_, _) => calls++);
-      onReorder(2, 2); // dropped on its own place
-      onReorder(2, 3); // dropped just under itself: the same place once it is taken out
+      onReorder(2, 2);
+      onReorder(2, 3);
       expect(calls, 0);
     });
   });
@@ -56,7 +53,6 @@ void main() {
       MaterialApp(
         home: Scaffold(
           body: StatefulBuilder(
-            // the app's lists are built this way: no handles of the framework's, each row its own
             builder: (context, setState) => ReorderableListView.builder(
               buildDefaultDragHandles: false,
               itemCount: rows.length,
@@ -81,13 +77,10 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    // a nudge that passes no row: nothing moves
     await drag('a', 10);
     expect(rows, ['a', 'b', 'c', 'd']);
-    // the first row dragged past the end is the last one, not out of range
     await drag('a', 400);
     expect(rows, ['b', 'c', 'd', 'a']);
-    // and dragged back above the first
     await drag('a', -400);
     expect(rows, ['a', 'b', 'c', 'd']);
   });

@@ -74,8 +74,6 @@ void _play(BuildContext context, Media m, WatchEntry? progress) => openPlayer(
       : (m.isTv ? const PlayerEpisode(season: 1, number: 1) : null),
 );
 
-/// Everything saved with + / Save: search, filter, sort, grid or rows, progress from Continue
-/// watching, multi-select removal and a "pick for me" spinner.
 class MyListPage extends StatefulWidget {
   const MyListPage({super.key});
 
@@ -137,7 +135,6 @@ class _MyListPageState extends State<MyListPage> {
     return list;
   }
 
-  /// Most recently played first; never played last, by date added.
   void _sortByLastWatched(List<SavedTitle> list) {
     final seen = <String, DateTime>{};
     for (final e in WatchProgress.entries.value) {
@@ -152,7 +149,6 @@ class _MyListPageState extends State<MyListPage> {
     });
   }
 
-  /// Newest release first, then upcoming ones soonest first, then titles without a date.
   void _sortByLatestRelease(List<SavedTitle> list, List<SavedTitle> all) {
     LatestRelease.refresh([for (final s in all) s.media]);
     final now = DateTime.now();
@@ -285,7 +281,6 @@ class _MyListPageState extends State<MyListPage> {
               SliverPadding(
                 padding: EdgeInsets.fromLTRB(side, 0, right, 0),
                 sliver: _grid
-                    // (names under posters: Settings > Appearance > Home, followed at once)
                     ? ValueListenableBuilder<bool>(
                         valueListenable: PosterNames.changes,
                         builder: (context, _, _) {
@@ -381,8 +376,6 @@ class _MyListPageState extends State<MyListPage> {
   );
 }
 
-// ───────────────────────── Header ─────────────────────────
-
 class _Header extends StatelessWidget {
   const _Header({required this.items, required this.inProgress, required this.top, required this.side, required this.right, required this.onPick});
   final List<SavedTitle> items;
@@ -406,13 +399,10 @@ class _Header extends StatelessWidget {
       if (inProgress > 0) '$inProgress in progress',
     ];
     return Stack(children: [
-      // the newest addition, blurred into the page
       if (backdrop != null)
         Positioned.fill(
           child: RepaintBoundary(
-            // Lean (a TV): the same wash without the three off-screen buffers. Over a page of
-            // one colour, a picture faded and masked away is that picture under veils of the
-            // page's colour, and those are plain draws (ArtWash, Scrim).
+            // Lean: the same wash without the three offscreen buffers, as plain draws of veils in the page's colour.
             child: Lean.on
                 ? Stack(fit: StackFit.expand, children: [
                     ArtWash(url: backdrop, sigma: 36, filter: ArtWash.veil(VyseColors.bg.withValues(alpha: .55))),
@@ -506,8 +496,6 @@ class _PickButton extends StatelessWidget {
   );
 }
 
-// ───────────────────────── Toolbar ─────────────────────────
-
 class _Toolbar extends StatelessWidget {
   const _Toolbar({
     super.key,
@@ -546,7 +534,6 @@ class _Toolbar extends StatelessWidget {
           hintText: 'Search your list',
           hintStyle: TextStyle(fontSize: 13.5, color: VyseColors.textFaint),
           prefixIcon: Icon(Icons.search_rounded, size: 19, color: VyseColors.textFaint),
-          // (and on a TV a microphone: say what to look for)
           suffixIcon: withVoiceSearch(
             search.text.isEmpty
                 ? null
@@ -698,7 +685,6 @@ class _SortMenu extends StatelessWidget {
     ),
     menuChildren: [
       for (final s in _Sort.values)
-        // (a remote opens the menu on the order in use)
         DpadStart(
           start: s == sort,
           child: MenuItemButton(
@@ -800,10 +786,7 @@ class _SelectBar extends StatelessWidget {
   );
 }
 
-// ───────────────────────── Tiles ─────────────────────────
-
-/// [url] filling its box, decoded at the size it is drawn: [width] real pixels, or worked out
-/// from the box (an addon's poster can be 2000 pixels wide).
+/// Decoded at the size it's drawn ([width] real pixels, or from the box): an addon's poster can be 2000px wide.
 Widget _img(String? url, {int? width}) {
   if (url == null) return ColoredBox(color: VyseColors.surface, child: Center(child: Icon(Icons.movie_outlined, color: VyseColors.textFaint)));
   Widget image(int? w) => CachedNetworkImage(
@@ -873,7 +856,6 @@ class _PosterTile extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback onLongPress;
 
-  /// Its name and year under the poster ([PosterNames]); the ring stays round the poster.
   final bool named;
 
   @override
@@ -911,9 +893,8 @@ class _PosterTile extends StatelessWidget {
               ),
             ),
             child: Stack(fit: StackFit.expand, children: [
-              // (the decode width is worked out outside the Hero, so its flight back keeps this copy)
+              // The decode width is worked out outside the Hero so its flight back keeps this copy.
               LayoutBuilder(builder: (context, c) => Hero(tag: 'mylist/${m.key}', child: _img(m.poster(), width: decodeWidth(context, coverWidth(c))))),
-              // shade + actions on hover
               AnimatedOpacity(
                 opacity: hovered && !selecting ? 1 : 0,
                 duration: const Duration(milliseconds: 160),
@@ -941,7 +922,6 @@ class _PosterTile extends StatelessWidget {
                     ),
                   ),
                 ),
-              // where you are
               if (p != null) ...[
                 if (p.season != null && p.episode != null)
                   Positioned(
@@ -1037,7 +1017,6 @@ class _RowTile extends StatelessWidget {
               border: Border.all(color: selected ? VyseColors.accent.withValues(alpha: .6) : VyseColors.ink.withValues(alpha: hovered ? .14 : .05)),
             ),
             child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              // backdrop thumb with progress
               AspectRatio(
                 aspectRatio: 16 / 9,
                 child: ClipRRect(
@@ -1094,8 +1073,6 @@ class _RowTile extends StatelessWidget {
   }
 }
 
-// ───────────────────────── Empty ─────────────────────────
-
 class _Empty extends StatelessWidget {
   const _Empty({required this.side, required this.right});
   final double side;
@@ -1108,12 +1085,10 @@ class _Empty extends StatelessWidget {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 420),
         child: Column(children: [
-          // a small fan of posters: solid cards, the front one lit
           SizedBox(
             height: 150,
             width: 230,
             child: Stack(alignment: Alignment.center, clipBehavior: Clip.none, children: [
-              // glow behind the front card
               Container(
                 width: 120,
                 height: 120,
@@ -1174,9 +1149,6 @@ class _Empty extends StatelessWidget {
   );
 }
 
-// ───────────────────────── Pick for me ─────────────────────────
-
-/// Spins through the list's posters and lands on one.
 class _PickForMe extends StatefulWidget {
   const _PickForMe({required this.pool, required this.progress, required this.onPlay, required this.onDetails});
   final List<SavedTitle> pool;
@@ -1206,7 +1178,6 @@ class _PickForMeState extends State<_PickForMe> {
     super.dispose();
   }
 
-  /// Fast at first, slowing to a stop.
   void _spin() {
     setState(() => _spinning = true);
     var step = 0;

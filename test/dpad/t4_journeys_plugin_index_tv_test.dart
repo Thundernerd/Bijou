@@ -1,5 +1,3 @@
-// Find plugins on a TV: the page as a remote sees it, every card and filter reachable, OK installs.
-
 import 'dart:convert';
 import 'dart:io';
 
@@ -98,7 +96,6 @@ void main() {
     walk.expectClean();
     expect(walk.where('_RepoCard'), hasLength(5));
 
-    // OK on Turkish Mix's card, as a remote does
     final card = find.ancestor(of: find.text('Turkish Mix'), matching: find.byType(Pressable)).first;
     await Bed.focus(t, card);
     await Bed.ok(t);

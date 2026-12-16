@@ -1,10 +1,6 @@
 import 'dart:convert';
 
-/// Decodes an mpv node delivered either as a platform-channel value or JSON.
-///
-/// Native payloads are bounded before traversal so a malformed backend cannot
-/// turn a property update into unbounded allocation or recursion on the UI
-/// isolate.
+/// Native payloads are bounded before traversal so a malformed backend can't cause unbounded allocation or recursion.
 abstract final class MpvNodeDecoder {
   static const _maximumDepth = 32;
   static const _maximumEntries = 16384;

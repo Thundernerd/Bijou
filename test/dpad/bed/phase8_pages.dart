@@ -1,5 +1,3 @@
-// The pages of phase 8 (Profile and settings), each opened ready to be walked or photographed.
-// Shared by the Windows and the Android files.
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/screens/profile/profile_page.dart';
@@ -11,18 +9,15 @@ import 'phase6_pages.dart' show pressOn;
 
 typedef Opener = Future<void> Function(WidgetTester t);
 
-/// Opens Profile and settings the way a user does: the avatar at the foot of the rail, or
-/// Profile in a phone's bottom bar.
 Future<void> openProfile(WidgetTester t) async {
   await Bed.pumpShell(t);
   if (OnScreens.current.size.width < 640) {
     final item = find.descendant(of: find.byType(BottomBar), matching: find.text('Profile'));
-    // (the sliding bar: slid along to it; the bar with More has it in view)
     final bar = find.descendant(of: find.byType(BottomBar), matching: find.byType(Scrollable));
     if (bar.evaluate().isNotEmpty) {
       await t.scrollUntilVisible(item, 200, scrollable: bar);
       await t.ensureVisible(item);
-      await t.pump(); // its last slide into view, drawn before the tap
+      await t.pump();
     }
     await t.tap(item);
   } else {
@@ -34,8 +29,6 @@ Future<void> openProfile(WidgetTester t) async {
 
 const settingsTabs = ['Account', 'Appearance', 'Playback', 'Sources', 'Devices & backup', 'About'];
 
-/// Where each of the old tabs went: its new tab and part. A test that opens an old tab by its
-/// name (with no part of its own) lands on the same settings as before.
 const movedTabs = {
   'Account': ('Account', 'Profile and sign-in'),
   'Addons': ('Sources', 'Addons'),
@@ -48,9 +41,6 @@ const movedTabs = {
   'Danger Zone': ('About', 'Danger zone'),
 };
 
-/// Opens settings on [tab].
-/// Settings, on [tab]; [part]: and into that part of it (Playback and Appearance are lists of
-/// parts you open one at a time, since 2026-12-04).
 Future<void> openSettings(WidgetTester t, String tab, {String? part}) async {
   final moved = part == null ? movedTabs[tab] : null;
   if (moved != null) (tab, part) = moved;

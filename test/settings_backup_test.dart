@@ -87,7 +87,6 @@ void main() {
       await nodeA.addManualPeer('192.168.1.55:47832');
 
       try {
-        // 1. Default full preset MUST exclude credentials.
         final noCredsDoc = await VyseBackupService.instance.exportDocument(
           scopes: VyseBackupScopes.fullNoCredentialsPreset,
           sources: storeA.sources(),
@@ -100,7 +99,6 @@ void main() {
         expect(p.availableScopes, containsAll(['settings', 'video', 'lan_prefs', 'profile_identity']));
         expect(p.scopeCounts['video'], 1);
 
-        // 2. Complete preset includes API keys.
         await TmdbKey.restoreKeyFromBackup('0123456789abcdef0123456789abcdef');
         addTearDown(TmdbKey.remove);
         final withCredsDoc = await VyseBackupService.instance.exportDocument(
@@ -110,7 +108,6 @@ void main() {
         );
         expect(withCredsDoc.containsCredentials, isTrue);
 
-        // 3. Apply on a fresh device (Merge then Replace).
         SharedPreferences.setMockInitialValues({});
         await AppSettings.initialize();
         AppSettings.displayName.set('Guest TV');
@@ -126,7 +123,6 @@ void main() {
         );
         await nodeB.initialize(storeB.sources(), overridePort: 0);
         try {
-          // Merge keeps movie_local_only AND brings movie_1 + lanPrefs + credentials
           final mergeRes = await VyseBackupService.instance.applyDocument(
             VyseBackupDocument.parseJsonOrThrow(withCredsDoc.encode()),
             scopes: VyseBackupScopes.completeWithCredentialsPreset,
@@ -141,10 +137,8 @@ void main() {
           expect(AppSettings.displayName.value, 'Alex');
           expect(nodeB.config.value.disabledCategories, contains(LanSyncCategories.video));
           expect(nodeB.config.value.manualPeers, contains('192.168.1.55:47832'));
-          // Never clones deviceId or bubble identity from A!
           expect(nodeB.identity.value.deviceId, 'devB');
 
-          // Clean replace removes movie_local_only while preserving singleton settings!
           final replaceRes = await VyseBackupService.instance.applyDocument(
             parsed,
             scopes: {LanSyncCategories.video, LanSyncCategories.settings},
@@ -198,13 +192,11 @@ void main() {
 
         final client = HttpClient();
         try {
-          // Reject wrong token
           final badReq = await client.getUrl(Uri.parse('http://127.0.0.1:${session.port}/download?t=wrong'));
           final badRes = await badReq.close();
           expect(badRes.statusCode, HttpStatus.forbidden);
           await badRes.drain<void>();
 
-          // Download valid backup JSON
           final dlReq = await client.getUrl(Uri.parse('http://127.0.0.1:${session.port}/download?t=${session.token}'));
           final dlRes = await dlReq.close();
           expect(dlRes.statusCode, HttpStatus.ok);
@@ -212,7 +204,6 @@ void main() {
           final downloadedDoc = VyseBackupDocument.parseJsonOrThrow(body);
           expect(downloadedDoc.categories['video']?['mylist']?.containsKey('m1'), isTrue);
 
-          // Upload backup JSON back through bridge
           final upReq = await client.postUrl(Uri.parse('http://127.0.0.1:${session.port}/upload?t=${session.token}'));
           upReq.headers.contentType = ContentType.json;
           upReq.write(doc.encode());
@@ -271,7 +262,6 @@ void main() {
           expect(find.text('Save Backup'), findsOneWidget);
         }
 
-        // Save backup file, mutate local state, click Restore..., and confirm in preview dialog.
         await t.ensureVisible(find.text('Save Backup'));
         await t.pumpAndSettle();
         await t.tap(find.text('Save Backup'));

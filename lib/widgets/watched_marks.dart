@@ -6,17 +6,13 @@ import '../data/playback/watch_progress.dart';
 import '../data/trackers/tracker_hub.dart';
 import 'common.dart';
 
-/// The green History uses for "finished": a watched tick is the same thing.
 const watchedGreen = Color(0xFF3DDC97);
 
-/// Marks a film watched or unwatched (and tells Trakt and Simkl), and says so.
 void setFilmWatched(BuildContext context, Media media, {required bool watched, int? runtime}) {
   TrackerHub.markFilm(media, watched: watched, runtime: runtime);
   _said(context, watched ? 'Marked as watched' : 'Marked as unwatched', watched);
 }
 
-/// Marks episodes watched or unwatched (and tells the services), and says so: [what] names
-/// them when it's more than one ("Season 2").
 void setEpisodesWatched(BuildContext context, Media media, List<EpisodeMark> episodes, {required bool watched, String? what}) {
   TrackerHub.markEpisodes(media, episodes, watched: watched);
   _said(context, '${what == null ? 'Marked' : '$what marked'} as ${watched ? 'watched' : 'unwatched'}', watched);
@@ -27,13 +23,10 @@ void _said(BuildContext context, String text, bool watched) {
   showToast(context, Text(text, style: const TextStyle(fontSize: 13)), icon: watched ? Icons.check_circle_rounded : Icons.remove_done_rounded);
 }
 
-/// "Mark watched" / "Watched" beside a film's Play and Save: the same pill as Save, with a tick
-/// that fills in green once it's watched (played to the end, marked here, or on Trakt or Simkl).
 class WatchedButton extends StatelessWidget {
   const WatchedButton({super.key, required this.media, this.runtime});
   final Media media;
 
-  /// Minutes, for a film never started here.
   final int? runtime;
 
   @override
@@ -70,18 +63,12 @@ class WatchedButton extends StatelessWidget {
   );
 }
 
-/// "Mark all watched" beside a show's Play and Save: every episode out so far, in every season,
-/// marked watched at once (and sent on to Trakt and Simkl, as a season's marks are). Green, as
-/// "All watched", once they all are; pressed then, it asks before taking them all back, as that
-/// takes them out of Trakt's and Simkl's history too.
 class SeriesWatchedButton extends StatefulWidget {
   const SeriesWatchedButton({super.key, required this.media, required this.seasons, required this.episodes});
   final Media media;
 
-  /// The seasons it marks, in order (a TMDB show's specials left out).
   final List<Season> seasons;
 
-  /// A season's episodes that are out.
   final Future<List<EpisodeMark>> Function(int season) episodes;
 
   @override
@@ -89,7 +76,7 @@ class SeriesWatchedButton extends StatefulWidget {
 }
 
 class _SeriesWatchedButtonState extends State<SeriesWatchedButton> {
-  List<EpisodeMark>? _out; // every episode out so far, once fetched
+  List<EpisodeMark>? _out;
   Future<List<EpisodeMark>>? _fetching;
   bool _fetchedQuietly = false;
   bool _busy = false;
@@ -101,16 +88,16 @@ class _SeriesWatchedButtonState extends State<SeriesWatchedButton> {
       if (mounted) setState(() => _out = all);
       return all;
     } catch (_) {
-      _fetching = null; // try again on a press
+      _fetching = null;
       rethrow;
     }
   }();
 
   bool _seen(EpisodeMark e) => WatchProgress.isSeen(widget.media, season: e.season, episode: e.number);
 
-  /// Every episode out is watched. Until the list is fetched, the watched counts settle it when
-  /// they can: fewer watched than the seasons have episodes (the last aside, which may still be
-  /// airing) means no. Only a show that could be all watched has its list fetched.
+  /// Every episode out is watched. Until the list is fetched the watched counts settle it when they
+  /// can (the last season aside, which may still be airing); only a show that could be all watched
+  /// has its list fetched.
   bool get _on {
     final out = _out;
     if (out != null) return out.isNotEmpty && out.every(_seen);
@@ -207,7 +194,6 @@ class _SeriesWatchedButtonState extends State<SeriesWatchedButton> {
   );
 }
 
-/// A small round tick: green and filled when watched, faint when not.
 class WatchedTick extends StatelessWidget {
   const WatchedTick({super.key, required this.seen, this.size = 18, this.hovered = false});
   final bool seen;
@@ -222,7 +208,6 @@ class WatchedTick extends StatelessWidget {
   );
 }
 
-/// Top-right corner watched indicator for poster cards (films finished, or shows with watched episodes).
 class WatchedCardBadge extends StatelessWidget {
   const WatchedCardBadge({super.key, required this.media});
   final Media media;

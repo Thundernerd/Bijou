@@ -6,22 +6,18 @@ import 'platform/apple_tv.dart';
 import 'platform/platform_detector.dart';
 import 'platform/tizen_tv.dart';
 
-/// One section of the navbar: the rail on a desktop or tablet, the bottom bar on a phone.
 class NavItem {
   const NavItem(this.id, this.label, this.icon, this.activeIcon, {this.glyph});
 
-  /// What the saved order and the hidden list know a section by. The label and the place in
-  /// [navItems] can change between versions; this never does, and is never reused.
+  /// Persisted in settings: never change or reuse.
   final String id;
   final String label;
   final IconData icon;
   final IconData activeIcon;
 
-  /// Text glyph used instead of an icon (Anime gets ヴ, the V in Vyse).
   final String? glyph;
 }
 
-/// Every section, in the default order.
 const navItems = [
   NavItem('home', 'Home', Icons.home_outlined, Icons.home_rounded),
   NavItem('discover', 'Discover', Icons.explore_outlined, Icons.explore_rounded),
@@ -37,18 +33,13 @@ const navItems = [
 
 NavItem navItem(String id) => navItems.firstWhere((s) => s.id == id, orElse: () => navItems.first);
 
-/// Settings → Appearance → Navigation: your order for the navbar, and the sections you hid.
-/// Saved as ids, so a section keeps its place and its switch when a later version adds, removes
-/// or renames others.
+/// Saved as ids, so a section keeps its place when a later version adds, removes or renames others.
 abstract final class NavLayout {
-  /// Fires when the order or a switch changes, here or from another device through the account.
   static final Listenable changes = Listenable.merge([AppSettings.navOrder, AppSettings.navOff]);
 
   static List<String> _ids(String raw) => [for (final s in raw.split(',')) if (s.trim().isNotEmpty) s.trim()];
 
-  /// Every section in your order, hidden ones included. Ids this version doesn't have are left
-  /// out; a section the saved order doesn't know yet (added by an update) goes right after the
-  /// one it follows by default.
+  /// Unknown saved ids are dropped; a section new to the saved order goes after its default predecessor.
   static List<NavItem> get all {
     final byId = {for (final s in navItems) if (_here(s)) s.id: s};
     final out = <NavItem>[];
@@ -71,20 +62,12 @@ abstract final class NavLayout {
     return out;
   }
 
-  /// Whether this device has the section at all. Downloads are on no TV but an Android TV (the
-  /// user's call, 2026-11-26, and since 2026-12-10 an Android TV has them, on a USB drive if you
-  /// like: Settings > Playback > Downloads). LG, Samsung and Apple TV have little room, and an
-  /// Apple TV's system clears an app's files when it runs short.
+  /// LG, Samsung and Apple TV have little storage (tvOS clears app files when short): no Downloads.
   static bool _here(NavItem s) => !(s.id == 'downloads' && !downloadsHere);
 
-  /// Whether anything is downloaded on this device: the section, and the player's Download.
-  /// Not on an LG, Samsung or Apple TV, whatever the layout setting says (the device, not the
-  /// look); an Android TV, yes.
   static bool get downloadsHere =>
       !(AppleTv.isTv || LinuxTv.isTv) && (!PlatformDetector.isTVDevice() || (!kIsWeb && defaultTargetPlatform == TargetPlatform.android));
 
-  /// What the navbar shows, in order. Never empty: if the saved value hides everything this
-  /// version has, the first section shows anyway.
   static List<NavItem> get visible {
     final list = all, off = _ids(AppSettings.navOff.value).toSet();
     final on = [for (final s in list) if (!off.contains(s.id)) s];
@@ -98,12 +81,11 @@ abstract final class NavLayout {
     AppSettings.navOrder.set(ids == [for (final s in navItems) s.id].join(',') ? '' : ids);
   }
 
-  /// Shows or hides [s]. The last one showing stays: a navbar with nothing in it leads nowhere.
   static void setOn(NavItem s, bool on) {
     final shown = visible;
     if (on == shown.contains(s)) return;
     if (!on && shown.length == 1) return;
-    // ids from a newer version stay in the list, so they're still hidden there
+    // Ids from a newer version stay in the list, so they remain hidden there.
     final off = _ids(AppSettings.navOff.value)..remove(s.id);
     if (!on) off.add(s.id);
     AppSettings.navOff.set(off.join(','));
@@ -111,7 +93,6 @@ abstract final class NavLayout {
 
   static bool get isDefault => AppSettings.navOrder.value.isEmpty && AppSettings.navOff.value.isEmpty;
 
-  /// The default order, everything showing.
   static void reset() {
     AppSettings.navOrder.set('');
     AppSettings.navOff.set('');

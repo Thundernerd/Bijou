@@ -1,29 +1,12 @@
-// VyseTV addition (not in upstream).
-//
-// Bringing the focused control into view. Upstream's FocusableWrapper scrolls the nearest
-// vertical list and leaves rows to its own row widgets; VyseTV's rows are plain horizontal
-// lists, and its pages run under a window bar, a navbar and sometimes a player bar. So this
-// walks every list the control sits in, innermost first, and moves each just enough:
-//
-// - up and down, the control (or the block it belongs to, see [DpadRevealBlock]) is brought to
-//   the middle of what can be seen, so there is always something visible above and below;
-// - sideways, a row moves only as far as it must;
-// - "what can be seen" is the list's own box minus what the app's furniture covers
-//   ([DpadInsets]), so nothing comes to rest under a bar.
-//
-// It never uses Scrollable.ensureVisible: that jumps every list at once (upstream's note: it
-// drags neighbouring views out of place).
+// VyseTV addition. Never uses Scrollable.ensureVisible: it jumps every list at once.
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show CacheExtentStyle, RenderAbstractViewport, RenderViewportBase;
 
-import '../core/interface_scale.dart' show InterfaceScale; // VyseTV
+import '../core/interface_scale.dart' show InterfaceScale;
 import 'focus_theme.dart';
 
-/// What the app's own furniture covers at each edge of the window: the window bar at the top,
-/// the navbar at the left or the bottom, a player bar. Whoever draws that furniture (the shell)
-/// puts this above the pages; with none, the whole window counts as visible.
 class DpadInsets extends InheritedWidget {
   const DpadInsets({super.key, required this.insets, required super.child});
 
@@ -36,9 +19,6 @@ class DpadInsets extends InheritedWidget {
   bool updateShouldNotify(DpadInsets oldWidget) => oldWidget.insets != insets;
 }
 
-/// A block that comes into view as a whole when focus lands anywhere inside it: a row with its
-/// heading, a card with its caption. Only for moving up and down; a block taller than what can
-/// be seen is ignored and the control itself is used.
 class DpadRevealBlock extends StatelessWidget {
   const DpadRevealBlock({super.key, required this.child});
 
@@ -49,27 +29,17 @@ class DpadRevealBlock extends StatelessWidget {
 }
 
 abstract final class DpadReveal {
-  /// Room kept around the control for its ring, glow and growth.
   static const double margin = 12;
 
-  /// A list this close to one of its ends goes all the way there, so a row comes back to rest
-  /// exactly where it started and a page shows its heading again.
   static const double snapToEnd = 72;
 
-  /// Focus nodes whose owner reveals them itself (FocusableWrapper does, with its own
-  /// settings), so the app-wide fallback leaves them alone.
+  /// Nodes whose owner reveals them itself (FocusableWrapper), so the app-wide fallback leaves them alone.
   static final ownerReveals = Expando<bool>('ownerReveals');
 
-  /// Focus nodes their page starts on (a control built with `autofocus`): where a D-pad
-  /// lands when the page opens, ahead of whatever happens to be top-left.
   static final startsPage = Expando<bool>('startsPage');
 
-  /// Focus nodes their page starts on when nothing on it is marked as the start (the
-  /// selected tab of a tab strip: the tab's own content may name a better place).
   static final startsPageElse = Expando<bool>('startsPageElse');
 
-  /// Focus nodes their rail is entered on when focus comes into it from across (the showing
-  /// tab of a strip of tabs), on a page that starts somewhere else.
   static final entersRail = Expando<bool>('entersRail');
 
   static Rect? _globalRect(RenderObject? object) {
@@ -77,10 +47,7 @@ abstract final class DpadReveal {
     return MatrixUtils.transformRect(object.getTransformTo(null), Offset.zero & object.size);
   }
 
-  /// Whether the list drawn by [list] carries [object] (it is drawn inside it). A control shown
-  /// in the overlay, as a menu that opens in place is, sits below its page's lists in the widget
-  /// tree but is not drawn inside them: scrolling them would not bring it into view, and a menu
-  /// closes when its page scrolls.
+  /// A control in the overlay (a menu opened in place) isn't drawn inside its page's lists: scrolling them wouldn't reveal it.
   static bool _carries(RenderObject? list, RenderObject? object) {
     for (RenderObject? r = object; r != null; r = r.parent) {
       if (identical(r, list)) return true;
@@ -97,8 +64,6 @@ abstract final class DpadReveal {
     return (DpadInsets.of(context) * InterfaceScale.factor).deflateRect(Offset.zero & size);
   }
 
-  /// The part of the window in which a control at [context] can be seen in full: inside every
-  /// list it scrolls in, and clear of the app's furniture. Tests use it to check rule R4.
   static Rect visibleArea(BuildContext context) {
     final object = context.findRenderObject();
     var area = _window(context);
@@ -112,10 +77,6 @@ abstract final class DpadReveal {
     return area;
   }
 
-  /// Scrolls whatever needs scrolling so the control at [context] can be seen in full.
-  ///
-  /// [alignment] is where it should sit between the top (0) and the bottom (1) of what can be
-  /// seen. With [comfortable], a control already in the middle 60% is left where it is.
   static void reveal(BuildContext context, {double alignment = 0.5, bool comfortable = false}) {
     if (!context.mounted) return;
     final object = context.findRenderObject();
@@ -143,9 +104,7 @@ abstract final class DpadReveal {
         final vertical = position.axis == Axis.vertical;
         double delta;
         if (vertical) {
-          // the block, when it is this list that scrolls it and it fits; if a tall block starts
-          // above the view while the control still fits below its top, show from the block's top
-          // so a Hero returns cleanly to the start instead of stopping partway down.
+          // a tall block starting above the view: show from its top so a Hero returns cleanly to the start
           final inThisList = blockElement != null && Scrollable.maybeOf(blockElement!) == scrollable;
           if (inThisList && block != null && block.height + margin * 2 <= seen.height) {
             delta = _towards(block.top, block.bottom, seen.top, seen.bottom, alignment, comfortable);
@@ -160,7 +119,6 @@ abstract final class DpadReveal {
         if (axisDirectionIsReversed(position.axisDirection)) delta = -delta;
 
         var to = (position.pixels + delta).clamp(position.minScrollExtent, position.maxScrollExtent);
-        // nearly back at an end, and heading for it: go all the way
         if (to < position.pixels && to - position.minScrollExtent <= snapToEnd) to = position.minScrollExtent;
         if (to > position.pixels && position.maxScrollExtent - to <= snapToEnd) to = position.maxScrollExtent;
         final moved = to - position.pixels;
@@ -170,7 +128,6 @@ abstract final class DpadReveal {
             duration: vertical ? const Duration(milliseconds: 200) : FocusTheme.navigationScrollDuration(),
             curve: Curves.easeOutCubic,
           );
-          // where things will be once this list has moved, for the lists outside it
           final shift = axisDirectionIsReversed(position.axisDirection) ? moved : -moved;
           final by = vertical ? Offset(0, shift) : Offset(shift, 0);
           item = item!.shift(by);
@@ -181,13 +138,7 @@ abstract final class DpadReveal {
     }
   }
 
-  /// For an arrow from the control at [context] that found nothing to go to: a list it sits in
-  /// builds only what is near the screen (Home's rows, a long list of films), and has more
-  /// that way that is not built yet, so there may be controls there that do not exist yet. That
-  /// list starts scrolling on, about a screen, to bring more into reach; never so far that the
-  /// control itself passes out of what the list keeps built (it would be thrown away, and focus
-  /// with it). Returns the list's position and where it is going, or null when no list around
-  /// the control has more to build that way.
+  /// Never so far that the control leaves what the list keeps built (it would be thrown away, and focus with it).
   static (ScrollPosition, double)? scrollOn(BuildContext context, TraversalDirection direction) {
     if (!context.mounted) return null;
     final object = context.findRenderObject();
@@ -215,10 +166,7 @@ abstract final class DpadReveal {
           final extent = viewport.cacheExtent;
           final cache = style == CacheExtentStyle.viewport ? (extent ?? 0) * position.viewportDimension : (extent ?? RenderAbstractViewport.defaultCacheExtent);
           final forward = onward != axisDirectionIsReversed(position.axisDirection);
-          // what is built reaches [cache] past the edge of the list's box; the list goes on
-          // [beyond] past that edge
           final beyond = forward ? position.maxScrollExtent - position.pixels : position.pixels - position.minScrollExtent;
-          // how far the list can move before the control leaves what is built
           final lead = switch (direction) {
             TraversalDirection.down => item.bottom - box.top,
             TraversalDirection.up => box.bottom - item.top,
@@ -237,14 +185,12 @@ abstract final class DpadReveal {
           }
         }
       }
-      // (nothing more to build in this one: perhaps in a list around it)
       scrollable = Scrollable.maybeOf(scrollable.context);
     }
     return null;
   }
 
-  /// How far to scroll so [lo]..[hi] sits at [alignment] within [from]..[to]; nothing when it
-  /// is close enough already (moving sideways along a row must not nudge the page).
+  /// Nothing when close enough already (moving sideways along a row must not nudge the page).
   static double _towards(double lo, double hi, double from, double to, double alignment, bool comfortable) {
     final size = hi - lo, room = to - from;
     final inView = lo >= from + margin && hi <= to - margin;
@@ -255,10 +201,9 @@ abstract final class DpadReveal {
     return delta;
   }
 
-  /// The least scrolling that puts [lo]..[hi], and the room around it, inside [from]..[to].
   static double _justEnough(double lo, double hi, double from, double to) {
     final a = lo - margin, b = hi + margin;
-    if (b - a > to - from) return a - from; // too big to fit: show where it starts
+    if (b - a > to - from) return a - from;
     if (a < from) return a - from;
     if (b > to) return b - to;
     return 0;

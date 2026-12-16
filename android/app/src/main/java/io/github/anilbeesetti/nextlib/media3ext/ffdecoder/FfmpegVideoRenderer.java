@@ -28,41 +28,24 @@ public final class FfmpegVideoRenderer extends DecoderVideoRenderer {
 
     private static final int DEFAULT_NUM_OF_INPUT_BUFFERS = 4;
     private static final int DEFAULT_NUM_OF_OUTPUT_BUFFERS = 4;
-    /* Default size based on 720p resolution video compressed by a factor of two. */
+    // 720p video compressed by a factor of two.
     private static final int DEFAULT_INPUT_BUFFER_SIZE =
             Util.ceilDivide(1280, 64) * Util.ceilDivide(720, 64) * (64 * 64 * 3 / 2) / 2;
 
-    /** The number of input buffers. */
     private final int numInputBuffers;
-    /**
-     * The number of output buffers. The renderer may limit the minimum possible value due to
-     * requiring multiple output buffers to be dequeued at a time for it to make progress.
-     */
     private final int numOutputBuffers;
 
     private final int threads;
 
     @Nullable private FfmpegVideoDecoder decoder;
 
-    /** VyseTV: what the app allows this renderer (com.vyse.player.exoplayer.SoftwareVideo). */
     public interface Gate {
         boolean allows(Format format);
     }
 
-    /** VyseTV: null allows every format this renderer can decode, as upstream. */
+    // null allows every format this renderer can decode.
     @Nullable public static volatile Gate gate;
 
-    /**
-     * Creates a new instance.
-     *
-     * @param allowedJoiningTimeMs The maximum duration in milliseconds for which this video renderer
-     *     can attempt to seamlessly join an ongoing playback.
-     * @param eventHandler A handler to use when delivering events to {@code eventListener}. May be
-     *     null if delivery of events is not required.
-     * @param eventListener A listener of events. May be null if delivery of events is not required.
-     * @param maxDroppedFramesToNotify The maximum number of frames that can be dropped between
-     *     invocations of {@link VideoRendererEventListener#onDroppedFrames(int, long)}.
-     */
     public FfmpegVideoRenderer(
             long allowedJoiningTimeMs,
             @Nullable Handler eventHandler,
@@ -78,20 +61,6 @@ public final class FfmpegVideoRenderer extends DecoderVideoRenderer {
                 DEFAULT_NUM_OF_OUTPUT_BUFFERS);
     }
 
-    /**
-     * Creates a new instance.
-     *
-     * @param allowedJoiningTimeMs The maximum duration in milliseconds for which this video renderer
-     *     can attempt to seamlessly join an ongoing playback.
-     * @param eventHandler A handler to use when delivering events to {@code eventListener}. May be
-     *     null if delivery of events is not required.
-     * @param eventListener A listener of events. May be null if delivery of events is not required.
-     * @param maxDroppedFramesToNotify The maximum number of frames that can be dropped between
-     *     invocations of {@link VideoRendererEventListener#onDroppedFrames(int, long)}.
-     * @param threads Number of FFmpeg decoder worker threads.
-     * @param numInputBuffers Number of input buffers.
-     * @param numOutputBuffers Number of output buffers.
-     */
     public FfmpegVideoRenderer(
             long allowedJoiningTimeMs,
             @Nullable Handler eventHandler,
@@ -122,7 +91,6 @@ public final class FfmpegVideoRenderer extends DecoderVideoRenderer {
         } else if (format.cryptoType != C.CRYPTO_TYPE_NONE) {
             return RendererCapabilities.create(C.FORMAT_UNSUPPORTED_DRM);
         } else if (gate != null && !gate.allows(format)) {
-            // VyseTV: left to the device's own decoders (or to mpv after them)
             return RendererCapabilities.create(C.FORMAT_UNSUPPORTED_SUBTYPE);
         } else {
             return RendererCapabilities.create(

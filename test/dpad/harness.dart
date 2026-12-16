@@ -1,11 +1,3 @@
-// The D-pad test bed. It builds the real app shell with made-up data (no network, no disk
-// outside build/), at the sizes people use, and can photograph what it built.
-//
-// Each test file is one platform: `lightEffects` and friends are worked out once per run, so a
-// file boots as Windows (desktop) or Android (phone, TV) and stays that way.
-//
-// Never opens lib/services or lib/models; what it needs from them it reaches through the
-// screens and lib/data.
 // ignore_for_file: depend_on_referenced_packages
 import 'dart:async';
 import 'dart:convert';
@@ -53,43 +45,35 @@ import 'bed/walker.dart';
 export 'bed/fake_net.dart';
 export 'bed/fake_tmdb.dart';
 
-/// A window to test in.
 class Screen {
   const Screen(this.name, this.size);
   final String name;
   final Size size;
 
-  /// What goes into file names: `desktop_1440x900`.
   String get tag => '${name}_${size.width.toInt()}x${size.height.toInt()}';
 
   @override
   String toString() => tag;
 }
 
-/// The sizes the plan names. A TV is 960x540 points (1080p at 2x), which today lays out as
-/// "tablet"; the phone is a tall one.
+/// A TV is 960x540 points (1080p at 2x).
 abstract final class Screens {
   static const desktop = Screen('desktop', Size(1440, 900));
   static const laptop = Screen('laptop', Size(1280, 720));
   static const tv = Screen('tv', Size(960, 540));
   static const phone = Screen('phone', Size(390, 844));
 
-  /// For a file booted as Windows.
   static const windows = [desktop, laptop];
 
-  /// For a file booted as Android.
   static const android = [tv, phone];
 }
 
-/// Runs a test once per screen: `testWidgets('…', (t) async {…}, variant: OnScreens(Screens.windows))`.
-/// Sets the window size and the platform before the test and puts both back after.
 class OnScreens extends TestVariant<Screen> {
   OnScreens(this.values);
 
   @override
   final List<Screen> values;
 
-  /// The screen of the test that is running.
   static Screen current = Screens.desktop;
 
   @override
@@ -129,8 +113,6 @@ class _Paths extends PathProviderPlatform {
 }
 
 abstract final class Bed {
-  /// What the player opened by [openPlayer] plays, in order (null: one plain file). Each is its
-  /// own addon's stream, the first picked.
   static List<FoundStream>? streams;
 
   static AddonPick _pick(Media media, PlayerEpisode? episode) {
@@ -151,28 +133,17 @@ abstract final class Bed {
     return AddonPick(choices.first, AddonTarget(type: media.isTv ? 'series' : 'movie', tmdb: media.id, season: episode?.season, episode: episode?.number), rest: choices.skip(1).toList());
   }
 
-  /// The platform this test file runs as. Set by [boot].
   static TargetPlatform platform = TargetPlatform.windows;
 
   static late FakeHttp http;
   static late FakeImages images;
 
-  /// Around the whole app: what [golden] and [picture] photograph.
   static final frame = GlobalKey(debugLabel: 'bed frame');
 
-  /// Where pictures meant for looking at go (ignored by git, like the rest of docs/).
   static const pictureDir = 'docs/dpad/pictures';
 
-  /// What the D-pad watchdog said (lib/dpad/dpad_root.dart): each time D-pad mode had
-  /// no focus for more than a frame, for how long and on which page.
   static final watchdog = <String>[];
 
-  /// Call from `setUpAll`. [route] answers requests the made-up TMDB doesn't.
-  ///
-  /// [warm] false leaves Home's answers unasked, so the first test to open Home waits for them
-  /// as an app that has just started does (with [FakeHttp.delay], as long as a slow TV or a slow
-  /// network makes it). Only the first such test in a file: the answers are then kept for the run.
-  /// [returning] false is a fresh install: nothing in progress, nothing on My List.
   static Future<void> boot({required TargetPlatform as, FakeRoute? route, bool warm = true, bool returning = true}) async {
     TestWidgetsFlutterBinding.ensureInitialized();
     platform = as;
@@ -180,9 +151,7 @@ abstract final class Bed {
     HttpOverrides.global = http = FakeHttp((method, uri) => route?.call(method, uri) ?? fakeTmdb(method, uri) ?? _other(method, uri));
     CachedNetworkImageProvider.defaultCacheManager = images = FakeImages();
 
-    // a folder of its own for anything that asks where to keep files
     final dir = Directory('build/dpad_bed')..createSync(recursive: true);
-    // a fresh install: no download list left over from another run
     final stale = File('${dir.path}/downloads.json');
     if (stale.existsSync()) stale.deleteSync();
     PathProviderPlatform.instance = _Paths(dir.absolute.path);
@@ -191,15 +160,13 @@ abstract final class Bed {
     await _fonts(dir);
 
     SharedPreferences.setMockInitialValues(returning ? _savedState() : {});
-    // the app's stores, as main.dart registers them: what a profile switch swaps and reads again
     registerAppStores();
     await AppSettings.initialize();
     await WatchProgress.initialize();
     await MyList.initialize();
 
-    // The updater starts timers the first time the shell asks for it. Started here, outside any
-    // test, they belong to no test (a test may not end with a timer still running), and with
-    // the automatic check off for that moment nothing goes looking for a new version.
+    // Started outside any test (a test may not end with a timer running), with the automatic update
+    // check off.
     PackageInfo.setMockInitialValues(appName: 'Bijou', packageName: 'net.tnrd.bijou', version: '1.0.0', buildNumber: '3', buildSignature: '');
     final auto = AppSettings.updateAuto.value;
     AppSettings.updateAuto.value = false;
@@ -208,7 +175,6 @@ abstract final class Bed {
     if (warm) await _warm();
   }
 
-  /// Every title in the made-up catalogue.
   static final catalogue = <Media>[
     for (final tv in const [false, true])
       for (var n = 0; n < 80; n++) Media.fromJson(fakeTitle(n, tv: tv), tv: tv),
@@ -234,24 +200,14 @@ abstract final class Bed {
     ]);
   }
 
-  /// Calls to native code nobody is there to take: the channel's name, and for the app's own
-  /// method channels what was asked of it ("vyse/text_input setNativeTextInputFocused true").
   static final nativeCalls = <String>[];
 
-  /// What the player asked of the video engine, oldest first ("seek {…}"): how a test sees a
-  /// seek or a pause, with no video there to watch.
   static final videoCalls = <String>[];
 
-  /// The same for the Media3 engine, which has a channel of its own: what an Android TV's
-  /// player asks of it ("open {…}", "setSubtitleStyle {…}").
   static final exoCalls = <String>[];
 
-  /// The same for an LG TV's own player (webOS), and for the window LG's embedder gives its
-  /// picture ("load {…}", "window resize {…}").
   static final tvCalls = <String>[];
 
-  /// What an LG TV's player tells the app by itself: one of its events, as the JSON it sends
-  /// (`{"playing":true}`), to the video player.
   static Future<void> tvEvent(WidgetTester t, String json) async {
     await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.handlePlatformMessage(
       'vyse/webos_media/0/events',
@@ -265,15 +221,10 @@ abstract final class Bed {
     await t.pump();
   }
 
-  /// What the Media3 plugin answers when the app asks it something, by the call's name
-  /// ('getStats': what it says of the video). Anything not listed gets "done, nothing to say".
   static final exoAnswers = <String, Object?>{};
 
-  /// The same for the device channel ('getPlaybackCapabilities': what the TV can do with HDR).
   static final deviceAnswers = <String, Object?>{};
 
-  /// What the Media3 plugin tells the app by itself, as it arrives from Android: an event
-  /// ('backend-switched', once it has handed the video to mpv, with what for).
   static Future<void> exoEvent(WidgetTester t, String name, [Map<String, Object?>? data]) async {
     await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.handlePlatformMessage(
       'vyse/exo_player/events',
@@ -283,8 +234,6 @@ abstract final class Bed {
     await t.pump();
   }
 
-  /// The same for mpv's own channel (a phone's or a desktop's player): an event as mpv sends it
-  /// ('file-loaded', once the file is open).
   static Future<void> videoEvent(WidgetTester t, String name, [Map<String, Object?>? data]) async {
     await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.handlePlatformMessage(
       'vyse/mpv_player/events',
@@ -294,9 +243,6 @@ abstract final class Bed {
     await t.pump();
   }
 
-  /// A property the plugin reports ('duration', in seconds: the video has been opened), under
-  /// the number the player asked to hear of it by (so: after the player is open, and with
-  /// [exoCalls] not cleared since).
   static Future<void> exoProperty(WidgetTester t, String name, Object? value) async {
     final asked = exoCalls.lastWhere((c) => c.startsWith('observeProperty ') && c.contains('name: $name,'));
     final id = int.parse(RegExp(r'id: (\d+)').firstMatch(asked)![1]!);
@@ -308,8 +254,6 @@ abstract final class Bed {
     await t.pump();
   }
 
-  /// The same for mpv's video channel (a phone's or a desktop's player): a property mpv reports
-  /// ('secondary-sub-start', in seconds), under the number the player asked to hear of it by.
   static Future<void> videoProperty(WidgetTester t, String name, Object? value) async {
     final asked = videoCalls.lastWhere((c) => c.startsWith('observeProperty ') && c.contains('name: $name,'));
     final id = int.parse(RegExp(r'id: (\d+)').firstMatch(asked)![1]!);
@@ -321,16 +265,10 @@ abstract final class Bed {
     await t.pump();
   }
 
-  /// What mpv's stand-in answers when the player reads a property, by its name
-  /// ('track-list/count': '2'). Anything not listed reads as nothing.
   static final videoProperties = <String, String>{};
 
-  /// The same for the audio engine (the listener that decodes a video's sound for subtitle
-  /// sync): each call starts with its channel's last part ("mpv_audio_listener stop").
   static final audioCalls = <String>[];
 
-  /// A property an audio engine reports ([core]: 'mpv_audio_listener'), under the number its
-  /// player asked to hear of it by.
   static Future<void> audioProperty(WidgetTester t, String core, String name, Object? value) async {
     final asked = audioCalls.lastWhere((c) => c.startsWith('$core observeProperty ') && c.contains('name: $name,'));
     final id = int.parse(RegExp(r'id: (\d+)').firstMatch(asked)![1]!);
@@ -342,9 +280,6 @@ abstract final class Bed {
     await t.pump();
   }
 
-  /// The app's plugins (players, the window, notifications) have no native side in a test. Every
-  /// call to one gets "done, nothing to say" instead of a missing-plugin error, and is noted in
-  /// [nativeCalls]. Flutter's own channels and anything a test mocks itself are left alone.
   static void _quietPlugins() {
     final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     const methods = StandardMethodCodec();
@@ -364,14 +299,11 @@ abstract final class Bed {
       }
       // pigeon channels answer with a list holding the result; method channels with an envelope
       if (channel.startsWith('dev.flutter.pigeon.')) return Future.value(messages.encodeMessage(<Object?>[null]));
-      // The stand-in for the video: mpv's native side is not here, so its channel says "yes,
-      // started" and then takes every command without doing anything. The player page builds
-      // and behaves as it does while a title is still loading.
+      // Stand-in for mpv's native side: says started, then accepts every command and does nothing.
       if ((channel.startsWith('vyse/mpv') || channel.startsWith('vyse/exo_player')) && message != null) {
         try {
           final call = methods.decodeMethodCall(message);
           if (channel == 'vyse/mpv_player') videoCalls.add('${call.method} ${call.arguments ?? ''}'.trim());
-          // (the Media3 engine's own channel: an Android TV's player, unless Settings says mpv)
           if (channel == 'vyse/exo_player') exoCalls.add('${call.method} ${call.arguments ?? ''}'.trim());
           if (channel.startsWith('vyse/mpv_audio')) audioCalls.add('${channel.substring('vyse/'.length)} ${call.method} ${call.arguments ?? ''}'.trim());
           if (call.method == 'initialize') return Future.value(methods.encodeSuccessEnvelope(true));
@@ -382,8 +314,6 @@ abstract final class Bed {
           }
         } catch (_) {}
       }
-      // The stand-in for an LG TV (webOS): its player's channel says "started" like the others,
-      // and LG's embedder hands out a window for the picture.
       if (channel.startsWith('vyse/webos_media') && message != null) {
         try {
           final call = methods.decodeMethodCall(message);
@@ -408,17 +338,10 @@ abstract final class Bed {
     };
   }
 
-  /// Whether AniList answers (see [withContent]). Off, the Anime page shows "Couldn't reach
-  /// AniList", which is what the pointer-mode baseline pictures were taken with.
   static bool _anilist = false;
 
-  /// Fills the pages that are empty on a fresh install, for the tests that walk them: AniList
-  /// answers with a made-up catalogue, and Downloads holds one finished, one paused and one
-  /// failed download. Call it once, after [boot], in `setUpAll`. (The baseline pictures are
-  /// taken without it.)
   static Future<void> withContent() async {
     _anilist = true;
-    // lists the app asks for once and keeps: asked for here, outside any test (see _warm)
     await Future.wait<Object?>([AniList.genres(), AniList.tags(), AniList.streamingSites()]);
 
     // In a folder of this run's own: the bed's usual folder is shared by every test file, and
@@ -454,7 +377,6 @@ abstract final class Bed {
 
   static FakeReply? _other(String method, Uri uri) {
     if (uri.host == 'graphql.anilist.co' && _anilist) return FakeReply.json(fakeAniList());
-    // the app's font, asked for by google_fonts when it isn't on disk yet
     if (uri.host == 'fonts.gstatic.com') return FakeReply(200, File('test/dpad/fonts/Inter-Regular.ttf').readAsBytesSync(), type: 'font/ttf');
     final path = uri.path.toLowerCase();
     if (path.endsWith('.jpg') || path.endsWith('.jpeg') || path.endsWith('.png') || path.endsWith('.webp')) {
@@ -463,8 +385,6 @@ abstract final class Bed {
     return null;
   }
 
-  /// The app's own fonts (Inter, as google_fonts would fetch it; Roboto, the TV look's, which a
-  /// TV has from its system) and the icon font. Without them text is boxes and far too wide.
   static Future<void> _fonts(Directory dir) async {
     final inter = File('test/dpad/fonts/Inter-Regular.ttf').readAsBytesSync();
     // where google_fonts looks before it goes to the network: <support dir>/<family>_<hash>.ttf
@@ -491,7 +411,6 @@ abstract final class Bed {
     // fonts and draws them as boxes. The engine offers no way to name a font for that case.
   }
 
-  /// What a returning user has on this device: a few titles in progress and a list.
   static Map<String, Object> _savedState() {
     final now = DateTime.now();
     Media title(int n, {required bool tv}) => Media.fromJson(fakeTitle(n, tv: tv), tv: tv);
@@ -520,20 +439,14 @@ abstract final class Bed {
     };
   }
 
-  // ───────────────────────── Building ─────────────────────────
-
-  /// The app around [home], exactly as lib/main.dart builds it (its ProviderScope too: a new
-  /// one for each test, so nothing a test fetched is there for the next).
+  /// A new ProviderScope per test, so nothing fetched carries over.
   static Widget app(Widget home) => RepaintBoundary(key: frame, child: ProviderScope(child: VyseApp(home: home)));
 
-  /// The whole app from the shell down, on its first section (Home), loaded and at rest.
   static Future<void> pumpShell(WidgetTester t) async {
     await t.pumpWidget(app(const AppShell()));
     await settle(t);
   }
 
-  /// Scrolls Home down until [target] is built (a row far down Home is not, at first: its rows
-  /// are built as the page comes near them), and lets the rows there load.
   static Future<void> scrollHomeTo(WidgetTester t, Finder target) async {
     final home = find.byWidgetPredicate((w) => w.runtimeType.toString() == 'HomePage');
     final position = t.state<ScrollableState>(find.descendant(of: home, matching: find.byType(Scrollable)).first).position;
@@ -557,16 +470,12 @@ abstract final class Bed {
     }
   }
 
-  /// Lets real input and output finish, then the frames after it. The bed's clock is fake but
-  /// the network is not: a page that asks with real sockets as it opens could otherwise be
-  /// caught, on a busy machine, before or after the answer.
-  /// Only real time passes: the bed's clock stands still, so anything animating is drawn where
-  /// it would have been (a page's picture is compared with the one taken before any of this).
-  /// With [until], real time passes in steps until it holds (a busy machine takes longer).
+  /// The bed's clock is fake but the network is real: let real I/O finish so a busy machine doesn't
+  /// race the answer.
   static Future<void> realIo(WidgetTester t, {bool Function()? until, Duration wait = const Duration(milliseconds: 400)}) async {
     if (until == null) {
       await t.runAsync(() => Future<void>.delayed(wait));
-      await t.pump(); // what came back, drawn
+      await t.pump();
       return;
     }
     for (var i = 0; i < 50 && !until(); i++) {
@@ -575,22 +484,18 @@ abstract final class Bed {
     }
   }
 
-  /// Switches to a navbar section the way a user does: by pressing it.
   static Future<void> openSection(WidgetTester t, String id) async {
     final Finder item;
     if (OnScreens.current.size.width < 640) {
       final inBar = find.descendant(of: find.byType(BottomBar), matching: find.text(navItem(id).label));
       final more = find.descendant(of: find.byType(BottomBar), matching: find.text('More'));
       if (more.evaluate().isEmpty) {
-        // the sliding bar: every section, slid along to it (from its start: the one on screen may
-        // be further along)
         item = inBar;
         final bar = find.descendant(of: find.byType(BottomBar), matching: find.byType(Scrollable));
         t.state<ScrollableState>(bar).position.jumpTo(0);
         await t.pump();
         await t.scrollUntilVisible(item, 120, scrollable: bar);
       } else if (inBar.evaluate().isEmpty) {
-        // with More: the bar holds the first sections, the rest are in a sheet
         await t.tap(more);
         await settle(t);
         item = find.descendant(of: find.byType(BottomSheet), matching: find.text(navItem(id).label));
@@ -600,7 +505,6 @@ abstract final class Bed {
     } else {
       item = find.descendant(of: find.byType(SideRail), matching: find.byKey(ValueKey(id)));
     }
-    // the rail scrolls when the window is short
     await t.ensureVisible(item);
     await t.pump();
     expect(item.hitTestable(), findsOneWidget, reason: 'the navbar entry for "$id" cannot be pressed');
@@ -608,22 +512,16 @@ abstract final class Bed {
     await settle(t);
   }
 
-  /// The navigator of the section on screen (pages inside the shell are pushed on it).
   static NavigatorState sectionNavigator(WidgetTester t) {
     final all = t.stateList<NavigatorState>(find.byType(Navigator)).toList();
     return all.lastWhere((n) => n != rootNavigatorKey.currentState);
   }
 
-  /// Opens [page] inside the section on screen, as a card or a link would.
   static Future<void> push(WidgetTester t, Widget page) async {
     unawaited(sectionNavigator(t).push(ShellRoute<void>(child: page)));
     await settle(t);
   }
 
-  /// Opens the video player over the app, on a title of its own (see [freshTitle]) or on
-  /// [media] (one with progress a test has saved for it, say). The video
-  /// engine is a stand-in that answers "started" and plays nothing, so the page stays as it
-  /// is while sources are looked for: every control and menu is there.
   static Future<void> openPlayer(WidgetTester t, {bool series = false, Media? media, PlayerEpisode? episode}) async {
     await pumpShell(t);
     final title = media ?? freshTitle(series: series);
@@ -646,9 +544,7 @@ abstract final class Bed {
     await settle(t, rounds: 4);
   }
 
-  /// Lets the page finish what it started: requests answer, pictures decode, entrances play.
-  /// The test clock moves by exactly [rounds] x [step] however long the decoding really took,
-  /// so two runs give the same frame.
+  /// Advances the test clock by exactly rounds x step, so two runs give the same frame.
   static Future<void> settle(WidgetTester t, {int rounds = 8, Duration step = const Duration(milliseconds: 250)}) async {
     for (var i = 0; i < rounds; i++) {
       await _decode(t);
@@ -669,30 +565,22 @@ abstract final class Bed {
     }
   }
 
-  // ───────────────────────── D-pad ─────────────────────────
-
-  /// Puts the app in D-pad mode the way a controller announces itself (no key is pressed, so
-  /// nothing moves).
   static Future<void> dpadMode(WidgetTester t) async {
     InputModeTracker.reportNonPointerInput();
     await t.pump();
     await t.pump(const Duration(milliseconds: 250));
   }
 
-  /// The focus node of the app control (a Pressable) at or under [finder].
   static FocusNode nodeOf(WidgetTester t, Finder finder) {
     final wrapper = find.descendant(of: finder, matching: find.byType(FocusableWrapper), matchRoot: true).first;
     return t.widget<Focus>(find.descendant(of: wrapper, matching: find.byType(Focus)).first).focusNode!;
   }
 
-  /// Gives focus to the control at or under [finder] from code, and lets the page follow.
   static Future<void> focus(WidgetTester t, Finder finder) async {
     nodeOf(t, finder).requestFocus();
     await settle(t, rounds: 3);
   }
 
-  /// Presses [key] the way a person does, [times] times, giving the app the frames it would
-  /// have had between presses (focus arrives, the page starts to scroll, the scroll ends).
   static Future<void> press(WidgetTester t, LogicalKeyboardKey key, {int times = 1}) async {
     for (var i = 0; i < times; i++) {
       await t.sendKeyEvent(key);
@@ -707,29 +595,23 @@ abstract final class Bed {
   static Future<void> left(WidgetTester t, {int times = 1}) => press(t, LogicalKeyboardKey.arrowLeft, times: times);
   static Future<void> right(WidgetTester t, {int times = 1}) => press(t, LogicalKeyboardKey.arrowRight, times: times);
 
-  /// OK, then time for whatever it opened to load.
   static Future<void> ok(WidgetTester t) async {
     await t.sendKeyEvent(LogicalKeyboardKey.enter);
     await settle(t);
   }
 
-  /// Back (Escape on a keyboard), then time for the page underneath to come back.
   static Future<void> back(WidgetTester t) async {
     await t.sendKeyEvent(LogicalKeyboardKey.escape);
     await settle(t, rounds: 4);
   }
 
-  /// What has focus, in words: "PosterCard under "Hot right now" 'The Long Night' (file)".
-  /// "nothing" when focus is on no control.
   static String focused() {
     final node = FocusManager.instance.primaryFocus;
     return node != null && Dpad.isStop(node) ? describeStop(node).$2 : 'nothing';
   }
 
-  /// Whether [f] is anywhere down Home, not only in sight. Home builds only the rows near the
-  /// screen, so a finder alone sees what is in sight: its list is gone through from the top a
-  /// screen at a time, then put back where it was. (A control with focus that scrolls out of
-  /// reach loses it: look before the remote moves on, or when it is done.)
+  /// Home builds only nearby rows, so this scrolls through a screen at a time and then restores the
+  /// position.
   static Future<bool> anywhereOnHome(WidgetTester t, Finder f) async {
     final p = t.state<ScrollableState>(find.descendant(of: find.byType(HomePage), matching: find.byType(Scrollable)).first).position;
     final was = p.pixels;
@@ -745,7 +627,6 @@ abstract final class Bed {
     return found;
   }
 
-  /// Whether the focused control is fully in view (rule R4).
   static bool focusInView() {
     final node = FocusManager.instance.primaryFocus;
     if (node == null || !Dpad.isStop(node)) return false;
@@ -754,16 +635,10 @@ abstract final class Bed {
     return r.left >= seen.left && r.top >= seen.top && r.right <= seen.right && r.bottom <= seen.bottom;
   }
 
-  // ───────────────────────── Pictures ─────────────────────────
-
-  /// Where the pointer-mode baseline lives. Not in git: a picture is about half a megabyte and
-  /// there are dozens, so they stay on the machine that took them, with the rest of docs/.
+  /// Not in git: dozens of ~0.5 MB pictures.
   static const baselineDir = 'docs/dpad/baseline';
 
-  /// Compares the screen, pixel for pixel, with the picture saved under [baselineDir] before
-  /// the D-pad work began (`flutter test --update-goldens` saves it afresh). This is what shows
-  /// that nothing changed for touch and mouse. On a machine with no baseline it says so and
-  /// passes: there is nothing to compare with.
+  /// Run with --update-goldens to re-save; passes when there is no baseline.
   static Future<void> baseline(WidgetTester t, String name) async {
     final file = File('$baselineDir/${name}_${OnScreens.current.tag}.png');
     final boundary = t.renderObject<RenderRepaintBoundary>(find.byKey(frame));
@@ -807,7 +682,6 @@ abstract final class Bed {
     if (problem != null) fail(problem!);
   }
 
-  /// Saves the screen as a PNG under [pictureDir], for a person to look at.
   static Future<void> picture(WidgetTester t, String name) async {
     final boundary = t.renderObject<RenderRepaintBoundary>(find.byKey(frame));
     await t.runAsync(() async {
@@ -820,10 +694,6 @@ abstract final class Bed {
     });
   }
 
-  // ───────────────────────── Errors ─────────────────────────
-
-  /// Runs [body] and hands back the layout overflows it caused instead of failing on the first
-  /// one, each as "file:line: message". Anything else still fails the test.
   static Future<List<String>> overflows(Future<void> Function() body) async {
     final found = <String>[];
     final was = FlutterError.onError;

@@ -1,8 +1,5 @@
-// Pure-Swift tvOS port of fluttercommunity.plus/device_info. Mirrors the
-// Objective-C FPPDeviceInfoPlusPlugin on iOS (device_info_plus 12.4.0) so the
-// Dart IosDeviceInfo parser finds all the keys it expects. The parser casts
-// non-nullable fields straight from the map, so a key a newer version adds
-// makes `iosInfo` throw on tvOS: diff against upstream on every upgrade.
+// tvOS port of device_info_plus 12.4.0's iOS plugin. The Dart parser casts non-nullable keys
+// straight from the map, so diff against upstream on every upgrade.
 
 import Foundation
 import UIKit

@@ -14,7 +14,6 @@ import 'port_finder.dart';
 import 'rest_client.dart';
 import 'torrserver_controller.dart';
 
-/// Subprocess implementation of [TorrServerController] for Windows, Linux, macOS, and Android.
 class TorrServerControllerSubprocess implements TorrServerController {
   Process? _process;
   int? _port;
@@ -36,10 +35,8 @@ class TorrServerControllerSubprocess implements TorrServerController {
   @override
   int? get port => _port;
 
-  /// The engine's process id while it runs (VyseTV ties the process to its own life).
   int? get pid => _process?.pid;
 
-  /// Recent process stdout/stderr log output lines.
   List<String> get processLogs => List.unmodifiable(_processLogs);
 
   @override
@@ -54,30 +51,26 @@ class TorrServerControllerSubprocess implements TorrServerController {
       throw const TorrServerStartException('TorrServer is already running');
     }
 
-    // 1. Locate native executable
     final binaryPath = await BinaryLocator.locateBinary(
       customBinaryPath: customBinaryPath,
     );
 
-    // 2. Resolve database/config directory
     final resolvedDataDir = dataDir ?? await _getDefaultDataDir();
     if (!await resolvedDataDir.exists()) {
       await resolvedDataDir.create(recursive: true);
     }
     _currentDataDir = resolvedDataDir;
 
-    // 3. Select free port & clean up potential orphaned instance / release BoltDB lock
+    // an orphaned instance would hold the BoltDB lock
     var selectedPort = port ?? await PortFinder.findFreePort();
     await _cleanupOrphans(resolvedDataDir, selectedPort);
 
-    // 4. Construct CLI arguments
     final args = <String>[
       '-p',
       selectedPort.toString(),
       '-d',
       resolvedDataDir.path,
-      // VyseTV: listen on loopback only. With no address TorrServer binds every interface,
-      // leaving its unauthenticated API open to anyone on the same network.
+      // Without an address TorrServer binds every interface, exposing its unauthenticated API.
       '-i',
       '127.0.0.1',
     ];
@@ -100,13 +93,11 @@ class TorrServerControllerSubprocess implements TorrServerController {
       _baseUrl = Uri.parse('http://127.0.0.1:$selectedPort');
       _restClient = TorrServerRestClient(_baseUrl!);
 
-      // Record PID for orphan tracking
       try {
         final pidFile = _getPidFile(resolvedDataDir);
         await pidFile.writeAsString(process.pid.toString());
       } catch (_) {}
 
-      // Listen to stdout and stderr
       process.stdout.transform(utf8.decoder).listen((data) {
         _logProcessOutput(data);
       });
@@ -114,7 +105,6 @@ class TorrServerControllerSubprocess implements TorrServerController {
         _logProcessOutput(data);
       });
 
-      // Listen for unexpected exit during startup
       unawaited(
         process.exitCode.then((code) {
           _isRunning = false;
@@ -122,14 +112,11 @@ class TorrServerControllerSubprocess implements TorrServerController {
         }),
       );
 
-      // 5. Poll healthcheck (/echo) with bounded timeout
       await _waitForServerReady(const Duration(seconds: 12));
       _isRunning = true;
 
-      // 6. Setup automatic lifecycle listeners for cleanup on app close
       _setupLifecycleHooks();
 
-      // 7. Apply initial settings if provided
       if (settings != null) {
         try {
           await _restClient!.setSettings(settings);
@@ -165,7 +152,6 @@ class TorrServerControllerSubprocess implements TorrServerController {
     _port = null;
     _restClient = null;
 
-    // 1. Try graceful HTTP shutdown endpoint
     if (restClient != null) {
       try {
         await restClient.shutdown(timeout: const Duration(seconds: 1));
@@ -173,7 +159,6 @@ class TorrServerControllerSubprocess implements TorrServerController {
       restClient.close();
     }
 
-    // 2. Terminate subprocess if still active
     if (process != null) {
       try {
         if (Platform.isWindows) {
@@ -196,7 +181,6 @@ class TorrServerControllerSubprocess implements TorrServerController {
       }
     }
 
-    // 3. Clean up PID file
     if (dataDir != null) {
       try {
         final pidFile = _getPidFile(dataDir);
@@ -218,7 +202,7 @@ class TorrServerControllerSubprocess implements TorrServerController {
           return AppExitResponse.exit;
         },
         onHide: () {
-          // On mobile / desktop minimize, keep running
+          // keep running when minimized
         },
       );
     } catch (_) {}
@@ -256,7 +240,6 @@ class TorrServerControllerSubprocess implements TorrServerController {
       File(p.join(dataDir.path, 'torrserver.pid'));
 
   Future<void> _cleanupOrphans(Directory dataDir, int targetPort) async {
-    // 1. Check PID file and terminate previous orphaned process
     try {
       final pidFile = _getPidFile(dataDir);
       if (await pidFile.exists()) {
@@ -273,7 +256,7 @@ class TorrServerControllerSubprocess implements TorrServerController {
       }
     } catch (_) {}
 
-    // 2. Probe target port and common default port (8090) for lingering TorrServer instances
+    // 8090 is TorrServer's default port
     final portsToCheck = {targetPort, 8090};
     for (final port in portsToCheck) {
       try {
@@ -290,9 +273,7 @@ class TorrServerControllerSubprocess implements TorrServerController {
           await probeClient.shutdown(timeout: const Duration(seconds: 1));
           await Future<void>.delayed(const Duration(milliseconds: 250));
         }
-      } catch (_) {
-        // Port is clear
-      }
+      } catch (_) {}
     }
   }
 
@@ -427,7 +408,7 @@ class TorrServerControllerSubprocess implements TorrServerController {
       }
       try {
         await _restClient!.echo(timeout: const Duration(milliseconds: 500));
-        return; // Server responded!
+        return;
       } catch (_) {
         await Future<void>.delayed(const Duration(milliseconds: 200));
       }

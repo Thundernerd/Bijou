@@ -20,8 +20,6 @@
 #include "display_mode_manager.h"
 #include "mpv_player.h"
 
-// C-style registration functions for the video and audio-only plugin
-// instances.
 void MpvPlayerPluginRegisterWithRegistrar(FlutterDesktopPluginRegistrarRef registrar);
 // VyseTV: the core that decodes a video's sound for subtitle sync by ear.
 void MpvAudioListenerPluginRegisterWithRegistrar(FlutterDesktopPluginRegistrarRef registrar);

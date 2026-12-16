@@ -4,9 +4,6 @@
   import FlutterMacOS
 #endif
 
-/// Protocol for shared MpvPlayerPlugin method handlers across iOS, tvOS, and macOS.
-/// Platform-specific methods (PiP, initialization, window finding) remain
-/// in the per-platform MpvPlayerPlugin files.
 protocol MpvPluginShared: AnyObject, MpvPlayerDelegate {
   var coreBase: MpvPlayerCoreBase? { get }
   var eventSink: FlutterEventSink? { get }
@@ -18,9 +15,6 @@ protocol MpvPluginShared: AnyObject, MpvPlayerDelegate {
   /// would push every frame through vo_avfoundation's Core Image path.
   func setPlayerVideoZoom(_ scale: Double)
 
-  /// Invoked after the `pause` property is applied via setProperty so each
-  /// platform can sync its PiP/idle bookkeeping (iOS: invalidate the PiP
-  /// playback state + timebase; macOS: setPlaying/setPaused).
   func didSetPauseProperty(value: String)
 }
 
@@ -117,9 +111,7 @@ extension MpvPluginShared {
       return
     }
 
-    // `loadfile` answers with the playlist entry it created so Dart can tie
-    // the load to that source's start-file/playback-restart/end-file events;
-    // every other command answers nil.
+    // Only `loadfile` answers with a value: the playlist entry Dart ties that source's events to.
     coreBase?.commandAsync(commandArgs) { commandResult in
       switch commandResult {
       case .success(let playlistEntryId):
@@ -181,14 +173,10 @@ extension MpvPluginShared {
       result(FlutterError(code: "INVALID_ARGS", message: "Missing 'level'", details: nil))
       return
     }
-    // The same switch drives mpv's own verbosity and the Swift-side traces, so
-    // enabling "Debug Logging" in the app opens both.
     MpvLog.isDebugEnabled = MpvLog.isVerbose(level)
     coreBase?.setLogLevel(level)
     result(nil)
   }
-
-  // MARK: - MpvPlayerDelegate
 
   func onPropertyChange(name: String, value: Any?, sourceId: Int64?) {
     guard let eventSink = eventSink, let propId = nameToId[name] else { return }

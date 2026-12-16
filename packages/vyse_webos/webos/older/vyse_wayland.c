@@ -1,40 +1,10 @@
-// VyseTV on an older webOS: between LG's Flutter embedder and the TV's Wayland library.
-//
-// The embedder talks to the TV's compositor through libwayland-client. It was built for
-// webOS 26, and two things it does there an older TV cannot take:
-//
-//  * It sends every request with wl_proxy_marshal_flags, which came with Wayland 1.20.
-//    webOS 23 and older have Wayland 1.11, where the same requests go through older calls.
-//
-//  * It asks the compositor for version 2 of "wl_webos_shell", the interface a webOS app gets
-//    its window through, whatever version the compositor says it has. Version 2 is from the
-//    middle of 2020; the sets before it have version 1, and a compositor asked for more than
-//    it has ends the connection there and then: the app would be gone before its first
-//    picture. Everything the embedder goes on to use of that interface was already in
-//    version 1.
-//
-// In the package for older webOS the app's program names this library ahead of the TV's own
-// (tool/webos/older.sh), so these two functions are the ones the whole app gets:
-//
-//   wl_proxy_marshal_flags   sends the request through whichever call the TV's library has;
-//                            and when the request is "bind to this interface of the
-//                            compositor", never with a higher version than the compositor
-//                            offered.
-//   wl_proxy_add_listener    passed straight on, except for the list of what the compositor
-//                            offers (wl_registry): there it notes each interface's version on
-//                            the way to whoever listens, which is how the first knows.
-//
-// And a third thing, the Magic Remote. An older TV's compositor offers several input "seats"
-// (the Magic Remote, a USB mouse, ...) and names none of them, so the embedder makes a pointer
-// on each but listens to the first one's only. The remote's pointer and wheel arrive on
-// another, where nobody listens and the library drops them (an LG webOS 5.6 tester, 2026-11-27:
-// "Add support for the Smart Magic remote's pointer and scroll function"). So every pointer
-// the embedder makes (wl_seat.get_pointer) is given the listener it gave its first one, with
-// the same data: the embedder's handlers are its window's, whichever seat a motion came from.
-//
-// On a TV that needs neither (webOS 26) nothing changes: the same requests go out through the
-// TV's own call. Wayland's headers are not used: the few types below are the library's
-// public, fixed layout. See webos/README.md, "Older webOS".
+// Interposes libwayland-client for older webOS (loaded ahead of the TV's library by
+// tool/webos/older.sh). The webOS 26 embedder breaks older TVs in three ways:
+//  * wl_proxy_marshal_flags is Wayland 1.20; webOS 23 and older have 1.11's marshal calls.
+//  * It binds wl_webos_shell v2 regardless of what is offered; pre-mid-2020 compositors have
+//    v1 and drop the connection. Binds are clamped to the offered version.
+//  * It only listens to the first seat's pointer, but the Magic Remote is on another seat, so
+//    every pointer gets the embedder's first pointer listener.
 
 #define _GNU_SOURCE
 
@@ -67,7 +37,6 @@ struct wl_interface {
   const struct wl_message *events;
 };
 
-// (what every proxy begins with)
 struct wl_object {
   const struct wl_interface *interface;
   const void *implementation;
@@ -90,25 +59,22 @@ union wl_argument {
 #define VYSE_REGISTRY_BIND 0u
 #define VYSE_POINTER_SET_CURSOR 0u
 
-// ── the TV's own library, as much of it as this TV has ──
-
 typedef void (*vyse_listener)(void);
 
 static struct {
-  // Wayland 1.20 and later: one call for every request
+  // Wayland 1.20+
   struct wl_proxy *(*array_flags)(struct wl_proxy *, uint32_t, const struct wl_interface *, uint32_t, uint32_t, union wl_argument *);
-  // Wayland 1.11: one call for a request that makes an object, one for a request that does not
+  // Wayland 1.11
   struct wl_proxy *(*array_constructor)(struct wl_proxy *, uint32_t, union wl_argument *, const struct wl_interface *, uint32_t);
   void (*array)(struct wl_proxy *, uint32_t, union wl_argument *);
   void (*destroy)(struct wl_proxy *);
   int (*add_listener)(struct wl_proxy *, vyse_listener *, void *);
-  uint32_t (*get_version)(struct wl_proxy *);  // (Wayland 1.10 and later)
+  uint32_t (*get_version)(struct wl_proxy *);  // Wayland 1.10+
 } tv;
 
 static pthread_once_t vyse_looked = PTHREAD_ONCE_INIT;
 
 static void vyse_look(void) {
-  // (the next library after this one that has the name: the TV's libwayland-client)
   tv.array_flags = (struct wl_proxy * (*)(struct wl_proxy *, uint32_t, const struct wl_interface *, uint32_t, uint32_t, union wl_argument *))
       dlsym(RTLD_NEXT, "wl_proxy_marshal_array_flags");
   tv.array_constructor = (struct wl_proxy * (*)(struct wl_proxy *, uint32_t, union wl_argument *, const struct wl_interface *, uint32_t))
@@ -122,14 +88,12 @@ static void vyse_look(void) {
   }
 }
 
-// ── what the compositor offers, as each list of it (wl_registry) said ──
-
 #define VYSE_REGISTRIES 32
 #define VYSE_OFFERS 160
 
 struct vyse_registry {
   struct wl_proxy *registry;
-  vyse_listener *listener;  // whose list this is: {global, global_remove}
+  vyse_listener *listener;  // {global, global_remove}
   int count;
   struct {
     uint32_t name;
@@ -145,7 +109,7 @@ static int vyse_is_registry(struct wl_proxy *proxy) {
   return own != NULL && own->name != NULL && strcmp(own->name, "wl_registry") == 0;
 }
 
-// (with the lock held)
+// Caller holds vyse_lock.
 static struct vyse_registry *vyse_find(struct wl_proxy *registry) {
   for (int i = 0; i < VYSE_REGISTRIES; i++) {
     if (vyse_registries[i].registry == registry) return &vyse_registries[i];
@@ -153,7 +117,7 @@ static struct vyse_registry *vyse_find(struct wl_proxy *registry) {
   return NULL;
 }
 
-// The version the compositor offered of the interface it numbered [name]; 0 when not known.
+// 0 when unknown.
 static uint32_t vyse_offered(struct wl_proxy *registry, uint32_t name) {
   uint32_t version = 0;
   pthread_mutex_lock(&vyse_lock);
@@ -187,8 +151,6 @@ static void vyse_on_global(void *data, struct wl_proxy *registry, uint32_t name,
     }
   }
   pthread_mutex_unlock(&vyse_lock);
-  // (for the record of the start: what this TV's compositor has, as the app's first list of
-  // it says. Nobody here has an older TV to ask.)
   if (first) fprintf(stderr, "[vyse] the compositor offers %s, version %u\n", interface != NULL ? interface : "?", version);
   if (listener != NULL && listener[0] != NULL) {
     ((void (*)(void *, struct wl_proxy *, uint32_t, const char *, uint32_t))listener[0])(data, registry, name, interface, version);
@@ -216,19 +178,16 @@ static void vyse_on_global_remove(void *data, struct wl_proxy *registry, uint32_
 
 static vyse_listener vyse_registry_listener[2] = {(vyse_listener)vyse_on_global, (vyse_listener)vyse_on_global_remove};
 
-// ── pointers on every seat (the Magic Remote: see the top of the file) ──
-
 #define VYSE_POINTERS 8
 
-// Who a pointer's listener is from.
 enum { VYSE_NOBODY, VYSE_GIVEN_HERE, VYSE_EMBEDDERS, VYSE_LEFT_ALONE };
 
 static struct {
   struct wl_proxy *pointer;
-  int listener;  // one of the above
+  int listener;
 } vyse_pointers[VYSE_POINTERS];
 static int vyse_pointer_count;
-static vyse_listener *vyse_pointer_listener;  // the embedder's, from the first pointer it listened to
+static vyse_listener *vyse_pointer_listener;
 static void *vyse_pointer_data;
 static uint32_t vyse_pointer_version;
 
@@ -239,9 +198,7 @@ static int vyse_is(struct wl_proxy *proxy, const char *name) {
 
 static uint32_t vyse_version(struct wl_proxy *proxy) { return tv.get_version != NULL ? tv.get_version(proxy) : 0; }
 
-// (with the lock held) Gives the embedder's pointer listener to every pointer that has none.
-// Only to a pointer of no newer version than the one it was written for: a newer one has
-// events the listener has no place for.
+// Caller holds vyse_lock. Skips newer-version pointers: their extra events have no listener slot.
 static void vyse_listen_to_every_pointer(void) {
   if (vyse_pointer_listener == NULL) return;
   for (int i = 0; i < vyse_pointer_count; i++) {
@@ -261,7 +218,6 @@ static void vyse_listen_to_every_pointer(void) {
   }
 }
 
-// A pointer the embedder just made on a seat.
 static void vyse_note_pointer(struct wl_proxy *pointer) {
   pthread_mutex_lock(&vyse_lock);
   if (vyse_pointer_count < VYSE_POINTERS) {
@@ -273,7 +229,6 @@ static void vyse_note_pointer(struct wl_proxy *pointer) {
   pthread_mutex_unlock(&vyse_lock);
 }
 
-// The embedder listens to [pointer]: that is the listener every other pointer gets.
 static int vyse_pointer_listened(struct wl_proxy *pointer, vyse_listener *implementation, void *data) {
   pthread_mutex_lock(&vyse_lock);
   int at = -1;
@@ -282,8 +237,7 @@ static int vyse_pointer_listened(struct wl_proxy *pointer, vyse_listener *implem
   }
   int result;
   if (at >= 0 && vyse_pointers[at].listener == VYSE_GIVEN_HERE) {
-    // (given the embedder's listener here already: the one it is setting now, so it is told
-    // yes, and from now on it is the embedder's own)
+    // Already given this listener by us: report success instead of a double-add failure.
     vyse_pointers[at].listener = VYSE_EMBEDDERS;
     result = 0;
   } else {
@@ -300,29 +254,23 @@ static int vyse_pointer_listened(struct wl_proxy *pointer, vyse_listener *implem
   return result;
 }
 
-// A listener is set on [proxy]. For a wl_registry this library's two functions go in its
-// place and call the real ones, with the same data, after taking note; a pointer's listener is
-// noted for the pointers of the other seats. Anything else is passed straight on.
 EXPORT int wl_proxy_add_listener(struct wl_proxy *proxy, vyse_listener *implementation, void *data) {
   pthread_once(&vyse_looked, vyse_look);
   if (tv.add_listener == NULL) return -1;
   if (implementation != NULL && vyse_is(proxy, "wl_pointer")) return vyse_pointer_listened(proxy, implementation, data);
   if (implementation == NULL || !vyse_is_registry(proxy)) return tv.add_listener(proxy, implementation, data);
 
-  // (the lock is held across the two steps: an offer that arrives in between, on another
-  // thread, waits for it and finds whose list this is)
+  // Held across both steps so an offer arriving on another thread sees the registry entry.
   pthread_mutex_lock(&vyse_lock);
   struct vyse_registry *r = vyse_find(proxy);
   if (r == NULL) r = vyse_find(NULL);
   if (r == NULL) {
-    // (no room to keep another list: it is listened to as it would be without this library)
     pthread_mutex_unlock(&vyse_lock);
     return tv.add_listener(proxy, implementation, data);
   }
   const int result = tv.add_listener(proxy, vyse_registry_listener, data);
   if (result == 0) {
-    // (a registry at an address seen before is a new one in a freed one's place; one that
-    // was refused a second listener keeps its first, and its list)
+    // A known address is a new registry reusing freed memory.
     r->registry = proxy;
     r->listener = implementation;
     r->count = 0;
@@ -331,18 +279,13 @@ EXPORT int wl_proxy_add_listener(struct wl_proxy *proxy, vyse_listener *implemen
   return result;
 }
 
-// Sends request [opcode] on [proxy]. With [interface] the request makes a new object of that
-// kind, of that [version], which is returned; with the destroy flag the proxy is let go
-// afterwards.
 EXPORT struct wl_proxy *wl_proxy_marshal_flags(struct wl_proxy *proxy, uint32_t opcode,
                                                 const struct wl_interface *interface,
                                                 uint32_t version, uint32_t flags, ...) {
   union wl_argument args[VYSE_MAX_ARGS];
   const struct wl_interface *own = ((const struct wl_object *)proxy)->interface;
-  // wl_pointer.set_cursor is never sent: on webOS it stops the pointer's input for good (Kodi's
-  // webOS port found it, and leaves its SetCursor empty for it), and the Magic Remote's cursor
-  // is the TV's own anyway. An embedder sets one each time the pointer moves onto something
-  // that changes its shape, so the remote's pointer would go dead at the first button.
+  // wl_pointer.set_cursor kills pointer input on webOS for good (Kodi's port skips it too), and
+  // the Magic Remote's cursor is the TV's own anyway.
   if (opcode == VYSE_POINTER_SET_CURSOR && own->name != NULL && strcmp(own->name, "wl_pointer") == 0) {
     static int said;
     if (!said) {
@@ -355,8 +298,7 @@ EXPORT struct wl_proxy *wl_proxy_marshal_flags(struct wl_proxy *proxy, uint32_t 
   int count = 0;
   va_list ap;
   va_start(ap, flags);
-  // The arguments, by the request's signature (a letter each; "?" and digits say other things
-  // about the one that follows them). As libwayland's own wl_argument_from_va_list reads them.
+  // Mirrors libwayland's wl_argument_from_va_list.
   for (const char *c = signature; *c != '\0' && count < VYSE_MAX_ARGS; c++) {
     switch (*c) {
       case 'i':
@@ -387,7 +329,7 @@ EXPORT struct wl_proxy *wl_proxy_marshal_flags(struct wl_proxy *proxy, uint32_t 
   }
   va_end(ap);
 
-  // wl_registry.bind(name, interface, version, new id): no higher than the compositor has.
+  // Clamp wl_registry.bind to the offered version.
   if (interface != NULL && opcode == VYSE_REGISTRY_BIND && strcmp(signature, "usun") == 0 && vyse_is_registry(proxy)) {
     const uint32_t offered = vyse_offered(proxy, args[0].u);
     if (offered != 0 && offered < version) {
@@ -399,7 +341,6 @@ EXPORT struct wl_proxy *wl_proxy_marshal_flags(struct wl_proxy *proxy, uint32_t 
   }
 
   pthread_once(&vyse_looked, vyse_look);
-  // (wl_seat.get_pointer: a pointer on a seat, noted for the Magic Remote, see the top)
   const int pointer = interface != NULL && opcode == 0 && own->name != NULL && strcmp(own->name, "wl_seat") == 0;
   struct wl_proxy *made = NULL;
   if (tv.array_flags != NULL) {

@@ -10,36 +10,24 @@ import '../../data/profiles/profile_stores.dart';
 import '../../data/catalog/episode_source.dart';
 import '../player/player_page.dart' show PlayerEpisode;
 
-/// Continue watching's "Up next": a show whose episode was watched to the end stays on the row
-/// with the episode after it, once that one is out.
-///
-/// Only shows that could have one are asked about: the episode they're on finished, not taken
-/// off the row, watched in the last [window]. Each answer is kept on the device with the episode
-/// it follows, so Home opening again asks nothing; it is asked again only once the show has moved
-/// on, once an episode that wasn't out yet is due, or after a few days of "nothing after it".
-/// Shows waiting for an answer are asked one at a time, the most recently watched first.
+/// Answers are cached on the device with the episode they follow, so reopening Home asks nothing; asked again only
+/// when the show moves on, an unreleased episode is due, or after a few days of "nothing after it".
 abstract final class UpNext {
-  /// Shows last watched longer ago than this aren't offered an episode, nor asked about.
   static const window = Duration(days: 90);
 
-  /// "Nothing after it": asked again after this, or after [overRecheck] for a show that has ended.
   static const recheck = Duration(days: 3);
   static const overRecheck = Duration(days: 30);
 
-  /// A question that failed (offline, the service down) is asked again after this.
   static const retry = Duration(minutes: 10);
 
   static const _key = 'watch.upNext';
 
-  /// Goes up each time an answer comes in.
   static final answered = ValueNotifier<int>(0);
 
   static final _answers = <String, _Answer>{};
   static SharedPreferences? _prefs;
   static Future<void>? _loading;
 
-  /// Reads the answers kept on the device. At start, with the rest of what's watched, so the
-  /// row has its cards from its first frame.
   static Future<void> initialize() => _loading ??= () async {
     final p = _prefs = await SharedPreferences.getInstance();
     try {
@@ -53,7 +41,6 @@ abstract final class UpNext {
     } catch (_) {}
   }();
 
-  /// Reads the answers again (another profile's are in place).
   static Future<void> reload() async {
     _answers.clear();
     _loading = null;
@@ -61,17 +48,11 @@ abstract final class UpNext {
     answered.value++;
   }
 
-  /// Continue watching's next episodes, as last found: a profile's own store
-  /// (data/profiles/profile_stores.dart).
   static final store = ProfileStore(name: 'upNext', keys: const {_key}, load: initialize, reload: reload);
 
-  /// Whether [e] is a show that could have an episode after the one it's on.
   static bool couldHaveNext(WatchEntry e, [DateTime? now]) =>
       e.season != null && e.episode != null && e.media.isTv && e.finished && !e.hidden && (now ?? DateTime.now()).difference(e.updated) < window;
 
-  /// The episode to offer for [e]: the one after the episode it's on, when that one is out.
-  /// Null for a film, a show still part-way through an episode, or one with nothing after it
-  /// (or not known yet).
   static PlayerEpisode? of(WatchEntry e) {
     final now = DateTime.now();
     if (!couldHaveNext(e, now)) return null;
@@ -81,10 +62,8 @@ abstract final class UpNext {
     return out == null || !out.isAfter(now) ? a.next : null;
   }
 
-  /// Whether [e]'s show is waiting for an answer, or being asked about now.
   static bool asking(WatchEntry e) => _queue.contains(e.media.key) || _inFlight?.$1 == e.media.key;
 
-  /// Asks about the shows in [entries] that need it (see [UpNext]); nothing for the rest.
   static void lookUp(List<WatchEntry> entries) {
     final loaded = _prefs != null;
     if (!loaded) {
@@ -103,9 +82,6 @@ abstract final class UpNext {
 
   static String _item(WatchEntry e) => WatchProgress.itemKey(season: e.season, episode: e.episode);
 
-  /// Whether [e] has to be asked about: a show that could have a next episode, with no answer
-  /// for the episode it's on, or one that has gone stale. Not while that's being asked already,
-  /// nor straight after it failed.
   static bool _needs(WatchEntry e, DateTime now) {
     if (!couldHaveNext(e, now)) return false;
     final key = e.media.key, item = _item(e);
@@ -116,21 +92,17 @@ abstract final class UpNext {
     return a == null || a.after != item || !a.fresh(now);
   }
 
-  /// Shows waiting to be asked about, most recently watched first.
   static final _queue = <String>[];
 
-  /// The show being asked about now, and the episode its answer follows.
   static (String, String)? _inFlight;
 
-  /// When asking about a show last failed, and for which episode.
   static final _failed = <String, (String, DateTime)>{};
 
-  /// Each show's episode list, kept for a while: asked again once it has moved on (an episode
-  /// marked watched on the card), the season it's in is already here.
+  /// Kept for a while, so after an episode is marked watched on the card the season is already here.
   static final _stores = <String, (EpisodeSource, DateTime)>{};
   static const _storeLife = Duration(hours: 6);
 
-  /// Changes each time [debugReset] runs, so a question from before it is dropped.
+  /// Changes on each [debugReset], so a question from before it is dropped.
   static int _round = 0;
   static bool _busy = false;
 
@@ -165,8 +137,6 @@ abstract final class UpNext {
     }
   }
 
-  /// The episode after the one [e] is on, from its episode list (an anime's AniList run, an addon
-  /// title's from its addons).
   static Future<_Answer> _ask(WatchEntry e, DateTime now) async {
     final key = e.media.key;
     final kept = _stores[key];
@@ -191,11 +161,9 @@ abstract final class UpNext {
     );
   }
 
-  /// Whether the show has ended (or was cancelled): nothing will come after its last episode.
   static Future<bool> _over(Media m, Anime? anime) async {
     if (anime != null) return anime.status == 'FINISHED' || anime.status == 'CANCELLED';
     try {
-      // (already here: finding there was no next season needed it)
       final status = (await HomeFeed.instance.details(m)).status?.toLowerCase() ?? '';
       return status == 'ended' || status == 'canceled' || status == 'cancelled';
     } catch (_) {
@@ -203,7 +171,6 @@ abstract final class UpNext {
     }
   }
 
-  /// Keeps the answers (and episode lists) for titles still in History.
   static void _save() {
     final keys = {for (final e in WatchProgress.entries.value) e.media.key};
     _answers.removeWhere((k, _) => !keys.contains(k));
@@ -211,7 +178,6 @@ abstract final class UpNext {
     _prefs?.setString(_key, json.encode({for (final MapEntry(:key, :value) in _answers.entries) key: value.toJson()}));
   }
 
-  /// Forgets every answer and anything being asked (each test starts clean).
   @visibleForTesting
   static void debugReset() {
     _round++;
@@ -225,25 +191,19 @@ abstract final class UpNext {
   }
 }
 
-/// What was found after one finished episode of a show.
 class _Answer {
   const _Answer({required this.after, required this.asked, this.next, this.out, this.over = false});
 
-  /// The finished episode this follows ("S1E3").
   final String after;
   final DateTime asked;
 
-  /// The episode after it; null when there's none (yet).
   final PlayerEpisode? next;
 
-  /// When [next] comes out, if it isn't out yet.
   final DateTime? out;
 
-  /// With no [next]: the show has ended.
   final bool over;
 
-  /// Whether it still holds: an episode that's out stays the one after; one not out yet is asked
-  /// about again once it's due (dates move), and "nothing after it" after a few days.
+  /// An episode not out yet is asked about again once due (dates move), and "nothing after it" after a few days.
   bool fresh(DateTime now) {
     final age = now.difference(asked);
     if (next == null) return age < (over ? UpNext.overRecheck : UpNext.recheck);

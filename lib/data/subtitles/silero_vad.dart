@@ -13,15 +13,12 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-/// Silero's weights, read from a ggml file. Parse once; [probabilities] keeps no state of its
-/// own between calls, so one model serves any number of stretches (in one isolate at a time).
 class SileroVad {
   SileroVad._(this.window, this._basis, this._conv, this._wih, this._bih, this._whh, this._bhh, this._wOut, this._bOut, this._hidden);
 
-  /// Samples (16 kHz) in each window: one probability each.
   final int window;
   final Float32List _basis; // [258][256]: the spectrum's real and imaginary parts
-  final List<_Conv> _conv; // the four convolutions
+  final List<_Conv> _conv;
   final Float32List _wih, _bih, _whh, _bhh; // LSTM: [4 × hidden][hidden] and [4 × hidden]
   final Float32List _wOut; // [hidden]
   final double _bOut;
@@ -29,7 +26,6 @@ class SileroVad {
 
   static const _magic = 0x67676d6c; // 'ggml'
 
-  /// Reads whisper.cpp's ggml Silero file; throws [FormatException] for anything else.
   factory SileroVad.parse(Uint8List bytes) {
     final d = ByteData.sublistView(bytes);
     var at = 0;
@@ -93,14 +89,12 @@ class SileroVad {
     );
   }
 
-  /// The chance that someone speaks in each [window] samples of [pcm] (16 kHz mono, -1..1),
-  /// the last window padded with silence; the LSTM starts afresh for each call.
   Float32List probabilities(Float32List pcm) {
     final n = (pcm.length + window - 1) ~/ window;
     final out = Float32List(n);
     const pad = 64, fft = 256, hop = 128, bins = 129;
     final padded = Float32List(window + 2 * pad);
-    final frames = (padded.length - fft) ~/ hop + 1; // 4
+    final frames = (padded.length - fft) ~/ hop + 1;
     final spectrum = Float32List(bins * frames);
     final h = Float32List(_hidden), c = Float32List(_hidden);
     final gates = Float32List(4 * _hidden);
@@ -116,7 +110,6 @@ class SileroVad {
         padded[pad - 1 - k] = padded[pad + 1 + k];
         padded[pad + window + k] = padded[pad + window - 2 - k];
       }
-      // the spectrum's size: sqrt(real² + imaginary²), 129 bins × 4 frames
       for (var b = 0; b < bins; b++) {
         final re = b * fft, im = (b + bins) * fft;
         for (var f = 0; f < frames; f++) {
@@ -136,9 +129,8 @@ class SileroVad {
         (cur, length) = layer.run(cur, length);
       }
       for (var k = 0; k < _hidden; k++) {
-        x[k] = cur[k * length]; // (its first step)
+        x[k] = cur[k * length];
       }
-      // LSTM: input, forget, cell and output gates
       for (var g = 0; g < 4 * _hidden; g++) {
         var s = _bih[g] + _bhh[g];
         final row = g * _hidden;
@@ -162,9 +154,8 @@ class SileroVad {
     return out;
   }
 
-  /// Speech in [pcm] (16 kHz mono, 16-bit), 10 ms at a time: 1 where someone speaks. Silero's
-  /// own way from chances to speech: it starts at 0.5, ends below 0.35 after 100 ms, a bit
-  /// under a quarter of a second doesn't count, and each part is widened by 30 ms.
+  /// Silero's own rules: speech starts at 0.5, ends below 0.35 after 100 ms, under ~0.25 s doesn't
+  /// count, parts widened by 30 ms.
   Uint8List detectSpeech(Int16List pcm) {
     final f = Float32List(pcm.length);
     for (var i = 0; i < pcm.length; i++) {
@@ -190,8 +181,6 @@ class SileroVad {
   }
 }
 
-/// Per 10 ms of [seconds] of sound, 1 where someone speaks, from Silero's chances ([step]
-/// seconds each): Silero's get_speech_timestamps rules.
 Uint8List speechFrom(Float32List probs, double seconds, double step, {double threshold = .5}) {
   final out = Uint8List((seconds * 100).ceil());
   final low = threshold - .15;

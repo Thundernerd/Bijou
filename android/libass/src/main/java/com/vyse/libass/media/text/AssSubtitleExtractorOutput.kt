@@ -7,9 +7,6 @@ import androidx.media3.extractor.TrackOutput
 import com.vyse.libass.media.AssHandler
 import com.vyse.libass.media.extractor.AssMatroskaExtractor
 
-/**
- * This class is only used by the overlay renderer. It's needed to get the start time of the subtitles.
- */
 @UnstableApi
 class AssSubtitleExtractorOutput(
   private val delegate: ExtractorOutput,
@@ -17,8 +14,7 @@ class AssSubtitleExtractorOutput(
   private val extractor: AssMatroskaExtractor
 ) : ExtractorOutput by delegate {
   override fun track(id: Int, type: Int): TrackOutput = if (type == C.TRACK_TYPE_TEXT) {
-    // We can't know at this time if the subtitle track is ASS or other format, so we wrap
-    // every subtitle track
+    // The codec isn't known yet, so every text track is wrapped.
     AssTrackOutput(delegate.track(id, type), assHandler, extractor)
   } else {
     delegate.track(id, type)

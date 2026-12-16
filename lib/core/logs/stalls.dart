@@ -1,8 +1,4 @@
-// Freezes, written down (the user, 2026-12-11: "for some reason the app freezes now"). On a
-// computer, each time the app's own thread is held up for a second or more (the window stops
-// answering and nothing on screen moves), a line goes to %TEMP%\vyse_stalls.log saying when and
-// for how long, so a freeze someone saw can be matched to what the app was doing then. The file
-// keeps its last 300 lines. A computer that slept shows as one long hold-up.
+// A computer that slept shows up as one long stall.
 
 import 'dart:async';
 import 'dart:io';
@@ -15,7 +11,6 @@ abstract final class StallLog {
   static int _last = 0;
   static File? _file;
 
-  /// Where the log is.
   static String get path => '${Directory.systemTemp.path}${Platform.pathSeparator}vyse_stalls.log';
 
   static void start() {

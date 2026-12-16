@@ -6,8 +6,6 @@ import '../../data/account/account.dart';
 import '../../widgets/common.dart';
 import 'account_sheet.dart' show AccountField, AccountSubmit;
 
-/// The first start of a build without an account server of its own: asks for one, or goes on
-/// without accounts. Then [then].
 class ServerSetupPage extends StatelessWidget {
   const ServerSetupPage({super.key, required this.then});
   final Widget Function() then;
@@ -50,7 +48,6 @@ class ServerSetupPage extends StatelessWidget {
   );
 }
 
-/// Settings > Account > Server: change the account server, or stop using one.
 Future<void> showServerSheet(BuildContext context) {
   Widget body(BuildContext context) => ServerForm(
     title: 'Account server',
@@ -95,14 +92,12 @@ Future<void> showServerSheet(BuildContext context) {
   );
 }
 
-/// An address field that checks the server before it is used: [done] once this device uses it.
 class ServerForm extends StatefulWidget {
   const ServerForm({super.key, required this.title, required this.blurb, required this.done, this.skipLabel, this.onSkip, this.closable = false});
   final String title;
   final String blurb;
   final VoidCallback done;
 
-  /// The second way out (no server), under the button; none without a label.
   final String? skipLabel;
   final Future<void> Function()? onSkip;
   final bool closable;

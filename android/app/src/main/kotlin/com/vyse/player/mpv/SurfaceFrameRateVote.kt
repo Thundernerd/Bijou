@@ -5,27 +5,8 @@ import android.util.Log
 import android.view.Surface
 import com.vyse.player.shared.PlayerDebugLog
 
-/**
- * The seamless frame-rate vote Media3's `VideoFrameReleaseHelper` places on
- * the video Surface, for the mpv backend.
- *
- * `Surface.setFrameRate(fps, FIXED_SOURCE)` tells SurfaceFlinger what cadence
- * the surface will present at. With the platform default of seamless-only
- * switching it is invisible on a display that cannot change mode without a
- * blank, and on one that can (or whose HWC keeps its modes in a single
- * group) it is what moves a 60 Hz panel to 24/25 Hz under ExoPlayer without
- * any app-side mode switch. Deliberate, non-seamless switches stay with
- * [com.vyse.player.shared.FrameRateManager]. mpv-build `6aa1d87` removed the
- * vote from the fork vo; this puts it back where Media3 keeps it, in the
- * player that owns the Surface.
- *
- * Mirrors Media3 semantics: the vote is the presented frame rate times
- * playback speed while rendering is started, cleared (rate 0) when stopped,
- * cleared on the outgoing Surface and re-applied unconditionally on a new
- * one. The presented rate is `container-fps` times the factor
- * [PresentedFrameRate.rateFactor] measures. Callers drive it
- * from one thread.
- */
+// Seamless-only Surface.setFrameRate vote, mirroring Media3's VideoFrameReleaseHelper; mpv-build 6aa1d87 removed it from the fork vo.
+// Non-seamless mode switches stay with FrameRateManager.
 internal class SurfaceFrameRateVote(
   private val setFrameRate: (Surface, Float) -> Unit = ::setSurfaceFrameRate
 ) {
@@ -35,10 +16,8 @@ internal class SurfaceFrameRateVote(
   private var playbackSpeed = 1f
   private var started = false
 
-  /** The rate the current [surface] was last given; 0 means cleared. */
   private var votedFrameRate = 0f
 
-  /** [surface] null: no real video Surface (placeholder, destroyed, disposed). */
   fun onSurfaceChanged(surface: Surface?) {
     if (this.surface === surface) return
     clear()
@@ -47,7 +26,6 @@ internal class SurfaceFrameRateVote(
     update(force = true)
   }
 
-  /** `container-fps`, or 0 while the file's rate is unknown. */
   fun onMediaFrameRate(fps: Float) {
     val next = if (fps.isFinite() && fps > 0f) fps else 0f
     if (mediaFrameRate == next) return
@@ -55,7 +33,6 @@ internal class SurfaceFrameRateVote(
     update(force = false)
   }
 
-  /** [PresentedFrameRate.rateFactor]: the presented rate over `container-fps`. */
   fun onPresentedRateFactor(factor: Float) {
     val next = if (factor.isFinite() && factor > 0f) factor else 1f
     if (rateFactor == next) return
@@ -101,12 +78,8 @@ internal class SurfaceFrameRateVote(
   companion object {
     private const val TAG = "SurfaceFrameRateVote"
 
-    /** Whether the API gate below has been logged; once per process, since
-     * it is a property of the OS, not the session. Without it a log shows no
-     * difference between a vote never placed and one the OS cannot take. */
     @Volatile private var apiGateLogged = false
 
-    /** Media3 `VideoFrameReleaseHelper.Api30.setSurfaceFrameRate`. */
     private fun setSurfaceFrameRate(surface: Surface, frameRate: Float) {
       if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
         if (!apiGateLogged) {
@@ -122,7 +95,6 @@ internal class SurfaceFrameRateVote(
         surface.setFrameRate(frameRate, compatibility)
         PlayerDebugLog.d(TAG) { "Surface.setFrameRate($frameRate, compatibility=$compatibility)" }
       } catch (e: IllegalStateException) {
-        // The Surface was abandoned between the validity check and the call.
         Log.w(TAG, "Surface.setFrameRate($frameRate) failed", e)
       }
     }

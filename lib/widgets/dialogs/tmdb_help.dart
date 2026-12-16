@@ -15,15 +15,10 @@ import '../../dpad/dpad_traversal.dart' show DpadStart;
 import '../../screens/profile/phone_edit_dialog.dart' show showPhoneEditDialog;
 import '../common.dart' show showToast;
 
-/// Where a TMDB key is had, free, once signed in.
 const tmdbKeyPage = 'https://www.themoviedb.org/settings/api';
 
-/// The interface's part of "Couldn't reach TMDB" (data/catalog/tmdb_reach.dart): the toast that
-/// says VyseTV turned Encrypted DNS on, and the box that offers a TMDB key of your own. Called by
-/// the pages that ask TMDB (Home, Search, Discover) as they start; once is enough.
 void installTmdbHelp() => TmdbReach.handler ??= _onTrouble;
 
-/// Until when the toast saying Encrypted DNS went on is up: the box waits for it to go.
 DateTime? _toastUp;
 
 Future<void> _onTrouble(TmdbTrouble trouble) async {
@@ -41,7 +36,6 @@ Future<void> _onTrouble(TmdbTrouble trouble) async {
         },
       );
     case TmdbTrouble.unreachable:
-      // (TMDB is asked with a key of your own already: another one wouldn't get through either)
       if (TmdbKey.own.value && !TmdbKey.stale.value) return;
       await _afterToast();
       final nav = rootNavigatorKey.currentState;
@@ -55,14 +49,11 @@ Future<void> _onTrouble(TmdbTrouble trouble) async {
   }
 }
 
-/// The box comes up once the toast has gone, not over it (both say "TMDB").
 Future<void> _afterToast() async {
   final left = _toastUp?.difference(DateTime.now());
   if (left != null && left > Duration.zero) await Future<void>.delayed(left);
 }
 
-/// A toast with no page of its own to come from: shown from a moment's entry in the app's own
-/// overlay, so it goes over whatever is up (the player too), as a toast from a dialog does.
 void _toast(Widget message, {required IconData icon, VoidCallback? onTap}) {
   final overlay = rootNavigatorKey.currentState?.overlay;
   if (overlay == null) return;
@@ -83,7 +74,6 @@ void _toast(Widget message, {required IconData icon, VoidCallback? onTap}) {
   overlay.insert(probe);
 }
 
-/// Pressed the toast: what VyseTV turned on, and a way to turn it off again.
 Future<void> _showDnsOn(BuildContext context) => showDialog<void>(
   context: context,
   useRootNavigator: true,
@@ -122,13 +112,6 @@ Future<void> _showDnsOn(BuildContext context) => showDialog<void>(
   ),
 );
 
-/// TMDB still doesn't answer (or no longer takes VyseTV's key, [refused]): says so, and takes a
-/// free TMDB key of your own right here (checked with TMDB, then used for everything, as one
-/// added in Settings > Addons > TMDB key). A link to where the key is had; on a TV a QR code of
-/// it, and a way to paste the key on your phone instead (Edit on your phone). True: a key was
-/// saved.
-///
-/// With a remote it starts on the box (a TV: on "Use your phone"); Back or Not now closes it.
 Future<bool> showTmdbKeyHelp(BuildContext context, {bool refused = false}) async {
   final saved = await showDialog<bool>(
     context: context,
@@ -145,7 +128,6 @@ Future<bool> showTmdbKeyHelp(BuildContext context, {bool refused = false}) async
   return saved == true;
 }
 
-/// The box [showTmdbKeyHelp] shows.
 class TmdbKeyHelp extends StatefulWidget {
   const TmdbKeyHelp({super.key, this.refused = false});
   final bool refused;
@@ -162,7 +144,6 @@ class _TmdbKeyHelpState extends State<TmdbKeyHelp> {
   @override
   void initState() {
     super.initState();
-    // a key pasted on your phone (Edit on your phone) closes the box, done
     TmdbKey.own.addListener(_onOwn);
   }
 
@@ -233,7 +214,6 @@ class _TmdbKeyHelpState extends State<TmdbKeyHelp> {
 
     final Widget getOne;
     if (tv) {
-      // a TV: the page as a QR code to open on a phone, and the key pasted there too
       getOne = Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Container(
           width: 128,
@@ -279,7 +259,6 @@ class _TmdbKeyHelpState extends State<TmdbKeyHelp> {
     return AlertDialog(
       backgroundColor: VyseColors.surface,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      // phones: narrow margins, and it scrolls when the screen is short (a keyboard up, landscape)
       insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
       scrollable: true,
       title: Row(children: [

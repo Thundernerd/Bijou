@@ -83,7 +83,6 @@ class DangerTab extends StatelessWidget {
   );
 }
 
-/// Asks for the password before the account is deleted for good.
 class _DeleteAccountDialog extends StatefulWidget {
   const _DeleteAccountDialog();
 

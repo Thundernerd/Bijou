@@ -8,10 +8,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Tests for the speculative render-ahead state machine. The render function is
- * scripted: each call records (timeMs, slot) and returns the next queued frame.
- */
 class SpecRenderEngineTest {
 
   private class RenderCall(val timeMs: Long, val slot: Int)
@@ -36,7 +32,6 @@ class SpecRenderEngineTest {
       glTakenSlot = { glTaken }
     )
 
-    /** Primes the cadence estimator with [n] steady requests; returns last pts. */
     fun prime(n: Int = 5, startUs: Long = 0L, deltaUs: Long = 42_000L): Long {
       var pts = startUs
       repeat(n) {
@@ -114,7 +109,7 @@ class SpecRenderEngineTest {
   fun `seek misses and renders on demand into the spec slot`() {
     val h = Harness()
     val last = h.prime()
-    val specSlot = h.calls.last().slot // where the speculative content went
+    val specSlot = h.calls.last().slot
 
     val before = h.calls.size
     h.script.add(changed())
@@ -131,10 +126,7 @@ class SpecRenderEngineTest {
 
   @Test
   fun `miss with changed 0 posts the spec slot not stale screen content`() {
-    // The trap: spec rendered NEW content (never posted); a mismatched request
-    // then returns changed == 0 (identical to libass's LAST render = the spec
-    // content). Posting "last posted" content would be stale — the engine must
-    // post the slot libass last wrote.
+    // Spec content was never posted; a changed == 0 miss must post the slot libass last wrote, not the last posted one.
     val h = Harness()
     val last = h.prime()
     val specSlot = h.calls.last().slot
@@ -268,14 +260,12 @@ class SpecRenderEngineTest {
 
   @Test
   fun `static dialogue hit reposts the same slot without new content`() {
-    // Spec render returns changed == 0 (nothing moves): a hit must repost the
-    // last-rendered slot so GL skips the upload entirely.
+    // changed == 0 spec render: a hit reposts the last-rendered slot so GL skips the upload.
     val h = Harness()
     h.script.add(changed())
     h.engine.service(0, pinned = true)
     var pts = 0L
     repeat(4) {
-      // build cadence; renders return changed for simplicity
       pts += DELTA
       h.engine.service(pts, pinned = true)
     }
@@ -340,7 +330,7 @@ class SpecRenderEngineTest {
   fun `prefetch renders the requested future pts and reports its slot`() {
     val h = Harness()
     h.script.add(changed())
-    h.engine.service(0, pinned = true) // some content on screen
+    h.engine.service(0, pinned = true)
 
     h.script.add(changed())
     val write = h.engine.prefetch(5_000_000)
@@ -372,9 +362,7 @@ class SpecRenderEngineTest {
 
   @Test
   fun `render after prefetch with changed 0 posts the prefetched slot`() {
-    // changed==0 after a prefetch means "identical to libass's last render" =
-    // the prefetched content — correct exactly when playback reached the
-    // prefetched event. The engine must post that slot, not older content.
+    // changed == 0 after a prefetch means "identical to the prefetched content"; post that slot.
     val h = Harness()
     h.script.add(changed())
     h.engine.service(0, pinned = true)

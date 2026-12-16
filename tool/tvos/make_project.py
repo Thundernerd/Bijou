@@ -31,7 +31,6 @@ DEPLOYMENT = '17.0'
 # The mpv package, pinned as in ios/Runner.xcodeproj (read from there, so the two never part).
 IOS_PROJECT = REPO / 'ios' / 'Runner.xcodeproj' / 'project.pbxproj'
 
-# Swift of the app's own folder (paths from tvos/Runner)
 RUNNER_SOURCES = [
     'AppDelegate.swift',
     'AppleTvPlugin.swift',
@@ -42,7 +41,6 @@ RUNNER_SOURCES = [
     'Plugins/shared_preferences_foundation/SharedPreferencesPlugin.swift',
     'Plugins/shared_preferences_foundation/messages.g.swift',
 ]
-# Swift shared with the iPhone app (paths from the repository's root)
 SHARED_SOURCES = [
     'ios/Runner/MpvPlayer/MpvAudioPlayerCore.swift',
     'ios/Runner/MpvPlayer/MpvAudioPlayerPlugin.swift',
@@ -55,7 +53,6 @@ SHARED_SOURCES = [
 ]
 RESOURCES = ['Assets.xcassets', 'Base.lproj/LaunchScreen.storyboard', 'Base.lproj/Main.storyboard']
 
-# The C the app's Swift calls (the engines' entry points).
 BRIDGING_HEADER = 'Runner/Runner-Bridging-Header.h'
 
 
@@ -111,13 +108,12 @@ def build_settings(settings, indent):
 
 def main():
     url, revision = mpv_package()
-    objects = {}  # section -> [(id, text)]
+    objects = {}
 
     def add(section, ident, text):
         objects.setdefault(section, []).append((ident, text))
 
-    # ── files ──
-    groups = {}  # group path -> list of child ids
+    groups = {}
 
     def file_ref(key, name, path, tree):
         ident = oid('file', key)
@@ -176,7 +172,6 @@ def main():
     products = group('Products', 'Products', [(app, 'Runner.app')])
     frameworks_children = []
 
-    # ── build files and phases ──
     def build_files(items, phase):
         out = []
         for ref, name in items:
@@ -199,10 +194,8 @@ def main():
     mpvkit = oid('product', 'MPVKit')
     mpvkit_build = oid('build', 'Frameworks', 'MPVKit')
     add('PBXBuildFile', mpvkit_build, f'{mpvkit_build} /* MPVKit in Frameworks */ = {{isa = PBXBuildFile; productRef = {mpvkit} /* MPVKit */; }};')
-    # The engines: the Usenet engine and the torrent engine in ONE Go static library linked into
-    # the app (packages/vyse_usenet/apple; the tvos job unpacks
-    # binaries/vyse-usenet-tvos-arm64.xcframework.zip into tvos/Frameworks). Never a second Go
-    # library beside it: two Go runtimes in one program crashed the 1.0.4 app at launch.
+    # One Go static library holds both engines: two Go runtimes in one program crashed the app at
+    # launch.
     usenet_ref = oid('file', 'Frameworks/VyseUsenet-tvos.xcframework')
     add('PBXFileReference', usenet_ref,
         f'{usenet_ref} /* VyseUsenet-tvos.xcframework */ = {{isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; '
@@ -229,7 +222,6 @@ def main():
     thin_binary = script('Thin Binary', '/bin/bash "$SOURCE_ROOT/scripts/xcode_appletv.sh" sync_version\n',
                          inputs=('${TARGET_BUILD_DIR}/${INFOPLIST_PATH}',))
 
-    # ── configurations ──
     common = {
         'ALWAYS_SEARCH_USER_PATHS': 'NO',
         'CLANG_ENABLE_MODULES': 'YES',
@@ -355,7 +347,6 @@ def main():
         write(root / 'xcshareddata' / 'IDEWorkspaceChecks.plist', CHECKS)
         write(root / 'xcshareddata' / 'swiftpm' / 'Package.resolved', RESOLVED.format(url=url, revision=revision))
     write(proj / 'xcshareddata' / 'xcschemes' / 'Runner.xcscheme', SCHEME.format(runner=runner))
-    # every file the project names is there
     for rel in RUNNER_SOURCES + RESOURCES + ['Info.plist']:
         assert (TVOS / 'Runner' / rel).exists(), rel
     assert (TVOS / BRIDGING_HEADER).exists(), BRIDGING_HEADER

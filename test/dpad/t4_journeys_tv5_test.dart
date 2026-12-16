@@ -1,6 +1,3 @@
-// The fifth round of feedback from testers' TVs (2026-11-18), item by item. docs/dpad/PLAN.md
-// note 90 has the round; the ring round a text link is in t1_ring_room_test.dart and the
-// number that dropped back by itself in test/account_sync_test.dart.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -30,14 +27,11 @@ void main() {
   });
   final tv = OnScreens([Screens.tv]);
 
-  // "The arrow down is for like picture and picture right? The black square plays the film but
-  // a portion of the bottom is cutoff, is that needed or was just for android mobile?" It was
-  // the small window, which is for a pointer; nothing floats over a TV's pages.
   testWidgets('a TV: the player has no Minimize, and M does nothing', (t) async {
     expect(playersCanMinimize, isFalse);
     await Bed.openPlayer(t);
     await Bed.dpadMode(t);
-    await Bed.ok(t); // the controls come up
+    await Bed.ok(t);
     await Bed.settle(t, rounds: 2);
     expect(find.byWidgetPredicate((w) => w is Tooltip && (w.message ?? '').startsWith('Minimize')), findsNothing);
     expect(find.byIcon(Icons.keyboard_arrow_down_rounded), findsNothing);

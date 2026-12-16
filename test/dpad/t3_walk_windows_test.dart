@@ -1,4 +1,3 @@
-// T3 on Windows sizes: every phase 3 page walked with arrows only (see bed/walker.dart).
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

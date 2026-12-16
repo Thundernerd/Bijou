@@ -37,7 +37,6 @@ def git(*args):
 
 
 def previous_tag(tag):
-    """The release tag before [tag] on its history, or None for the first release."""
     try:
         return git('describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*', f'{tag}^').strip() or None
     except subprocess.CalledProcessError:
@@ -47,7 +46,7 @@ def previous_tag(tag):
 def changes(since, tag):
     """(title as written, pull request number or None) for each change on mine's own line."""
     span = f'{since}..{tag}' if since else tag
-    out = git('log', '--first-parent', '--reverse', '--format=%s%x1f%b%x1e', span)  # oldest first
+    out = git('log', '--first-parent', '--reverse', '--format=%s%x1f%b%x1e', span)
     for record in out.split('\x1e'):
         record = record.strip('\n')
         if not record:

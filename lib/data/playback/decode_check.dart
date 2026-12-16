@@ -4,27 +4,15 @@ import '../../core/platform/device_channel.dart';
 import '../app_settings.dart';
 import 'stream_proxy.dart';
 
-/// Whether this device's video decoders can play a stream's qualities, asked of Android (its
-/// MediaCodec decoders, as Media3 judges them) before one is played.
-///
-/// A 4K quality is where TVs differ: many decode 4K HEVC but not 4K H.264 at level 5.1, or AV1
-/// not at all. Media3 handed such a quality used to try it anyway, and its failure went on to
-/// mpv, which uses the same decoders.
-///
-/// Only qualities bigger than 1080p whose master playlist names their codec and size are asked
-/// about. One no decoder here takes at that size is left out; one whose size a decoder takes but
-/// whose profile and level none lists is kept and marked (TVs under-report those, and Media3 tries
-/// it anyway). Never all of them: when every one would go, the list stays as it was. Anywhere but
-/// Android, or when the device can't be asked, nothing changes.
+/// Drops stream qualities above 1080p no decoder here can play (Android only), never all of them.
+/// Ones whose size a decoder takes but whose profile/level none lists are kept and marked: TVs under-report those.
 abstract final class DecodeCheck {
   static bool? _hardwareAv1;
   static Future<bool?>? _hardwareAv1Flight;
   static bool? debugHardwareAv1;
 
-  /// Cached hardware AV1 decode capability on Android (`null` when not yet checked or non-Android).
   static bool? get cachedHardwareAv1 => debugHardwareAv1 ?? _hardwareAv1;
 
-  /// Probes whether this Android device has a hardware-accelerated `video/av01` decoder.
   static Future<bool?> hardwareAv1() async {
     if (debugHardwareAv1 != null) return debugHardwareAv1;
     if (_hardwareAv1 != null) return _hardwareAv1;
@@ -42,7 +30,6 @@ abstract final class DecodeCheck {
 
   static bool _isAv1(StreamVariant v) => (v.codecs ?? '').toLowerCase().contains('av01');
 
-  /// [all] with the qualities this device can't decode left out, and the doubtful ones marked.
   static Future<List<StreamVariant>> playable(List<StreamVariant> all) async {
     if (!Platform.isAndroid && debugAnswers == null) return all;
     final hwAv1 = await hardwareAv1();
@@ -82,7 +69,6 @@ abstract final class DecodeCheck {
     return kept.isEmpty ? list : kept;
   }
 
-  /// Stands in for the device in tests: an answer ("yes", "level", "no", "unknown") per quality.
   static List<String> Function(List<StreamVariant> asked)? debugAnswers;
 
   static bool _worthAsking(StreamVariant v) =>

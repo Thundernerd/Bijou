@@ -1,9 +1,3 @@
-// Hears stretches of a video's sound for subtitle sync by ear (sound_sync.dart). mpv's listener
-// core, an audio-only player of its own that plays nothing out loud, decodes each stretch to a
-// file (16 kHz mono, far faster than real time: it doesn't wait for the clock), starting and
-// stopping exactly where asked; the voice detector then marks where people speak: Silero
-// (silero_vad.dart), or WebRTC's (voice_activity.dart) if Silero's model can't be read.
-
 import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
@@ -17,19 +11,15 @@ import 'silero_vad.dart';
 import 'sound_sync.dart';
 import 'voice_activity.dart';
 
-/// Silero's model, read from the app once (null: not to be had, WebRTC's detector instead).
 Future<Uint8List?>? _silero;
 Future<Uint8List?> sileroModel() => debugSileroModel?.call() ?? (_silero ??= rootBundle
     .load('assets/models/silero/ggml-silero-v6.2.0.bin')
     .then<Uint8List?>((b) => b.buffer.asUint8List(b.offsetInBytes, b.lengthInBytes))
     .catchError((Object _) => null));
 
-/// Tests whose made-up voices only WebRTC's detector takes for speech: `() async => null`.
 @visibleForTesting
 Future<Uint8List?> Function()? debugSileroModel;
 
-/// Where people speak in [pcm] (16 kHz mono, 16-bit), 10 ms at a time: by Silero when its
-/// model [silero] is given and reads, otherwise by WebRTC's detector.
 Uint8List speechIn(Int16List pcm, Uint8List? silero) {
   if (silero != null) {
     try {
@@ -39,17 +29,13 @@ Uint8List speechIn(Int16List pcm, Uint8List? silero) {
   return detectSpeech(pcm);
 }
 
-/// One for each player, which [stop]s it when its video or subtitles change and when it closes.
 class SoundListener {
   pz.Player? _core;
   Future<void> _queue = Future.value();
   int _run = 0;
-  Completer<void>? _stopped; // completed by [stop], for the stretch being decoded
+  Completer<void>? _stopped;
 
-  /// Lets go of anything being heard or waiting to be (another video, the player closed, or
-  /// nothing more to hear): the stretch being decoded is dropped at once, so it never holds up
-  /// the next video's, and the core goes (a new one is made when next needed; one left idle
-  /// would keep an iPhone's sound session on after the film).
+  /// The core goes too: one left idle would keep an iPhone's sound session on after the film.
   void stop() {
     _run++;
     _queue = Future.value();
@@ -60,9 +46,6 @@ class SoundListener {
     if (core != null) unawaited(core.dispose().catchError((Object _) {}));
   }
 
-  /// The speech in [length] seconds of [url] (opened with [headers]) from [at] seconds; null
-  /// when the sound could not be had (the host refused, no sound track, too slow) or [stop]
-  /// came first. One stretch at a time.
   Future<Heard?> hear(String url, Map<String, String> headers, double at, {double length = 45}) {
     final run = _run;
     final done = Completer<Heard?>();

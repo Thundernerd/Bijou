@@ -1,6 +1,3 @@
-// The pages that came with WizardOfXerox's fork, opened the way a person gets to them, for
-// the look tests (look_fork_pages_*_test.dart) and the TV walk (t4_journeys_fork_pages_test).
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/screens/profile/profile_page.dart';
@@ -8,22 +5,18 @@ import 'package:vyse_tv/screens/profile/profile_page.dart';
 import '../harness.dart';
 import 'phase8_pages.dart' show movedTabs, openProfile, openSettings;
 
-/// Presses what [finder] finds, as a pointer does, and lets the page answer.
 Future<void> tapOn(WidgetTester t, Finder finder) async {
   await t.tap(finder.first);
   await Bed.settle(t);
 }
 
-/// Every page and sheet, by name, for pictures.
 final Map<String, Future<void> Function(WidgetTester t)> forkLooks = {
   'settings_lan': (t) => openSettingsTab(t, 'LAN Sync'),
   'settings_backup': (t) => openSettingsTab(t, 'Backup & Restore'),
 };
 
-/// Settings on [tab], as a pointer opens it (on a phone the tabs are a row that slides).
 Future<void> openSettingsTab(WidgetTester t, String tab) async {
   if (OnScreens.current.size.width >= 640) return openSettings(t, tab);
-  // (an old tab's name: its new tab, and the part in it, since 2026-12-11)
   final (to, part) = movedTabs[tab] ?? (tab, null);
   await openProfile(t);
   final row = find.descendant(of: find.byType(ProfilePage), matching: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.right)).first;

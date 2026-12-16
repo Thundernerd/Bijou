@@ -8,8 +8,6 @@
 #include <time.h>
 #include <zlib.h>
 
-/* ── a growing string ── */
-
 void sb_init(sbuf *b) { memset(b, 0, sizeof *b); }
 
 void sb_free(sbuf *b) {
@@ -81,9 +79,7 @@ char *sb_take(sbuf *b) {
   return s;
 }
 
-/* ── JSON out ── */
-
-/* The length of the valid UTF-8 sequence at [s] (at most [n] bytes), or 0 when it isn't one. */
+/* 0 when [s] doesn't start a valid UTF-8 sequence. */
 static size_t utf8_len(const unsigned char *s, size_t n) {
   unsigned c = s[0];
   size_t need;
@@ -153,7 +149,6 @@ void sb_json_num(sbuf *b, double v) {
     sb_printf(b, "%lld", (long long)v);
   } else {
     sb_printf(b, "%.6f", v);
-    /* (trailing zeros and a bare point off: 61.200000 → 61.2) */
     while (b->len && b->s[b->len - 1] == '0') b->s[--b->len] = 0;
     if (b->len && b->s[b->len - 1] == '.') b->s[--b->len] = 0;
   }
@@ -172,8 +167,6 @@ char *json_error(const char *fmt, ...) {
   sb_putc(&b, '}');
   return sb_take(&b);
 }
-
-/* ── JSON in ── */
 
 typedef struct {
   const char *p;
@@ -423,8 +416,6 @@ int jv_bool(const jv *obj, const char *key, int fallback) {
   return fallback;
 }
 
-/* ── base64 ── */
-
 void sb_base64(sbuf *b, const uint8_t *d, size_t n) {
   static const char t[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
   char q[4];
@@ -453,8 +444,6 @@ void sb_base64(sbuf *b, const uint8_t *d, size_t n) {
   }
 }
 
-/* ── PNG ── */
-
 static void be32(uint8_t *p, uint32_t v) {
   p[0] = (uint8_t)(v >> 24);
   p[1] = (uint8_t)(v >> 16);
@@ -462,7 +451,6 @@ static void be32(uint8_t *p, uint32_t v) {
   p[3] = (uint8_t)v;
 }
 
-/* A chunk's CRC: over its type and its data. */
 static void chunk_crc(uint8_t *chunk, size_t data_len) {
   uLong c = crc32(0L, Z_NULL, 0);
   c = crc32(c, chunk + 4, (uInt)(4 + data_len));
@@ -474,8 +462,7 @@ uint8_t *png_rgba(const uint8_t *rgba, int w, int h, int stride, size_t *out_len
   size_t row = (size_t)w * 4 + 1;
   size_t raw_len = row * (size_t)h;
   if (raw_len > 256u * 1024 * 1024) return NULL;
-  /* the rows as PNG wants them: each after a filter byte (0, none). A subtitle picture is mostly
-   * clear, and deflate makes a few tens of KB of what would be megabytes. */
+  /* each row is preceded by a filter byte (0: none) */
   uint8_t *raw = malloc(raw_len);
   if (!raw) return NULL;
   for (int y = 0; y < h; y++) {
@@ -499,7 +486,6 @@ uint8_t *png_rgba(const uint8_t *rgba, int w, int h, int stride, size_t *out_len
   uint8_t *p = png;
   memcpy(p, sig, 8);
   p += 8;
-  /* IHDR */
   be32(p, 13);
   memcpy(p + 4, "IHDR", 4);
   be32(p + 8, (uint32_t)w);
@@ -509,12 +495,11 @@ uint8_t *png_rgba(const uint8_t *rgba, int w, int h, int stride, size_t *out_len
   p[18] = p[19] = p[20] = 0;
   chunk_crc(p, 13);
   p += 25;
-  /* IDAT: the deflated rows, already in place */
+  /* IDAT: already compressed in place */
   be32(p, (uint32_t)zlen);
   memcpy(p + 4, "IDAT", 4);
   chunk_crc(p, zlen);
   p += 12 + zlen;
-  /* IEND */
   be32(p, 0);
   memcpy(p + 4, "IEND", 4);
   chunk_crc(p, 0);
@@ -523,8 +508,6 @@ uint8_t *png_rgba(const uint8_t *rgba, int w, int h, int stride, size_t *out_len
   uint8_t *smaller = realloc(png, *out_len);
   return smaller ? smaller : png;
 }
-
-/* ── the log ── */
 
 #define LOG_LINES 400
 #define LOG_LEN 320
@@ -547,7 +530,6 @@ void vlogv(const char *fmt, va_list ap) {
   int n = snprintf(line, sizeof line, "%02d:%02d:%02d ", tm.tm_hour, tm.tm_min, tm.tm_sec);
   if (n < 0) n = 0;
   vsnprintf(line + n, sizeof line - (size_t)n, fmt, ap);
-  /* (one line each: FFmpeg's end with a newline of their own) */
   size_t l = strlen(line);
   while (l && (line[l - 1] == '\n' || line[l - 1] == '\r')) line[--l] = 0;
   if (!l) return;
@@ -556,7 +538,6 @@ void vlogv(const char *fmt, va_list ap) {
   log_head = (log_head + 1) % LOG_LINES;
   if (log_count < LOG_LINES) log_count++;
   pthread_mutex_unlock(&log_lock);
-  /* (the tests' builds, and any run with VTC_LOG_STDERR set: every line to stderr as well) */
   static int echo = -1;
   if (echo < 0) {
 #ifdef VTC_LOG_STDERR

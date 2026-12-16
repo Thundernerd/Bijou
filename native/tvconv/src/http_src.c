@@ -17,27 +17,27 @@
 #include "util.h"
 
 #define BUF_SIZE (256 * 1024)
-#define READ_THROUGH (1024 * 1024) /* a jump forward shorter than this is read, not asked for */
+#define READ_THROUGH (1024 * 1024) /* a jump forward shorter than this is read, not requested */
 #define TRIES 4
 
 struct http_src {
   char host[256];
   char port[8];
-  char *path; /* path and query, as sent */
+  char *path;
   char *headers;
   int timeout_ms;
   const volatile int *stop;
 
-  int fd;             /* the open connection, or -1 */
-  int chunked;        /* its body comes in chunks */
-  int64_t chunk_left; /* bytes left of the chunk being read (chunked bodies) */
-  int64_t body_left;  /* bytes left of the body (-1: until the connection ends) */
-  int64_t skip;       /* bytes to read and drop before the position (a short jump forward) */
+  int fd;             /* -1: none */
+  int chunked;
+  int64_t chunk_left;
+  int64_t body_left;  /* -1: until the connection ends */
+  int64_t skip;       /* bytes to drop before the position (a short jump forward) */
 
-  int64_t pos;  /* where the next read takes from */
-  int64_t size; /* the film's size (-1: not known) */
-  int64_t got;  /* bytes from the network, all told */
-  int ranges;   /* the server answers Range */
+  int64_t pos;
+  int64_t size; /* -1: unknown */
+  int64_t got;
+  int ranges;
 
   uint8_t *buf;
   int buf_pos, buf_len;
@@ -108,8 +108,7 @@ void http_src_free(http_src *s) {
   free(s);
 }
 
-/* Waits until [fd] can be read (or written), a second at a time so a stop is heard. 1 ready,
- * 0 timed out, -1 an error, -2 stopped. */
+/* Polls a second at a time so a stop is noticed. 1 ready, 0 timed out, -1 error, -2 stopped. */
 static int wait_fd(http_src *s, int fd, int write, int ms) {
   int64_t until = now_ms() + ms;
   for (;;) {
@@ -180,8 +179,7 @@ static int send_all(http_src *s, int fd, const char *data, size_t len) {
   return 0;
 }
 
-/* Raw bytes off the socket into [out]: the count, 0 when the connection ended, -1 an error or
- * a stall longer than the timeout, -2 stopped. */
+/* 0: connection ended, -1: error or stall past the timeout, -2: stopped. */
 static int recv_some(http_src *s, uint8_t *out, int len) {
   for (;;) {
     int w = wait_fd(s, s->fd, 0, s->timeout_ms);
@@ -202,8 +200,6 @@ static int recv_some(http_src *s, uint8_t *out, int len) {
   }
 }
 
-/* Fills the buffer (when empty) with raw bytes. 1 bytes there, 0 the connection ended, <0 as
- * recv_some. */
 static int fill(http_src *s) {
   if (s->buf_pos < s->buf_len) return 1;
   int n = recv_some(s, s->buf, BUF_SIZE);
@@ -213,7 +209,6 @@ static int fill(http_src *s) {
   return 1;
 }
 
-/* One line of the response's head or of a chunked body, without its CRLF. */
 static int read_line(http_src *s, char *line, size_t cap) {
   size_t n = 0;
   for (;;) {
@@ -227,8 +222,7 @@ static int read_line(http_src *s, char *line, size_t cap) {
   return 0;
 }
 
-/* Sends a request for the film from [pos] on and reads the response's head. 0, -1 (an error,
- * worth trying again), -3 (an answer trying again won't change), -2 stopped. */
+/* -1: retryable error, -3: permanent error, -2: stopped. */
 static int request(http_src *s, int64_t pos) {
   drop_connection(s);
   s->fd = connect_to(s);
@@ -280,7 +274,6 @@ static int request(http_src *s, int64_t pos) {
     else if (!strcasecmp(line, "Content-Type")) snprintf(s->type, sizeof s->type, "%s", v);
   }
   if (status == 416) {
-    /* asked past the end: the end */
     if (range_total >= 0) s->size = range_total;
     s->body_left = 0;
     s->pos = pos;
@@ -301,7 +294,7 @@ static int request(http_src *s, int64_t pos) {
     s->body_left = length;
     s->pos = pos;
     if (pos > 0) {
-      /* (the server ignores Range: read up to the position, if it isn't far) */
+      /* the server ignores Range: read up to the position, if it isn't far */
       s->ranges = 0;
       if (pos > 64LL * 1024 * 1024) {
         set_error(s, "the server can't start part way (no Range)");
@@ -326,7 +319,6 @@ int http_src_open(http_src *s, char *err, size_t errlen) {
   return r == 0 ? 0 : -1;
 }
 
-/* Up to [len] body bytes: the count, 0 at the end of the body, <0 as recv_some. */
 static int body_read(http_src *s, uint8_t *out, int len) {
   if (s->chunked) {
     if (s->chunk_left == 0) {
@@ -367,7 +359,6 @@ int http_src_read(http_src *s, uint8_t *out, int len) {
       if (r == -3) return -1;
       if (r < 0) goto again;
     }
-    /* (a short jump forward: read through it) */
     while (s->skip > 0) {
       uint8_t sink[16384];
       int want = s->skip > (int64_t)sizeof sink ? (int)sizeof sink : (int)s->skip;
@@ -384,7 +375,6 @@ int http_src_read(http_src *s, uint8_t *out, int len) {
       }
       if (n == -2) return -2;
       if (n == 0 && (s->size < 0 || s->pos >= s->size)) return 0;
-      /* (the body ended early, or the connection broke: ask again from here) */
       if (n == 0) set_error(s, "the server ended early at %lld", (long long)s->pos);
     }
   again:

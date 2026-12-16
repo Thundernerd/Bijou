@@ -1,10 +1,3 @@
-// T4 for the third round of TV feedback (2026-11-17): Home's "If you like" title picker opened on
-// OK, but its menu never had the remote's arrows. Focus stayed on the title, Down went on down
-// the page, the page scrolled, and a menu closes when its page scrolls: "it just scrolls back in
-// the home screen". My List's sort menu was the same. Menus that open in place (MenuAnchor) now
-// take focus as they open, on the choice in use; keep the arrows; let the page behind them be;
-// and give focus back to what opened them when they close. Also here: a held OK presses once,
-// on what it went down on. The bed is told it is a TV, as in phase 11.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,7 +10,6 @@ import 'package:vyse_tv/widgets/common.dart';
 
 import 'harness.dart';
 
-/// The words on the focused control (the first text inside it), or '' with focus on nothing.
 String _label() {
   final context = FocusManager.instance.primaryFocus?.context;
   if (context is! Element) return '';
@@ -36,25 +28,20 @@ String _label() {
   return found ?? '';
 }
 
-/// The list that runs down [page].
 ScrollPosition _list(WidgetTester t, Type page) => t
     .state<ScrollableState>(find.descendant(of: find.byType(page), matching: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down)).first)
     .position;
 
-/// The button a menu hangs from (the "If you like" title, My List's sort).
 Finder get _button => find.descendant(of: find.byType(MenuAnchor), matching: find.byType(Pressable)).first;
 
 FocusNode? get _focus => FocusManager.instance.primaryFocus;
 bool _inMenu() => _focus != null && Dpad.menuOf(_focus!) != null;
 bool _menuShown() => find.byType(MenuItemButton).evaluate().isNotEmpty;
 
-/// Whether focus is on the menu's choice in use (the item marked as where it starts).
 bool _onChoiceInUse() => _focus?.context?.findAncestorWidgetOfExactType<DpadStart>()?.start ?? false;
 
-/// The title the "If you like" row is built on (the words on its button).
 String _seed(WidgetTester t) => t.widget<Text>(find.descendant(of: _button, matching: find.byType(Text)).first).data!;
 
-/// Holds [key] for [held], the way a remote sends it (one press, then repeats), and lets go.
 Future<void> _hold(WidgetTester t, LogicalKeyboardKey key, Duration held) async {
   await t.sendKeyDownEvent(key, platform: 'android');
   var gone = Duration.zero;
@@ -69,7 +56,6 @@ Future<void> _hold(WidgetTester t, LogicalKeyboardKey key, Duration held) async 
   await Bed.settle(t, rounds: 3);
 }
 
-/// Home, with focus brought down the page to the "If you like" title the way a remote does.
 Future<void> _toPicker(WidgetTester t) async {
   await Bed.pumpShell(t);
   await Bed.down(t, times: 2);
@@ -114,7 +100,6 @@ void main() {
     }
     expect(seen.toSet().length, greaterThan(8), reason: 'each Down is the next title: $seen');
     expect(_list(t, HomePage).pixels, page, reason: 'the page behind the menu never moved');
-    // the edges: Left, Right, and Up past the first title do not leave the menu
     for (final key in [LogicalKeyboardKey.arrowLeft, LogicalKeyboardKey.arrowRight]) {
       await Bed.press(t, key);
       expect(_inMenu(), isTrue, reason: '$key stays in the menu');
@@ -139,7 +124,6 @@ void main() {
     expect(_seed(t), pick, reason: 'the row is now "If you like $pick"');
     expect(identical(_focus, Bed.nodeOf(t, _button)), isTrue, reason: 'focus is back on the title (the row was rebuilt for the new title: on its new button)');
     expect(_list(t, HomePage).pixels, closeTo(page, 1), reason: 'the page is where it was');
-    // and the menu opens on the new choice
     await Bed.ok(t);
     expect(_inMenu(), isTrue);
     expect(_label(), pick);
@@ -158,7 +142,6 @@ void main() {
     expect(_seed(t), was, reason: 'nothing was chosen');
     expect(identical(_focus, Bed.nodeOf(t, _button)), isTrue, reason: 'focus is back on the title');
     expect(_list(t, HomePage).pixels, closeTo(page, 1));
-    // a second Back is the page's own again (not the menu's)
     expect(find.byType(HomePage), findsOneWidget);
   }, variant: tv);
 

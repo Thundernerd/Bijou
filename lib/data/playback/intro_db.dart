@@ -4,7 +4,6 @@ import 'package:http/http.dart' as http;
 
 import '../app_settings.dart';
 
-/// The kinds of segment TheIntroDB knows.
 enum SegmentKind {
   intro('Skip intro'),
   recap('Skip recap'),
@@ -15,8 +14,6 @@ enum SegmentKind {
   final String action;
 }
 
-/// Whether the player offers to skip this kind of part (Settings > Playback > Skip buttons).
-/// One it doesn't just plays.
 bool skipOffered(SegmentKind kind) => !AppSettings.skipButtonsOff.value.split(',').contains(kind.name);
 
 class Segment {
@@ -30,8 +27,6 @@ class Segment {
   bool covers(Duration t, Duration length) => t >= start && t < (end ?? length);
 }
 
-/// Community-verified intro, recap, credits and preview timestamps from TheIntroDB
-/// (https://theintrodb.org). No key needed. Empty when the title isn't in the database.
 Future<List<Segment>> fetchSegments({required int tmdbId, int? season, int? episode}) async {
   try {
     final uri = Uri.https('api.theintrodb.org', '/v4/media', {

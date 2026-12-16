@@ -10,10 +10,7 @@
 #endif
 #include <locale.h>
 
-// EGL 1.5 names; EGL_KHR_create_context introduced the same values earlier.
-// Declared here so the build does not depend on which EGL headers the distro
-// ships - the runtime check is eglCreateContext refusing the attribute, which
-// the caller already falls back from.
+// Declared here so the build does not depend on the distro's EGL headers.
 #ifndef EGL_CONTEXT_MAJOR_VERSION
 #define EGL_CONTEXT_MAJOR_VERSION EGL_CONTEXT_CLIENT_VERSION
 #endif
@@ -32,40 +29,19 @@
 namespace {
 
 bool EnsureProcessNumericLocale() {
-  // libmpv parses numeric options on worker threads, so a thread-local locale
-  // is insufficient. This process-wide setting intentionally remains in force
-  // for the rest of the process after the first player starts.
+  // Process-wide: libmpv parses numeric options on worker threads.
   static const bool configured = setlocale(LC_NUMERIC, "C") != nullptr;
   return configured;
 }
 
-// Reply userdata for the runner's own `video-params` observation.
-//
-// Every Dart-facing observation takes its userdata from
-// PropertyObservationRegistry, which hands out 1, 2, 3, … one per distinct
-// property name and never resets the counter; the two audio observations below
-// pass 0, which the registry also never hands out. UINT64_MAX is the one value
-// the counter cannot reach without first wrapping — and a wrap would collide
-// with those two just as surely, so the scheme already depends on it not
-// happening.
+// Runner-internal observation userdata, counted down from UINT64_MAX so they
+// never collide with PropertyObservationRegistry's counter (1, 2, 3, …).
 constexpr uint64_t kVideoParamsUserdata = UINT64_MAX;
 
-// Runner-internal observation of the decode path mpv actually took. The
-// "silent software fallback" is the one hwdec failure mode with no visible
-// symptom, so every transition is logged with a timestamp from the native
-// side rather than inferred from an overlay readout.
 constexpr uint64_t kHwdecCurrentUserdata = UINT64_MAX - 1;
 
-// Runner-internal observation of the pause flag, which decides whether the
-// screensaver inhibit is held: a paused player lets the desktop idle again,
-// and mpv emits on change so each event is a real transition. Same userdata
-// scheme as the two above.
 constexpr uint64_t kPauseUserdata = UINT64_MAX - 2;
 
-// Parses the string reply of a `time-pos` read: the whole string must be one
-// finite number. Anything else — an empty reply, "inf"/"nan", trailing text —
-// is "no position" rather than a manufactured one. LC_NUMERIC is the C locale
-// process-wide (EnsureProcessNumericLocale), which is also what mpv printed in.
 bool ParseSeconds(const std::string& value, double* seconds) {
   if (value.empty()) return false;
   char* end = nullptr;
@@ -77,7 +53,6 @@ bool ParseSeconds(const std::string& value, double* seconds) {
 
 }  // namespace
 
-// Flutter on Linux uses EGL (OpenGL ES) for both X11 and Wayland.
 static void* get_opengl_proc_address(void* ctx, const char* name) {
   (void)ctx;
   return reinterpret_cast<void*>(eglGetProcAddress(name));
@@ -124,9 +99,8 @@ NativeRenderTeardownOperations*& TestTeardownOperationsOverride() {
 class NativeRenderTeardownQueue {
  public:
   static NativeRenderTeardownQueue& Instance() {
-    // Native driver/libmpv teardown can block indefinitely. Keep both the
-    // queue and its worker state alive until the OS ends the process so static
-    // destruction never joins the worker or invalidates state it may access.
+    // Leaked on purpose: teardown can block indefinitely, so static destruction
+    // must never join the worker.
     static NativeRenderTeardownQueue* const queue = new NativeRenderTeardownQueue();
     return *queue;
   }
@@ -166,9 +140,7 @@ class NativeRenderTeardownQueue {
       std::vector<NativeRenderTeardownBatch> work = std::move(batches_);
       batches_.clear();
 
-      // EGL activation and mpv shutdown can block in a driver. Keep queue
-      // admission independent so replacement initialization and disposal only
-      // pay the short ownership-transfer critical section.
+      // Unlocked because EGL/mpv teardown can block in a driver.
       lock.unlock();
       std::vector<NativeRenderTeardownBatch> retry;
       for (auto& batch : work) {
@@ -192,11 +164,6 @@ class NativeRenderTeardownQueue {
   std::thread worker_;
 };
 
-// Mesa's software rasterizers, as named in GL_RENDERER. The video plane lands
-// on one when the compositor hands clients no GPU device (Muffin 6.6.3 does
-// exactly that), and that session is the one where handing mpv the Wayland
-// display is not merely futile but fatal — see the MPV_RENDER_PARAM_WL_DISPLAY
-// comment in InitRenderContextForSurface.
 bool IsSoftwareGlRenderer(const char* renderer) {
   if (renderer == nullptr) return false;
   return strstr(renderer, "llvmpipe") != nullptr || strstr(renderer, "softpipe") != nullptr ||
@@ -339,7 +306,7 @@ bool MpvPlayer::Initialize() {
     return false;
   }
   if (mpv_) {
-    return true;  // Already initialized.
+    return true;
   }
 
   if (!EnsureProcessNumericLocale()) {
@@ -347,7 +314,6 @@ bool MpvPlayer::Initialize() {
     return false;
   }
 
-  // Create mpv instance.
   mpv_ = mpv_create();
   if (!mpv_) {
     g_warning("MPV: mpv_create() failed");
@@ -358,35 +324,18 @@ bool MpvPlayer::Initialize() {
   mpv_set_option_string(mpv_, "terminal", "no");
 
   if (!audio_only_) {
-    // Configure mpv for embedded playback.
     mpv_set_option_string(mpv_, "vo", "libmpv");
     mpv_set_option_string(mpv_, "hwdec", "auto");
 
-    // hdr-compute-peak is nested under the same predicate as the tone-map pass -
-    // it runs exactly when the source's declared peak exceeds target-peak - so it
-    // costs nothing while the compositor owns tone mapping and gives
-    // content-adaptive peak detection once we own it.
-    //
-    // `tone-mapping` is deliberately *not* set here: it travels with the output
-    // description and is applied and withdrawn in RunPendingHdrOutput instead.
-    // See applied_tone_mapping_ in mpv_player.h for why it cannot be global.
+    // `tone-mapping` is deliberately not set here; see applied_tone_mapping_.
     mpv_set_option_string(mpv_, "hdr-compute-peak", "auto");
-    // Declared by vo_gpu_next only, so inert for the render API this player
-    // runs. Set anyway so the startup value agrees with what a later
-    // `hdr-enabled` write puts here through SetHDREnabled.
+    // Inert under the render API; set so it agrees with later SetHDREnabled writes.
     mpv_set_option_string(mpv_, "target-colorspace-hint", vyse::mpv_common::TargetColorspaceHint(hdr_enabled_));
   }
 
-  // Default to info-level logging. The vaapi hwdec probe and the "Using
-  // software decoding" fallback are MSGL_INFO messages, and both are the only
-  // evidence a silently software-decoding session leaves behind; at "warn"
-  // neither ever reaches the app log (mpv_request_log_messages takes a single
-  // global level - there is no per-module syntax here), so a hwdec regression
-  // is indistinguishable from a working one. Debug logging raises this
-  // further via setLogLevel.
+  // "info", not "warn": the hwdec probe and software-fallback messages are MSGL_INFO.
   mpv_request_log_messages(mpv_, "info");
 
-  // Initialize mpv.
   int err = mpv_initialize(mpv_);
   if (err < 0) {
     g_warning("MPV: mpv_initialize() failed: %s", mpv_error_string(err));
@@ -395,28 +344,16 @@ bool MpvPlayer::Initialize() {
     return false;
   }
 
-  // Set up event wakeup callback.
   mpv_set_wakeup_callback(mpv_, OnMpvWakeup, callback_context_.get());
   mpv_observe_property(mpv_, 0, "current-ao", MPV_FORMAT_STRING);
   mpv_observe_property(mpv_, 0, "audio-device-list", MPV_FORMAT_NONE);
   if (!audio_only_) {
-    // One node observation stands in for six blocking sub-property reads. The
-    // HDR decision runs on the GTK main thread and one of its callers fires on
-    // every seek, while libmpv's synchronous read hands the request to the core
-    // and waits for the playloop; every other property access here is async for
-    // exactly that reason.
-    //
-    // An audio-only core has no video-params to report, so it is not asked.
+    // Observed rather than read: a synchronous read on the GTK main thread waits
+    // on the playloop.
     source_hdr_metadata_ = SourceHdrMetadata();
     mpv_observe_property(mpv_, kVideoParamsUserdata, "video-params", MPV_FORMAT_NODE);
-    // Which decode path is in use. mpv only emits on change, so each event is
-    // a real transition worth a log line.
     mpv_observe_property(mpv_, kHwdecCurrentUserdata, "hwdec-current", MPV_FORMAT_STRING);
 
-    // Whether playback is paused; drives the screensaver inhibit (see
-    // UpdateScreensaverInhibit). Inside the same !audio_only_ predicate as
-    // the observations above: an audio-only core is background listening, and
-    // keeping the screen awake for it would be a bug, not a saving.
     mpv_observe_property(mpv_, kPauseUserdata, "pause", MPV_FORMAT_FLAG);
   }
 
@@ -448,33 +385,9 @@ bool MpvPlayer::InitRenderContextForSurface(EGLDisplay display, EGLConfig config
     return false;
   }
 
-  // Nothing is shared with Flutter here, so take the highest ES version the
-  // driver will give. EGL_CONTEXT_CLIENT_VERSION=3 asks for exactly 3.0, which
-  // reads as "ES 3" while being the oldest of them; 3.2 brings float render
-  // targets (mpv picks an rgba16f FBO on this path) and ES 3.1 semantics for
-  // the rest.
-  //
-  // It does **not** buy compute shaders. mpv refuses them on any GLES context at
-  // any version, by construction (`video/out/opengl/ra_gl.c:136-139` in v0.40.0):
-  //
-  //   // While we can handle compute shaders on GLES the spec (intentionally)
-  //   // does not support binding textures for writing, which all uses inside
-  //   // mpv would require. So disable it unconditionally anyway.
-  //   if (ra->glsl_es) ra->caps &= ~RA_CAP_COMPUTE;
-  //
-  // So `hdr-compute-peak` is unreachable through the render API here however
-  // new the context is - confirmed on hardware with an ES 3.2 context whose
-  // glDispatchCompute and glBindImageTexture both resolve, where mpv still
-  // logs "Disabling HDR peak computation (compute shaders=0)". The player-side
-  // tone map therefore aims at the peak the source declares rather than one
-  // measured from the frames. Reaching it needs a desktop-GL context on the
-  // plane, which is the same architectural door as libplacebo and belongs with
-  // it rather than in a version bump.
-  //
-  // EGL_CONTEXT_MINOR_VERSION needs EGL 1.5 or EGL_KHR_create_context. Where
-  // neither is present eglCreateContext rejects the attribute outright, so the
-  // legacy CLIENT_VERSION-only request stays as the floor rather than letting
-  // a missing extension fail context creation altogether.
+  // CLIENT_VERSION=3 means exactly 3.0; 3.2 gives float render targets. No ES
+  // version enables compute shaders: mpv disables them on all GLES contexts.
+  // The CLIENT_VERSION-only fallback covers EGL without EGL_KHR_create_context.
   struct EsVersion {
     EGLint major;
     EGLint minor;
@@ -508,8 +421,6 @@ bool MpvPlayer::InitRenderContextForSurface(EGLDisplay display, EGLConfig config
     g_warning("MPV: Failed to create the video-plane EGL context: 0x%x", eglGetError());
     return false;
   }
-  // Report the requested version, not the delivered one - those are different
-  // claims, and the delivered one is logged below once a context is current.
   g_message("MPV video plane: requested OpenGL ES %d.%d", chosen_major, chosen_minor);
 
   auto destroy_candidate_context = [&]() {
@@ -527,12 +438,6 @@ bool MpvPlayer::InitRenderContextForSurface(EGLDisplay display, EGLConfig config
     return false;
   }
 
-  // What the driver actually gave, and whether mpv will find the entry points
-  // its compute path needs. Asking for a version is not the same as getting
-  // it, and mpv's own report of "compute shaders=0" says nothing about which
-  // half is missing. All of these are cheap and all were needed to diagnose
-  // this. The renderer name additionally decides the hwdec display handoff
-  // below.
   const GLubyte* gl_version = glGetString(GL_VERSION);
   const GLubyte* gl_renderer = glGetString(GL_RENDERER);
   const bool software_renderer = IsSoftwareGlRenderer(reinterpret_cast<const char*>(gl_renderer));
@@ -542,16 +447,8 @@ bool MpvPlayer::InitRenderContextForSurface(EGLDisplay display, EGLConfig config
       gl_renderer ? reinterpret_cast<const char*>(gl_renderer) : "(null)",
       eglGetProcAddress("glDispatchCompute") ? "yes" : "no", eglGetProcAddress("glBindImageTexture") ? "yes" : "no");
 
-  // Pre-flight the VAAPI dmabuf interop prerequisites. mpv's GL-side probe
-  // (dmabuf_interop_gl_init) is lazy — first hardware decode attempt — and its
-  // failure never fails mpv_render_context_create, so a driver that lacks the
-  // pieces quietly decodes everything in software. Naming which prerequisite
-  // is missing on this display/context turns that into a diagnosable
-  // one-liner. The three extensions are the ones the probe requires;
-  // EGL_EXT_image_dma_buf_import is the display-level one, GL_OES_EGL_image is
-  // context-level. (The VAAPI *device* init is a different story: given a
-  // Wayland display below, mpv opens it eagerly inside
-  // mpv_render_context_create.)
+  // mpv's dmabuf interop probe is lazy and fails silently into software decoding,
+  // so log missing prerequisites here.
   const char* egl_exts = eglQueryString(display, EGL_EXTENSIONS);
   const GLubyte* gl_exts = glGetString(GL_EXTENSIONS);
   const bool has_dma_buf = egl_exts != nullptr && strstr(egl_exts, "EGL_EXT_image_dma_buf_import") != nullptr;
@@ -566,11 +463,8 @@ bool MpvPlayer::InitRenderContextForSurface(EGLDisplay display, EGLConfig config
         has_dma_buf, has_image_base, has_oes_egl_image);
   }
 
-  // Now that a context is current, the surface's swap interval can be set.
-  // eglSwapBuffers runs on the GTK main thread and must never block: at the
-  // default interval Mesa throttles it on the compositor's frame callback,
-  // which an occluded surface never receives. The plane paces itself with its
-  // own frame callback instead.
+  // At the default interval Mesa blocks eglSwapBuffers on a frame callback an
+  // occluded surface never receives; the plane paces itself instead.
   if (!eglSwapInterval(display, 0)) {
     g_warning("MPV: could not disable EGL swap throttling on the video plane: 0x%x", eglGetError());
   }
@@ -585,20 +479,9 @@ bool MpvPlayer::InitRenderContextForSurface(EGLDisplay display, EGLConfig config
       {MPV_RENDER_PARAM_INVALID, nullptr},
   };
 
-  // The plane only exists on Wayland, and hwdec interop wants the display
-  // handle: without it VAAPI has to find a device by other means and can
-  // quietly end up on software decoding, on the path that exists for
-  // performance.
-  //
-  // Never on a software renderer, though. Zero-copy interop into llvmpipe does
-  // not exist, so the handle buys nothing — and the one session that produces
-  // a software renderer on the plane (a compositor that hands clients no GPU
-  // device; Muffin 6.6.3, issue #1963) is also the one where libva-wayland's
-  // vaInitialize segfaults on that handle, inside mpv_render_context_create,
-  // taking the app down before playback starts. Left without a display handle,
-  // mpv's hwdec=auto probes the DRM render nodes instead, which still works on
-  // such a session (the kernel driver is fine; only the compositor's device
-  // handoff is broken).
+  // Not on a software renderer: there (e.g. Muffin 6.6.3 handing out no GPU
+  // device) libva-wayland's vaInitialize segfaults on the handle. Without it mpv
+  // probes the DRM render nodes instead.
 #ifdef GDK_WINDOWING_WAYLAND
   GdkDisplay* gdk_display = gdk_display_get_default();
   if (GDK_IS_WAYLAND_DISPLAY(gdk_display) && !software_renderer) {
@@ -623,10 +506,8 @@ bool MpvPlayer::InitRenderContextForSurface(EGLDisplay display, EGLConfig config
   surface_depth_bits_ = depth_bits > 0 ? depth_bits : 8;
   mpv_gl_ = candidate_gl;
   mpv_render_context_set_update_callback(mpv_gl_, OnMpvRenderUpdate, callback_context_.get());
-  // Hand the context over unbound: from here on only the plane render thread
-  // makes it current (RenderToSurface), and an EGLContext can be current on at
-  // most one thread. Creation itself had to happen with it current here - mpv
-  // probes GL inside mpv_render_context_create.
+  // Unbind: only the render thread makes it current from here on, and an
+  // EGLContext can be current on at most one thread.
   if (!eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT)) {
     g_warning("MPV: could not unbind the video-plane EGL context after creation: 0x%x", eglGetError());
   }
@@ -635,15 +516,8 @@ bool MpvPlayer::InitRenderContextForSurface(EGLDisplay display, EGLConfig config
 }
 
 bool MpvPlayer::RenderToSurface(EGLSurface surface, int width, int height) {
-  // Runs on the plane render thread. Deliberately not holding native_mutex_
-  // across the render: a 4K HDR tone-map takes tens of milliseconds, and the
-  // mutex has main-thread callers on every seek (ReadSourceHdrMetadata,
-  // UpdateSourceHdrMetadata) - holding it here would rebuild the very stall
-  // this thread exists to remove, behind a lock instead of a thread. The
-  // snapshot below is safe without it because of ordering, not locking: the
-  // plugin drains the render thread (release_video_resources) before
-  // Dispose() hands mpv_gl_ and the EGL context to the teardown queue, so
-  // neither can be freed while a job is running.
+  // native_mutex_ is not held across the render (it would stall the main
+  // thread); safe because the render thread is drained before Dispose().
   mpv_render_context* render_context = nullptr;
   EGLDisplay display = EGL_NO_DISPLAY;
   EGLContext context = EGL_NO_CONTEXT;
@@ -663,24 +537,18 @@ bool MpvPlayer::RenderToSurface(EGLSurface surface, int width, int height) {
     return false;
   }
 
-  // Consume the redraw latch before rendering: OnMpvRenderUpdate drops further
-  // notifications until it is cleared.
+  // OnMpvRenderUpdate drops notifications until this is cleared.
   needs_redraw_.store(false);
 
   mpv_opengl_fbo mpv_fbo{};
-  mpv_fbo.fbo = 0;  // the window surface's default framebuffer
+  mpv_fbo.fbo = 0;
   mpv_fbo.w = width;
   mpv_fbo.h = height;
-  // Ignored by the render API's OpenGL backend, which reads the depth param
-  // instead, but it is what mpv#16818's gpu-next backend will read, so state
-  // it truthfully rather than leave a lie in place for that day.
+  // Ignored by the OpenGL backend (it reads DEPTH) but read by gpu-next (mpv#16818).
   mpv_fbo.internal_format = depth_bits >= 16 ? GL_RGBA16F : depth_bits >= 10 ? GL_RGB10_A2 : GL_RGBA8;
 
-  // The default framebuffer is bottom-up relative to mpv's image orientation,
-  // so this flips.
   int flip_y = 1;
-  // Without this mpv assumes 8 bits and dithers a 10-bit PQ plane down to 8,
-  // which bands precisely in the dark ramp PQ spends most of its code space on.
+  // Without this mpv assumes 8 bits and bands a 10-bit PQ plane.
   int depth = depth_bits;
   mpv_render_param params[] = {
       {MPV_RENDER_PARAM_OPENGL_FBO, &mpv_fbo},
@@ -697,13 +565,9 @@ void MpvPlayer::Dispose() {
     return;
   }
 
-  // Drop the inhibit first: the session also releases it when the
-  // connection closes — a crash cannot leak it — but an orderly disposal
-  // should not leave the desktop awake past the player that asked.
   screensaver_inhibitor_.Release();
 
-  // Stop native producers before revoking access to the player. A callback
-  // already entered on an mpv thread owns a lease and is allowed to finish.
+  // A callback already entered on an mpv thread owns a lease and may finish.
   {
     std::lock_guard<std::mutex> lock(native_mutex_);
     if (mpv_) {
@@ -742,28 +606,14 @@ void MpvPlayer::Dispose() {
 
   RemoveTrackedSources();
 
-  // The plane's context is normally already unbound by the time this runs: the
-  // plane render thread makes it current (RenderToSurface) and the plugin's
-  // teardown posts an unbind there before draining the thread ahead of this
-  // call. This main-thread release covers the two paths that still bind it
-  // here - the VYSE_PLANE_RENDER_MAIN_THREAD inline fallback, and a context
-  // created but never rendered with, where InitRenderContextForSurface's own
-  // unbind failed. An EGLContext can be current to at most one thread, so
-  // handing it to the teardown worker while it is still bound here makes the
-  // worker's eglMakeCurrent fail with EGL_BAD_ACCESS; the pair is then
-  // retained, and by the note below the mpv handle cannot be terminated until
-  // every pair drains. Repeated open/close would carry a whole stale mpv core
-  // across each gap. Only our own context is released: Flutter's must be left
-  // exactly where it is.
+  // Still bound here, the teardown worker's eglMakeCurrent would fail with
+  // EGL_BAD_ACCESS and the mpv core would leak. Never release Flutter's context.
   if (egl_context_ != EGL_NO_CONTEXT && eglGetCurrentContext() == egl_context_) {
     if (!eglMakeCurrent(egl_display_, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT)) {
       g_warning("MPV: Failed to release the video-plane EGL context before teardown: 0x%x", eglGetError());
     }
   }
 
-  // Transfer the render context, the EGL context and the shared mpv handle to
-  // the managed teardown thread. A failed EGL bind leaves the complete pair in
-  // the queue; the handle cannot be terminated until every pair is gone.
   NativeRenderTeardownBatch teardown;
   {
     std::lock_guard<std::mutex> lock(native_mutex_);
@@ -776,7 +626,6 @@ void MpvPlayer::Dispose() {
     mpv_ = nullptr;
     egl_display_ = EGL_NO_DISPLAY;
     egl_context_ = EGL_NO_CONTEXT;
-    // The next player must not decide against this one's colour space.
     source_hdr_metadata_ = SourceHdrMetadata();
   }
   NativeRenderTeardownQueue::Instance().Enqueue(std::move(teardown));
@@ -801,8 +650,6 @@ void MpvPlayer::SetProperty(const std::string& name, const std::string& value) {
 
 void MpvPlayer::SetPropertyAsync(const std::string& name, const std::string& value, StatusCallback callback) {
 #ifdef VYSE_MPV_PLAYER_LIFECYCLE_TEST
-  // Ahead of the handle check: a substituted writer stands in for the core, so
-  // the absence of a real one is not a reason to refuse the write.
   if (test_property_write_) {
     test_property_write_(name, value, std::move(callback));
     return;
@@ -819,12 +666,7 @@ void MpvPlayer::SetPropertyAsync(const std::string& name, const std::string& val
   }
   vyse::mpv_common::SubmitSetPropertyAsync(
       mpv_, pending_requests_, name, value, [this, name, value, cb = std::move(callback)](int error) mutable {
-        // Native-side attribution for the same failure the platform channel
-        // reports: the HDR transaction's property writes never reach the
-        // channel handler, so without this a refused target-* write leaves
-        // only mpv's error string in the log. Values are truncated the same
-        // way the channel error description is, so a token or URL that lands
-        // in a property value stays bounded.
+        // Truncated so a token or URL in a property value stays bounded.
         if (error < 0 && !disposed_) {
           std::string logged = value;
           if (logged.size() > vyse::mpv_common::kSetPropertyErrorDescriptionLimit) {
@@ -843,8 +685,6 @@ void MpvPlayer::SetPropertyAsync(const std::string& name, double value, StatusCa
   }
   vyse::mpv_common::SubmitSetPropertyAsync(
       mpv_, pending_requests_, name, value, [this, name, value, cb = std::move(callback)](int error) mutable {
-        // Same native-side attribution as the string path: these writes come
-        // from the runner itself, so nothing else would name the property.
         if (error < 0 && !disposed_) {
           g_warning("MPV: setProperty '%s'=%g failed: %s", name.c_str(), value, mpv_error_string(error));
         }
@@ -866,8 +706,7 @@ void MpvPlayer::UpdateSourceHdrMetadata(const mpv_node* params) {
     source_hdr_metadata_ = ParseSourceHdrMetadata(params);
   }
 
-  // Outside the lock on purpose: the callback's whole job is to re-run the HDR
-  // decision, which reads the cache straight back through ReadSourceHdrMetadata.
+  // Outside the lock: the callback reads the cache back.
   SourceMetadataCallback callback;
   {
     std::lock_guard<std::mutex> lock(callback_mutex_);
@@ -943,8 +782,6 @@ void MpvPlayer::OnMpvRenderUpdate(void* ctx) {
     return;
   }
 
-  // The redraw must run on the player's owning GLib context, never on mpv's
-  // render/VO thread.
   player->ScheduleRedrawSource();
 }
 
@@ -1068,7 +905,6 @@ void MpvPlayer::RemoveTrackedSources() {
 
 bool MpvPlayer::ProcessEvents() {
 #ifdef VYSE_MPV_PLAYER_LIFECYCLE_TEST
-  // The substituted wait stands in for the core; see SetPropertyAsync.
   const bool has_events = test_event_wait_ || mpv_;
 #else
   const bool has_events = mpv_ != nullptr;
@@ -1089,15 +925,10 @@ bool MpvPlayer::ProcessEvents() {
       running = false;
       break;
     }
-    // The pass already drains to MPV_EVENT_NONE, which is the drain the hold
-    // needs; see ErrorEndFileHold. A hold that reaches its limit is released
-    // there and the rest of the pass is delivered as it comes.
     const bool began_hold = vyse::mpv_common::IsErrorEndFile(event) && held_events_.Begin();
     HandleMpvEvent(event);
     if (!began_hold && held_events_.CountDequeued()) ReleaseHeldEvents();
   }
-  // However the pass ended: nothing held may surface in a later pass, behind
-  // messages mpv produced after it.
   ReleaseHeldEvents();
   return running;
 }
@@ -1133,9 +964,7 @@ void MpvPlayer::MaybeRunAudioRecovery() {
     return;
   }
   if (action.reason == vyse::mpv_common::AudioReloadReason::kGiveUp) {
-    // audio-fallback-to-null means the core will never end the file over a
-    // dead device itself, so the outcome is produced here: stop, and let the
-    // END_FILE handler report it as the AO_INIT_FAILED error Dart handles.
+    // audio-fallback-to-null means the core never ends the file on a dead device.
     LogRecovery("audio output failed after " + std::to_string(action.attempt) + " reloads; ending playback");
     audio_output_failed_ = true;
     Command({"stop"});
@@ -1153,15 +982,6 @@ void MpvPlayer::EnsureAudioRecoveryTimer() {
   ScheduleRecoverySource();
 }
 
-// The screensaver inhibit follows two facts and nothing else: a video file
-// is loaded, and playback is not paused. Both are written only from
-// HandleMpvEvent on the GLib main context, so this needs no lock of its own.
-//
-// The D-Bus round-trip is synchronous — the one blocking call this file
-// otherwise refuses to make. It is not against the core, though, but the
-// session's own screensaver service: local, sub-millisecond in practice,
-// and bounded by the inhibitor's timeout. Nothing waits on the reply, so
-// the cost is the round-trip alone.
 void MpvPlayer::UpdateScreensaverInhibit() {
   if (audio_only_ || !screensaver_file_active_ || screensaver_paused_) {
     screensaver_inhibitor_.Release();
@@ -1180,11 +1000,8 @@ void MpvPlayer::HandleMpvEvent(mpv_event* event) {
     case MPV_EVENT_LOG_MESSAGE: {
       auto* msg = static_cast<mpv_event_log_message*>(event->data);
       if (!msg) break;
-      // No journald mirror here: the record is forwarded to Dart below, where
-      // LogRedactionManager scrubs tokens and server URLs before it reaches
-      // the app log. A g_message() copy would put mpv's unredacted
-      // "Playing: <url>" - token and all - into the system journal, and at the
-      // "info" level this runner requests that is every line mpv emits.
+      // No g_message() mirror: it would put unredacted tokens and URLs into the
+      // journal. Dart redacts before logging.
 
       FlValue* data = fl_value_new_map();
       fl_value_set_string_take(data, "prefix", fl_value_new_string(SanitizeUtf8(msg->prefix).c_str()));
@@ -1199,10 +1016,6 @@ void MpvPlayer::HandleMpvEvent(mpv_event* event) {
       if (!prop || !prop->name) break;
       mpv_node node = vyse::mpv_common::ExtractPropertyNode(prop);
 
-      // This runner's own observation, which nothing on the Dart side asked
-      // for and nothing there is waiting on. mpv delivers one event per
-      // observation, so a Dart-side observer of the same property still gets
-      // its own under its own userdata.
       if (event->reply_userdata == kVideoParamsUserdata) {
         UpdateSourceHdrMetadata(&node);
         break;
@@ -1214,10 +1027,6 @@ void MpvPlayer::HandleMpvEvent(mpv_event* event) {
       }
 
       if (event->reply_userdata == kPauseUserdata) {
-        // MPV_FORMAT_FLAG hands an int* in prop->data per libmpv's ABI. Read
-        // from the event rather than the extracted node so a change with no
-        // payload leaves the previous state standing instead of reading as
-        // a manufactured "not paused".
         if (prop->format == MPV_FORMAT_FLAG && prop->data) {
           screensaver_paused_ = *static_cast<int*>(prop->data) != 0;
           UpdateScreensaverInhibit();
@@ -1227,7 +1036,6 @@ void MpvPlayer::HandleMpvEvent(mpv_event* event) {
 
       const auto notice = vyse::mpv_common::ObserveAudioRecoveryProperty(audio_recovery_, event, prop);
       if (notice.message) LogRecovery(notice.message);
-      // Recovery runs off a GLib timer here, so newly queued work has to arm it.
       if (notice.scheduled_work) EnsureAudioRecoveryTimer();
 
       SendPropertyChange(prop->name, &node);
@@ -1236,23 +1044,12 @@ void MpvPlayer::HandleMpvEvent(mpv_event* event) {
     case MPV_EVENT_END_FILE: {
       audio_recovery_.SetFileLoaded(false);
 
-      // The inhibit tracks "a video is loaded and running", so it drops with
-      // the file rather than the player; the next playlist entry re-acquires
-      // it on FILE_LOADED.
       screensaver_file_active_ = false;
       UpdateScreensaverInhibit();
 
-      // The stop that audio recovery issued on giving up ends the file with
-      // reason stop, which Dart would take for the user's own. It is reported
-      // as what it is - the AO_INIT_FAILED error the core would have raised
-      // without audio-fallback-to-null - under the cause tag Dart handles.
+      // Recovery's own stop would otherwise look like a user stop to Dart.
       const bool audio_output_failed = audio_output_failed_;
       audio_output_failed_ = false;
-      // Whatever comes next is a different source until video-params says
-      // otherwise, and describing it against this one's colour space is the
-      // one failure worth a transient wrong answer to avoid. No re-apply is
-      // requested: the plane keeps the description it has until the next
-      // playback-restart or video-params change, exactly as before.
       {
         std::lock_guard<std::mutex> lock(native_mutex_);
         source_hdr_metadata_ = SourceHdrMetadata();
@@ -1295,13 +1092,8 @@ void MpvPlayer::HandleMpvEvent(mpv_event* event) {
       break;
     }
     case MPV_EVENT_PLAYBACK_RESTART: {
-      // The position is asked for, not read: a synchronous read hands the
-      // request to the core and parks the GTK main thread on the playloop — the
-      // thread the core's render path is itself waiting on (see the video-params
-      // note in Initialize) — so the envelope follows the reply instead. The
-      // source is captured now so a boundary crossed in the meantime cannot
-      // relabel it; the epoch lets that boundary retire the reply after
-      // delivering the restart itself position-less.
+      // Async read: a sync read would park the main thread on the playloop. The
+      // source is captured now so a boundary crossed meanwhile cannot relabel it.
       const bool has_source_id = has_active_source_id_;
       const int64_t source_id = active_source_id_;
       const uint64_t epoch = restart_epoch_;
@@ -1334,7 +1126,6 @@ void MpvPlayer::HandleMpvEvent(mpv_event* event) {
 
 namespace {
 
-// Adapts the shared, bounded mpv_node walk onto GLib-owned FlValues.
 struct FlValueNodeBuilder {
   using Value = FlValue*;
   using ListBuilder = FlValue*;
@@ -1418,8 +1209,6 @@ void MpvPlayer::SendPlaybackRestartEvent(bool has_source_id, int64_t source_id, 
 }
 
 void MpvPlayer::FlushPendingRestartPositions() {
-  // Every pending restart was dequeued under the source that is now ending, so
-  // the active source is the one each of them captured.
   for (; pending_restart_positions_ > 0; --pending_restart_positions_) {
     SendPlaybackRestartEvent(has_active_source_id_, active_source_id_, nullptr);
   }
@@ -1452,9 +1241,6 @@ void MpvPlayer::DeliverEvent(FlValue* message, bool is_log_message) {
 }
 
 void MpvPlayer::ReleaseHeldEvents() {
-  // Each goes out through DeliverEvent, which reads the callback afresh: one
-  // that Dispose has already cleared drops the rest instead of sending them
-  // after teardown.
   for (FlValue* message : held_events_.Release()) {
     DeliverEvent(message, false);
     fl_value_unref(message);
@@ -1473,9 +1259,6 @@ void MpvPlayer::ApplyPropertySequence(
       ApplyPropertySequence(changes, index + 1, std::move(cb));
       return;
     }
-    // `index` entries already landed and must come back, newest
-    // first, so a refused change leaves the previous state intact
-    // rather than a half-applied mixture of the two.
     RollbackPropertySequence(changes, index, error, std::move(cb));
   });
 }
@@ -1483,9 +1266,6 @@ void MpvPlayer::ApplyPropertySequence(
 void MpvPlayer::RollbackPropertySequence(
     std::shared_ptr<std::vector<PropertyChange>> changes, size_t undo_count, int failure, StatusCallback callback) {
   if (changes == nullptr || undo_count == 0) {
-    // Only now is mpv genuinely back where it started, so only now may the caller
-    // hear about it. The original failure is what it needs, not the outcome of the
-    // unwinding.
     if (callback) callback(failure);
     return;
   }
@@ -1497,10 +1277,6 @@ void MpvPlayer::RollbackPropertySequence(
           RollbackPropertySequence(changes, index, failure, std::move(cb));
           return;
         }
-        // Carrying on would leave mpv in a state that is neither the
-        // old one nor the new, and *no* surface description is correct
-        // for a signal nobody can name. Escalate to the one state that
-        // is always describable and always accepts its value: SDR.
         g_warning(
             "MPV: could not restore %s while unwinding a refused output colour space; "
             "forcing SDR",
@@ -1509,10 +1285,7 @@ void MpvPlayer::RollbackPropertySequence(
       });
 }
 
-// The one place the applied-output cache is written, so every path that moves a
-// property records it the same way. Matched by name, not position: the order the
-// sequences use is load-bearing and has to stay free to change without silently
-// reassigning the wrong field.
+// Matched by name, not position, so the sequence order can change freely.
 void MpvPlayer::RecordAppliedOutputProperty(const std::string& name, const std::string& value) {
   if (name == "target-peak") {
     applied_target_peak_ = value;
@@ -1526,13 +1299,10 @@ void MpvPlayer::RecordAppliedOutputProperty(const std::string& name, const std::
 }
 
 void MpvPlayer::ForceSdrOutput(size_t index, int failure, StatusCallback callback) {
-  // Same order the apply path uses: the transfer function stops asking for HDR
-  // before the primaries, operator and peak follow it back.
+  // Same order as the apply path.
   static const char* const kResetOrder[] = {"target-trc", "target-prim", "tone-mapping", "target-peak"};
   constexpr size_t kResetCount = sizeof(kResetOrder) / sizeof(kResetOrder[0]);
   if (index >= kResetCount) {
-    // mpv is SDR now, not back where it started, so any HDR description the
-    // caller has already committed is a lie about these pixels.
     hdr_unwind_result_ = HdrOutputResult::kForcedSdr;
     output_state_known_ = true;
     if (callback) callback(failure);
@@ -1540,25 +1310,13 @@ void MpvPlayer::ForceSdrOutput(size_t index, int failure, StatusCallback callbac
   }
   SetPropertyAsync(kResetOrder[index], "auto", [this, index, failure, cb = std::move(callback)](int error) mutable {
     if (vyse::mpv_common::SetPropertyStatusSucceeded(error)) {
-      // Recorded as it lands, not once the whole reset is through. Recording
-      // only at the end would leave the cache naming the pre-reset curve for
-      // every property that did move if a later one is refused, and the no-op
-      // short-circuit would then answer a repeat request from it - committing an
-      // HDR description over pixels mpv had already reset to SDR.
+      // Record per step, so a later refusal does not leave the cache stale.
       RecordAppliedOutputProperty(kResetOrder[index], "auto");
       ForceSdrOutput(index + 1, failure, std::move(cb));
       return;
     }
-    // `auto` is valid for every one of them, so this failing means mpv is
-    // no longer taking orders at all - usually because it is being
-    // disposed. Either way what it emits is now unknowable, and the
-    // caller must stop presenting the plane rather than guess.
+    // `auto` is always valid, so this means mpv no longer accepts commands.
     hdr_unwind_result_ = HdrOutputResult::kUnknown;
-    // And the cache is now a record of what we *asked* for, not what mpv holds:
-    // some of the reset landed and some did not. Marking it untrusted is what
-    // stops the short-circuit skipping a later write on the strength of it. The
-    // strings are left alone deliberately - they are still the best rollback
-    // targets available if a later sequence gets that far.
     output_state_known_ = false;
     g_warning(
         "MPV: output colour space is no longer commandable; what the plane emits "
@@ -1569,8 +1327,6 @@ void MpvPlayer::ForceSdrOutput(size_t index, int failure, StatusCallback callbac
 
 bool MpvPlayer::CanCommandOutputProperties() const {
 #ifdef VYSE_MPV_PLAYER_LIFECYCLE_TEST
-  // The substituted writer is the core here; see SetPropertyAsync, which routes
-  // to it ahead of the same handle check.
   if (test_property_write_) return true;
 #endif
   return !disposed_ && mpv_ != nullptr;
@@ -1594,32 +1350,13 @@ MpvPlayer::AppliedOutputColourSpace MpvPlayer::AppliedOutputColourSpaceForTestin
 
 void MpvPlayer::SetHdrOutput(SourceTransfer transfer, uint32_t target_peak_nits, HdrOutputCallback callback) {
   if (!CanCommandOutputProperties()) {
-    // The third place a result is named, and it owes the same honesty as the
-    // other two: nothing was touched, so the previous state stands - which is
-    // only worth saying when that state is nameable. Otherwise a request that
-    // was already queued when the core went away is answered kUnknown by the
-    // drain while an identical one arriving a moment later hears kRestored.
     if (callback) {
       callback(output_state_known_ ? HdrOutputResult::kRestored : HdrOutputResult::kUnknown, MPV_ERROR_UNINITIALIZED);
     }
     return;
   }
-  // Requests are serialized, and queued rather than coalesced.
-  //
-  // Playback restarts, preferred-description changes and the two settings can
-  // each ask for a new output colour space, and every step of a sequence
-  // completes asynchronously. Two overlapping sequences would interleave: a
-  // failure in the older one would issue rollbacks that overwrite properties the
-  // newer one had already set, while the newer one still reported success and
-  // recorded values mpv no longer holds. That is the divergence the sequencing
-  // exists to prevent.
-  //
-  // Each request keeps its own callback instead of being folded into the newest
-  // one, because callers commit their own state on success: telling a caller its
-  // change landed when a *different* request is what actually landed reintroduces
-  // the same divergence one level up. Strict ordering then makes the bookkeeping
-  // trivial — the last request to succeed is exactly what mpv holds, so nobody
-  // needs an epoch to work out whether their commit is still current.
+  // Serialized, not coalesced: overlapping sequences' rollbacks would clobber
+  // each other, and each caller commits state on its own request's success.
   hdr_queue_.push_back(HdrOutputRequest{transfer, target_peak_nits, std::move(callback)});
   if (hdr_sequence_in_flight_) return;
   RunPendingHdrOutput();
@@ -1631,10 +1368,6 @@ void MpvPlayer::RunPendingHdrOutput() {
     auto orphaned = std::move(hdr_queue_);
     hdr_queue_.clear();
     for (auto& request : orphaned) {
-      // Nothing was touched, so the previous state - whatever it was - still
-      // stands as far as this request is concerned. Which is only worth telling
-      // the caller when that state is nameable; if the last unwind gave up
-      // halfway, "unchanged" describes a colour space nobody knows.
       if (request.callback) {
         request.callback(
             output_state_known_ ? HdrOutputResult::kRestored : HdrOutputResult::kUnknown, MPV_ERROR_UNINITIALIZED);
@@ -1649,90 +1382,25 @@ void MpvPlayer::RunPendingHdrOutput() {
   HdrOutputRequest request = std::move(hdr_queue_.front());
   hdr_queue_.pop_front();
   hdr_sequence_in_flight_ = true;
-  // Assume a clean unwind; the escalation path in RollbackPropertySequence and
-  // ForceSdrOutput moves this on if it cannot manage one.
   hdr_unwind_result_ = HdrOutputResult::kRestored;
 
-  // Four properties describe one output colour space, so they are applied as a
-  // unit. A plane whose primaries moved to BT.2020 while its transfer function
-  // stayed on gamma is neither SDR nor HDR, and the caller describes the surface
-  // to the compositor on success — a silently half-applied set would have the
-  // compositor told one thing and shown another.
-  //
-  // target-peak is what mpv maps to. Under PQ, left on auto it resolves to the
-  // format's nominal 10000 nits, so the renderer never tone-maps and the
-  // compositor owns the decision. Set to the display's real peak, mpv tone-maps
-  // to it and the caller declares that same peak, leaving the compositor nothing
-  // to do.
-  //
-  // On the SDR fallback the peak and curve are named for accuracy, not to make
-  // tone mapping happen: mpv 0.40 already resolves target-peak=auto to 203 nits
-  // and target-trc=auto to gamma 2.2 for an SDR curve, and measurement confirmed
-  // naming them changed the shadows but not the highlights. What they buy is the
-  // surface's real terms instead of assumed ones - the compositor's own reference
-  // white, and sRGB, which is what an undescribed Wayland surface is and what
-  // this compositor's preferred description for the output says. Hence no
-  // `enabled` in the peak condition below: an SDR peak is a real instruction, not
-  // a leftover from an HDR request.
+  // On the SDR path the peak and srgb curve are still named: an undescribed
+  // Wayland surface is sRGB at the compositor's reference white.
   const bool enabled = request.transfer != SourceTransfer::kSdr;
   const char* primaries = enabled ? "bt.2020" : "auto";
-  // The option is an integer in [10, 10000]; anything outside means "auto".
   const bool tone_map_here = request.peak_nits >= 10 && request.peak_nits <= kPqMaxLuminanceNits;
   const std::string peak = tone_map_here ? std::to_string(request.peak_nits) : std::string("auto");
   const char* curve = request.transfer == SourceTransfer::kHlg
                           ? "hlg"
                           : (request.transfer == SourceTransfer::kPq ? "pq" : (tone_map_here ? "srgb" : "auto"));
 
-  // The operator only matters while a tone-map pass runs, and it must go back to
-  // auto when one does not; see applied_tone_mapping_ in mpv_player.h.
-  //
-  // Restricted to the undescribed SDR target, which is where it was measured.
-  // Player-side mapping onto an HDR output aims at a PQ target instead, and
-  // nothing has been measured there yet - that needs the external display - so
-  // it keeps mpv's own choice until it can be judged the same way.
-  //
-  // mobius's shape is governed by tone-mapping-param, its transition point: below
-  // it the curve is 1:1, above it rolls off. Left at mpv's default 0.3 because
-  // that measured best, not by omission. Raising it trades highlight shoulder for
-  // in-range luminance, and against libplacebo's rendering of the same chart
-  // (400/700/1000 -> 238.5/253.8/254.8, 100 nits -> 134.0) the default is closest
-  // on both counts, with higher values moving away on each:
-  //
-  //   param   100 nits   400->1000 span
-  //   0.30     179.0      17.1
-  //   0.45     184.4      12.1
-  //   0.60     185.0       7.2
-  //
-  // It also does not touch the cost this operator carries. On real 1000-nit
-  // footage mobius sits 0.027 dxy and ~12% darker than BT.2390 whatever the
-  // transition point is (0.30/0.38/0.45 measured identical), because that
-  // difference is gamut handling rather than the tone curve, and a dark scene's
-  // pixels fall below the transition point in every case.
-  //
-  // Not pinned explicitly: the option has no accepted "unset" token - `default`
-  // is rejected - so writing it would leave a mobius-specific value applied to
-  // whatever operator runs next, including BT.2390 on the unmeasured HDR-output
-  // path. Recorded here instead so an upstream default change is diagnosable.
+  // mobius only on the undescribed SDR target, where it was measured. Its
+  // tone-mapping-param is left at mpv's default 0.3 (measured closest to
+  // libplacebo); it is not pinned because the option has no "unset" value.
   const char* operator_name = (tone_map_here && !enabled) ? "mobius" : "auto";
 
-  // playback-restart drives a re-apply and fires on every seek, so most calls
-  // here ask for the state mpv already holds. The plane's own half already
-  // short-circuits an identical request; this is the other half. Without it a
-  // seek costs four property round-trips and a log line saying nothing changed,
-  // and holds the sequence long enough to defer a real request behind it.
-  //
-  // kApplied, because that is the truth the caller acts on: these four values
-  // *are* in force, so a surface description committed against them stays
-  // honest. The queue has to keep draining from here exactly as it does on the
-  // applied path, or a coalesced request behind this one never runs. Unlike that
-  // path the call is a real recursion rather than a fresh stack, which is fine
-  // because the plugin coalesces reapplies into a single pending flag: the queue
-  // holds the one in flight plus at most one waiting.
-  // output_state_known_ first: the comparison is only meaningful while the cache
-  // is a record of what mpv holds. A forced-SDR reset that was itself refused
-  // partway leaves it a record of what was *asked* for, and skipping on that
-  // would report kApplied for a colour space mpv is not in - which the caller
-  // then commits an image description against.
+  // No-op short-circuit (every seek re-applies). Must keep draining the queue;
+  // the recursion is bounded because the plugin coalesces reapplies.
   if (output_state_known_ && applied_target_trc_ == curve && applied_target_prim_ == primaries &&
       applied_tone_mapping_ == operator_name && applied_target_peak_ == peak) {
     if (request.callback) request.callback(HdrOutputResult::kApplied, 0);
@@ -1740,17 +1408,11 @@ void MpvPlayer::RunPendingHdrOutput() {
     return;
   }
 
-  // The values that decide who tone-maps and against what, none of which is
-  // visible on screen: two very different curves both look like working video.
-  // Logged next to the plane's own decisions so a capture can be matched to the
-  // state that produced it.
   g_message(
       "MPV: output colour target peak=%s prim=%s trc=%s tone-mapping=%s", peak.c_str(), primaries, curve,
       operator_name);
 
-  // Dependencies first, peak last, matching the order kResetOrder uses. The peak
-  // is what decides whether a tone-map pass runs at all, so everything that pass
-  // depends on is in place before it is named.
+  // Peak last: it decides whether a tone-map pass runs, so its inputs go first.
   auto changes = std::make_shared<std::vector<PropertyChange>>();
   changes->push_back({"target-trc", curve, applied_target_trc_});
   changes->push_back({"target-prim", primaries, applied_target_prim_});
@@ -1758,34 +1420,16 @@ void MpvPlayer::RunPendingHdrOutput() {
   changes->push_back({"target-peak", peak, applied_target_peak_});
   ApplyPropertySequence(changes, 0, [this, changes, callback = std::move(request.callback)](int error) {
     const bool ok = vyse::mpv_common::SetPropertyStatusSucceeded(error);
-    // Only a fully applied set becomes the new rollback target; a failed one was
-    // already unwound, and the unwinding updated these itself if it had to force
-    // SDR.
     if (ok && !disposed_) {
       for (const PropertyChange& change : *changes) {
         RecordAppliedOutputProperty(change.name, change.value);
       }
-      // A clean apply is the one outcome that leaves mpv exactly where the cache
-      // says, so it is what re-earns the short-circuit's trust after an unwind
-      // gave up halfway.
       output_state_known_ = true;
     }
-    // This request's own outcome, to this request's own caller. The result names
-    // what mpv is actually in now, which is what decides whether the caller's
-    // committed surface description is still true.
-    //
-    // kRestored says "mpv is where it was", which only reassures the caller while
-    // where it was is known. After an unwind that gave up halfway it is not: a
-    // sequence refused on its very first write unwinds nothing, so it reports the
-    // untouched kRestored while mpv sits in the half-reset state nobody can name.
-    // The caller would read that as "your description still holds" and put an
-    // undescribed plane back on screen. Downgrading to kUnknown is the honest
-    // answer, and a clean apply - the one thing that re-earns the trust - is
-    // reported as kApplied above regardless.
+    // kRestored is only honest while the prior state is known.
     const HdrOutputResult result =
         ok ? HdrOutputResult::kApplied : (output_state_known_ ? hdr_unwind_result_ : HdrOutputResult::kUnknown);
     if (callback) callback(result, error);
-    // Whatever arrived while this ran runs now — never alongside.
     RunPendingHdrOutput();
   });
 }

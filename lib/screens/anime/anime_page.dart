@@ -17,7 +17,6 @@ import '../../widgets/page_scrollbar.dart';
 import '../../widgets/section_chrome.dart' show NetImage, GenreChip, GenreLegend;
 import '../details/details_page.dart' show openAnime, animeColor, airsIn;
 
-/// The Anime tab: AniList's catalogue with search and every filter AniList's own browse page has.
 class AnimePage extends StatefulWidget {
   const AnimePage({super.key, this.title = 'Anime', this.initial = const AnimeQuery()});
   final String title;
@@ -35,12 +34,12 @@ class _AnimePageState extends State<AnimePage> {
   var _hasMore = true;
   var _total = 0;
   var _loading = false;
-  var _reloading = false; // new filters on their way while the old results stay up
+  var _reloading = false;
   Object? _error;
-  var _generation = 0; // each new result set; pages from an older one are dropped
+  var _generation = 0; // pages from an older result set are dropped
   Timer? _debounce;
-  var _searching = false; // the search box is open
-  final _changed = ValueNotifier<int>(0); // the filter drawer follows the page through this
+  var _searching = false;
+  final _changed = ValueNotifier<int>(0);
   final _scroll = ScrollController();
   final _filterScroll = ScrollController();
   final _search = TextEditingController();
@@ -66,13 +65,11 @@ class _AnimePageState extends State<AnimePage> {
     _load();
   }
 
-  /// Adult tags, so they can come off the query when the 18+ switch goes off.
   static final _adultTags = <String>{};
 
-  /// What goes to AniList: never anything adult while the switch is off.
+  /// Never anything adult while the switch is off.
   AnimeQuery get _sent => AppSettings.animeAdult.value ? _q : _q.withoutAdult(_adultTags);
 
-  // switched off (here or on another device): take adult titles and their genre and tags out
   void _adultChanged() {
     if (!AppSettings.animeAdult.value) _apply(_q.withoutAdult(_adultTags));
   }
@@ -94,9 +91,8 @@ class _AnimePageState extends State<AnimePage> {
     _changed.value++;
   }
 
-  // With more any-of genres than AniList is asked a page each for, the any-ofs are checked here
-  // (genrePlan) and a page can come back too short to scroll, so nothing would ask for more:
-  // the next page comes by itself, a few at most.
+  // Any-of genres beyond what AniList is asked per page are checked here (genrePlan), so a page can come back too
+  // short to scroll; the next few pages come by themselves.
   var _fills = 0;
   void _fill() {
     if (_loading || !_hasMore || _error != null || _fills >= 4) return;
@@ -220,7 +216,6 @@ class _AnimePageState extends State<AnimePage> {
         ),
       );
 
-  /// Desktop: a panel that slides in from the right, the results staying in view beside it.
   void _openFilterDrawer() {
     showGeneralDialog<void>(
       context: context,
@@ -274,7 +269,7 @@ class _AnimePageState extends State<AnimePage> {
   void _openFilterSheet() {
     showModalBottomSheet<void>(
       context: context,
-      useRootNavigator: true, // over the navbar: inside the section the bar covers its Show button
+      useRootNavigator: true, // Inside the section the bar covers its Show button.
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       barrierColor: Colors.black.withValues(alpha: .6),
@@ -398,7 +393,6 @@ class _AnimePageState extends State<AnimePage> {
           ),
           SliverPadding(
             padding: EdgeInsets.fromLTRB(side, 0, right, 0),
-            // (names under covers: Settings > Appearance > Home, followed at once)
             sliver: ValueListenableBuilder<bool>(valueListenable: PosterNames.changes, builder: (context, _, _) => _grid(maxExtent)),
           ),
           SliverToBoxAdapter(
@@ -413,7 +407,7 @@ class _AnimePageState extends State<AnimePage> {
   }
 
   Widget _grid(double maxExtent) {
-    // each anime's name under its cover, the same height under every one (the rows stay level)
+    // Same height under every cover so the rows stay level.
     final named = PosterNames.on;
     final nameH = named ? CardName.heightOf(context) : 0.0;
     final delegate = PosterGridDelegate(
@@ -527,7 +521,7 @@ class _SearchField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => CallbackShortcuts(
-        bindings: backBindings(onClose), // Escape, a remote's Back, a controller's B
+        bindings: backBindings(onClose),
         child: TextField(
           controller: controller,
           focusNode: focus,
@@ -538,7 +532,6 @@ class _SearchField extends StatelessWidget {
             hintText: 'Search anime by name (English, romaji or Japanese)',
             hintStyle: TextStyle(color: VyseColors.textFaint),
             prefixIcon: Icon(Icons.search_rounded, color: VyseColors.textDim),
-            // (and on a TV a microphone after it: say what to look for)
             suffixIcon: withVoiceSearch(
               ValueListenableBuilder<TextEditingValue>(
                 valueListenable: controller,
@@ -569,15 +562,11 @@ class _SearchField extends StatelessWidget {
       );
 }
 
-/// An anime's cover card: title, format, year and score on hover; the next episode or the
-/// format in the corner.
 class AnimeCard extends StatelessWidget {
   const AnimeCard({super.key, required this.anime, this.heroTag, this.named = false});
   final Anime anime;
-  final String? heroTag; // the cover flies to the details page (only where it's unique on screen)
+  final String? heroTag; // only where it's unique on screen
 
-  /// Its name, kind and year under the cover ([PosterNames]), [CardName.heightOf] of its height;
-  /// under the mouse only the rest then.
   final bool named;
 
   @override
@@ -594,7 +583,7 @@ class AnimeCard extends StatelessWidget {
       onTap: () => openAnime(context, a, heroTag: tag),
       below: named ? CardName(title: a.title, detail: [if (a.formatLabel.isNotEmpty) a.formatLabel, if (a.year != null) '${a.year}'].join(' · ')) : null,
       builder: (hovered) => Stack(fit: StackFit.expand, children: [
-        // (the decode width is worked out outside the Hero, so its flight back keeps this copy)
+        // The decode width is worked out outside the Hero so its flight back keeps this copy.
         LayoutBuilder(
           builder: (context, c) => _MaybeHero(
             tag: tag,
@@ -637,7 +626,6 @@ class AnimeCard extends StatelessWidget {
               duration: const Duration(milliseconds: 220),
               curve: Curves.easeOutCubic,
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                // (named: the name is under the cover already)
                 if (!named) ...[
                   Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5, height: 1.2)),
                   const SizedBox(height: 3),
@@ -736,8 +724,6 @@ class _Message extends StatelessWidget {
       );
 }
 
-// ───────────────────────── Sort + active filters ─────────────────────────
-
 class _SortBar extends StatelessWidget {
   const _SortBar({required this.sort, required this.searching, required this.onChanged});
   final AnimeSort sort;
@@ -756,8 +742,6 @@ class _SortBar extends StatelessWidget {
               borderRadius: BorderRadius.circular(12),
               border: Border.all(color: VyseColors.ink.withValues(alpha: .06)),
             ),
-            // one row to a D-pad: the page starts on the order in use, and coming up from the
-            // grid lands on it
             child: DpadRail(child: Row(mainAxisSize: MainAxisSize.min, children: [
               for (final s in AnimeSort.values)
                 Pressable(
@@ -839,7 +823,6 @@ class _FiltersButton extends StatelessWidget {
 String _range(int? lo, int? hi, String unit) =>
     lo != null && hi != null ? '$lo–$hi$unit' : (lo != null ? '$lo+$unit' : 'up to $hi$unit');
 
-/// A removable pill for every active filter, so what narrows the grid is always in view.
 class _ActiveFilters extends StatelessWidget {
   const _ActiveFilters({required this.query, required this.onChanged});
   final AnimeQuery query;
@@ -849,7 +832,6 @@ class _ActiveFilters extends StatelessWidget {
   Widget build(BuildContext context) {
     final q = query;
     Set<String> minus(Set<String> s, String x) => {...s}..remove(x);
-    // (a genre's pill wears its chip's colour and mark: any of, must have, not)
     final genrePills = <(String, AnimeQuery, GenreMode)>[
       for (final g in q.genres) (g, q.withGenre(g, GenreMode.off), GenreMode.or),
       for (final g in q.genresAnd) ('Must have $g', q.withGenre(g, GenreMode.off), GenreMode.and),
@@ -924,10 +906,6 @@ class _ActiveFilters extends StatelessWidget {
   }
 }
 
-// ───────────────────────── Filter panel ─────────────────────────
-
-/// Every AniList filter. Genres take four taps (any of, must have, not, off), tags three
-/// (include, exclude, off).
 class _AnimeFilters extends StatefulWidget {
   const _AnimeFilters({required this.query, required this.onChanged});
   final AnimeQuery query;
@@ -952,7 +930,6 @@ class _AnimeFiltersState extends State<_AnimeFilters> {
   AnimeQuery get q => widget.query;
   bool get _adult => AppSettings.animeAdult.value;
 
-  /// Asks once that you're 18 or older, then lets adult titles in.
   Future<void> _allowAdult() async {
     final ok = await showDialog<bool>(
       context: context,
@@ -986,7 +963,6 @@ class _AnimeFiltersState extends State<_AnimeFilters> {
 
   Set<String> _flip(Set<String> s, String x) => s.contains(x) ? ({...s}..remove(x)) : {...s, x};
 
-  /// A tag: off → include → exclude → off
   void _cycle(String x) {
     final inc = q.tags, exc = q.tagsNot;
     final (Set<String> i, Set<String> e) = inc.contains(x)
@@ -1171,7 +1147,6 @@ class _AnimeFiltersState extends State<_AnimeFilters> {
   }
 }
 
-/// Waits for one of AniList's lists (genres, tags, services), with a retry if it fails.
 class _Loaded<T> extends StatelessWidget {
   const _Loaded({required this.future, required this.builder});
   final Future<T> future;
@@ -1216,7 +1191,7 @@ class _Chip extends StatelessWidget {
   Widget build(BuildContext context) => _TriChip(label: label, state: selected ? 1 : 0, onTap: onTap);
 }
 
-/// 0 off, 1 included (white), 2 excluded (red, struck through).
+/// 0 off, 1 included, 2 excluded.
 class _TriChip extends StatelessWidget {
   const _TriChip({required this.label, required this.state, required this.onTap, this.tooltip});
   final String label;
@@ -1276,7 +1251,7 @@ class _YearPick extends StatelessWidget {
   const _YearPick({required this.label, required this.active, required this.first, required this.onPicked});
   final String label;
   final bool active;
-  final int first; // the newest year offered
+  final int first;
   final ValueChanged<int?> onPicked;
 
   @override
@@ -1306,7 +1281,7 @@ class _YearPick extends StatelessWidget {
       );
 }
 
-/// A percentage slider; 0 means no minimum.
+/// 0 means no minimum.
 class _Percent extends StatefulWidget {
   const _Percent({required this.label, required this.value, required this.onChanged});
   final String label;
@@ -1355,7 +1330,7 @@ class _PercentState extends State<_Percent> {
   }
 }
 
-/// A two-ended slider; at its ends a side means "no limit".
+/// At its ends a side means no limit.
 class _Range extends StatefulWidget {
   const _Range({required this.label, required this.max, required this.lo, required this.hi, required this.unit, required this.onChanged});
   final String label;

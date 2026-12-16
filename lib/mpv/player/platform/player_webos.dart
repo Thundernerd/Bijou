@@ -1,37 +1,6 @@
-// VyseTV addition (not in upstream).
-//
-// The player on an LG webOS TV: the TV's own media player.
-//
-// An LG TV plays video through one system service (the same one behind its USB player and a web
-// app's <video>). An app hands it an address; the TV fetches, reads the container, decodes in
-// hardware and shows the picture on its video plane, under the app's surface. That is where the
-// TV's whole picture chain is: 4K, HDR10, HLG, Dolby Vision, and Dolby Digital / Atmos handed to
-// a receiver as the TV's sound settings say. LG's own Flutter video plugin plays this way, and
-// this engine does what that plugin does, through VyseTV's own small native side
-// (packages/vyse_webos: it passes calls on to LG's NDL media library and hands back the
-// player's events as they come, as text; everything that decides anything is here, in Dart,
-// where it can be tested).
-//
-// What that means for the rest of the app:
-//  * No mpv. mpv's properties and commands mean nothing here ([mpvCore] is false); what both
-//    engines understand goes through the [Player] interface.
-//  * The picture is a hole in the interface over the TV's video plane. The hole is the app's
-//    (VyseVideo); where the plane sits is told to the compositor as an "exported window"
-//    ([setVideoRect]), by a channel LG's Flutter embedder provides.
-//  * Headers. The TV fetches the video itself and cannot be given a link's HTTP headers, so a
-//    link that has some is opened through a relay on this device (support/header_relay.dart).
-//  * Subtitles. A subtitle file is read here (support/subtitle_cues.dart) and its lines are
-//    given out as `sub-text` in time with the film; the player page draws them. A subtitle track
-//    inside the video file is switched on in the TV's player.
-//  * No volume of its own: the remote's volume is the TV's.
-//
-// Older webOS. LG's Flutter is for webOS 26; the same build is also packaged for older sets
-// (webos/README.md, "Older webOS"). Their media player is the same one with less to it, so the
-// native side says what this TV has ([_tvHas]) and the player goes the older way where it has
-// to: on a set that cannot put a window of its video plane under an app (webOS 4), no window
-// is asked for and the picture is placed by the media library itself.
-//
-// See webos/README.md for what is proven and what is not.
+// LG webOS player: hands the address to the TV's own media service (via packages/vyse_webos and LG's NDL), which
+// decodes onto a video plane under the app's surface. No mpv ([mpvCore] is false); links needing HTTP headers go
+// through a local relay, and subtitle files are read and drawn by the app. See webos/README.md.
 
 import 'dart:async';
 import 'dart:convert';
@@ -49,37 +18,30 @@ import '../../support/subtitle_cues.dart';
 import '../player_base.dart';
 import '../video_rect_support.dart';
 
-/// What the TV's player said it is showing, for the Stream info panel and the report card.
 @immutable
 class WebosNowPlaying {
   const WebosNowPlaying({this.video = const {}, this.audio = const {}, this.source = const {}});
 
-  /// The `videoInfo` event: width, height, frameRate, hdrType, and for HDR its mastering data.
   final Map<String, Object?> video;
 
-  /// The `audioInfo` event: sampleRate, channels, immersive.
   final Map<String, Object?> audio;
 
-  /// The `sourceInfo` event: container, tracks, duration.
   final Map<String, Object?> source;
 }
 
 class PlayerWebos extends PlayerBase with VideoRectSupport {
-  /// The video player (the TV's first player slot).
   PlayerWebos() : this._(slot: 0, audioOnly: false);
 
-  /// A sound-only player (subtitle sync's listener). Its own slot, so it never takes the
-  /// video's.
+  /// Its own slot, so it never takes the video's.
   PlayerWebos.audio() : this._(slot: 1, audioOnly: true);
 
   PlayerWebos._({required this.slot, required this.audioOnly})
     : methodChannel = MethodChannel('vyse/webos_media/$slot'),
       eventChannel = EventChannel('vyse/webos_media/$slot/events') {
-    // (the TV's player shares the app's memory: see TvMemory)
+    // The TV's player shares the app's memory (see TvMemory).
     if (!audioOnly) TvMemory.filmOpened();
   }
 
-  /// Which of the TV's player slots this is (the native side keeps one player per slot).
   final int slot;
   final bool audioOnly;
 
@@ -89,7 +51,6 @@ class PlayerWebos extends PlayerBase with VideoRectSupport {
   @override
   final EventChannel eventChannel;
 
-  /// LG's embedder: makes, places and removes the window the TV's video plane shows in.
   static const _windows = MethodChannel('webos/exported_windows');
 
   @override
@@ -107,7 +68,7 @@ class PlayerWebos extends PlayerBase with VideoRectSupport {
   @override
   bool get providesNativeStats => true;
 
-  // (the TV reports the picture's size and rate once it is decoding, not from the container)
+  // The TV reports the picture's size and rate once it is decoding, not from the container.
   @override
   bool get detectsFpsAfterRender => true;
 
@@ -115,15 +76,13 @@ class PlayerWebos extends PlayerBase with VideoRectSupport {
   @override
   bool get nativeDisposeIsStaleGuarded => true;
 
-  // ── what is open ──
-
   Future<void>? _initFuture;
   String? _windowId;
   Future<String?>? _windowFuture;
-  int _sources = 0; // the id of the newest load; events of an older one are not for us
-  bool _loaded = false; // the TV said loadCompleted for the current load
+  int _sources = 0; // id of the newest load; older loads' events are ignored
+  bool _loaded = false;
   bool _wantPlay = true; // play or pause, as last asked (applied once loaded)
-  bool _started = false; // the first "playing" of this load was seen
+  bool _started = false;
   bool _ended = false;
   bool _lost = false; // the TV took its decoder back (another app); reopened on return
   bool _taken = false; // on a TV with one player, another of the app's players has it now
@@ -134,33 +93,26 @@ class PlayerWebos extends PlayerBase with VideoRectSupport {
   double _rate = 1.0;
   WebosNowPlaying _now = const WebosNowPlaying();
 
-  /// What the TV's player last said about the stream it is showing.
   WebosNowPlaying get nowPlaying => _now;
 
-  // the rectangle last asked for, in the interface's own pixels
+  // in the interface's own pixels
   ({int x, int y, int w, int h})? _rect;
-
-  // ── tracks ──
 
   var _audio = <_TvTrack>[];
   var _text = <_TvTrack>[];
-  final _files = <_SubFile>[]; // subtitle files, read here
+  final _files = <_SubFile>[];
   int _audioIndex = 0;
   String _subId = 'no'; // 'no', 'tv:<index>' or 'file:<n>'
-
-  // ── subtitle lines (from a file) and their clock ──
 
   SubtitleCues _cues = SubtitleCues.empty;
   double _subDelay = 0; // seconds, as mpv's sub-delay: positive shows lines later
   bool _subVisible = true;
   int _clockMs = 0; // the film's time at [_clock] zero, in the source's own time
-  // (the clock package's, not dart:core's: a test's made-up time moves it too)
+  // package:clock's, so a test's fake time moves it too
   final _clock = clock.stopwatch();
   Timer? _subTimer;
   Timer? _positionPoll;
   int _lastTickAt = 0;
-
-  // ── start-up ──
 
   Future<void> _ensureInitialized() async {
     if (initialized) return;
@@ -180,14 +132,9 @@ class PlayerWebos extends PlayerBase with VideoRectSupport {
     }
   }
 
-  // ── what this TV has ──
-
   static Future<Map<String, bool>>? _tv;
 
-  /// What the TV's media library and compositor have, by the native side's names for it
-  /// (`exportedWindows`, `displayWindow`, `players`, `muteDisplay`, `initWithWindowId`). Asked
-  /// once. A webOS 26 set has all of it; anything not said counts as there, so a native side
-  /// that does not know the question changes nothing.
+  /// Asked once. Anything not reported counts as present, so an older native side changes nothing.
   Future<bool> _tvHas(String what) async {
     final has = await (_tv ??= () async {
       try {
@@ -203,27 +150,18 @@ class PlayerWebos extends PlayerBase with VideoRectSupport {
     return has[what] ?? true;
   }
 
-  /// Tests: the next player asks its TV again.
   @visibleForTesting
   static void debugForgetTv() => _tv = null;
 
-  // True once it is known that this TV cannot put a window under the app: the picture is then
-  // placed by the media library ([_placeWindow]).
   bool _noWindows = false;
 
-  /// Before webOS 26 the media library is started once and keeps the window it was started
-  /// with for good (it learns it through VyseTV's stand-in for SDL, see the native side): a
-  /// window made for a later video would never be used, and one taken away under it leaves the
-  /// next video with nowhere to go (an open project on such a set: "the second video never
-  /// loaded"). So there one window is made, and every video of the app's life shows in it.
+  /// Before webOS 26 the media library keeps the window it started with for good, so one window is made and every
+  /// video of the app's life shows in it (otherwise the second video never loaded).
   static String? _keptWindow;
 
-  /// Tests: the next player makes its window again.
   @visibleForTesting
   static void debugForgetWindow() => _keptWindow = null;
 
-  /// The id of the window the TV's video plane shows in, made the first time it is needed.
-  /// Null for sound alone, and on a TV that has no such windows.
   Future<String?> _window() {
     if (audioOnly) return Future.value(null);
     final have = _windowId;
@@ -252,9 +190,7 @@ class PlayerWebos extends PlayerBase with VideoRectSupport {
       } finally {
         _windowFuture = null;
       }
-      // A TV whose library knows such windows and whose compositor gave none (the feature is
-      // not on this set, or not for this app): better a picture placed the older way than no
-      // picture. Asked for again the next time a video opens.
+      // The library knows windows but the compositor gave none: better a picture placed the older way than none.
       if (_windowId == null && await _tvHas('displayWindow')) {
         appLogger.w('[webOS] no window from the compositor: the media library places the picture');
         _noWindows = true;
@@ -262,8 +198,6 @@ class PlayerWebos extends PlayerBase with VideoRectSupport {
       return _windowId;
     }();
   }
-
-  // ── open ──
 
   @override
   Future<void> open(
@@ -298,12 +232,10 @@ class PlayerWebos extends PlayerBase with VideoRectSupport {
       final address = await _addressFor(media);
       final windowId = await _window();
       if (disposed || id != _sources) return;
-      // (a TV that has no such windows shows the picture without one: see [_placeWindow])
       if (!audioOnly && windowId == null && !_noWindows) {
         throw PlatformException(code: 'NO_WINDOW', message: 'The TV gave no window for the picture');
       }
-      // (subtitle files handed over with the video: read before it starts, so the first line
-      // is up with the first frame)
+      // Read before it starts, so the first line is up with the first frame.
       for (final s in externalSubtitles ?? const <SubtitleTrack>[]) {
         final uri = s.uri;
         if (uri != null && uri.isNotEmpty) await _readSubtitleFile(uri, title: s.title, language: s.language, select: s.isDefault);
@@ -332,10 +264,8 @@ class PlayerWebos extends PlayerBase with VideoRectSupport {
 
   static String get _appId => appIdFrom(Platform.environment);
 
-  /// The app's id for the TV's media service: what LG's Flutter says, else what webOS itself
-  /// sets for a native app (`APPID`) unless that is Developer Mode's own (an app started over its
-  /// SSH has that one, as Kodi's webOS port found), else the id the package is installed as
-  /// (webos/meta/appinfo.json). The older-webOS embedder sets no FLUTTER_APP_ID of its own.
+  /// Skips Developer Mode's own APPID (an app started over its SSH has it); the older-webOS embedder sets no
+  /// FLUTTER_APP_ID.
   @visibleForTesting
   static String appIdFrom(Map<String, String> env) {
     final flutter = env['FLUTTER_APP_ID']?.trim() ?? '';
@@ -345,19 +275,14 @@ class PlayerWebos extends PlayerBase with VideoRectSupport {
     return 'net.tnrd.bijou';
   }
 
-  /// The address the TV is given: the link itself, or a relay on this device when the link
-  /// needs headers the TV cannot send.
   Future<String> _addressFor(Media media) async {
     final headers = media.headers;
     final uri = Uri.tryParse(media.uri);
     if (headers == null || headers.isEmpty || uri == null || !(uri.isScheme('http') || uri.isScheme('https'))) return media.uri;
-    // (what the app's own relays hand out is already on this device and wants none)
     if (uri.host == '127.0.0.1' || uri.host == 'localhost') return media.uri;
     return HeaderRelay.instance.wrap(media.uri, headers);
   }
 
-  /// What the TV's player is told with an address: which kind of stream, whose window, where
-  /// to start. (Kept apart and public: the tests read it.)
   @visibleForTesting
   static Map<String, Object?> loadPayload(String address, {required String appId, String? windowId, int startMs = 0, bool live = false}) {
     final path = Uri.tryParse(address)?.path.toLowerCase() ?? address.toLowerCase();
@@ -373,14 +298,13 @@ class PlayerWebos extends PlayerBase with VideoRectSupport {
     } else if (path.endsWith('.mpd')) {
       transport = 'MPEG-DASH';
     } else {
-      transport = null; // a file: the TV works it out
+      transport = null;
     }
     return {
       'mediaTransportType': ?transport,
       'option': {
         if (appId.isNotEmpty) 'appId': appId,
         if (windowId != null && windowId.isNotEmpty) 'windowId': windowId,
-        // (a live stream has no "start": it begins where it is)
         if (startMs > 0 && !live)
           'transmission': {
             'playTime': {'start': startMs},
@@ -409,8 +333,6 @@ class PlayerWebos extends PlayerBase with VideoRectSupport {
     vyseResetForNewFile();
   }
 
-  // ── what the TV's player says ──
-
   @override
   void handlePlayerEvent(String name, Map? data) {
     if (disposed) return;
@@ -431,8 +353,6 @@ class PlayerWebos extends PlayerBase with VideoRectSupport {
     super.handlePlayerEvent(name, data);
   }
 
-  /// One event of the TV's player, as the JSON it sends. (Public for the tests, which play the
-  /// TV's part.)
   @visibleForTesting
   void onPlayerMessage(String text) {
     if (disposed) return;
@@ -472,13 +392,12 @@ class PlayerWebos extends PlayerBase with VideoRectSupport {
     } else if (e['audioInfo'] is Map) {
       _now = WebosNowPlaying(video: _now.video, audio: (e['audioInfo'] as Map).cast<String, Object?>(), source: _now.source);
     } else if (e['bufferRange'] is Map) {
-      // (the end of what is fetched, in seconds)
+      // In seconds.
       final end = (e['bufferRange'] as Map)['endTime'];
       if (end is num && end >= 0) handlePropertyChange('demuxer-cache-time', end.toDouble());
     } else if (e['trackSelected'] is Map) {
       _onTrackSelected((e['trackSelected'] as Map).cast<String, Object?>());
     } else if (e['subtitleData'] is Map) {
-      // a line of a subtitle track inside the file, when the TV hands its text over
       final said = (e['subtitleData'] as Map)['subtitleData'];
       if (_subId.startsWith('tv:') && said is String) _say(said.trim());
     } else if (e['error'] is Map) {
@@ -492,7 +411,6 @@ class PlayerWebos extends PlayerBase with VideoRectSupport {
   void _onLoaded() {
     _loaded = true;
     handlePlayerEvent('file-loaded', {'sourceId': _sources});
-    // (without a window the media library is told where the picture goes, once it has one)
     if (_noWindows) unawaited(_placeWindow());
     if (_rate != 1.0) unawaited(_quiet(() => invoke('setRate', {'rate': _rate})));
     _applySubtitleChoice();
@@ -520,7 +438,7 @@ class PlayerWebos extends PlayerBase with VideoRectSupport {
     _ended = true;
     _clockPause();
     handlePropertyChange('pause', true);
-    // (as mpv with keep-open: the film stays open at its end, and Play starts it over)
+    // As mpv with keep-open: the film stays open at its end.
     handlePropertyChange('eof-reached', true);
   }
 
@@ -561,7 +479,6 @@ class PlayerWebos extends PlayerBase with VideoRectSupport {
     return out;
   }
 
-  /// The tracks as mpv would list them, which is what the rest of the player reads.
   void _publishTracks() {
     handlePropertyChange('track-list', [
       if (_videoW > 0 || !audioOnly) {'type': 'video', 'id': '1', 'selected': true},
@@ -601,7 +518,7 @@ class PlayerWebos extends PlayerBase with VideoRectSupport {
     if (changed) {
       vyseHandleProperty('dwidth', w);
       vyseHandleProperty('dheight', h);
-      // (the plane is cut from the picture's own size: say it again now that it is known)
+      // The plane is cut from the picture's own size, now known.
       unawaited(_placeWindow());
     }
   }
@@ -615,7 +532,7 @@ class PlayerWebos extends PlayerBase with VideoRectSupport {
     }
   }
 
-  // Codes of the TV's player (LG's own names for them in its web engine).
+  // LG's own names for these codes in its web engine.
   static const _seekFailed = 700;
   static const _decoderTaken = {600, 601, 602, 61456};
 
@@ -623,8 +540,7 @@ class PlayerWebos extends PlayerBase with VideoRectSupport {
     appLogger.w('[webOS] player error $code $text');
     if (code == _seekFailed) return; // (the seek did not happen; playback goes on where it was)
     if (_decoderTaken.contains(code)) {
-      // Another app, or the TV itself, took the decoder. Not a fault of the video: it is
-      // opened again where it was when the app is in front again.
+      // Another app or the TV took the decoder: not a fault; reopened where it was when the app is in front again.
       _lost = true;
       _loaded = false;
       _clockPause();
@@ -638,8 +554,6 @@ class PlayerWebos extends PlayerBase with VideoRectSupport {
     handlePlayerEvent('end-file', {'reason': 'error', 'message': what, 'sourceId': _sources});
   }
 
-  /// A fault of the TV's player in words: the report card shows it, and "it said it can't play
-  /// this one" from a TV then tells which part.
   @visibleForTesting
   static String errorNote(int code, String text) {
     final kind = switch (code) {
@@ -657,18 +571,13 @@ class PlayerWebos extends PlayerBase with VideoRectSupport {
     return '$kind ($code${text.isEmpty ? '' : ' $text'})';
   }
 
-  // ── the app going away and coming back ──
-
   void _appStateChanged(String state) {
     // (LG's embedder names them as Flutter does: AppLifecycleState.resumed, .hidden, .paused)
     if (state.endsWith('resumed') && _lost) unawaited(_openAgain());
   }
 
-  /// A TV with one player for the whole app (before webOS 6): another of the app's players
-  /// has just been given it, the film in place of a sound-only one or the other way round, and what
-  /// this one was playing is unloaded. Nothing is wrong with it. It shows as paused, and is
-  /// opened again where it was when it is asked to play (not when the app comes back to the
-  /// front: that would take the player from the one that has it).
+  /// Before webOS 6 the TV has one player for the whole app. Reopened when asked to play, not on resume: that
+  /// would take the player from the one that has it.
   void _onTaken() {
     _taken = true;
     _loaded = false;
@@ -677,7 +586,6 @@ class PlayerWebos extends PlayerBase with VideoRectSupport {
     handlePropertyChange('pause', true);
   }
 
-  /// Opens what was playing again, where it was.
   Future<void> _openAgain() async {
     final media = _media;
     if (media == null) return;
@@ -687,15 +595,12 @@ class PlayerWebos extends PlayerBase with VideoRectSupport {
     await _quiet(() => open(Media(media.uri, headers: media.headers, start: at), play: _wantPlay, isLive: _live, timelineDuration: configuredTimelineDuration, timelineOffset: timelineOffset));
   }
 
-  // ── position ──
-
-  int? _lastTickMs; // the position the TV said last
+  int? _lastTickMs;
 
   void _tick(int ms) {
     _lastTickAt = _wall.elapsedMilliseconds;
-    // Moving on by a little since it last said where it was: it plays, whatever it did or did not
-    // say about loading (the clock and the subtitles go with it, and the spinner goes). As on a
-    // Samsung, where a loading the TV never said was over left the subtitles behind.
+    // Position moving means it plays, whatever it said about loading (a Samsung that never said loading was over
+    // left the subtitles behind).
     final last = _lastTickMs;
     _lastTickMs = ms;
     if (last != null && ms > last && ms - last < 5000 && _wantPlay && !_ended) {
@@ -716,7 +621,7 @@ class PlayerWebos extends PlayerBase with VideoRectSupport {
 
   final _wall = clock.stopwatch()..start();
 
-  /// The film's time now, between two of the TV's position reports (source time, ms).
+  /// In source time, ms.
   int _clockNowMs() => _clockMs + (_clock.elapsedMilliseconds * _rate).round();
 
   void _clockRun() {
@@ -745,7 +650,7 @@ class PlayerWebos extends PlayerBase with VideoRectSupport {
     _positionPoll = null;
   }
 
-  /// The TV reports the position as it plays. Should a set not do so, it is asked.
+  /// Polled only if a set doesn't report the position as it plays.
   void _watchPosition() {
     _positionPoll ??= Timer.periodic(const Duration(seconds: 1), (_) async {
       if (disposed || !_loaded || !state.playing || state.buffering) return;
@@ -755,10 +660,6 @@ class PlayerWebos extends PlayerBase with VideoRectSupport {
     });
   }
 
-  // ── subtitles ──
-
-  /// Shows the line of the chosen subtitle file for the film's time now, and wakes again when
-  /// that next changes.
   void _showLine() {
     if (!_subId.startsWith('file:')) return;
     if (!_subVisible || _cues.isEmpty) {
@@ -815,15 +716,13 @@ class PlayerWebos extends PlayerBase with VideoRectSupport {
   Future<bool> addSubtitleFile(String uri, {String? title, String? language}) async {
     if (disposed) return false;
     final file = await _readSubtitleFile(uri, title: title, language: language, select: true);
-    if (file == null || disposed) return true; // (ours to handle either way: mpv's commands mean nothing here)
+    if (file == null || disposed) return true;
     _applySubtitleChoice();
     _publishTracks();
     handlePropertyChange('sid', _subId);
     return true;
   }
 
-  /// Puts on what [_subId] says: a file's lines from here, a track of the video's in the TV's
-  /// player, or nothing.
   void _applySubtitleChoice() {
     final id = _subId;
     final file = _files.where((f) => f.id == id).firstOrNull;
@@ -852,7 +751,6 @@ class PlayerWebos extends PlayerBase with VideoRectSupport {
     } else if (id.startsWith('tv:') || id.startsWith('file:')) {
       _subId = id;
     } else if (track.uri != null) {
-      // (a file named by its address rather than by our id)
       final file = await _readSubtitleFile(track.uri!, title: track.title, language: track.language);
       if (file == null) return;
       _subId = file.id;
@@ -874,18 +772,14 @@ class PlayerWebos extends PlayerBase with VideoRectSupport {
     _publishTracks();
   }
 
-  // ── the controls ──
-
   @override
   Future<void> play() async {
     _wantPlay = true;
     if (_taken || _lost) {
-      // (its player went to another: Play is what brings it back)
       await _openAgain();
       return;
     }
     if (_ended) {
-      // (played out: Play starts it over, as mpv's keep-open does)
       _ended = false;
       handlePropertyChange('eof-reached', false);
       await seek(timelineOffset);
@@ -929,7 +823,7 @@ class PlayerWebos extends PlayerBase with VideoRectSupport {
     });
   }
 
-  /// The TV has one volume, and it is the remote's. Kept so the interface's own number moves.
+  /// The TV's volume is the remote's; kept so the interface's own number moves.
   @override
   Future<void> setVolume(double volume) async {
     if (!disposed) setVolumeState(volume);
@@ -977,7 +871,6 @@ class PlayerWebos extends PlayerBase with VideoRectSupport {
           await _placeWindow();
         }
       default:
-        // an mpv property: nothing here to set
         break;
     }
   }
@@ -1000,7 +893,6 @@ class PlayerWebos extends PlayerBase with VideoRectSupport {
     };
   }
 
-  /// mpv commands have nothing to act on here.
   @override
   // ignore: no-empty-block
   Future<void> command(List<String> args) async {}
@@ -1033,8 +925,7 @@ class PlayerWebos extends PlayerBase with VideoRectSupport {
     };
   }
 
-  /// Hidden (the app is behind another) the TV is told to blank the plane; the sound stops
-  /// with the pause the app does itself.
+  /// Hidden, the TV is told to blank the plane; the sound stops with the app's own pause.
   @override
   Future<bool> setVisible(bool visible, {bool restoreOnWindowVisible = false}) async {
     if (disposed || audioOnly || !_loaded) return true;
@@ -1042,11 +933,7 @@ class PlayerWebos extends PlayerBase with VideoRectSupport {
     return true;
   }
 
-  // ── where the picture sits ──
-
-  /// The video's place in the interface, given in device pixels. The compositor wants it in the
-  /// interface's own (LG's video plugin passes the widget's rectangle as Flutter measures it),
-  /// so it is taken back from device pixels here.
+  /// Given in device pixels; the compositor wants interface pixels.
   @override
   Future<void> setVideoRect({required int left, required int top, required int right, required int bottom, required double devicePixelRatio}) async {
     if (disposed || audioOnly) return;
@@ -1055,8 +942,7 @@ class PlayerWebos extends PlayerBase with VideoRectSupport {
     await _placeWindow();
   }
 
-  // The picture's shape (the player's More > Picture). mpv and Media3 shape the picture inside
-  // their own surface; here the plane is the picture, so its shape is worked out in [plane].
+  // Here the plane is the picture, so its shape is worked out in [plane].
   int _fit = 0; // 0 the whole picture, 1 cropped to cover the box, 2 pulled to the box
   double? _forcedAspect; // shown as 16:9, 4:3 or 21:9 whatever the file says; null: its own shape
   double _zoom = 1.0;
@@ -1075,7 +961,6 @@ class PlayerWebos extends PlayerBase with VideoRectSupport {
     await _placeWindow();
   }
 
-  /// mpv's `video-aspect-override` as a number: `16:9`, `1.7778`, or `no` for the picture's own.
   static double? _aspectOf(String value) {
     final parts = value.split(':');
     if (parts.length == 2) {
@@ -1086,15 +971,8 @@ class PlayerWebos extends PlayerBase with VideoRectSupport {
     return n != null && n > 0 ? n : null;
   }
 
-  /// Where the TV's video plane goes, and which part of the picture it shows.
-  ///
-  /// The TV pulls the part of the picture named by `src` (in the video's own pixels) to the
-  /// rectangle `dst` (in the interface's), whatever their shapes: a plane as large as the box
-  /// would show every film stretched to the screen. So the black bars are made here: the
-  /// picture is laid in the box ([x], [y], [w], [h]) at its own shape ([fit] 0), cropped to
-  /// cover it (1) or pulled to it (2), enlarged by [zoom], and whatever then runs past the box
-  /// is cut from the source instead. [pixelAspect] is for a file whose pixels are not square;
-  /// [forcedAspect] shows the picture at that shape whatever the file says.
+  /// The TV stretches `src` (video pixels) to `dst` (interface pixels) whatever their shapes, so bars, crop and
+  /// zoom are made here by cutting the source.
   @visibleForTesting
   static ({List<int> src, List<int> dst})? plane({
     required int x,
@@ -1110,8 +988,7 @@ class PlayerWebos extends PlayerBase with VideoRectSupport {
   }) {
     if (w <= 0 || h <= 0 || videoW <= 0 || videoH <= 0) return null;
     final aspect = forcedAspect ?? videoW * (pixelAspect > 0 ? pixelAspect : 1) / videoH;
-    final wider = w / h > aspect; // the box is wider than the picture
-    // the picture's size on screen, before the box cuts it
+    final wider = w / h > aspect;
     double pw, ph;
     if (fit == 2) {
       pw = w.toDouble();
@@ -1126,8 +1003,7 @@ class PlayerWebos extends PlayerBase with VideoRectSupport {
     final z = zoom > 0 ? zoom : 1.0;
     pw *= z;
     ph *= z;
-    // what of it the box shows, and the same share of the video's own pixels (kept even: the
-    // TV's scaler takes whole chroma samples)
+    // Kept even: the TV's scaler takes whole chroma samples.
     final showW = pw < w ? pw : w.toDouble(), showH = ph < h ? ph : h.toDouble();
     int even(double v, int most) => (v.round() & ~1).clamp(2, most).toInt();
     final sw = even(videoW * showW / pw, videoW), sh = even(videoH * showH / ph, videoH);
@@ -1161,9 +1037,8 @@ class PlayerWebos extends PlayerBase with VideoRectSupport {
       await _quiet(() => _windows.invokeMethod<void>('resize', {'windowId': id, 'srcRect': p.src, 'dstRect': p.dst}));
       return;
     }
-    // No window (webOS 4): the media library takes a rectangle on the screen and nothing else.
-    // It cannot be told to show a part of the picture, so the whole picture goes into the
-    // rectangle it would have had uncropped: Fill and zooming in show as Fit there.
+    // No window (webOS 4): the library takes only a screen rectangle and can't show part of the picture, so Fill and
+    // zoom show as Fit.
     if (!_loaded || !await _tvHas('displayWindow')) return;
     final whole = plane(
       x: rect.x,
@@ -1199,8 +1074,7 @@ class PlayerWebos extends PlayerBase with VideoRectSupport {
     final id = _windowId;
     _windowId = null;
     await super.dispose(preserveDisplayMode: preserveDisplayMode);
-    // (after the player is gone: a plane taken away under a playing video is a black flash.
-    // The window an older TV keeps for good stays: see [_keptWindow].)
+    // After the player is gone: removing a plane under a playing video flashes black. [_keptWindow] stays.
     if (id != null && id != _keptWindow) await _quiet(() => _windows.invokeMethod<void>('dispose', {'windowId': id}));
   }
 }

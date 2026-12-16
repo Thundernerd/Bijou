@@ -4,18 +4,13 @@ import 'dart:io';
 
 import 'tracker_keys.dart';
 
-/// Signing in on a computer: the browser comes back to `http://127.0.0.1:port/path` and this
-/// tiny local server picks up the answer. Only this computer can reach it, it answers once and
-/// then closes.
 class LoopbackAuth {
   static HttpServer? _server;
   static Completer<Map<String, String>>? _waiting;
 
   static String redirectFor(String path) => 'http://127.0.0.1:${TrackerKeys.loopbackPort}/$path';
 
-  /// Waits for the browser to arrive at [path]. With [fragment], the answer is in the part after
-  /// "#" (AniList's token), which browsers never send to a server, so a small page reads it and
-  /// sends it back. [openBrowser] runs once the server is listening.
+  /// With [fragment] the answer is after "#", which browsers never send to a server, so a small page posts it back.
   static Future<Map<String, String>> start(
     String path, {
     required bool fragment,
@@ -57,7 +52,6 @@ class LoopbackAuth {
     }
   }
 
-  /// Stops waiting (the dialog was closed).
   static void cancel() {
     final w = _waiting;
     if (w != null && !w.isCompleted) w.completeError(const LoopbackException('cancelled'));

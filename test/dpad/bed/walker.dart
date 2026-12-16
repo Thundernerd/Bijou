@@ -1,13 +1,5 @@
-// T3: the focus walk. It drives a page with nothing but arrow keys, the way a remote would,
-// from wherever focus is, pressing every direction from every place it reaches until nothing
-// new turns up. Along the way and at the end it checks the rules of docs/dpad/PLAN.md:
-//
-//   R1  after every press something focusable has focus
-//   R2  every enabled control on the page was reached
-//   R3  from every place reached, the navbar can be reached (no traps)
-//   R4  the focused control is fully in view: not scrolled off, not under a bar
-//
-// A problem names the control by the app widget it is (and that widget's source file).
+// Checks the docs/dpad/PLAN.md rules: R1 something always has focus, R2 every control is reached,
+// R3 no traps, R4 the focused control is fully in view.
 import 'dart:collection';
 import 'dart:io';
 
@@ -26,7 +18,6 @@ String _arrowName(LogicalKeyboardKey k) => switch (k) {
   _ => 'Right',
 };
 
-/// App widget classes and the files that define them, read once from the source.
 final Map<String, String> _appClasses = () {
   final found = <String, String>{};
   for (final root in const ['lib/screens', 'lib/widgets']) {
@@ -36,15 +27,12 @@ final Map<String, String> _appClasses = () {
       }
     }
   }
-  // the mechanism itself says nothing about which control this is
   found.remove('Pressable');
-  // and nor does the TV look's surface (lib/widgets/tv.dart): a control is named by what it is
-  // ("TvButton in _SaveButton"), not by the pill it is drawn on
+  // Name controls by what they are, not the TV surface they're drawn on.
   found.remove('TvSurface');
   return found;
 }();
 
-/// One place focus can be.
 class Place {
   Place(this.id, this.label, this.rect);
 
@@ -52,10 +40,8 @@ class Place {
   /// sits in its page (scrolling taken out).
   final String id;
 
-  /// For people: "OutlineCard in PosterCard 'The Long Night' (lib/widgets/media_rows.dart)".
   final String label;
 
-  /// On screen, when it was last focused.
   Rect rect;
 
   @override
@@ -76,7 +62,6 @@ class WalkReport {
 
   Iterable<Place> where(Pattern label) => places.values.where((p) => p.label.contains(label));
 
-  /// Fails the test with every problem found, most useful first.
   void expectClean({String? reason, int knownOverflows = 0}) {
     expect(finished, isTrue, reason: 'the walk ran out of presses ($presses) before it had tried everything');
     expect(overflows.length, lessThanOrEqualTo(knownOverflows), reason: 'layout overflows on this page at this size: $overflows');
@@ -86,7 +71,6 @@ class WalkReport {
   }
 }
 
-/// How a control is named and told apart.
 (String id, String label) describeStop(FocusNode node) {
   final context = node.context!;
   final names = <String>[];
@@ -100,7 +84,6 @@ class WalkReport {
     }
     return names.length < 2;
   });
-  // the first words inside it
   String? text;
   void visit(Element e) {
     if (text != null) return;
@@ -117,7 +100,6 @@ class WalkReport {
 
   (context as Element).visitChildren(visit);
 
-  // where it sits in its page: on screen, plus how far every list around it has scrolled
   var rect = node.rect;
   var scrollable = Scrollable.maybeOf(context);
   while (scrollable != null) {
@@ -126,7 +108,6 @@ class WalkReport {
     rect = rect.shift(p.axis == Axis.vertical ? Offset(0, by) : Offset(by, 0));
     scrollable = Scrollable.maybeOf(scrollable.context);
   }
-  // the row it is in, by the row's heading
   String? row;
   context.visitAncestorElements((e) {
     if (e.widget is! DpadRevealBlock) return true;
@@ -154,18 +135,14 @@ class Walker {
 
   final WidgetTester t;
 
-  /// Called every few presses to let the page load what the walk scrolled into view.
   final Future<void> Function()? settle;
 
   /// How many presses apart [settle] is called. A page whose rows load again each time they
   /// come back into view (Home) needs it more often, or a press can pass a row still loading.
   final int settleEvery;
 
-  /// Which places count as the navbar (for R3). Left out: any place in a `_RailItem`,
-  /// `_RailProfile`, `_BottomItem` or `_SlideItem` (the sliding phone bar).
   final bool Function(Place place)? isNavbar;
 
-  /// Controls on screen that this walk need not reach, with the reason given by the caller.
   final bool Function(String label)? ignore;
 
   /// For a walk of a menu that opens in place: only its own items count for R2. The page under
@@ -242,7 +219,6 @@ class Walker {
     }
   }
 
-  /// The presses that lead from [from] to the nearest place that still has a direction to try.
   List<LogicalKeyboardKey>? _routeToUntried(String from) {
     final queue = Queue<String>()..add(from);
     final via = <String, (String, LogicalKeyboardKey)>{};
@@ -271,7 +247,6 @@ class Walker {
   }
 
   Future<WalkReport> run({int maxPresses = 2500}) async {
-    // the press that picks the remote up
     if (_here() == null) {
       await press(LogicalKeyboardKey.arrowDown);
       if (_here() == null) await press(LogicalKeyboardKey.arrowDown);
@@ -305,7 +280,6 @@ class Walker {
       final now = _here();
       await _check(from, key, now);
       if (now == null) {
-        // try to carry on from wherever a second press lands
         await press(LogicalKeyboardKey.arrowDown);
         here = _here();
         if (here == null) break;
@@ -325,7 +299,6 @@ class Walker {
       }
       here = now;
     }
-    // everything at rest before it is counted
     await settle?.call();
     await t.pump(const Duration(milliseconds: 20));
     await t.pump(const Duration(milliseconds: 800));
@@ -334,7 +307,6 @@ class Walker {
   }
 
   void _afterwards() {
-    // R2: everything on screen that can be pressed was reached
     final reached = report.places.keys.toSet();
     final missed = <String>{};
     void visit(Element e) {
@@ -354,7 +326,6 @@ class Walker {
       report.problems.add('R2 never reached: $label');
     }
 
-    // R3: no traps. Work back from the navbar along the recorded moves.
     bool navbar(Place p) => isNavbar?.call(p) ?? RegExp(r'_RailItem|_RailProfile|_BottomItem|_SlideItem').hasMatch(p.label);
     final back = <String, Set<String>>{};
     report.moves.forEach((from, tos) {

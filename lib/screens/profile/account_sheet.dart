@@ -8,7 +8,6 @@ import '../../core/theme.dart';
 import '../../data/account/account.dart';
 import '../../widgets/common.dart';
 
-/// Sign in or create an account: a dialog on wide screens, a full-height sheet on phones.
 Future<void> showAccountSheet(BuildContext context, {bool register = false, bool changePassword = false}) {
   final body = _AccountForm(register: register, changePassword: changePassword);
   if (Layout.isPhone(context)) {
@@ -54,12 +53,12 @@ class _AccountForm extends StatefulWidget {
 
 class _AccountFormState extends State<_AccountForm> {
   late bool _register = widget.register;
-  final _identity = TextEditingController(); // sign in: email or username
+  final _identity = TextEditingController();
   final _email = TextEditingController();
   final _username = TextEditingController();
   final _name = TextEditingController();
   final _password = TextEditingController();
-  final _current = TextEditingController(); // change password: the current one
+  final _current = TextEditingController();
   bool _showPassword = false;
   bool _busy = false;
   String? _error;
@@ -71,12 +70,10 @@ class _AccountFormState extends State<_AccountForm> {
   int _resendIn = 0;
   bool _resent = false;
 
-  /// Signed in and changing the password (not in the forgot-password steps).
   bool get _change => widget.changePassword && _reset == 0;
 
-  // live username check
   Timer? _check;
-  String? _usernameNote; // null = nothing to say yet
+  String? _usernameNote;
   bool _usernameOk = false;
   bool _checking = false;
 

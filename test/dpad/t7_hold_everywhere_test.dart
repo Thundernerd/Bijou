@@ -1,12 +1,5 @@
-// T7 everywhere (phase 10): on every section, each arrow held down at a keyboard's pace,
-// checking after every repeat that focus is on a control (R1) and nothing threw, and at the
-// end of each hold that the control is in view (R4). Then Back pressed ten times fast, which
-// must end at rest on Home (R5: one thing per press).
-//
-// It also times every held step: the key, and the frame after it, as the bed draws it. The bed
-// is a debug build drawing without a screen, so the numbers are for comparing pages with each
-// other and runs with each other, not frame times on a real machine (see the plan's
-// by-hand list for those).
+// Timings come from a debug build drawing without a screen: for comparing pages and runs, not real
+// frame times.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,7 +10,6 @@ import 'harness.dart';
 
 const _sections = ['home', 'discover', 'search', 'movies', 'tv', 'top', 'list', 'history', 'anime', 'downloads'];
 
-/// Every held step's time, in milliseconds, by section.
 final _times = <String, List<double>>{};
 
 Future<void> _hold(WidgetTester t, String section, LogicalKeyboardKey key, int repeats) async {
@@ -73,8 +65,6 @@ void main() {
       await Bed.settle(t, rounds: 4);
       await Bed.dpadMode(t);
       await Bed.down(t);
-      // along, off the left into the navbar, back, then down the page and up again (on Home
-      // Up ends in the spotlight, which is where Up from the top goes)
       await _hold(t, section, LogicalKeyboardKey.arrowRight, 40);
       await _hold(t, section, LogicalKeyboardKey.arrowLeft, 100);
       expect(Bed.focused(), anyOf(contains('SideRail'), contains('_RailItem'), contains('_RailProfile')), reason: '$section: Left held ends on the navbar');

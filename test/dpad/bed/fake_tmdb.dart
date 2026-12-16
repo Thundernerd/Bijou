@@ -1,4 +1,3 @@
-// Canned TMDB answers for the test bed: a small made-up catalogue, the same every run.
 import 'fake_net.dart';
 
 const _names = [
@@ -15,10 +14,8 @@ const _people = [
   'Priya Raman', 'Noah Castell', 'Hana Sorensen', 'Emeka Obi', 'Clara Voss',
 ];
 
-/// The streaming services Home asks for by id (the first few of the app's own list).
 const _providers = {8: 'Netflix', 337: 'Disney Plus', 9: 'Prime Video', 1899: 'Max', 15: 'Hulu', 350: 'Apple TV', 2303: 'Paramount Plus', 283: 'Crunchyroll', 386: 'Peacock', 43: 'Starz'};
 
-/// One title, in the shape TMDB lists them. [n] picks the name; ids are stable.
 Map<String, dynamic> fakeTitle(int n, {required bool tv, bool mediaType = false}) {
   final id = (tv ? 2000 : 1000) + n;
   final name = _names[n % _names.length];
@@ -198,8 +195,6 @@ Map<String, dynamic> _personDetails(int id) {
   };
 }
 
-/// Answers for api.themoviedb.org. Anything it doesn't know gets an empty list, which every
-/// page treats as "nothing here".
 FakeReply? fakeTmdb(String method, Uri uri) {
   if (uri.host != 'api.themoviedb.org') return null;
   final p = uri.path.replaceFirst('/3', '');

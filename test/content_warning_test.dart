@@ -1,5 +1,3 @@
-// The content warning (lib/data/catalog/content_warning.dart): only what the ratings boards say,
-// how much from the rating; nothing guessed from a title's keywords.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/data/catalog/content_warning.dart';
 

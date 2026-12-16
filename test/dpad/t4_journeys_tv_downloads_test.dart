@@ -1,6 +1,3 @@
-// Downloads on an Android TV (since 2026-12-10, the user's call): the section is in the
-// navbar and walked with a remote, and Settings > Playback > Downloads picks the drive new
-// downloads go on (this device, or a USB drive while one is plugged in), all with arrows.
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -69,7 +66,6 @@ void main() {
     expect(find.text('This device'), findsOneWidget);
     expect(find.text('USB drive or memory card (1A2B-3C4D)'), findsOneWidget);
     await Bed.dpadMode(t);
-    // the drives are a row: Down until the ring is on one, then along it to the USB drive
     for (var i = 0; i < 6 && !Bed.focused().contains('This device') && !Bed.focused().contains('USB'); i++) {
       await Bed.down(t);
     }

@@ -1,4 +1,3 @@
-// Journeys for the kit's own pieces, with arrows, OK and Back only.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/dpad/dpad_root.dart';
@@ -56,7 +55,6 @@ void main() {
       expect(slider.hasPrimaryFocus, isTrue);
       await Bed.up(t);
       expect(Bed.focused(), contains('above'));
-      // a mouse still drags it
       final box = t.getRect(find.byType(Slider));
       await t.tapAt(Offset(box.left + box.width * .25, box.center.dy));
       await t.pump(const Duration(milliseconds: 300));

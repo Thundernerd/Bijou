@@ -1,17 +1,3 @@
-// Downloads: what you saved from the player, to watch later without the internet.
-//
-// Three kinds, each fetched the way it streams:
-//  * a file (an MP4 or MKV link, a debrid link): read over HTTP with the headers its host wants,
-//    carrying on from where it stopped when the host allows;
-//  * an HLS stream: its playlists and every piece, fetched through the relay exactly as the
-//    player's requests are (stream_proxy.dart), and kept as a folder the player opens like a
-//    stream;
-//  * a torrent: the same file the player was reading, read in full from the torrent engine,
-//    which fetches it peer to peer as it's read.
-//
-// Everything lands in one folder (Downloads/VyseTV on a computer, the app's own folder on a
-// phone). The list of them is a small JSON file next to the app's other data.
-
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -29,7 +15,6 @@ enum DownloadKind { file, hls, torrent }
 
 enum DownloadState { queued, running, paused, done, failed }
 
-/// What the player hands over to start a download.
 class DownloadRequest {
   const DownloadRequest({
     required this.title,
@@ -51,31 +36,24 @@ class DownloadRequest {
 
   final String title;
 
-  /// A second line: "S01E02 · The name", or the year.
   final String detail;
   final String? poster;
   final DownloadKind kind;
 
-  /// The address that was playing: a file, or the playlist of the quality on screen.
   final String url;
   final Map<String, String> headers;
 
-  /// The relay sends this host only [headers] (a link you pasted), nothing of its own.
   final bool exactHeaders;
 
   final String? torrentHash;
 
-  /// The engine's own number for the file.
   final int? torrentFile;
   final List<String> trackers;
   final String? torrentTitle;
 
-  /// HLS with its languages in playlists of their own: which sound to take along with the
-  /// stream's default ("eng", "English"), and which subtitles. Null: the default only.
   final String? audioLanguage;
   final String? subtitleLanguage;
 
-  /// The file's ending when the address doesn't say ("mkv").
   final String? extension;
 
   final Map<String, Object?> meta;
@@ -125,57 +103,44 @@ class DownloadItem {
   final String? audioLanguage;
   final String? subtitleLanguage;
 
-  /// The finished file, or for an HLS stream its folder.
   final String path;
   final DateTime added;
 
   final Map<String, Object?> meta;
 
-  /// Subtitle files saved beside it (the one on when it was downloaded, or ones added later):
-  /// `path`, `lang` ("en"), `language` ("English").
   List<Map<String, String>> subtitles = [];
 
-  /// The TMDB title, season and episode it is, for looking up more subtitles when it plays:
-  /// `tmdb`, `tv`, `season`, `episode` (none for a link that was pasted).
   Map<String, Object?>? get subtitleLookup => meta['lookup'] is Map ? Map<String, Object?>.from(meta['lookup'] as Map) : null;
 
   DownloadState state;
 
-  /// Bytes on disk so far, and the size when it's known (0: not yet).
   int received;
   int total;
 
-  /// An HLS stream's pieces.
   int parts;
   int partsDone;
   String? error;
 
-  /// Where you stopped watching it.
   int positionMs;
   int durationMs;
 
-  /// Bytes a second, while it runs (not saved).
   double speed = 0;
 
   bool get isFolder => kind == DownloadKind.hls;
 
-  /// HLS progress counts completed pieces.
   bool get _counted => kind == DownloadKind.hls;
 
-  /// 0 to 1, or null while there's nothing to measure against.
   double? get progress {
     if (state == DownloadState.done) return 1;
     if (_counted) return parts > 0 ? partsDone / parts : null;
     return total > 0 ? (received / total).clamp(0, 1) : null;
   }
 
-  /// The size it will be: known for a file, guessed from the pieces so far for a stream.
   int get expected {
     if (!_counted) return total;
     return partsDone > 0 && parts > 0 ? (received / partsDone * parts).round() : 0;
   }
 
-  /// Seconds left at this speed, when that can be told.
   int? get secondsLeft {
     final left = expected - received;
     if (state != DownloadState.running || speed < 1024 || left <= 0) return null;
@@ -253,7 +218,6 @@ class DownloadItem {
   }
 }
 
-/// Why a download can't be made, in words for the person.
 class DownloadRefused implements Exception {
   const DownloadRefused(this.message);
   final String message;
@@ -272,13 +236,10 @@ class _Job {
   }
 }
 
-/// The downloads and what's being fetched. Listeners hear every change (progress included, a
-/// couple of times a second).
 class Downloads extends ChangeNotifier {
   Downloads._();
   static final instance = Downloads._();
 
-  /// How many run at once; the rest wait their turn.
   static const _atOnce = 2;
 
   final List<DownloadItem> _items = [];
@@ -289,27 +250,21 @@ class Downloads extends ChangeNotifier {
   Timer? _tick;
   DateTime _saved = DateTime.fromMillisecondsSinceEpoch(0);
 
-  /// Newest first.
   List<DownloadItem> get items => List.unmodifiable(_items);
 
   int get running => _items.where((d) => d.state == DownloadState.running || d.state == DownloadState.queued).length;
 
-  String? _rootFor; // the folder setting [_root] was found for
-  bool _pinned = false; // a test's folder
+  String? _rootFor;
+  bool _pinned = false;
 
-  /// The folder new downloads go in: the one picked in Settings > Playback > Downloads while it
-  /// can be written to (a USB drive that was taken out can't), else the usual one. What was
-  /// downloaded before stays where it went.
   Future<Directory> root() async {
     final want = AppSettings.downloadFolder.value;
     if (_root != null && (_pinned || _rootFor == want)) return _root!;
     final d = _root = await _findRoot(want);
-    // (a picked folder out of reach, a drive taken out, is looked for again next time)
     _rootFor = want.isEmpty || d.path == want ? want : null;
     return d;
   }
 
-  /// Whether the folder picked in Settings can be written to now ('' the usual one: yes).
   static Future<bool> reachable(String folder) async => folder.isEmpty || await _writable(Directory(folder)) != null;
 
   static Future<Directory?> _writable(Directory d) async {
@@ -356,7 +311,6 @@ class Downloads extends ChangeNotifier {
     return await make(getApplicationDocumentsDirectory, sub: 'Downloads') ?? await make(getApplicationSupportDirectory, sub: 'Downloads') ?? Directory.systemTemp;
   }
 
-  /// For tests: everything is kept in [dir], and nothing is asked of the system.
   @visibleForTesting
   void useFolder(Directory dir) {
     _root = dir;
@@ -365,7 +319,6 @@ class Downloads extends ChangeNotifier {
     _loaded = true;
   }
 
-  /// Reads the saved list. Safe to call more than once.
   Future<void> initialize() async {
     if (_loaded) return;
     _loaded = true;
@@ -380,7 +333,6 @@ class Downloads extends ChangeNotifier {
         }
       }
     } catch (_) {}
-    // a finished one whose file was deleted outside the app is no longer there to play
     for (final d in _items.where((d) => d.state == DownloadState.done).toList()) {
       final there = d.isFolder ? await File('${d.path}${Platform.pathSeparator}index.m3u8').exists() : await File(d.path).exists();
       if (!there) _items.remove(d);
@@ -406,10 +358,6 @@ class Downloads extends ChangeNotifier {
     if (save) unawaited(_save(force: true));
   }
 
-  // ── starting, pausing, removing ──
-
-  /// Queues a download and starts it when there's room. Throws [DownloadRefused] with the
-  /// reason when it can't be downloaded.
   Future<DownloadItem> add(DownloadRequest r) async {
     await initialize();
     final uri = Uri.tryParse(r.url.split('#').first);
@@ -467,7 +415,6 @@ class Downloads extends ChangeNotifier {
     return n.isEmpty ? 'Download' : n;
   }
 
-  /// A name in [dir] nothing else has: "Name.mkv", "Name (2).mkv"… ([ext] null: a folder).
   Future<String> _free(Directory dir, String name, String? ext) async {
     for (var i = 1; ; i++) {
       final base = i == 1 ? name : '$name ($i)';
@@ -497,9 +444,6 @@ class Downloads extends ChangeNotifier {
     _pump();
   }
 
-  /// Takes it off the list and deletes what was fetched.
-  /// Saves [content] (SubRip, WebVTT or ASS) as a subtitle of [d], beside it: "Film 2020.en.srt"
-  /// by a file, "subtitle.en.srt" in a stream's folder. One in the same language is replaced.
   Future<void> saveSubtitle(DownloadItem d, String content, {required String lang, required String language}) async {
     if (content.trim().isEmpty) return;
     final ext = content.trimLeft().startsWith('WEBVTT') ? 'vtt' : (content.contains('[Script Info]') ? 'ass' : 'srt');
@@ -549,7 +493,6 @@ class Downloads extends ChangeNotifier {
     } catch (_) {}
   }
 
-  /// Where you stopped watching a finished one.
   void remember(DownloadItem d, Duration position, Duration duration) {
     d
       ..positionMs = position.inMilliseconds
@@ -566,7 +509,6 @@ class Downloads extends ChangeNotifier {
 
   void _pump() {
     var room = _atOnce - _jobs.length;
-    // oldest first among the ones waiting
     for (final d in _items.reversed.where((d) => d.state == DownloadState.queued).toList()) {
       if (room <= 0) break;
       room--;
@@ -586,7 +528,7 @@ class Downloads extends ChangeNotifier {
     for (final d in _items.where((d) => d.state == DownloadState.running)) {
       final before = _last[d.id] ?? d.received;
       final now = (d.received - before) / .6;
-      d.speed = d.speed == 0 ? now : d.speed * .7 + now * .3; // smoothed
+      d.speed = d.speed == 0 ? now : d.speed * .7 + now * .3;
       _last[d.id] = d.received;
     }
     notifyListeners();
@@ -614,7 +556,6 @@ class Downloads extends ChangeNotifier {
         } on DownloadRefused {
           rethrow;
         } catch (e) {
-          // a dropped connection carries on from where it stopped, a few times
           if (job.stopped || attempt >= 5) rethrow;
           await Future<void>.delayed(Duration(seconds: 2 * attempt));
           if (job.stopped) rethrow;
@@ -625,7 +566,7 @@ class Downloads extends ChangeNotifier {
         ..state = DownloadState.done
         ..speed = 0;
     } catch (e) {
-      if (job.stopped) return; // paused or removed: already dealt with
+      if (job.stopped) return;
       d
         ..state = DownloadState.failed
         ..speed = 0
@@ -651,8 +592,6 @@ class Downloads extends ChangeNotifier {
     _ => "It couldn't be downloaded. Try again, or pick another source.",
   };
 
-  // ── a file, or a torrent's file read through the engine ──
-
   Future<void> _file(DownloadItem d, _Job job) async {
     final torrent = d.kind == DownloadKind.torrent;
     final url = torrent ? await Torrents.holdForDownload(d.torrentHash!, d.torrentFile!, trackers: d.trackers, title: d.torrentTitle) : d.url;
@@ -675,7 +614,6 @@ class Downloads extends ChangeNotifier {
       if (have > 0) rq.headers.set(HttpHeaders.rangeHeader, 'bytes=$have-');
       var res = await rq.close().timeout(Duration(seconds: torrent ? 120 : 30));
       if (res.statusCode == HttpStatus.requestedRangeNotSatisfiable && have > 0) {
-        // what's on disk is no use to this host: start over
         await res.drain<void>();
         await part.delete();
         have = 0;
@@ -726,8 +664,6 @@ class Downloads extends ChangeNotifier {
       job.client = null;
     }
   }
-
-  // ── an HLS stream ──
 
   Future<void> _hls(DownloadItem d, _Job job) async {
     final proxy = StreamProxy.instance;
@@ -824,8 +760,6 @@ class Downloads extends ChangeNotifier {
   }
 }
 
-/// Works out an HLS stream's files: which playlists and pieces to fetch, and the playlists as
-/// they'll sit on disk (the same ones, pointing at the saved pieces by name).
 class _HlsPlan {
   _HlsPlan(this._proxy, this._dir, {String? audio, String? subtitles}) : _audio = _lang(audio), _subs = _lang(subtitles);
   final StreamProxy _proxy;
@@ -833,7 +767,6 @@ class _HlsPlan {
   final String? _audio;
   final String? _subs;
 
-  /// [address, the file it becomes] for every piece.
   final pieces = <List<String>>[];
 
   static String? _lang(String? s) => s == null || s.trim().isEmpty ? null : (exactLanguage(s.trim()) ?? s.trim().toLowerCase());
@@ -852,7 +785,6 @@ class _HlsPlan {
     }
     final base = Uri.parse(source);
     final lines = const LineSplitter().convert(text).map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
-    // the quality that was on screen, or the best there is
     ({String inf, String url, int height, int rate})? pick;
     for (var i = 0; i < lines.length - 1; i++) {
       if (!lines[i].startsWith('#EXT-X-STREAM-INF')) continue;
@@ -881,7 +813,6 @@ class _HlsPlan {
       return (lang != null && (exactLanguage(lang) ?? lang.toLowerCase()) == want) || (exactLanguage(name) ?? name.toLowerCase()) == want;
     }
 
-    // sound: the stream's default, and the language you were listening to
     final sounds = ofGroup('AUDIO', audioGroup);
     final keepSound = <String>{
       ...sounds.where((l) => _attr(l, 'DEFAULT') == 'YES').take(1),
@@ -923,8 +854,6 @@ class _HlsPlan {
     await File('${_dir.path}${Platform.pathSeparator}index.m3u8').writeAsString(out.toString());
   }
 
-  /// One quality's (or one language's) playlist: its pieces go on the list, and it's written
-  /// to [file] with each piece named as it will be on disk, beside it in [folder].
   Future<void> _media(String url, String text, String folder, String file) async {
     if (!text.contains('#EXTM3U')) throw const DownloadRefused("This source can't be downloaded. Pick another one from Sources and try again.");
     if (!text.contains('#EXT-X-ENDLIST')) throw const DownloadRefused("Live streams can't be downloaded.");

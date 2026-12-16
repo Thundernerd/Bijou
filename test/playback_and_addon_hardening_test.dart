@@ -231,7 +231,6 @@ sprite.jpg#xywh=320,0,320,180
         expect(hidden.$1, isEmpty);
         expect(hidden.$2, isEmpty);
 
-        // Stremio manifest behaviorHints.adult == true with neutral title must also be hidden.
         final hintedAddon = Addon.fromManifest('https://example.com/community/manifest.json', {
           'id': 'community.feed',
           'name': 'Community Feed',
@@ -245,7 +244,6 @@ sprite.jpg#xywh=320,0,320,180
         expect(hintedAddon.isAdult, isTrue);
         expect(AddonHome.split(hintedAddon).$1, isEmpty);
 
-        // Mixed addon: keep SFW catalog row while hiding 18+/XXX/JAV catalog rows.
         const mixedAddon = Addon(
           manifestUrl: 'https://example.com/mixed/manifest.json',
           id: 'mixed.addon',
@@ -259,7 +257,6 @@ sprite.jpg#xywh=320,0,320,180
         final mixedFiltered = AddonHome.split(mixedAddon);
         expect(mixedFiltered.$1.map((r) => r.catalog.id), ['trending']);
 
-        // Multi-plugin repo with >3 plugins where plugin #4 (omitted from description) is adult.
         final repoAddon = Addon.ofPlugins(
           PluginRepoInfo(
             url: 'https://example.com/repo.json',
@@ -286,7 +283,6 @@ sprite.jpg#xywh=320,0,320,180
         final repoFiltered = AddonHome.split(repoAddon);
         expect(repoFiltered.$1.map((r) => r.catalog.id), ['p1/hot']);
 
-        // genreSource must also skip 18+ catalogs when showAdultHomeCatalogs is false.
         final prevAddons = Addons.list.value;
         Addons.list.value = const [
           Addon(
@@ -393,7 +389,6 @@ sprite.jpg#xywh=320,0,320,180
       expect(seenHeaders[1]['Referer'], 'https://hotlink-test.invalid/');
       expect(seenHeaders[1]['User-Agent'], defaultImageUserAgent);
 
-      // Learned host headers apply upfront on subsequent image requests.
       final learned = netImageHeaders('https://hotlink-test.invalid/wp-content/uploads/other.jpg');
       expect(learned?['Referer'], 'https://hotlink-test.invalid/');
       final second = await service.get('https://hotlink-test.invalid/wp-content/uploads/other.jpg');

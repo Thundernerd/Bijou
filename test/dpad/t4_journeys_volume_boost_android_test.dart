@@ -1,6 +1,3 @@
-// The volume boost on a phone: a swipe up on the right of the picture goes past 100% to 130%,
-// the swipe's level reading it in the accent, its bar marked at 100%. On an Android TV the player
-// still shows no volume of its own (the remote sets it), and nothing there goes past 100%.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/core/platform/platform_detector.dart';
@@ -11,7 +8,6 @@ import 'package:vyse_tv/screens/player/volume_slider.dart';
 
 import 'harness.dart';
 
-/// The volumes mpv was given, in order.
 List<double> volumes() => [
   for (final c in Bed.videoCalls)
     if (c.startsWith('setProperty {name: volume,')) double.parse(RegExp(r'value: ([\d.]+)').firstMatch(c)![1]!),
@@ -20,7 +16,7 @@ List<double> volumes() => [
 void main() {
   setUpAll(() async {
     await Bed.boot(as: TargetPlatform.android);
-    await TvDetectionService.getInstance(); // (a phone; the TV test below says it is one)
+    await TvDetectionService.getInstance();
   });
   late FakeRoute route;
   setUp(() {
@@ -37,10 +33,9 @@ void main() {
 
   Future<void> leave(WidgetTester t) async {
     await Bed.closePlayer(t);
-    t.takeException(); // (Continue watching hears the progress saved as the player closes)
+    t.takeException();
   }
 
-  /// The swipe's level, while it shows: its number (by what it says to a screen reader) and bar.
   Finder hudNumber() => find.byWidgetPredicate((w) => w is Text && (w.semanticsLabel ?? '').startsWith('Volume '));
 
   testWidgets('a swipe up on the right goes past 100%: the level reads it in the accent, its bar marked at 100%; it stops at 130%', (t) async {
@@ -53,7 +48,7 @@ void main() {
     await Bed.videoProperty(t, 'paused-for-cache', false);
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 260)));
     await Bed.videoProperty(t, 'time-pos', 100.0);
-    await t.pump(const Duration(seconds: 5)); // (the controls hide)
+    await t.pump(const Duration(seconds: 5));
     expect(Bed.videoCalls, contains('setProperty {name: volume-max, value: 130}'));
     expect(volumes(), [80.0]);
 
@@ -78,7 +73,6 @@ void main() {
     expect(bar.value, closeTo(boosted / 130, 1e-9));
     await Bed.picture(t, 'volume/boost_swipe');
 
-    // on, far past the top
     for (var i = 0; i < 10; i++) {
       await finger.moveBy(const Offset(0, -60));
       await t.pump(const Duration(milliseconds: 16));
@@ -90,7 +84,6 @@ void main() {
     await t.pump(const Duration(seconds: 1));
     expect(hudNumber(), findsNothing, reason: 'the level goes once the finger is off');
 
-    // and back down past 100%: back in white
     final again = await t.startGesture(Offset(size.width * .8, size.height * .3));
     await again.moveBy(const Offset(0, 30));
     await t.pump(const Duration(milliseconds: 16));

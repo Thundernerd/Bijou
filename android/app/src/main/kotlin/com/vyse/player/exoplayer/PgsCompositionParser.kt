@@ -15,10 +15,7 @@ import java.util.zip.Inflater
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/**
- * Delegates to [delegate] for every subtitle format except PGS, which is handled by
- * [PgsCompositionParser] because media3's PgsParser drops all but one composition object (#1953).
- */
+/** PGS goes to [PgsCompositionParser]: media3's PgsParser drops all but one composition object (#1953). */
 @UnstableApi
 class PgsSubtitleParserFactory(private val delegate: SubtitleParser.Factory) : SubtitleParser.Factory {
   override fun supportsFormat(format: Format): Boolean = delegate.supportsFormat(format)
@@ -29,19 +26,9 @@ class PgsSubtitleParserFactory(private val delegate: SubtitleParser.Factory) : S
 }
 
 /**
- * PGS subtitle parser that renders every composition object in a display set.
- *
- * media3's PgsParser keeps one bitmap buffer and only the first composition object's
- * coordinates, so a display set with two simultaneous images (dialogue plus a sign or
- * song caption) draws the last object at the first object's position and loses the rest.
- * It is also stateless across display sets, so Normal-state sets that only update the
- * palette (fades) or reuse cached objects blank the screen.
- *
- * This parser follows FFmpeg's pgssubdec model, which Kodi/mpv/VLC share: objects and
- * palettes are cached per epoch keyed by id, any non-Normal composition state releases
- * the caches, palette sections update entries in place, and the display-end section
- * composes one cue per object reference in the presentation. Colors use limited-range
- * BT.709 for HD planes and BT.601 otherwise, matching FFmpeg output.
+ * Follows FFmpeg's pgssubdec model (shared by Kodi/mpv/VLC): objects and palettes cached per epoch,
+ * one cue per object reference. media3's parser loses simultaneous objects and blanks palette-only
+ * (fade) updates. Limited-range BT.709 for HD planes, BT.601 otherwise, matching FFmpeg.
  */
 @UnstableApi
 class PgsCompositionParser : SubtitleParser {
@@ -57,8 +44,7 @@ class PgsCompositionParser : SubtitleParser {
     private const val MAX_EPOCH_OBJECTS = 64
     private const val MAX_EPOCH_PALETTES = 8
 
-    // Bounds object dimensions when a damaged stream declares them before any
-    // presentation section has established the composition plane.
+    // Bounds object dimensions when a damaged stream declares them before any presentation section.
     private const val MAX_PLANE_DIMENSION = 4096
   }
 
@@ -78,12 +64,9 @@ class PgsCompositionParser : SubtitleParser {
   private val inflatedBuffer = ParsableByteArray()
   private var inflater: Inflater? = null
 
-  // Epoch state: objects and palettes persist across display sets until a
-  // non-Normal composition state starts a new epoch or [reset] follows a seek.
   private val objects = HashMap<Int, PgsObject>()
   private val palettes = HashMap<Int, IntArray>()
 
-  // Latest presentation composition.
   private var planeWidth = 0
   private var planeHeight = 0
   private var paletteId = 0
@@ -139,7 +122,6 @@ class PgsCompositionParser : SubtitleParser {
       SECTION_TYPE_OBJECT -> parseObject(sectionLength)
       SECTION_TYPE_PRESENTATION -> parsePresentation(sectionLength)
       SECTION_TYPE_END -> composeCues(cues)
-      // Window sections (0x17) carry no information the composition needs.
     }
     buffer.setPosition(nextSectionPosition)
   }
@@ -151,8 +133,6 @@ class PgsCompositionParser : SubtitleParser {
     buffer.skipBytes(3) // Frame rate (1), composition number (2).
     val compositionState = buffer.readUnsignedByte()
     if (compositionState and 0xC0 != 0) {
-      // Epoch start/acquisition point display sets carry complete data; previous
-      // epoch objects and palettes are released.
       objects.clear()
       palettes.clear()
     }
@@ -170,8 +150,7 @@ class PgsCompositionParser : SubtitleParser {
       val y = buffer.readUnsignedShort()
       remaining -= 8
       if (flags and 0x80 != 0) {
-        // Cropped object: skip the crop rectangle. Like FFmpeg, the crop itself
-        // is not applied, but the following reference must parse correctly.
+        // Like FFmpeg, the crop is not applied, but the rectangle must be skipped to parse the next reference.
         if (remaining < 8) break
         buffer.skipBytes(8)
         remaining -= 8
@@ -186,7 +165,6 @@ class PgsCompositionParser : SubtitleParser {
     val id = buffer.readUnsignedByte()
     buffer.skipBytes(1) // Palette version.
     if (palettes.size >= MAX_EPOCH_PALETTES && id !in palettes) return
-    // Entries update in place: fade ramps resend only the entries that changed.
     val palette = palettes.getOrPut(id) { IntArray(256) }
     val bt709 = planeHeight <= 0 || planeHeight > 576
     repeat(sectionLength / 5) {

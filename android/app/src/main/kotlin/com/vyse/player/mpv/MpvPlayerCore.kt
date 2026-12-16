@@ -34,17 +34,6 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-/**
- * mpv playback core. Two modes:
- * - Video (default): [context] is the host Activity, which is needed for the
- *   SurfaceView/window hierarchy, display refresh-rate reads and frame-rate
- *   matching.
- * - Audio-only ([audioOnly]): the sound-only core. Built on the application
- *   context (no Activity dependency, so it survives activity teardown);
- *   never creates a surface, view, or frame-rate manager, and mpv is
- *   configured before init to never open a video output (`vid=no`,
- *   `force-window=no`, `audio-display=no`, plus `gapless-audio=weak`).
- */
 class MpvPlayerCore private constructor(
   private val context: Context,
   private val audioOnly: Boolean,
@@ -53,12 +42,6 @@ class MpvPlayerCore private constructor(
   private val osdRenderScale: Float,
   private val initialLogLevel: String,
   private val propertyWriterOverride: (suspend (String, String) -> Unit)?,
-  /**
-   * Test seam standing in for the native player's command path: returns what
-   * [MpvPlayer.command] would (the playlist entry id of a `loadfile`, else
-   * null) or throws to reject the command. Null keeps the production rule
-   * that a command without a native player fails.
-   */
   private val commandRunnerOverride: (suspend (Array<String>) -> Long?)?,
   initializedForTesting: Boolean
 ) : SurfaceHolder.Callback,
@@ -87,60 +70,26 @@ class MpvPlayerCore private constructor(
   companion object {
     private const val TAG = "MpvPlayerCore"
 
-    /**
-     * How long a surface destruction may hold the Android main thread for mpv
-     * to let go of the surface. A budget for the main looper (past ~5 s of
-     * pending input Android declares an ANR), never a verdict on the core; see
-     * [handoffDestroyedSurface].
-     */
+    /** Main-thread budget: past ~5 s of pending input Android declares an ANR. */
     private const val SURFACE_HANDOFF_TIMEOUT_MS = 2_000L
 
-    /**
-     * Upper bound for the `on_preloaded` decode routing. mpv holds playback
-     * start until the hook is continued; past this the routing is cancelled
-     * and the hook moves on.
-     */
+    /** mpv holds playback start until the on_preloaded hook is continued. */
     private const val HOOK_TIMEOUT_MS = 3_000L
 
-    /**
-     * Upper bound for holding a file's decoder at `on_preloaded` while Dart
-     * switches the display for it ([DecoderHold]): FrameRateManager's longest
-     * wait (settle, the 10 s maximum user delay and its watchdog margin: 15 s)
-     * plus the round trips. The library continues the hook itself once the
-     * routing and this have both run out.
-     */
+    /** FrameRateManager's longest wait (settle + 10 s max user delay + watchdog margin = 15 s) plus round trips. */
     private const val DECODER_HOLD_TIMEOUT_MS = 20_000L
 
-    /**
-     * How long an admitted write may go unanswered before the core is declared
-     * gone. A bound on a core that never returns, not on latency - see
-     * [writeOperations] for why nothing shorter can be told apart from a
-     * legitimate rebuild.
-     */
+    /** A bound on a core that never returns, not on latency; see [writeOperations]. */
     private const val CORE_UNRESPONSIVE_MS = 30_000L
 
-    /**
-     * How long the overlay's whole sweep may take. The same 6 s the read queue
-     * gave it, kept so a saturated core eventually answers the panel - but it
-     * expires between reads rather than during one.
-     */
+    /** Expires between reads, not during one. */
     private const val STATS_SWEEP_TIMEOUT_MS = 6_000L
 
-    /**
-     * How long after a restart or unpause the presented cadence is read: at
-     * least ten shown frames at the slowest cadence (24 fps → 420 ms), plus a
-     * margin, so mpv's average spans a full field pattern.
-     */
+    /** Ten frames at 24 fps (420 ms) plus margin, so mpv's average spans a full field pattern. */
     private const val FIELD_OUTPUT_SETTLE_MS = 600L
 
-    /** `fw-bytes` inside mpv's JSON-serialised `demuxer-cache-state`. */
     private val FORWARD_CACHE_BYTES = Regex("\"fw-bytes\"\\s*:\\s*(\\d+)")
 
-    /**
-     * The device's Dolby Vision decoders ([MediaCodecQuery.dvDecoderCandidates]),
-     * logged on first use so the routing log shows every decoder a device
-     * registers, including those FFmpeg never opens.
-     */
     private val dvDecoderCandidates: List<GpuVoPolicy.DvDecoderCandidate> by lazy {
       MediaCodecQuery.dvDecoderCandidates.also { candidates ->
         Log.i(
@@ -153,12 +102,7 @@ class MpvPlayerCore private constructor(
       }
     }
 
-    /**
-     * [GpuVoPolicy.needsToneMapping] as this app routes it: a display with
-     * any HDR type keeps the plane in every mode, where the library would
-     * check the display's types per transfer and the HDR output setting.
-     * A display without HDR leaves the conversion to the user's mode.
-     */
+    /** Unlike the library: a display with any HDR type keeps the plane in every mode. */
     internal fun needsToneMapping(
       gamma: String?,
       displayHdrSupported: Boolean,
@@ -174,11 +118,7 @@ class MpvPlayerCore private constructor(
         sdkInt = sdkInt
       )
 
-    /**
-     * [GpuVoPolicy.needsSoftwareDecode] as this app routes it: HEVC Main 10
-     * without a hardware profile stays with the hardware decoder and mpv's
-     * own fallback instead of going to software decode up front.
-     */
+    /** Unlike the library: HEVC Main 10 without a hardware profile stays on hardware decode and mpv's own fallback. */
     internal fun needsSoftwareDecode(
       codec: String?,
       codecProfile: String?,
@@ -192,13 +132,7 @@ class MpvPlayerCore private constructor(
       hardwareAv1 = hardwareAv1
     )
 
-    /**
-     * The options the cheap render tier replaces, each mapped to the value
-     * [current] read for it, which the tier restores on leaving: those of
-     * [GpuVoPolicy.CHEAP_RENDER_OPTIONS] still at mpv's default, so a
-     * user's mpv.conf line wins. The tier changes the scalers and dither;
-     * `tone-mapping` keeps mpv's curve.
-     */
+    /** Only options still at mpv's default are replaced, so a user's mpv.conf line wins. */
     internal fun cheapRenderReplacements(current: (String) -> String?): Map<String, String> {
       val replaced = LinkedHashMap<String, String>()
       for (option in GpuVoPolicy.CHEAP_RENDER_OPTIONS.keys) {
@@ -214,62 +148,15 @@ class MpvPlayerCore private constructor(
     }
 
     /**
-     * The initial `vo` chain, decided by whether this session will hardware-
-     * decode.
-     *
-     * Hardware sessions use the fork vo=mediacodec: decoded buffers go from
-     * MediaCodec straight to the compositor with per-frame presentation
-     * timestamps - no GLES pass, 10-bit and the decoder's dataspace
-     * (HDR10/HLG) intact - and subtitles/OSD render on the sibling OSD
-     * surface. The plane takes decoder buffers only, so a stream decoded any
-     * other way (a codec outside `hwdec-codecs`, mpv's own per-file decode
-     * fallback) moves to a GL vo: the fork mpv holds the chain and reports
-     * `vo-format-rejected` ([collectVoFormatRejection]). gpu stays in the
-     * chain for preinit failure.
-     *
-     * Software sessions run gpu,gpu-next: gpu is the battle-tested GLES
-     * renderer on the Android device zoo, and with film grain applied by the
-     * decoder nothing else on this path needs libplacebo. Dolby Vision RPU
-     * reshaping (#1902) is the one exception - it needs gpu-next, and the
-     * on_preloaded hook moves the session there for each file whose DV
-     * profile needs reshaping ([applySoftwareDvReshapeOutput]). gpu-next
-     * under *hardware* decode is broken on Tegra (samplerExternalOES double declaration
-     * rejected by the GLES linker, blue screen on the Shield, #2010);
-     * vo=mediacodec sidesteps that entire class by never touching GLES.
+     * Hardware sessions use vo=mediacodec (no GLES pass; gpu-next under hardware decode breaks on Tegra, #2010).
+     * Software sessions use gpu; DV P5 reshaping moves a file to gpu-next (#1902).
      */
     internal fun initialVideoOutput(hardwareDecoding: Boolean): String = if (hardwareDecoding) "mediacodec,gpu" else "gpu,gpu-next"
 
     /**
-     * The bundled FFmpeg's MediaCodec decoder options every video core
-     * starts with (see [DecoderOptions]).
-     *
-     * `ndk_codec=0`: the Java MediaCodec wrapper, what Media3, Chromium, Kodi
-     * and mpv-android drive, and the only one that can read the decoder's
-     * crop rectangle below API 28: `AMediaFormat_getRect` is API 28 and the
-     * `crop-*` keys exist only in the Java `MediaFormat`, so the NDK wrapper
-     * sized padded output buffers as the picture there - a 1920x960 stream
-     * in a 1920x1088 buffer on the Fire TV Stick 4K rendered stretched
-     * (#2427). Its asynchronous mode, rendered-frame feedback and running
-     * parameter updates go through [MediaCodecCallbackBridge], which the fork
-     * binds to the wrapper (`libavcodec/jni.h`).
-     *
-     * `async=1` from API 31: the codec reports free input slots and finished
-     * frames on its own thread instead of being polled. Without it a decoder
-     * that has fallen behind (Tensor's AV1 block on a grainy high-bitrate
-     * scene) holds mpv's playloop inside the decode call for as long as the
-     * hardware takes, and that thread also feeds the audio device and hands
-     * frames to the vo: audio underruns and late frames follow (#2361).
-     * Asynchronous, the decoder answers EAGAIN and wakes the decoder filter
-     * when it can move again. The threshold is Media3's:
-     * `DefaultMediaCodecAdapterFactory` trusts asynchronous MediaCodec by
-     * default from API 31 only, for the same device-quirk history. Below it
-     * the decoder still bounds its wait (8 ms) and is polled - Media3's
-     * synchronous adapter, in native clothing.
-     *
-     * `priority=0`: realtime (MediaFormat `priority`), what Media3 declares
-     * beside an operating rate and what some vendors require beside one (a
-     * decoder on s5e8835/SA8155P refuses to configure with a rate and no
-     * priority).
+     * `ndk_codec=0`: the NDK wrapper cannot read the crop rectangle below API 28 (stretched picture, #2427).
+     * `async=1` from API 31 (Media3's threshold): a slow synchronous decoder stalls mpv's playloop (#2361).
+     * `priority=0`: some vendor decoders refuse an operating rate without a priority.
      */
     internal fun initialDecoderEntries(sdkInt: Int): List<Pair<String, String>> = buildList {
       add("ndk_codec" to "0")
@@ -277,28 +164,7 @@ class MpvPlayerCore private constructor(
       add("priority" to "0")
     }
 
-    /**
-     * mpv's decoder thread and frame queue, for hardware sessions.
-     *
-     * A MediaCodec decoder is a pipeline with a declared output delay, and
-     * Tensor's AV1 block declares 12 frames (`output.delay.value = 12` in
-     * its Codec2 configuration): a frame may leave it half a second of 24p
-     * after it went in. mpv's playloop decodes on demand and looks ahead two
-     * frames plus the vo's 100 ms preparation lead, so with that decoder
-     * 13-15% of frames reached the vo after their display time and were
-     * shown a vsync late (#2361); the `c2.exynos` HEVC decoder, with a short
-     * pipeline, showed none. Media3 hides the same latency by keeping the
-     * codec's whole output pool in flight. This runs the decoder on its own
-     * thread with up to half a second of decoded frames queued ahead, which
-     * took the same clip to zero late frames on a Pixel 7.
-     *
-     * Hardware frames are codec buffers, so the queue holds at most what the
-     * codec's pool leaves free; a smaller pool simply fills the queue less,
-     * because every frame the queue holds is released back when displayed.
-     * The byte bound only ever binds a session that fell back to software
-     * frames (`mediacodec-copy`, dav1d), where it caps the queue's memory.
-     * The option applies when a decoder is created, which every file does.
-     */
+    /** Tensor's AV1 decoder declares a 12-frame output delay; decoding ahead on its own thread avoids late frames (#2361). */
     internal val DECODER_QUEUE_OPTIONS: List<Pair<String, String>> = listOf(
       "vd-queue-enable" to "yes",
       "vd-queue-max-samples" to "12",
@@ -306,21 +172,7 @@ class MpvPlayerCore private constructor(
       "vd-queue-max-bytes" to "48MiB"
     )
 
-    /**
-     * mpv's builtin Lua scripts that nothing in the app reaches. The stats
-     * overlay, the console, the selection menus, drag-to-pan, the `open`
-     * prompt and the context menu answer key bindings and script messages,
-     * and the app sends mpv neither; auto-profiles serves the conditional
-     * profiles of a config file the player never reads. At mpv's defaults
-     * each is a Lua state started by `mpv_initialize`, all but auto-profiles
-     * keep a thread for the life of the player, and the first `loadfile`
-     * waits until every one has loaded. `ytdl` has its own reasons where it
-     * is set, and the OSC is already off in mpv's libmpv profile.
-     *
-     * A custom mpv config line still wins on the video core, the one the
-     * config is applied to: it is a property write after init, and mpv loads
-     * a builtin script when its option turns on (`load-stats-overlay=yes`).
-     */
+    /** Each costs a Lua state and a thread, and delays the first loadfile; nothing in the app reaches them. */
     private val UNUSED_BUILTIN_SCRIPT_OPTIONS: List<String> = listOf(
       "load-stats-overlay",
       "load-console",
@@ -331,17 +183,10 @@ class MpvPlayerCore private constructor(
       "load-context-menu"
     )
 
-    /**
-     * Whether content with this transfer is worth an HDR (BT.2020 PQ) GL
-     * surface. PQ and HLG both render into a PQ target; everything else -
-     * including unknown - stays on the default sRGB surface, which renders
-     * every content correctly (HDR arrives tone-mapped, as before).
-     */
     internal fun wantsHdrSurface(transfer: String?): Boolean = transfer == "smpte2084" || transfer == "arib-std-b67"
   }
 
-  /** Video-only paths. The plugin always constructs video cores with the
-   * host Activity, and audio-only mode never touches these paths. */
+  /** Video-only: audio-only cores never touch these. */
   private val activity: Activity
     get() = context as Activity
 
@@ -353,87 +198,55 @@ class MpvPlayerCore private constructor(
 
   @Volatile private var attachedOsdSurface: Surface? = null
 
-  /** Active reasons the session must render off the plane. */
   private val gpuVoReasons = LinkedHashSet<String>()
 
-  /** The GL vo requested by the arbiter, or null for the video plane.
-   * Written under [gpuVoReasons]. */
+  /** Null means the video plane. Written under [gpuVoReasons]. */
   @Volatile private var activeGpuVoTarget: String? = null
 
-  /** Native renderer last installed under [videoOutputMutex]. Surface callbacks
-   * must follow its ownership, not a request still waiting for an OSD surface. */
+  /** Surface callbacks must follow this, not a request still waiting for an OSD surface. */
   @Volatile private var appliedGpuVoTarget: String? = null
 
-  /** The `vo` a software session last wrote; see [applySoftwareDvReshapeOutput]. */
   @Volatile private var softwareVideoOutput: String = initialVideoOutput(hardwareDecoding = false)
 
-  /** Per-file reasons holding hwdec at `no` (DV P5 reshaping or unsupported
-   * hardware decoding); the session's own hwdec value is parked in
-   * [parkedHwdec] while any is active. Written under itself. */
+  /** Written under itself; the session's own hwdec is parked in [parkedHwdec] while any is active. */
   private val hwdecHoldReasons = LinkedHashSet<String>()
 
   @Volatile private var hwdecHeld: Boolean = false
 
   private val parkedHwdec = java.util.concurrent.atomic.AtomicReference<String?>()
 
-  /** The `vd-lavc-o` list mpv sees: the session's keys composed with the
-   * user's own line ([DecoderOptions]). Mutated and written under
-   * [writeOperations]; the user's line arrives through [setProperty]. */
+  /** Mutated and written under [writeOperations]. */
   private val decoderOptions = DecoderOptions()
 
-  /** The MediaCodec operating rate the session declares ([DecoderOperatingRate]).
-   * Mutated and written under [writeOperations]; a user config line pins it
-   * through [setProperty]. */
+  /** Mutated and written under [writeOperations]. */
   private val operatingRate = DecoderOperatingRate()
 
-  /** A `framedrop` line in the user's config; the per-file policy stands
-   * down. Set and read under [writeOperations]. */
+  /** Set and read under [writeOperations]. */
   private var userFramedrop = false
 
-  /** Whether the missing `pending-vid` property was logged; hook-serial. */
   private var pendingVidUnavailableLogged = false
 
-  /** mpv option -> the default it carried before the cheap render tier
-   * replaced it; empty while the tier is off. See [applyRenderTier]. */
   private val cheapRenderRestore = LinkedHashMap<String, String>()
 
   @Volatile private var cheapRenderTierActive: Boolean = false
 
-  /** Last `dv-conversion-mode` Dart applied; input to the per-file DV
-   * routing policy. */
   @Volatile private var currentDvConversionMode: String = "auto"
 
-  /** `dolby-vision-output` the app last set: false when the user disabled
-   * Dolby Vision (#2543); see [GpuVoPolicy.dvRouting]. */
   @Volatile private var dvOutputAllowed: Boolean = true
 
-  /** `dolby-vision-profile` of the video track the current file selected
-   * (null when the bitstream carries no DOVI record); set per file by
-   * [applyDvReshapePolicy], read when `hwdec-current` reports the outcome
-   * and by a mid-file [applyDvConversionMode]. */
   @Volatile private var pendingDvProfile: Int? = null
 
-  /** Whether this core already decided its GL surface colorspace; set by the
-   * first `content-color-transfer` announcement ([applyContentColorTransfer]). */
   @Volatile private var hdrSurfaceDecided: Boolean = false
 
-  /** Whether this session outputs HDR to an HDR-capable display — via the PQ
-   * GL surface or the MediaCodec plane's decoder dataspace. Gates the
-   * deferred display-mode restore on teardown (see
-   * [FrameRateManager.clearVideoFrameRate]). */
   @Volatile private var hdrDisplayActive: Boolean = false
 
-  /** Read at [initialize], before the app's own display-mode switch:
-   * `Display.getHdrCapabilities` answers for the active mode, and a
-   * downgraded mode can report none (#2302). */
+  /** Read before the app's own display-mode switch: a downgraded mode can report no HDR (#2302). */
   @Volatile private var displayHdrSupported: Boolean = false
 
   @Volatile private var displayDvSupported: Boolean = false
 
-  /** `hdr-sdr-conversion` the app last set; see [GpuVoPolicy.needsToneMapping]. */
   @Volatile private var hdrSdrConversionMode: String = "auto"
 
-  /** Latest `video-params/gamma`, kept so a mode change re-decides the live file. */
   @Volatile private var videoGamma: String? = null
 
   /** Serializes the HDR-to-SDR decision so a mode change and a gamma change
@@ -444,25 +257,18 @@ class MpvPlayerCore private constructor(
 
   @Volatile private var videoDisplayHeight: Int = 0
 
-  /** Latest `panscan` (0..1) and `video-zoom` (log2) the app applied. The
-   * plane owns scaling, so these are view geometry here; see
-   * [applyVideoRectLayout]. */
+  /** panscan is 0..1, video-zoom is log2. The plane owns scaling, so these are view geometry here. */
   @Volatile private var videoPanscan: Float = 0f
 
   @Volatile private var videoZoomLog2: Float = 0f
 
-  /** VyseTV Resize > Stretch: the page sets `video-aspect-override` to the window's aspect.
-   * On the plane that means filling the whole container, whatever the video's shape. */
+  /** Stretch: on the plane, fill the whole container whatever the video's shape. */
   @Volatile private var videoStretch: Boolean = false
 
   private data class VideoRectUpdate(val epoch: Long, val rect: VideoRectPolicy.Rect)
 
-  /** Latest main-thread layout request; queued writers discard superseded snapshots. */
   private val pendingVideoRectUpdate = AtomicReference<VideoRectUpdate?>()
 
-  /** Hardware sessions render through the fork vo=mediacodec (see
-   * [initialVideoOutput]); the OSD surface and video-rect layout exist only
-   * there. */
   private val usesMediaCodecVo: Boolean
     get() = !audioOnly && hardwareDecoding
   private var overlayLayoutListener: ViewTreeObserver.OnGlobalLayoutListener? = null
@@ -494,26 +300,11 @@ class MpvPlayerCore private constructor(
   private var scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
   private val endFileDiagnostics = MpvEndFileDiagnostics()
 
-  /**
-   * Per-file decode routing run inside mpv's `on_preloaded` hook, set once
-   * the session is adopted; null continues the hook at once. Returns the
-   * pending video track it routed, which [holdDecoderForDisplay] reports.
-   */
   @Volatile private var hookHandler: (suspend (name: String) -> org.json.JSONObject?)? = null
 
-  /** Dart's hold on the next file's video decoder; see [holdVideoDecoder]. */
   private val decoderHold = DecoderHold()
 
-  /**
-   * The session's callbacks. The library calls them on the session's
-   * `mpv-listener-<session>` thread, one at a time in mpv's order (property
-   * changes, events, log lines, hooks), and mpv's own event thread never
-   * waits for them. Each only launches into [scope], so the handlers run on
-   * the main thread in that order, and a disposed core runs none: dispose
-   * cancels the scope before the player closes. The delivery thread never
-   * blocks on the app, so nothing that waits on mpv (a close, a surface handoff
-   * holding the main thread) can wait on it in turn.
-   */
+  /** Handlers launch into [scope] so they run on main in mpv's order; the delivery thread never blocks on the app. */
   private val mpvListener = object : MpvPlayer.Listener {
     override fun onPropertyChange(change: PropertyChange) {
       scope.launch { onMpvPropertyChange(change) }
@@ -524,13 +315,10 @@ class MpvPlayerCore private constructor(
     }
 
     override fun onHook(player: MpvPlayer, name: String, id: Long) {
-      // Undispatched: the handler suspends on the write queue at once, which
-      // frees the delivery thread, and even a cancelled scope runs the finally
-      // that answers the hook. continueHook is idempotent, so answering after
-      // the library's own timeout or close is a no-op.
+      // Undispatched so even a cancelled scope runs the finally that answers the hook;
+      // continueHook is idempotent.
       scope.launch(start = CoroutineStart.UNDISPATCHED) {
-        // Taken first, so this file's hook consumes the arm whatever the
-        // routing does: an arm left behind would hold the next file instead.
+        // Taken first: an arm left behind would hold the next file instead.
         val hold = if (name == "on_preloaded") decoderHold.take() else null
         try {
           val handle = hookHandler
@@ -556,7 +344,6 @@ class MpvPlayerCore private constructor(
 
   private val nativeFailure = AtomicReference<Exception?>()
 
-  /** What condemned this session, once something has; see [condemnSession]. */
   internal val sessionFailure: Exception? get() = nativeFailure.get()
 
   private val nativeOwnershipLock = Any()
@@ -567,31 +354,13 @@ class MpvPlayerCore private constructor(
   private var attachedVideoGeneration = -1L
   private var attachedOsdGeneration = -1L
 
-  /**
-   * Every property write, command and compound transaction (renderer
-   * transition, video output refresh, surface retirement, render tier). An
-   * expiry condemns the session, so the bound is [CORE_UNRESPONSIVE_MS], not
-   * a latency budget: a synchronous write is answered by mpv's core thread,
-   * which cannot signal progress while it runs the `vo`/`wid` or decoder
-   * re-init the write asked for - property changes come from the very
-   * playloop it is holding, and the only other events are log lines at the
-   * requested level. A 4K software-decode session holds it for seconds during
-   * exactly those rebuilds (#2290), and a core that is merely slow emits
-   * nothing a wedged one would not. The one thing that separates them is a
-   * return that never comes, so the bound sits far past any rebuild.
-   */
+  /** An expiry condemns the session; the bound sits far past any legitimate rebuild (4K software decode, #2290). */
   private val writeOperations = MpvOperationQueue(timeoutMs = CORE_UNRESPONSIVE_MS, onTimeout = ::failNativeOperations)
 
-  // A read that overruns means the core is busy, not gone: mpv_get_property waits
-  // on the core thread, and software-decoding 4K can hold one for seconds. Expire
-  // the read, keep the session. Only an unreturned write condemns it (#2290).
+  // A read overrun means busy, not gone; only an unreturned write condemns the session (#2290).
   private val readOperations = MpvOperationQueue(timeoutIsFatal = false)
 
-  /**
-   * The single owner of this session's failure latch: its state is unknown, so
-   * nothing more is written to it. Idempotent — returns whether this call is
-   * the one that condemned it.
-   */
+  /** Idempotent; returns whether this call condemned the session. */
   private fun condemnSession(error: Exception): Boolean {
     if (!nativeFailure.compareAndSet(null, error)) return false
     writeOperations.close(error)
@@ -599,11 +368,6 @@ class MpvPlayerCore private constructor(
     return true
   }
 
-  /**
-   * A native operation that never answered. The session is the whole blast
-   * radius - its teardown runs on its own thread and a successor can be built
-   * while it is still running.
-   */
   private fun failNativeOperations(error: Exception) {
     if (!condemnSession(error)) return
     runOnMain { failVideoOutput("native operation", error) }
@@ -618,8 +382,7 @@ class MpvPlayerCore private constructor(
     val outcome = try {
       Result.success(queue.run(name, block))
     } catch (error: Throwable) {
-      // The queue now surfaces Errors as a failed result rather than parking
-      // the caller; a pending method-channel reply still has to be answered.
+      // A pending method-channel reply still has to be answered.
       Result.failure(error)
     }
     withContext(NonCancellable + Dispatchers.Main) {
@@ -632,58 +395,26 @@ class MpvPlayerCore private constructor(
     if (error != null && error !is CancellationException) Log.w(TAG, "MPV $name failed", error)
   }, block)
 
-  /** The device heap class Android's memory tiering is derived from. */
   private fun largeMemoryClassMB(): Int = (context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)?.largeMemoryClass ?: 0
 
-  // The demuxer bounds this session is currently holding. Set at init from
-  // the steady tier, narrowed by [onTrimMemory] and walked back toward
-  // [steadyDemuxerBudget] by [scheduleDemuxerRestore]. All of it runs on the
-  // main thread, which is why none of these needs a lock.
+  // Main thread only, hence no locks.
   @Volatile private var appliedDemuxerBudget: DemuxerBudget? = null
 
-  // What the restore poll walks back to: the tier at init, replaced at the
-  // session's first narrowing by the bounds mpv was actually holding, so a
-  // user mpv.conf override is what comes back rather than the tier.
+  // Replaced at the first narrowing by what mpv held, so a user mpv.conf override is what comes back.
   @Volatile private var steadyDemuxerBudget: DemuxerBudget? = null
   private var demuxerRestoreJob: Job? = null
   private var lastDemuxerNarrowAtMs = 0L
 
-  /**
-   * The demuxer cache bounds as an mpv name/value pair. Init applies them as
-   * pre-init options (so a user mpv.conf line still wins) and [onTrimMemory]
-   * writes the same two as properties; naming them once is what keeps the two
-   * paths from drifting.
-   */
   private inline fun demuxerBudgetWrites(budget: DemuxerBudget, write: (String, String) -> Unit) {
     write("demuxer-max-bytes", budget.aheadBytes.toString())
     write("demuxer-max-back-bytes", budget.backBytes.toString())
   }
 
-  /**
-   * Android memory pressure ([android.content.ComponentCallbacks2] levels),
-   * forwarded by the plugin for both the video and the audio-only core.
-   *
-   * Writing the two bounds reclaims immediately: mpv re-reads both options
-   * through `m_config_cache_update`, frees the packet pool when the total
-   * shrinks and trims the back cache down to the new bound. Nothing else in
-   * the app gives native buffers back, and on a 1.6 GB box the demuxer plus
-   * the Dart-side stream ring is most of what the app is holding.
-   *
-   * Read-ahead is bounded in seconds of the stream, so the budget is decided
-   * after measuring it ([probeDemuxer]). That read runs on [readOperations],
-   * where overrunning on a pressured core expires the read alone instead of
-   * condemning the session.
-   *
-   * Only ever narrows ([DemuxerBudget.narrowedTo]); the way back is
-   * [scheduleDemuxerRestore], which this arms.
-   */
+  /** Only ever narrows; [scheduleDemuxerRestore] widens back. */
   fun onTrimMemory(level: Int) {
     if (!isInitialized || disposing) return
     val heapClassMB = largeMemoryClassMB()
-    // A level whose floor cannot narrow what this session holds cannot narrow
-    // it once the rate is known either - the rate only ever widens the
-    // critical floor - and a pressure storm must not queue a probe per trim in
-    // front of the property reads playback is making.
+    // A pressure storm must not queue a probe per trim ahead of playback's reads.
     val floor = DemuxerBudget.forTrimLevel(heapClassMB, level) ?: return
     if (appliedDemuxerBudget?.narrowedTo(floor) == appliedDemuxerBudget) return
     // Only the session's first narrowing snapshots what mpv holds: a trim
@@ -708,16 +439,9 @@ class MpvPlayerCore private constructor(
     }
   }
 
-  /** What [onTrimMemory] reads off the core before deciding. */
   private class DemuxerProbe(val streamByteRate: Long, val held: DemuxerBudget?)
 
-  /**
-   * The stream's byte rate for [DemuxerBudget.streamByteRate] (0 when there
-   * is nothing loaded to measure) and, when [snapshotHeld], the bounds mpv
-   * holds right now - mpv prints byte-size options as plain integers. One
-   * read-queue trip for both. A read that expires or is refused leaves the
-   * plain byte floor in charge and the tier as the restore target.
-   */
+  /** mpv prints byte-size options as plain integers. */
   private suspend fun probeDemuxer(snapshotHeld: Boolean): DemuxerProbe = try {
     readOperations.run("demuxer cache rate") {
       val streamByteRate = DemuxerBudget.streamByteRate(
@@ -742,17 +466,7 @@ class MpvPlayerCore private constructor(
     DemuxerProbe(0L, null)
   }
 
-  /**
-   * Walks [appliedDemuxerBudget] back toward [steadyDemuxerBudget] one rung
-   * per poll once memory has genuinely recovered. Android has no "pressure
-   * cleared" callback and repeats the `RUNNING_*` levels only on mem-factor
-   * transitions, so silence is not recovery: every step is gated on the
-   * low-memory killer's own threshold ([DemuxerBudget.canWiden]) and held
-   * off for [DemuxerBudget.RESTORE_QUIET_MS] after the latest narrowing.
-   * mpv raises the bounds within about a second of the write; only a
-   * shrinking total frees the packet pool, so widening never stalls the
-   * reader. Ends once fully restored; a later trim narrows and re-arms it.
-   */
+  /** Android has no "pressure cleared" callback, so each step is gated on the LMK threshold and a quiet period. */
   private fun scheduleDemuxerRestore() {
     if (demuxerRestoreJob?.isActive == true) return
     demuxerRestoreJob = scope.launch {
@@ -769,7 +483,6 @@ class MpvPlayerCore private constructor(
         appliedDemuxerBudget = next
         val line = "memory recovered (${memory.availMem / (1024 * 1024)}MB free, " +
           "threshold ${memory.threshold / (1024 * 1024)}MB): ${describeBounds(next)}"
-        // Both: logcat for a developer at the box, the uploadable log for a report.
         Log.i(TAG, line)
         emitLog("info", "memory", line)
         launchMpvWrite("demuxer budget") {
@@ -779,27 +492,17 @@ class MpvPlayerCore private constructor(
     }
   }
 
-  /** A `getMemoryInfo` sample, or null where there is no activity service. */
   private fun memoryInfo(): ActivityManager.MemoryInfo? {
     val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return null
     return ActivityManager.MemoryInfo().also { manager.getMemoryInfo(it) }
   }
 
-  /**
-   * `fw-bytes` out of mpv's `demuxer-cache-state`. mpv has no scalar for the
-   * forward byte count - it serialises the whole state as JSON, which the
-   * overlay's Dart side parses the same field out of.
-   */
+  /** mpv has no scalar for forward bytes, only the JSON `demuxer-cache-state`. */
   private fun forwardCacheBytes(state: String?): Long = FORWARD_CACHE_BYTES.find(state ?: return 0L)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
 
-  /** The bounds mpv holds, as every `memory` log line reports them. */
   private fun describeBounds(budget: DemuxerBudget): String = "demuxer budget -> ${budget.aheadBytes / (1024 * 1024)}MB ahead, " +
     "${budget.backBytes / (1024 * 1024)}MB back"
 
-  /**
-   * A budget as a starving-session report needs it: the bounds mpv holds and,
-   * when measurable, what they are worth in seconds of this stream.
-   */
   private fun describeBudget(budget: DemuxerBudget, streamByteRate: Long): String {
     val bounds = describeBounds(budget)
     if (streamByteRate <= 0L) return "$bounds (stream byte rate unknown)"
@@ -813,17 +516,10 @@ class MpvPlayerCore private constructor(
   private var frameRateManager: FrameRateManager? = null
   private val handler = Handler(Looper.getMainLooper())
 
-  // Result-callback marshaling. Separate from [handler], whose queued
-  // messages dispose() clears — pending method-channel results must still
-  // complete after dispose.
+  // Separate from [handler]: dispose() clears its queue, but pending results must still complete.
   private val mainHandler = Handler(Looper.getMainLooper())
 
-  /** Same semantics as Activity.runOnUiThread, without needing an Activity. */
-  // ── VyseTV addition: video in a sub-rectangle of the window ──
-  // Upstream only plays full screen; VyseTV also shows video in a tile (a preview, the mini player).
-  // Dart's Video widget reports its bounds (physical px, Flutter view origin),
-  // and the whole container (video plane + OSD plane) moves there. Full screen
-  // is just the rect that covers the window.
+  // Bounds arrive in physical px relative to the Flutter view origin.
   @Volatile private var vyseVideoRect: IntArray? = null
 
   fun setVideoRect(left: Int, top: Int, right: Int, bottom: Int) {
@@ -846,7 +542,6 @@ class MpvPlayerCore private constructor(
     lp.gravity = gravity
     container.layoutParams = lp
   }
-  // ── end VyseTV addition ──
 
   private fun runOnMain(block: () -> Unit) {
     if (Looper.myLooper() == Looper.getMainLooper()) block() else mainHandler.post(block)
@@ -894,10 +589,7 @@ class MpvPlayerCore private constructor(
     if (audioOnly || disposing || flutterOverlayApplied) return
     val contentView = activity.findViewById<ViewGroup>(android.R.id.content)
     contentView.post {
-      // The adopted handle, not a separate readiness flag: `player` is
-      // assigned inside the initialization operation strictly before
-      // refreshVideoOutput posts this, and a core being torn down is already
-      // caught by `disposing`.
+      // `player` is assigned strictly before refreshVideoOutput posts this.
       if (disposing || player == null) return@post
       flutterOverlayApplied = PlayerSurfaceHost.ensureFlutterOverlayOnTop(contentView, surfaceContainer)
     }
@@ -917,7 +609,7 @@ class MpvPlayerCore private constructor(
     return refreshRate.toString()
   }
 
-  /** Last value handed to mpv; a display event that changed nothing else (brightness, HDR ratio) is not a write. */
+  /** A display event that changed nothing else (brightness, HDR ratio) is not a write. */
   @Volatile private var publishedDisplayFpsOverride: String? = null
 
   private fun updateDisplayFpsOverride(reason: String, onComplete: () -> Unit = {}) {
@@ -939,15 +631,7 @@ class MpvPlayerCore private constructor(
     }
   }
 
-  /**
-   * The fork vo snaps release times to a vsync grid whose period is
-   * `display-fps-override`; a stale period against a fresh Choreographer
-   * sample puts every frame off the grid. Media3's `VSyncSampler` re-reads
-   * the refresh rate on every default-display change, so this follows any
-   * switch — the TV's own content matching, an HDR mode change, the seamless
-   * vote in [SurfaceFrameRateVote] — not only the one [setVideoFrameRate]
-   * made. Lives from [initialize] to [dispose]; holds the Activity.
-   */
+  /** The fork vo snaps release times to a vsync grid of `display-fps-override`, so follow every refresh change. */
   private var displayListener: DisplayManager.DisplayListener? = null
 
   private fun registerDisplayListener() {
@@ -970,14 +654,9 @@ class MpvPlayerCore private constructor(
     (context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager).unregisterDisplayListener(listener)
   }
 
-  /**
-   * Media3's seamless frame-rate vote on the video Surface; see
-   * [SurfaceFrameRateVote]. Main thread only: fed by the property collectors
-   * (`pause`, `speed`, `container-fps`) and [syncSurfaceFrameRateVote].
-   */
+  /** Main thread only. */
   private val frameRateVote = SurfaceFrameRateVote()
 
-  /** Points the vote at the attached real Surface, or at nothing while on the placeholder. */
   private fun syncSurfaceFrameRateVote() {
     if (audioOnly) return
     runOnMain {
@@ -1018,8 +697,7 @@ class MpvPlayerCore private constructor(
       lastAppliedSurfaceSize = null
       lastKnownSurfaceWidth = 0
       lastKnownSurfaceHeight = 0
-      // Video-output state, so a re-initialized core does not start stranded
-      // off the plane with a stale reason set.
+      // So a re-initialized core does not start off the plane with stale reasons.
       synchronized(gpuVoReasons) {
         gpuVoReasons.clear()
         activeGpuVoTarget = null
@@ -1053,9 +731,7 @@ class MpvPlayerCore private constructor(
       frameRateVote.onPlaybackSpeed(1f)
       publishedDisplayFpsOverride = null
 
-      // Initialize audio focus handling. mpv has none built in, so both modes
-      // use the shared manager: pause on (transient) loss, auto-resume on
-      // regain when the loss interrupted active playback.
+      // mpv has no audio focus handling of its own.
       audioFocusManager = AudioFocusManager(
         context = context,
         handler = handler,
@@ -1092,7 +768,7 @@ class MpvPlayerCore private constructor(
         }
 
         val contentView = PlayerSurfaceHost.attachToContent(activity, surfaceContainer!!)
-        applyVyseVideoRect() // VyseTV: a tile rect requested before the container existed
+        applyVyseVideoRect()
         flutterOverlayApplied = PlayerSurfaceHost.ensureFlutterOverlayOnTop(contentView, surfaceContainer)
         ensureFlutterOverlayOnTop()
         overlayLayoutListener = ViewTreeObserver.OnGlobalLayoutListener {
@@ -1132,86 +808,44 @@ class MpvPlayerCore private constructor(
           }
           val displayFpsOverride = currentDisplayFpsOverride()
           val heapClassMB = largeMemoryClassMB()
-          // Both core kinds cap their demuxer cache off the device heap class;
-          // rationale on DemuxerBudget. Null (unknown class) keeps mpv defaults.
+          // Null (unknown heap class) keeps mpv defaults.
           val demuxerBudget = DemuxerBudget.forHeapClassMB(heapClassMB)
           val p = writeOperations.run("initialization") {
             withContext(NonCancellable) {
               // Blocks through mpv_initialize on this write worker (IO), never main.
               val created = MpvPlayer.create(context.applicationContext, mpvListener, HOOK_TIMEOUT_MS + DECODER_HOLD_TIMEOUT_MS) {
-                // The level Dart hands us at `initialize` drives mpv's own
-                // verbosity and the Kotlin-side traces alike.
                 PlayerDebugLog.applyLogLevel(initialLogLevel)
                 setLogLevel(initialLogLevel)
                 if (audioOnly) {
-                  // Pure audio core (all set before mpv_initialize, mirroring the
-                  // Windows/Linux audio instances): vid=no keeps embedded cover
-                  // art from ever becoming a video track, force-window and
-                  // audio-display make sure mpv never opens a video output for
-                  // it, and gapless-audio splices the pre-armed next playlist
-                  // entry into the running audio stream.
+                  // vid=no keeps cover art from becoming a video track; gapless-audio splices the pre-armed next entry.
                   setOption("vid", "no")
                   setOption("force-window", "no")
                   setOption("audio-display", "no")
                   setOption("gapless-audio", "weak")
                 } else {
-                  // VyseTV: on a TV, mpv's own light render profile (bilinear scaling, no
-                  // dither, no sigmoid/linear light, no HDR peak detection), as mpv-android
-                  // and the user's own TV app start with. Set first, so every option set after
-                  // it still wins. The vo=mediacodec plane never
-                  // touches these; they apply when a session falls back to a GL vo (software
-                  // decoding, a copy-back decoder, Dolby Vision reshaping).
+                  // Set first so every later option wins; only matters once a session falls back to a GL vo.
                   if (TvDetection.isTv(context)) setOption("profile", "fast")
-                  // vo choice is decode-path-dependent; rationale on
-                  // initialVideoOutput.
                   setOption("vo", initialVideoOutput(hardwareDecoding))
                   setOption("gpu-context", "android")
                   setOption("opengl-es", "yes")
-                  // The vo=mediacodec OSD plane fills the letterbox opaque black,
-                  // except where that black comes out gray in Dolby Vision output and
-                  // a transparent margin stays black; see PlayerSurfaceHost.createOsdSurface.
+                  // Letterbox handling for DV gray: see PlayerSurfaceHost.createOsdSurface.
                   if (DeviceQuirks.raisesGraphicsBlackInDolbyVision) {
                     setOption("vo-mediacodec-letterbox-fill", "no")
                   }
-                  // Present the OSD plane a refresh after the video's timestamp where the
-                  // video plane itself lags a refresh (rationale on
-                  // DeviceQuirks.videoPlaneLagsGraphics). The fork then presents the
-                  // plane on every video frame, without which the delay made Amlogic
-                  // video judder (mpv-build 0145).
+                  // For DeviceQuirks.videoPlaneLagsGraphics; without it Amlogic video judders (mpv-build 0145).
                   if (DeviceQuirks.videoPlaneLagsGraphics(TvDetection.isTv(context))) {
                     setOption("vo-mediacodec-osd-vsync-delay", "1")
                   }
-                  // The Java MediaCodec wrapper, driven asynchronously where
-                  // the platform is trusted to (rationale on
-                  // initialDecoderEntries). This belongs to every video core,
-                  // not the DV or vo=mediacodec policy: GPU/copy hardware paths
-                  // use the same decoder. Software decoders ignore these unknown
-                  // AVOptions without failing open. Every later write of the
-                  // list (per-file DV routing, the stream rate, the user's own
-                  // line) goes through decoderOptions, so none of them loses
-                  // the others' keys.
+                  // Every later write of the list goes through decoderOptions so none loses the others' keys.
                   decoderOptions.putAll(initialDecoderEntries(Build.VERSION.SDK_INT))
                   setOption("vd-lavc-o", decoderOptions.compose())
-                  // mpv's default hwdec-codecs leaves out mpeg2video, so
-                  // broadcast MPEG-2 would decode
-                  // in software and leave the plane for a GL vo, where 1080i with
-                  // deinterlacing falls behind on Fire TV-class CPUs (#2748). The
-                  // hardware decoder deinterlaces by itself and stays on the
-                  // plane. This is every bundled MediaCodec video wrapper except
-                  // mpeg4, which stays off so Xvid/DivX keep the software path
-                  // from #2602. Without an MPEG-2 decoder, mpv falls back to
-                  // software as before.
+                  // mpv's default hwdec-codecs omits mpeg2video, which falls behind in software on Fire TV (#2748).
+                  // mpeg4 stays off so Xvid/DivX keep the software path (#2602).
                   setOption("hwdec-codecs", "h264,hevc,mpeg2video,vp8,vp9,av1")
                   if (hardwareDecoding) {
-                    // Rationale on DECODER_QUEUE_OPTIONS.
                     for ((name, value) in DECODER_QUEUE_OPTIONS) setOption(name, value)
                   }
-                  // Keep AV1 film grain inside the decoder (dav1d). `auto` hands it
-                  // to any vo claiming VO_CAP_FILM_GRAIN, and gpu-next claims it on
-                  // GLES where libplacebo's raster grain fallback fetches luma by
-                  // fragcoord (bottom-up) but chroma by uv: the luma renders
-                  // upside-down (measured on a Shield Pro; desktop GL is unaffected
-                  // because grain runs as a compute pass there).
+                  // gpu-next's GLES grain fallback renders luma upside-down (Shield Pro), so keep AV1 grain in the decoder.
                   setOption("vd-lavc-film-grain", "cpu")
                   if (displayFpsOverride != null) {
                     setOption("display-fps-override", displayFpsOverride)
@@ -1221,16 +855,10 @@ class MpvPlayerCore private constructor(
                   demuxerBudgetWrites(demuxerBudget) { name, value -> setOption(name, value) }
                 }
                 setOption("ao", "audiotrack,opensles")
-                // Pause on the last frame at EOF instead of unloading the file, so a
-                // seek after the video ends still works (matches Linux/Windows).
+                // Lets a seek after EOF still work (matches Linux/Windows).
                 setOption("keep-open", "yes")
-                // Upstream only ever opens media-server streams and local files, so
-                // mpv's bundled ytdl_hook has nothing to resolve: it costs an
-                // on_load hook per open and, on a failed open, spawns yt-dlp with
-                // the access token in its argv. mpv decides whether to load the
-                // builtin script during mpv_initialize, hence an option here.
+                // ytdl_hook would spawn yt-dlp with the access token in argv on a failed open; must be set before init.
                 setOption("ytdl", "no")
-                // Rationale on UNUSED_BUILTIN_SCRIPT_OPTIONS.
                 for (name in UNUSED_BUILTIN_SCRIPT_OPTIONS) setOption(name, "no")
               }
               val adopted = synchronized(nativeOwnershipLock) {
@@ -1248,13 +876,10 @@ class MpvPlayerCore private constructor(
               created
             }
           }
-          // libmpv and FFmpeg are loaded by now; see NativeModuleCache.
           NativeModuleCache.invalidate()
           if (demuxerBudget != null) {
             appliedDemuxerBudget = demuxerBudget
             steadyDemuxerBudget = demuxerBudget
-            // In the uploadable log, not logcat: what a session starts with is
-            // half the answer to a starving-cache report.
             emitLog("info", "memory", "${describeBounds(demuxerBudget)} (heap class ${heapClassMB}MB)")
           }
           if (displayFpsOverride != null) {
@@ -1267,12 +892,7 @@ class MpvPlayerCore private constructor(
             return@launch
           }
           if (usesMediaCodecVo) {
-            // Per-file decode routing runs inside mpv's on_preloaded hook:
-            // the demuxer has opened the file, no decoder exists yet, and
-            // mpv waits for the answer. file-loaded would be too late — the
-            // MediaCodec decoder is already created by then (#2065). Nothing
-            // is selected yet either, so the track both policies decide for
-            // is resolved once here, from mpv's pending selection.
+            // file-loaded is too late: the MediaCodec decoder already exists by then (#2065).
             hookHandler = { name ->
               if (name == "on_preloaded" && !disposing) {
                 writeOperations.run("preloaded hook") {
@@ -1308,8 +928,6 @@ class MpvPlayerCore private constructor(
             refreshVideoOutput("initialize")
           }
           if (!usesMediaCodecVo && !audioOnly) {
-            // vo=gpu from the start (hardware decoding off): same tier
-            // decision the plane sessions make when they leave the plane.
             launchMpvWrite("render tier") {
               try {
                 applyRenderTier(p, glVoActive = true)
@@ -1321,8 +939,6 @@ class MpvPlayerCore private constructor(
             }
           }
 
-          // Every observation, the internal ones below and Dart's, reports
-          // through [mpvListener], which the session has had since create.
           readOperations.run("internal property observation") {
             if (!audioOnly) p.observeProperty("container-fps", PropertyFormat.Double)
             if (usesMediaCodecVo) {
@@ -1335,8 +951,7 @@ class MpvPlayerCore private constructor(
             }
           }
 
-          // Public readiness last: the collectors and the observation above
-          // are what a caller acting on isInitialized depends on.
+          // Public readiness last: callers acting on isInitialized depend on the collectors.
           isInitialized = true
           PlayerDebugLog.d(TAG) { "Initialized successfully" }
           onResult(true)
@@ -1350,8 +965,6 @@ class MpvPlayerCore private constructor(
       onResult(false)
     }
   }
-
-  // Flow collectors
 
   private fun emitLog(level: String, prefix: String, text: String) {
     delegate?.onEvent(
@@ -1375,7 +988,6 @@ class MpvPlayerCore private constructor(
     }
   }
 
-  /** A lifecycle event or log line, on main through [mpvListener]. */
   private fun onMpvEvent(event: MpvEvent) {
     when (event) {
       is MpvEvent.EndFile -> {
@@ -1385,15 +997,8 @@ class MpvPlayerCore private constructor(
       is MpvEvent.StartFile -> {
         decoderHold.onFileStarted()
         endFileDiagnostics.onStartFile()
-        // Per file: mpv's verdict was on the previous stream's decode
-        // path, so the next file gets the plane back. A genuine
-        // rejection re-arms it, costing one switch per affected file
-        // instead of the whole session's HDR/10-bit scanout.
+        // Per file: a genuine rejection re-arms it, costing one switch per affected file.
         setGpuVoRequirement(GpuVoPolicy.REASON_FORMAT_REJECTED, false)
-        // The next file's rate arrives with its container-fps; until then
-        // there is nothing to vote for (Media3: Format.NO_VALUE). Its
-        // presented rate (fields, inverse telecine) is measured at its
-        // first frame.
         frameRateVote.onMediaFrameRate(0f)
         frameRateVote.onPresentedRateFactor(1f)
         delegate?.onEvent("start-file", lifecycleData(event.sourceId))
@@ -1412,15 +1017,8 @@ class MpvPlayerCore private constructor(
     }
   }
 
-  /**
-   * An observed property changed, on main through [mpvListener]: Dart's
-   * observations and the core's own (initialize registers those under the
-   * same conditions their handlers check here).
-   */
   private fun onMpvPropertyChange(change: PropertyChange) {
-    // Skip None — matches old MPVLib behavior where eventProperty(name)
-    // with no value was a no-op. Forwarding null would incorrectly clear
-    // track selections (aid/sid) before the file loads.
+    // Forwarding null would clear aid/sid selections before the file loads.
     if (change is PropertyChange.None) return
     val value: Any? = when (change) {
       is PropertyChange.Flag -> change.value
@@ -1429,9 +1027,7 @@ class MpvPlayerCore private constructor(
       is PropertyChange.Str -> change.value
       is PropertyChange.None -> null
     }
-    // pause and speed are Dart's core observations (PlayerBase
-    // corePropertyObservations), registered for every backend; a second
-    // native observer here would double every change Dart receives.
+    // Already Dart core observations; a second native observer would double every change.
     if (change.name == "pause" && change is PropertyChange.Flag) {
       cachedPaused = change.value
       if (change.value) {
@@ -1452,7 +1048,6 @@ class MpvPlayerCore private constructor(
     }
     delegate?.onPropertyChange(change.name, value, change.sourceId)
 
-    // `container-fps` drives the Surface vote, as `Format.frameRate` does in Media3.
     if (!audioOnly && change is PropertyChange.Double && change.name == "container-fps") {
       frameRateVote.onMediaFrameRate(change.value.toFloat())
     }
@@ -1469,20 +1064,9 @@ class MpvPlayerCore private constructor(
     }
   }
 
-  /** The pending [measurePresentedRate] delay; a newer trigger supersedes it. */
   private var presentedRateMeasurement: Job? = null
 
-  /**
-   * The presented rate over `container-fps` ([PresentedFrameRate]: field
-   * output or inverse telecine), feeding the Surface vote. `estimated-vf-fps`
-   * is mpv's average of shown frames, so it is honest only once playback has
-   * run: on the paused first frame Tegra has no interval yet and MediaTek's
-   * first field pair carries a duplicate timestamp. Hence the read is
-   * scheduled a moment after each playback restart and each unpause,
-   * superseding any pending one, and reads nothing while paused (the vote is
-   * cleared then anyway). Observing the property instead would forward a
-   * notification per frame to Dart.
-   */
+  /** Read a moment after restart/unpause: `estimated-vf-fps` is only honest once playback has run (Tegra, MediaTek). */
   private fun measurePresentedRate() {
     presentedRateMeasurement?.cancel()
     presentedRateMeasurement = scope.launch {
@@ -1512,8 +1096,6 @@ class MpvPlayerCore private constructor(
     emitLog(msg.level.name.lowercase(), msg.prefix, msg.text)
   }
 
-  // Audio Focus
-
   override fun requestAudioFocus(): Boolean {
     val granted = audioFocusManager?.requestAudioFocus() ?: false
     if (granted && pausedForAudioFocusLoss) {
@@ -1525,8 +1107,6 @@ class MpvPlayerCore private constructor(
   override fun abandonAudioFocus() {
     audioFocusManager?.abandonAudioFocus()
   }
-
-  // SurfaceHolder.Callback
 
   override fun surfaceCreated(holder: SurfaceHolder) {
     PlayerDebugLog.d(TAG) { "Surface created" }
@@ -1562,8 +1142,6 @@ class MpvPlayerCore private constructor(
     handoffDestroyedSurface("surfaceDestroyed", videoLost = true)
   }
 
-  // OSD surface (the vo=mediacodec subtitle/OSD plane)
-
   private val osdSurfaceCallback = object : SurfaceHolder.Callback {
     override fun surfaceCreated(holder: SurfaceHolder) {
       if (disposing) return
@@ -1590,9 +1168,7 @@ class MpvPlayerCore private constructor(
         return
       }
       if (player == null) return
-      // Rebuild the VO without this plane before Android invalidates it.
-      // Keep the video target: hiding the OSD when switching to GPU output
-      // is not a loss of the video surface and must not pause playback.
+      // Rebuild without this plane before Android invalidates it; keep the video target so playback is not paused.
       handoffDestroyedSurface("osdSurfaceDestroyed", videoLost = false)
     }
   }
@@ -1611,10 +1187,6 @@ class MpvPlayerCore private constructor(
     }
   }
 
-  /**
-   * Arbiter for this session's video output: the active [GpuVoPolicy] reasons
-   * decide whether the session runs on the video plane or on a GL vo.
-   */
   private fun setGpuVoRequirement(reason: String, active: Boolean) {
     if (!usesMediaCodecVo || disposing) return
     var switching = false
@@ -1633,11 +1205,8 @@ class MpvPlayerCore private constructor(
   }
 
   /**
-   * Prepare views without holding [videoOutputMutex]: destroying a Surface
-   * synchronously waits for that mutex. Return to the plane only after its OSD
-   * Surface exists, and hide the outgoing OSD only after native ownership ends.
-   * Re-read the arbiter after preparing views so a superseded request cannot
-   * install a renderer against another request's surface configuration.
+   * Prepare views without holding [videoOutputMutex]: destroying a Surface synchronously waits for it.
+   * Return to the plane only after its OSD Surface exists; hide the outgoing OSD only after native ownership ends.
    */
   private fun applyGpuVoTarget() {
     runOnMain {
@@ -1693,34 +1262,8 @@ class MpvPlayerCore private constructor(
   }
 
   /**
-   * Per-file Dolby Vision routing, decided from the bitstream: mpv exports
-   * the DOVI configuration record's profile on the track list (never trust
-   * server metadata for this — it mis-tags DV routinely; mpv omits the
-   * field when the bitstream carries no record). Two decisions, both
-   * re-evaluated on every file so a following file of another profile gets
-   * its own answer: whether the fork FFmpeg may hand the stream to a DV
-   * decoder at all (`dolby_vision`, [GpuVoPolicy.dvDecoderOptions] —
-   * written here, before the decoder opens, and again by
-   * [applyDvConversionMode] for the same file when the mode changes), and
-   * whether P5 has to leave the plane for gpu-next reshaping instead.
-   * [track] is the pending video track, see [pendingVideoTrack].
-   *
-   * Native support is what the bundled FFmpeg will actually open
-   * ([GpuVoPolicy.nativeDvDecoder]), not what the device advertises under
-   * every DV MIME type: the two disagreed on devices whose only DV decoder
-   * FFmpeg never probes, and the P5 base layer then reached the plane as
-   * plain HEVC with inverted hue. [collectDecoderState] covers the case
-   * where even the predicted decoder fails to open.
-   *
-   * Verify the plane's DV output on the panel, never from a screencap or
-   * the SurfaceFlinger layer tags: on MediaTek (MT8696) and Amlogic the
-   * decoder's buffers carry the un-reshaped IPTPQc2 base layer tagged
-   * BT.2020 with an SDR transfer, and the HWC applies the RPU after the
-   * readback point. A capture shows inverted hue while the display is in
-   * Dolby Vision mode with correct colour - measured on a Google TV
-   * Streamer with this path and with ExoPlayer, identical captures, both
-   * correct on the panel. That capture once cost this file a MediaTek
-   * exclusion that sent every P5 file into software decode.
+   * Decided from the bitstream's DOVI profile, never server metadata (it mis-tags DV routinely).
+   * Verify DV output on the panel, not a screencap: on MediaTek/Amlogic the HWC applies the RPU after readback.
    */
   private suspend fun applyDvReshapePolicy(p: MpvPlayer, track: org.json.JSONObject?) {
     val profile = track?.takeIf { it.has("dolby-vision-profile") }?.getInt("dolby-vision-profile")
@@ -1737,10 +1280,7 @@ class MpvPlayerCore private constructor(
     val options = GpuVoPolicy.dvDecoderOptions(mode, routing.displaySupportsDv, profile, nativeP5Decoder = p5Decoder != null)
     writeDvDecoderOptions(options)
     if (profile != null) {
-      // Unconditional for every DV file: this line is what a wrong-colour
-      // report is diagnosed from, on the device and in the uploaded log.
-      // `decoder` is what FFmpeg would open for this profile were the DV
-      // path enabled; `dolby_vision` is whether it is.
+      // Logged for every DV file: wrong-colour reports are diagnosed from this line.
       val fileDecoder = if (profile == 5) p5Decoder else GpuVoPolicy.nativeDvDecoder(dvDecoderCandidates, profile)
       val decision = "profile=$profile mode=$mode dvOutput=${if (dvOutputAllowed) "yes" else "no"} " +
         "decoder=${fileDecoder ?: "none"} nativeP5Decoder=${p5Decoder ?: "none"} " +
@@ -1755,29 +1295,15 @@ class MpvPlayerCore private constructor(
     setGpuVoRequirement(GpuVoPolicy.REASON_DV_RESHAPE, needs)
   }
 
-  /**
-   * Composes the per-file `dolby_vision`/`dv_p7_mode` into the session's
-   * decoder options and writes them. Runs only on the write worker: from
-   * the on_preloaded hook and from a queued mode change, so the two writers
-   * cannot interleave and both resolve against the same `pendingDvProfile`.
-   */
+  /** Write worker only, so the hook and a mode change cannot interleave. */
   private suspend fun writeDvDecoderOptions(options: GpuVoPolicy.DvDecoderOptions) {
     decoderOptions.put("dolby_vision" to if (options.dolbyVision) "1" else "0", "dv_p7_mode" to options.p7Mode)
     writeProperty("vd-lavc-o", decoderOptions.compose())
   }
 
-  /** The session's DV routing inputs: the user's conversion mode and the
-   * display's Dolby Vision support, both overridden while the user has
-   * Dolby Vision disabled ([GpuVoPolicy.dvRouting]). */
   private fun dvRouting(): GpuVoPolicy.DvRouting = GpuVoPolicy.dvRouting(currentDvConversionMode, displayDvSupported, dvOutputAllowed)
 
-  /**
-   * Software-session counterpart of [applyDvReshapePolicy]: nothing here
-   * decodes P5 natively, so a P5 file under `auto` renders on gpu-next,
-   * which reshapes the RPU (#1902), and any other file goes back to
-   * [initialVideoOutput]. Written from on_preloaded, where this file has no
-   * decoder or video chain yet, so the vo write rebuilds nothing live.
-   */
+  /** Software sessions cannot decode P5 natively, so P5 under `auto` uses gpu-next to reshape the RPU (#1902). */
   private suspend fun applySoftwareDvReshapeOutput(track: org.json.JSONObject?) {
     val profile = track?.takeIf { it.has("dolby-vision-profile") }?.getInt("dolby-vision-profile")
     pendingDvProfile = profile
@@ -1792,14 +1318,7 @@ class MpvPlayerCore private constructor(
     softwareVideoOutput = output
   }
 
-  /**
-   * Route unsupported hardware decoding before decoder initialization:
-   * H.264 High 10 without a hardware profile (#2065), and AV1 without a
-   * hardware decoder (#2272). Keep the GL requirement for the file, including
-   * ambient toggles and surface recreation, rather than waiting for failure
-   * or transient `hwdec-current` observations. [track] is the pending video
-   * track, see [pendingVideoTrack].
-   */
+  /** H.264 High 10 without a hardware profile (#2065) and AV1 without a hardware decoder (#2272). */
   private suspend fun applySoftwareDecodePolicy(p: MpvPlayer, track: org.json.JSONObject?) {
     val codec = track?.optString("codec")
     val codecProfile = track?.optString("codec-profile")
@@ -1813,16 +1332,7 @@ class MpvPlayerCore private constructor(
     setGpuVoRequirement(GpuVoPolicy.REASON_CODEC_SW_DECODE, needs)
   }
 
-  /**
-   * Tells the file's MediaCodec decoder what rate to be ready for, before it
-   * is created ([DecoderOperatingRate]): the track's own rate and the
-   * decoder's advertised maximum at its size are known here and nowhere
-   * earlier. The stream rate rides along on the decoder options
-   * (`frame_rate`, Media3's KEY_FRAME_RATE); the operating rate itself is
-   * mpv's `hwdec-mediacodec-operating-rate`, which the player keeps current
-   * on a running decoder when the speed changes. Inert for a software
-   * decoder, so it is set regardless of the hwdec hold.
-   */
+  /** Inert for a software decoder, so it is set regardless of the hwdec hold. */
   private suspend fun applyDecoderOperatingRate(track: org.json.JSONObject?) {
     val fps = track?.optDouble("demux-fps", 0.0)?.takeIf { it.isFinite() && it > 0.0 } ?: 0.0
     val width = track?.optInt("demux-w", 0) ?: 0
@@ -1841,28 +1351,13 @@ class MpvPlayerCore private constructor(
     Log.i(TAG, "Decoder operating rate $rate ($reason)")
   }
 
-  /**
-   * `--framedrop` for the file. On the plane the VO owns late-frame policy
-   * (it declares VO_CAP_FRAMEDROP and shows a late frame at the next vsync),
-   * so the `vo` bit is inert there and `decoder` is what matters: the fork's
-   * MediaCodec decoder sheds the shown frame no later frame references when
-   * the core measures itself behind, which is the only way a hardware
-   * decoder can make time up. A software decode on the GL vo keeps mpv's
-   * default, where the renderer can be the bottleneck and decoder-side
-   * dropping is documented to mistime frames.
-   */
+  /** On the plane only the `decoder` bit matters; software decode keeps mpv's default (decoder dropping mistimes frames there). */
   private suspend fun applyFramedropPolicy() {
     if (userFramedrop) return
     val hardwarePlane = usesMediaCodecVo && !hwdecHeld
     writeProperty("framedrop", if (hardwarePlane) "decoder+vo" else "vo")
   }
 
-  /**
-   * Adds or removes a per-file reason to hold hwdec at `no`. The session's
-   * own value is parked on the first reason and restored when the last one
-   * drops (Dart writes meanwhile land in the park, see [setProperty]).
-   * Returns whether the reason set changed.
-   */
   private suspend fun holdHwdec(p: MpvPlayer, reason: String, needs: Boolean): Boolean {
     val transition: Boolean? = synchronized(hwdecHoldReasons) {
       val changed = if (needs) hwdecHoldReasons.add(reason) else hwdecHoldReasons.remove(reason)
@@ -1889,13 +1384,7 @@ class MpvPlayerCore private constructor(
     return true
   }
 
-  /**
-   * Moves the render options between mpv's defaults and the cheap tier as
-   * the session enters or leaves a GL vo. Why: [GpuVoPolicy.needsCheapRenderTier].
-   * Only options still at their mpv default are replaced, so a user's
-   * mpv.conf line for any of them wins, and only those are restored.
-   * Serialized on [writeOperations] behind the vo write it follows.
-   */
+  /** Only options still at mpv's default are replaced and restored, so a user's mpv.conf line wins. */
   private suspend fun applyRenderTier(p: MpvPlayer, glVoActive: Boolean) {
     val wanted = GpuVoPolicy.needsCheapRenderTier(
       glVoActive = glVoActive,
@@ -1917,16 +1406,7 @@ class MpvPlayerCore private constructor(
     }
   }
 
-  /**
-   * The video track mpv is about to select, resolved inside on_preloaded
-   * where nothing is selected yet. `vid=no` and an explicit `vid=N` answer
-   * on their own (the hook never re-selects: an explicit choice stays the
-   * user's); `auto` asks the fork's `pending-vid`, which runs mpv's own
-   * default selection ahead of time. Without that property (a libmpv
-   * predating the fork patch) the first track is the only guess left; the
-   * gap is logged once so a wrong policy on a multi-video file is traceable.
-   * Decision in [GpuVoPolicy.pendingVideoTrackId].
-   */
+  /** Without the fork's `pending-vid` the first track is the only guess; the gap is logged once. */
   private suspend fun pendingVideoTrack(p: MpvPlayer): org.json.JSONObject? {
     val tracks = videoTracks(p)
     if (tracks.isEmpty()) return null
@@ -1943,24 +1423,8 @@ class MpvPlayerCore private constructor(
   }
 
   /**
-   * Runs [block] — a `vo` write, or a surface handoff under a GL renderer,
-   * each of which makes mpv rebuild the video chain — with the video track
-   * parked when [GpuVoPolicy.needsParkedRebuild] says the decoder must not
-   * be re-created inside the rebuild. Deselecting closes the decoder
-   * synchronously before the rebuild starts; re-selecting afterwards creates
-   * the next instance against the finished output. Measured on a Pixel 7:
-   * 30 consecutive ambient-lighting rebuilds without a vendor-service death,
-   * where the unparked rebuild killed it on the first try. [p] may be null
-   * before init, when there is nothing to park.
-   *
-   * mpv resyncs an unparked rebuild itself with an exact relative seek
-   * (`command.c`, `UPDATE_VO`): audio and video restart together. With the
-   * track parked that seek is skipped — no video track exists while the vo is
-   * written — and a re-selected track instead chases the running audio clock
-   * from the previous keyframe, arriving seconds late with mpv's A/V delay
-   * model already off by the audio played meanwhile. The same seek is issued
-   * here once the track is back, so the parked rebuild ends where mpv's own
-   * would.
+   * Parks the track so the decoder is not re-created inside the rebuild (killed the vendor service on a Pixel 7).
+   * mpv skips its resync seek while parked, so it is issued here once the track is back.
    */
   private suspend fun rebuildVideoOutput(p: MpvPlayer?, block: suspend () -> Unit) {
     val vid = if (p != null && needsParkedRebuild(p)) p.getString("vid")?.toLongOrNull() else null
@@ -1978,17 +1442,7 @@ class MpvPlayerCore private constructor(
     }
   }
 
-  /**
-   * A surface handoff — lock, unlock, screensaver, PiP. On the plane
-   * (`vo=mediacodec`) the fork vo repoints the running decoder at the new
-   * Surface in place (`VOCTRL_SET_WINDOW_ID`): nothing is rebuilt, nothing to
-   * park. Under a GL renderer (ambient lighting, shaders) the same `wid`
-   * write is still mpv's chain rebuild, decoder included, so it runs through
-   * [rebuildVideoOutput]: unparked, the lock/unlock cycle re-created the
-   * BigOcean AV1 decoder against its dying predecessor, the codec errored
-   * out (`flush failed, -10000`) and the session fell to mediacodec-copy —
-   * the green line from #2272, back under ambient lighting (#2361).
-   */
+  /** Under a GL renderer a `wid` write rebuilds the chain, decoder included, so it must be parked (#2361). */
   private suspend fun handOffSurfaces(p: MpvPlayer, video: Surface, osd: Surface?) {
     if (appliedGpuVoTarget == null) attachSurfaces(p, video, osd) else rebuildVideoOutput(p) { attachSurfaces(p, video, osd) }
   }
@@ -2002,35 +1456,12 @@ class MpvPlayerCore private constructor(
     )
   }
 
-  /**
-   * The plane cannot display this file's stream: it decodes to something
-   * other than MediaCodec buffers (a codec outside `hwdec-codecs` such as
-   * Xvid, #2602, or mpv's own fallback to `mediacodec-copy` or software).
-   * The fork mpv holds the video chain on the rejected frame instead of
-   * dropping the track (VO_CAP_CLIENT_FALLBACK), so the switch to a GL vo
-   * takes mpv's own vo-change path, which rebuilds the chain and seeks;
-   * video and audio then start together.
-   *
-   * Latched per file: the reason is only ever raised here and dropped on the
-   * next start-file. The rebuild resets the property, and a fresh decoder
-   * under the GL vo may report `mediacodec` again; dropping the reason then
-   * would send the session back to the plane, whose rebuild re-creates the
-   * decoder, which fails the same way — an endless plane/GL oscillation
-   * (#2272).
-   */
+  /** Latched per file: dropping the reason after the GL rebuild would oscillate plane/GL forever (#2272). */
   private fun onVoFormatRejected() {
     setGpuVoRequirement(GpuVoPolicy.REASON_FORMAT_REJECTED, true)
   }
 
-  /**
-   * A P5 file that lands in software decode raises
-   * [GpuVoPolicy.REASON_DV_RESHAPE], whatever [applyDvReshapePolicy]
-   * predicted: [GpuVoPolicy.REASON_FORMAT_REJECTED] alone targets `gpu`,
-   * which composites no RPU, and the base layer would scan out as SDR
-   * BT.2020. Observed rather than derived from the hardware-decoding setting
-   * because the fallback is decided per file, inside mpv. The reason is per
-   * file too — the next file's hook re-evaluates it.
-   */
+  /** REASON_FORMAT_REJECTED alone targets `gpu`, which composites no RPU. Observed because mpv decides the fallback per file. */
   private fun onDecoderState(hwdecCurrent: String) {
     if (GpuVoPolicy.softwareDecodeNeedsDvReshaping(pendingDvProfile, dvRouting().conversionMode, hwdecCurrent)) {
       Log.i(TAG, "DV P5 decoded in software (hwdec-current=$hwdecCurrent): gpu-next reshaping")
@@ -2038,19 +1469,10 @@ class MpvPlayerCore private constructor(
     }
   }
 
-  /**
-   * User shaders need a GL vo; the video plane renders none. Observed
-   * natively so Dart's `glsl-shaders` change-list writes (ShaderService,
-   * ambient lighting) switch the session live, without a channel contract.
-   */
   private fun onShaderState(shaders: String) {
     setGpuVoRequirement(GpuVoPolicy.REASON_SHADERS, shaders.isNotBlank())
   }
 
-  /**
-   * Observed from video-params so the reason follows per-file transfer
-   * changes. Why it matters: [GpuVoPolicy.needsToneMapping].
-   */
   private fun onHdrToneMapState(gamma: String) {
     videoGamma = gamma
     refreshHdrToneMapRequirement()
@@ -2068,7 +1490,6 @@ class MpvPlayerCore private constructor(
     }
   }
 
-  /** Video tracks from mpv's track list, selected first; empty on any parse failure. */
   private suspend fun videoTracks(p: MpvPlayer): List<org.json.JSONObject> {
     val json = p.getString("track-list") ?: return emptyList()
     return try {
@@ -2083,14 +1504,6 @@ class MpvPlayerCore private constructor(
     }
   }
 
-  /**
-   * Sizes the video surface to the rectangle the image should occupy, per
-   * [VideoRectPolicy], and lets the container clip the overflow.
-   *
-   * The OSD stays full-container. Publish the laid-out picture bounds in its
-   * coordinate space so the VO can scale them to the OSD buffer and derive
-   * signed margins without cropping subtitles or reconstructing fit/zoom.
-   */
   private fun applyVideoRectLayout(force: Boolean = false) {
     if (!usesMediaCodecVo) return
     runOnMain {
@@ -2188,8 +1601,6 @@ class MpvPlayerCore private constructor(
 
   private fun hasAttachedRealSurface(): Boolean = hasAttachedSurface && !attachedToPlaceholder && (attachedSurface?.isValid == true)
 
-  // Audio-only mode has no video output to wait for — playback and resume
-  // paths gated on output readiness must always proceed there.
   private fun hasReadyVideoOutput(): Boolean = audioOnly || (videoOutputFailure == null && hasAttachedRealSurface() && !videoOutputRestoring)
 
   private fun isCurrentVideoOutputEpoch(epoch: Long): Boolean = !disposing && videoOutputFailure == null && epoch == videoOutputEpoch
@@ -2321,23 +1732,8 @@ class MpvPlayerCore private constructor(
   }
 
   /**
-   * SurfaceHolder requires consumers to stop using a surface before destruction
-   * returns. The worker and GL placeholder never need the main looper to finish.
-   *
-   * The retirement is one more write on [writeOperations]: behind a busy core
-   * it waits its turn, and it is itself a `wid` switch that makes mpv rebuild
-   * the video chain, so on a 4K software session it can outlive the main
-   * thread's [SURFACE_HANDOFF_TIMEOUT_MS]. Past that budget Android takes the
-   * surface back with mpv still bound to it whatever happens here. Condemning
-   * the session would not retire it either: it closes the queue on the very
-   * retirement still waiting in it, leaving mpv on the abandoned window until
-   * teardown. So an unacknowledged handoff is not an output failure. The
-   * retirement stays queued and rebinds mpv the moment the core answers - an
-   * abandoned window costs frames, not the session - while the output stays
-   * restoring, so nothing is marked ready and no native reference is released
-   * before then. A core that never answers is condemned by the write queue's
-   * own bound, the single verdict on a wedged core. Only a retirement that
-   * actually fails (no valid surface, a refused attach) is an output failure.
+   * SurfaceHolder requires consumers to stop using a surface before destruction returns.
+   * An unacknowledged handoff is not an output failure: the retirement stays queued and rebinds mpv once the core answers.
    */
   private fun handoffDestroyedSurface(reason: String, videoLost: Boolean) {
     val p = player ?: return
@@ -2346,12 +1742,7 @@ class MpvPlayerCore private constructor(
     // be in flight. Published attachments alone miss placeholder→real handoffs.
     if (!videoLost && activeGpuVoTarget != null && appliedGpuVoTarget != null && attachedOsdSurface == null) {
       videoOutputEpoch++
-      // Invalidation without replacement work. Anything the bump just
-      // cancelled has to be re-issued: a video refresh in flight is the only
-      // operation that can clear videoOutputRestoring, and stranding it
-      // leaves hasReadyVideoOutput() false forever, so a deferred resume
-      // never reaches MPV (#2290). refreshVideoOutput re-parks the latch by
-      // itself when no valid surface is available.
+      // Re-issue cancelled work: a video refresh is the only thing that clears videoOutputRestoring (#2290).
       if (videoOutputRestoring) refreshVideoOutput("osdRetiredDuringRefresh")
       return
     }
@@ -2368,8 +1759,6 @@ class MpvPlayerCore private constructor(
           check(target != null && target.isValid) { "No valid MPV surface for $reason" }
           val isPlaceholder = target === placeholderSurface
           val pauseAfterRetirement = isPlaceholder && !attachedToPlaceholder
-          // Revoke both planes when the video disappears. Otherwise retain
-          // the currently available video and remove only the destroyed OSD.
           val osd = if (isPlaceholder) {
             null
           } else {
@@ -2429,27 +1818,16 @@ class MpvPlayerCore private constructor(
     }
   }
 
-  /**
-   * Publishes the video-output consequence of a condemned session on the main
-   * thread. [videoOutputFailure] is deliberately not the same field as
-   * [nativeFailure]: this half is main-thread state that a re-initialized core
-   * clears, the latch is for the session's whole life and refuses
-   * [initialize] outright.
-   */
+  /** Unlike [nativeFailure], this is main-thread state a re-initialized core clears. */
   private fun failVideoOutput(reason: String, error: Exception) {
     if (disposing || videoOutputFailure != null) return
-    // A direct caller (a surface retirement or refresh that failed) condemns
-    // here; one arriving from failNativeOperations finds the latch already set.
     condemnSession(error)
     videoOutputFailure = error
     videoOutputEpoch += 1L
     videoOutputRestoring = true
     deferredResumeRequested = false
     Log.e(TAG, "MPV video output failed during $reason", error)
-    // Same terminal playback-error envelope as the other Android player.
-    // Do not claim that the native call finished or retire its surfaces here.
-    // The audio-only core has no video output to lose, and telling the audio
-    // delegate its video output failed would be a lie about what broke.
+    // Do not retire surfaces here. The audio-only core has no video output to lose.
     if (!audioOnly) {
       delegate?.onEvent(
         "end-file",
@@ -2611,11 +1989,7 @@ class MpvPlayerCore private constructor(
     }
   }
 
-  /**
-   * The library's calls block and never look at the coroutine, so the
-   * cancellation point is here: once its operation is cancelled (an overrun
-   * `on_preloaded` hook, a condemned session) no later write of it reaches mpv.
-   */
+  /** The library's calls ignore coroutine cancellation, so it is checked here. */
   private suspend fun writeProperty(name: String, value: String) {
     currentCoroutineContext().ensureActive()
     val writer = propertyWriterOverride
@@ -2627,7 +2001,6 @@ class MpvPlayerCore private constructor(
     }
   }
 
-  /** The command counterpart of [writeProperty], on the same write operation. */
   private suspend fun runCommand(vararg args: String) {
     currentCoroutineContext().ensureActive()
     val runner = commandRunnerOverride
@@ -2639,12 +2012,7 @@ class MpvPlayerCore private constructor(
     }
   }
 
-  /**
-   * Test seam standing in for the native player's property read path. A
-   * constructor parameter would collide on the JVM with the command-runner
-   * one, both being a single suspend function. Null keeps the production rule
-   * that a read without a native player answers null.
-   */
+  /** Test seam; not a constructor parameter because it would clash on the JVM with the command runner. */
   internal var propertyReaderOverride: (suspend (String) -> String?)? = null
 
   private suspend fun readProperty(name: String): String? {
@@ -2657,12 +2025,7 @@ class MpvPlayerCore private constructor(
     }
   }
 
-  // Public API
-  /**
-   * Atomically records the public pause intent applied by the next loadfile
-   * operation. The load owns the native state transition, so this deliberately
-   * does not enqueue a second pause property write.
-   */
+  /** Deliberately no pause write: the next loadfile applies it. */
   fun setPauseIntentForLoad(paused: Boolean) {
     if (!isInitialized || disposing || !scope.isActive) return
 
@@ -2682,14 +2045,7 @@ class MpvPlayerCore private constructor(
     PlayerDebugLog.d(TAG) { "Load pause intent updated: paused=$paused" }
   }
 
-  /**
-   * `dv-conversion-mode` is an app-level property shared with the ExoPlayer
-   * and Apple cores, not an mpv one. It maps onto the fork FFmpeg
-   * hevc_mediacodec decoder options through [GpuVoPolicy.dvDecoderOptions],
-   * resolved against the file currently loaded: the answer depends on its
-   * profile, and `vd-lavc-o` re-opens a running decoder, so a mode change
-   * mid-file must land the same value the on_preloaded hook would.
-   */
+  /** Resolved against the loaded file because `vd-lavc-o` re-opens a running decoder. */
   private fun applyDvConversionMode(value: String, onComplete: ((Result<Unit>) -> Unit)?) {
     val mode = value.trim().lowercase()
     if (mode !in GpuVoPolicy.DV_CONVERSION_MODES) {
@@ -2700,12 +2056,6 @@ class MpvPlayerCore private constructor(
     reapplyDvDecoderOptions("DV conversion mode '$value'", onComplete)
   }
 
-  /**
-   * `dolby-vision-output` is an app-level property: `no` when the user
-   * disabled Dolby Vision (#2543), so DV files play their HDR10/HLG base
-   * layer ([GpuVoPolicy.dvRouting]). Re-resolved against the loaded file
-   * like [applyDvConversionMode].
-   */
   private fun applyDvOutput(value: String, onComplete: ((Result<Unit>) -> Unit)?) {
     dvOutputAllowed = when (value.trim().lowercase()) {
       "yes" -> true
@@ -2718,7 +2068,6 @@ class MpvPlayerCore private constructor(
     reapplyDvDecoderOptions("Dolby Vision output '$value'", onComplete)
   }
 
-  /** Writes the DV decoder options the current routing inputs give the loaded file. */
   private fun reapplyDvDecoderOptions(change: String, onComplete: ((Result<Unit>) -> Unit)?) {
     submitMpvOperation(writeOperations, "DV conversion", { onComplete?.invoke(it) }) {
       val profile = pendingDvProfile
@@ -2739,12 +2088,6 @@ class MpvPlayerCore private constructor(
     }
   }
 
-  /**
-   * `hdr-sdr-conversion` is an app-level property: who converts HDR for a
-   * display without HDR output ([GpuVoPolicy.needsToneMapping]). It
-   * re-decides the live file at once, so a change mid-file moves it between
-   * the plane and the GL vo like any other routing reason.
-   */
   private fun applyHdrSdrConversion(value: String, onComplete: ((Result<Unit>) -> Unit)?) {
     val mode = value.trim().lowercase()
     if (mode !in GpuVoPolicy.HDR_SDR_CONVERSION_MODES) {
@@ -2757,21 +2100,7 @@ class MpvPlayerCore private constructor(
     onComplete?.invoke(Result.success(Unit))
   }
 
-  /**
-   * `content-color-transfer` is an app-level property: Dart announces the
-   * selected stream's transfer (server metadata) before playback so an HDR
-   * session can get a BT.2020 PQ 10-bit GL surface instead of tone-mapped
-   * SDR. Consumed by whichever android GL context the session ever creates -
-   * up front for a software session, or at the fallback transition when a
-   * plane session leaves vo=mediacodec (the plane itself carries HDR via the
-   * decoder's dataspace and ignores all of this).
-   *
-   * The first announcement decides for the whole core: the surface colorspace
-   * is fixed at EGL-surface creation, and both latched states stay correct
-   * for later files (a PQ target renders SDR content correctly, an sRGB
-   * surface tone-maps HDR as before) - re-deciding mid-session could pair a
-   * live sRGB surface with a PQ render target, which is wrong everywhere.
-   */
+  /** The first announcement decides for the whole core: the surface colorspace is fixed at EGL-surface creation. */
   private fun applyContentColorTransfer(value: String, onComplete: ((Result<Unit>) -> Unit)?) {
     val transfer = value.trim().lowercase()
     if (hdrSurfaceDecided) {
@@ -2800,10 +2129,7 @@ class MpvPlayerCore private constructor(
         writeProperty("target-trc", "pq")
         writeProperty("target-prim", "bt.2020")
       } catch (e: MpvException) {
-        // Best-effort upgrade, same as the branch above: a libmpv that does
-        // not expose one of these keeps the sRGB surface and tone-maps HDR as
-        // it always did. Rejection must not fail the caller — this runs inside
-        // the open flow, and a property write that mpv refuses now throws.
+        // Rejection must not fail the caller: this runs inside the open flow.
         Log.w(TAG, "HDR GL surface not applied: ${e.message}")
       }
     }
@@ -2851,10 +2177,7 @@ class MpvPlayerCore private constructor(
       return
     }
 
-    // The user's custom decoder line composes with the session's own keys
-    // (DecoderOptions) instead of replacing them: an `async=0` in it still
-    // wins for that key, while the DV routing, the stream rate and the
-    // wrapper choice the session set stay in force.
+    // Composes with the session's own keys instead of replacing them.
     if (name == "vd-lavc-o") {
       submitMpvOperation(writeOperations, "decoder options", { onComplete?.invoke(it) }) {
         decoderOptions.setUser(value)
@@ -2863,10 +2186,7 @@ class MpvPlayerCore private constructor(
       return
     }
 
-    // The user's word on the two per-file options the session otherwise
-    // owns pins them: the policy stands down for the rest of the session.
-    // An operating rate of 0 leaves the platform default, which is how a
-    // decoder-bound collapse is reproduced on purpose.
+    // A user-set value pins the option for the session; operating rate 0 leaves the platform default.
     if (name == "hwdec-mediacodec-operating-rate" || name == "framedrop") {
       submitMpvOperation(writeOperations, "pinned $name", { onComplete?.invoke(it) }) {
         writeProperty(name, value)
@@ -2894,11 +2214,7 @@ class MpvPlayerCore private constructor(
       }
     }
 
-    // While a per-file policy holds hwdec at `no` (DV P5 reshaping, Hi10
-    // without a hardware profile), park writes instead of applying them: a
-    // hardware value under gpu-next would lose the RPU side data (and
-    // blue-screen the Tegra class, #2010). The parked value is restored when
-    // the next file drops the last requirement.
+    // Park while a per-file policy holds hwdec at `no`: hardware under gpu-next loses the RPU (blue-screens Tegra, #2010).
     if (name == "hwdec" && hwdecHeld) {
       parkedHwdec.set(value)
       onComplete?.invoke(Result.success(Unit))
@@ -3013,10 +2329,7 @@ class MpvPlayerCore private constructor(
     }
   }
 
-  /**
-   * One property, synchronously. Kept for the ExoPlayer plugin's `hdr-compute-peak`
-   * probe, which has no coroutine to suspend in.
-   */
+  /** Synchronous for the ExoPlayer plugin's `hdr-compute-peak` probe. */
   fun getProperty(name: String): String? {
     if (Looper.myLooper() == Looper.getMainLooper()) {
       Log.w(TAG, "Refusing synchronous getProperty($name) on the main thread")
@@ -3036,24 +2349,7 @@ class MpvPlayerCore private constructor(
     }) { readProperty(name) }
   }
 
-  /**
-   * The overlay's sweep, deliberately *not* on [readOperations].
-   *
-   * One sweep is ~37 core reads, and `mpv_get_property` waits on mpv's core
-   * thread, so on a core decoding 4K in software it can hold that queue for
-   * seconds. Queued, it sat in front of every [getPropertyAsync] for its whole
-   * real duration - not merely until its deadline, because the worker cannot
-   * be interrupted out of a blocking JNI call. Diagnostics must not delay the
-   * playback they are measuring.
-   *
-   * Nothing is lost by leaving the queue. Sweeps cannot stack: the Dart
-   * service single-flights its poll, and mpv serializes the reads on its own
-   * core thread regardless. The bound is coarser - [STATS_SWEEP_TIMEOUT_MS]
-   * expires *between* reads, so a single read that never returns is not
-   * covered where the queue's decoupled waiter would have been - and that is
-   * the trade the read path already takes: a read going quiet costs the
-   * overlay a refresh, where delaying playback costs the viewer their picture.
-   */
+  /** Deliberately not on [readOperations]: ~37 blocking reads would hold that queue for seconds on a busy core. */
   fun getStatsAsync(onResult: (Map<String, Any?>) -> Unit) {
     val unavailable = mapOf<String, Any?>("playerType" to "mpv")
     if (!isInitialized || disposing || !scope.isActive) {
@@ -3074,13 +2370,7 @@ class MpvPlayerCore private constructor(
     }
   }
 
-  /**
-   * The overlay's sweep, synchronously. Kept for the ExoPlayer plugin, which
-   * reads it from a blocking method-channel handler; [getStatsAsync] is the
-   * mpv path. One `runBlocking` for the whole sweep, where reading each
-   * property through the blocking single-read entry meant one per property,
-   * nested inside whatever coroutine was already running the sweep.
-   */
+  /** Synchronous for the ExoPlayer plugin's blocking method-channel handler. */
   fun getStats(): Map<String, Any?> {
     if (Looper.myLooper() == Looper.getMainLooper()) {
       Log.w(TAG, "Refusing synchronous getStats() on the main thread")
@@ -3089,7 +2379,6 @@ class MpvPlayerCore private constructor(
     return runBlocking(Dispatchers.IO) { readStats() }
   }
 
-  /** Every property the overlay renders, read in one pass off the main thread. */
   private suspend fun readStats(): Map<String, Any?> {
     val hasVideo = readProperty("video-params/w") != null
 
@@ -3110,23 +2399,15 @@ class MpvPlayerCore private constructor(
       "audio-params/samplerate" to readProperty("audio-params/samplerate"),
       "audio-params/hr-channels" to readProperty("audio-params/hr-channels"),
       "audio-params/format" to readProperty("audio-params/format"),
-      // VyseTV: for the report card's "Heard as": what the sound output is given once any
-      // downmix is done, and whether the track says it carries Atmos
       "audio-out-params/hr-channels" to readProperty("audio-out-params/hr-channels"),
       "current-tracks/audio/codec-profile" to readProperty("current-tracks/audio/codec-profile"),
       "current-tracks/audio/demux-samplerate" to readProperty("current-tracks/audio/demux-samplerate"),
       "current-tracks/audio/demux-channel-count" to readProperty("current-tracks/audio/demux-channel-count"),
       "audio-bitrate" to readProperty("audio-bitrate"),
       "total-avsync-change" to readProperty("total-avsync-change"),
-      // mpv deleted `cache-used` with the stream cache (v0.41.0), so it was a
-      // guaranteed NOT_FOUND per poll and a permanent "N/A". The forward
-      // byte count now comes from `demuxer-cache-state`, which mpv serialises
-      // as JSON; Dart parses `fw-bytes` out of it for every platform.
+      // mpv removed `cache-used` in v0.41.0.
       "demuxer-cache-state" to readProperty("demuxer-cache-state"),
-      // Both halves of the resident ceiling: `demuxer-donate-buffer` defaults
-      // on, so the back cache absorbs forward bytes the reader has not
-      // claimed and the bound the process really holds is ahead+back. Dart
-      // sums them for the overlay's cache limit.
+      // demuxer-donate-buffer defaults on, so the resident ceiling is ahead+back.
       "demuxer-max-bytes" to readProperty("demuxer-max-bytes"),
       "demuxer-max-back-bytes" to readProperty("demuxer-max-back-bytes"),
       "cache-speed" to readProperty("cache-speed"),
@@ -3148,9 +2429,6 @@ class MpvPlayerCore private constructor(
       stats["video-params/max-fall"] = readProperty("video-params/max-fall")
       stats["video-params/aspect-name"] = readProperty("video-params/aspect-name")
       stats["video-params/rotate"] = readProperty("video-params/rotate")
-      // What decodes a Dolby Vision file (#2534): the DV decoder, the bare
-      // base layer, or gpu-next reshaping. The track's profile is the
-      // bitstream's DOVI record, so a file without one reports nothing.
       val dvProfile = readProperty("current-tracks/video/dolby-vision-profile")?.toIntOrNull()
       if (dvProfile != null) {
         stats["dvSourceProfile"] = dvProfile
@@ -3186,11 +2464,7 @@ class MpvPlayerCore private constructor(
     commandForSource(args) { onComplete?.invoke(it.isSuccess) }
   }
 
-  /**
-   * Runs an mpv command on the ordered writer. Completes on the main thread with the playlist
-   * entry id a `loadfile` created (null for every other command), or with the failure mpv
-   * reported — a rejected load never starts a source, so it must not be reported as one.
-   */
+  /** A rejected load never starts a source, so it must not be reported as one. */
   fun commandForSource(args: Array<String>, onComplete: (Result<Long?>) -> Unit) {
     if (!isInitialized || disposing || args.isEmpty() || !scope.isActive) {
       onComplete(Result.failure(IllegalStateException("MPV player unavailable")))
@@ -3208,7 +2482,6 @@ class MpvPlayerCore private constructor(
   }
 
   override fun setVisible(visible: Boolean) {
-    // Audio-only: no render layer to show or hide — tolerated no-op.
     if (audioOnly || disposing) return
     runOnMain {
       if (disposing) return@runOnMain
@@ -3233,11 +2506,9 @@ class MpvPlayerCore private constructor(
   }
 
   override fun onPipModeChanged(isInPipMode: Boolean) {
-    // MPV handles aspect ratio internally via its own surface management
   }
 
   override fun updateFrame() {
-    // Audio-only: no surface to refresh — tolerated no-op.
     if (audioOnly || disposing) return
     runOnMain {
       if (disposing) return@runOnMain
@@ -3269,8 +2540,6 @@ class MpvPlayerCore private constructor(
     }
   }
 
-  // Frame Rate Matching
-
   override fun setVideoFrameRate(
     fps: Float,
     videoDurationMs: Long,
@@ -3296,14 +2565,7 @@ class MpvPlayerCore private constructor(
     frameRateManager?.clearVideoFrameRate(hdrActive = hdrDisplayActive)
   }
 
-  /**
-   * Holds the next opened file's video decoder at `on_preloaded` until Dart
-   * calls [releaseVideoDecoderHold] with [token], so the display can be
-   * switched for the file before its decoder exists ([DecoderHold], #2998).
-   * [onPreloaded] gets the file's demuxed video format (`fps`, `width`,
-   * `height`) once the hold is in place, or null when nothing was held: no
-   * video track, a failed or superseded open, a disposed core.
-   */
+  /** Lets the display switch for the file before its decoder exists ([DecoderHold], #2998). */
   fun holdVideoDecoder(token: Long, onPreloaded: (Map<String, Any?>?) -> Unit) {
     if (audioOnly || disposing) {
       onPreloaded(null)
@@ -3312,17 +2574,10 @@ class MpvPlayerCore private constructor(
     decoderHold.arm(token) { format -> runOnMain { onPreloaded(format) } }
   }
 
-  /** Lets the decoder [holdVideoDecoder] held for [token] open, or cancels that hold. */
   fun releaseVideoDecoderHold(token: Long) {
     decoderHold.release(token)
   }
 
-  /**
-   * The held side of [holdVideoDecoder], inside this file's `on_preloaded`:
-   * reports the pending [track]'s demuxed rate and size, then waits for
-   * Dart's release, at most [DECODER_HOLD_TIMEOUT_MS]. A file without a
-   * video track has nothing to switch for; the hook's finally answers that.
-   */
   private suspend fun holdDecoderForDisplay(hold: DecoderHold.Hold, track: org.json.JSONObject?) {
     if (track == null || disposing) return
     val fps = track.optDouble("demux-fps").takeIf { it.isFinite() && it > 0.0 }
@@ -3343,11 +2598,7 @@ class MpvPlayerCore private constructor(
     )
   }
 
-  // Cleanup
-
-  // A dispose that arrives while an earlier one is still tearing down joins
-  // that retirement instead of being told a native close finished. Drained
-  // by [settleDisposal] when the first disposal actually settles.
+  // A dispose during an in-flight teardown joins it instead of being told the close finished.
   private val pendingDisposalCallbacks = mutableListOf<() -> Unit>()
   private var disposalSettled = false
 
@@ -3362,15 +2613,7 @@ class MpvPlayerCore private constructor(
     queued.forEach { it.invoke() }
   }
 
-  /**
-   * [preserveDisplayMode] keeps the window's preferredDisplayModeId across
-   * a player→player replacement (the successor inherits the rate without a
-   * second HDMI renegotiation); false restores the display's default mode,
-   * deferred past the HDR exit when the session output HDR
-   * ([FrameRateManager.clearVideoFrameRate]). Restoring here, not only from
-   * Dart's explicit `clearVideoFrameRate`, is what covers activity and
-   * engine detach, which never reach that call.
-   */
+  /** Restoring here covers activity and engine detach, which never reach Dart's clearVideoFrameRate. */
   fun dispose(preserveDisplayMode: Boolean = false, onComplete: (() -> Unit)? = null) {
     if (disposing) {
       // Answering now would report a teardown that is still running; the
@@ -3398,12 +2641,7 @@ class MpvPlayerCore private constructor(
 
     handler.removeCallbacksAndMessages(null)
 
-    // Clean up frame rate and audio focus. The display-mode restore is owned
-    // here; Dart's explicit clearVideoFrameRate before dispose is idempotent
-    // against it (the manager returns once preferredDisplayModeId is 0, and
-    // re-arms the same deferred HDR restore otherwise). The deferred restore
-    // runs on the manager's own handler, not [handler], so the wholesale
-    // removeCallbacksAndMessages above cannot cancel it.
+    // The deferred restore runs on the manager's own handler, so removeCallbacksAndMessages above cannot cancel it.
     frameRateManager?.let { manager ->
       if (preserveDisplayMode) manager.releasePending() else manager.clearVideoFrameRate(hdrActive = hdrDisplayActive)
     }
@@ -3414,10 +2652,8 @@ class MpvPlayerCore private constructor(
     // Media3 onStopped: the Surface outlives this core until native teardown.
     frameRateVote.onStopped()
     frameRateVote.onSurfaceChanged(null)
-    // An armed hold's Dart waiter is answered; a held hook lets go.
     decoderHold.close()
 
-    // Cancel all coroutines
     scope.cancel()
     pendingVideoOutputRefreshJob?.cancel()
     pendingVideoOutputRefreshJob = null
@@ -3426,7 +2662,7 @@ class MpvPlayerCore private constructor(
     writeOperations.close()
     readOperations.close()
 
-    // Clear surface state flags (no native calls on main thread to avoid ANR)
+    // No native calls on main, to avoid ANR.
     val p = synchronized(nativeOwnershipLock) { player }
     if (p != null) {
       hasAttachedSurface = false
@@ -3438,7 +2674,6 @@ class MpvPlayerCore private constructor(
       videoOutputEpoch += 1L
     }
 
-    // Capture locals for deferred cleanup (audio-only has no views)
     val sv = surfaceView
     val osdSv = osdSurfaceView
     val container = surfaceContainer
@@ -3452,7 +2687,6 @@ class MpvPlayerCore private constructor(
     attachedOsdSurface = null
     pendingVideoRectUpdate.set(null)
 
-    // Remove layout listener synchronously
     overlayLayoutListener?.let { listener ->
       contentView?.viewTreeObserver?.removeOnGlobalLayoutListener(listener)
     }
@@ -3474,35 +2708,18 @@ class MpvPlayerCore private constructor(
     videoOutputEpoch = 0L
     isInitialized = false
 
-    // Close the player on a background thread, then release surfaces and remove views.
     if (p != null) {
       Thread {
         try {
-          // Native close blocks through decoder and VO teardown, and on a
-          // wedged decoder never returns. Only this thread waits on it: the
-          // session it is retiring is its own, so a successor can be built
-          // while this is still running. Keep both the SurfaceView surfaces
-          // and any attached placeholder alive until it returns - they belong
-          // to a producer that may still be live, and a close that never
-          // returns therefore leaks one container for the life of the
-          // process. That is the price of recovery: the alternative is
-          // freeing a Surface a decoder is still writing into.
+          // Native close may never return on a wedged decoder; keep the surfaces alive rather than free one a decoder still writes into.
           p.close()
         } catch (e: Exception) {
           Log.w(TAG, "MPV close failed", e)
-          // A failed close is not permission to free a live Surface producer,
-          // so the placeholder, the views and `player` stay exactly as they
-          // are. The caller is still settled: making it wait out the plugin's
-          // dispose watchdog delays the Dart release chain by the whole
-          // deadline and tells it nothing the retained state does not.
+          // A failed close is not permission to free a live Surface producer, but the caller is still settled.
           Handler(Looper.getMainLooper()).post { settleDisposal(onComplete) }
           return@Thread
         } finally {
-          // Releases surfaceDestroyed/osdSurfaceDestroyed, which block the
-          // Android main thread on this latch for SURFACE_HANDOFF_TIMEOUT_MS
-          // while disposing. Skipping it on the failure path made every later
-          // surface destruction pay a full main-thread stall, and logged a
-          // teardown timeout that had already happened.
+          // Releases surfaceDestroyed/osdSurfaceDestroyed, which block main on this latch; skipping it stalls every later destruction.
           disposalComplete.countDown()
         }
         retiringPlaceholder?.close()
@@ -3518,7 +2735,6 @@ class MpvPlayerCore private constructor(
         }
       }.start()
     } else {
-      // No player — safe to remove views immediately.
       disposalComplete.countDown()
       retiringPlaceholder?.close()
       Handler(Looper.getMainLooper()).postAtFrontOfQueue {

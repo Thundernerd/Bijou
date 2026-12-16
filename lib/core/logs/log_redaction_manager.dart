@@ -1,10 +1,7 @@
-/// Takes credentials and addresses out of what the log keeps.
 class LogRedactionManager {
   static final RegExp _ipv4Pattern = RegExp(r'\b(\d{1,3})([.-])(\d{1,3})\2(\d{1,3})\2(\d{1,3})\b');
 
-  /// Field names whose values are credentials in header, query, JSON, and
-  /// Dart-map renderings. Requiring an exact key plus separator leaves prose
-  /// and diagnostic fields such as `token_count` intact.
+  /// Exact key plus separator, so prose and fields such as `token_count` stay intact.
   static final RegExp _sensitiveFieldPattern = RegExp(
     r'''(^|[\s?&{},;\[(])(["']?)(authorization|proxy-authorization|cookie|set-cookie|x-auth-token|x-api-key|api[-_]?key|auth[-_]?token|access[-_]?token|refresh[-_]?token|id[-_]?token|client[-_]?secret|password|passwd|secret|pin|token)(["']?)([ \t]*[:=][ \t]*)''',
     caseSensitive: false,
@@ -13,10 +10,9 @@ class LogRedactionManager {
 
   static final RegExp _authorizationSchemePattern = RegExp(r'(?:Bearer|Basic)[ \t]+', caseSensitive: false);
 
-  /// Credentials embedded before the host in an absolute URL.
+  /// `user:pass@` before the host.
   static final RegExp _urlUserInfoPattern = RegExp(r'\b([a-z][a-z0-9+.-]*://)([^/@\s]+)@', caseSensitive: false);
 
-  /// Redact sensitive fields, IPv4 addresses and URL sign-ins from a log string.
   static String redact(String message) {
     var redacted = message.replaceAllMapped(
       _ipv4Pattern,

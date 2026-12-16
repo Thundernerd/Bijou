@@ -39,7 +39,6 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RELEASE = os.path.join(ROOT, 'build', 'windows', 'x64', 'runner', 'Release')
 APKS = os.path.join(ROOT, 'build', 'app', 'outputs', 'flutter-apk')
 ISS = os.path.join(ROOT, 'windows', 'installer', 'vysetv.iss')
-# build leftovers that sit next to the program and are no use to anyone running it
 LEFTOVERS = ('.lib', '.exp', '.pdb', '.ilk')
 ANDROID = [
     ('android-arm64-v8a', 'app-arm64-v8a-release.apk', 'VyseTV-Android-arm64.apk'),
@@ -71,7 +70,6 @@ def find_iscc():
     for base in (os.environ.get('ProgramFiles(x86)'), os.environ.get('ProgramFiles'), os.path.join(os.environ.get('LOCALAPPDATA', ''), 'Programs')):
         if not base or not os.path.isdir(base):
             continue
-        # the newest one, if there are several ("Inno Setup 6", "Inno Setup 7"...)
         for folder in sorted((d for d in os.listdir(base) if d.lower().startswith('inno setup')), reverse=True):
             p = os.path.join(base, folder, 'ISCC.exe')
             if os.path.isfile(p):
@@ -113,7 +111,7 @@ def main():
     ver = version()
     out = os.path.abspath(a.out or os.path.join(ROOT, 'dist', ver))
     os.makedirs(out, exist_ok=True)
-    made = []   # (platform, path)
+    made = []
     notes = []
 
     if not a.skip_windows:

@@ -10,17 +10,12 @@ namespace {
 struct CompletionInvocation {
   PlaneRenderExecutor::Completion completion;
   bool result;
-  // The worker hands this struct to the main context through
-  // g_main_context_invoke_full, whose internal context lock is a GLib futex
-  // that ThreadSanitizer cannot observe. This release/acquire pair republishes
-  // that same happens-before edge in a form TSan models; GLib still provides
-  // the delivery ordering.
+  // Republishes GLib's futex happens-before edge in a form TSan can see.
   std::atomic<bool> published{false};
 };
 
 gboolean InvokeCompletion(gpointer data) {
   auto* invocation = static_cast<CompletionInvocation*>(data);
-  // Pairs with the release store in Run(); see CompletionInvocation.
   (void)invocation->published.load(std::memory_order_acquire);
   invocation->completion(invocation->result);
   return G_SOURCE_REMOVE;
@@ -28,8 +23,7 @@ gboolean InvokeCompletion(gpointer data) {
 
 void DestroyCompletionInvocation(gpointer data) {
   auto* invocation = static_cast<CompletionInvocation*>(data);
-  // The destroy notify can also be the first main-thread access when the
-  // source is torn down without dispatching; take the same edge.
+  // May be the first main-thread access if the source is never dispatched.
   (void)invocation->published.load(std::memory_order_acquire);
   delete invocation;
 }
@@ -70,10 +64,6 @@ bool PlaneRenderExecutor::ShutdownAndJoin(unsigned int timeout_ms) {
     }
   }
   if (abandoned_) {
-    // The job is wedged inside a call that cannot be interrupted. Joining
-    // would hang the caller forever; the thread is cut loose instead, and the
-    // caller is told so it can leak, rather than free, whatever the job may
-    // still be touching. The worker keeps the shared state alive on its own.
     thread_.detach();
     return false;
   }
@@ -88,8 +78,7 @@ void PlaneRenderExecutor::Run(const std::shared_ptr<Shared>& shared) {
     {
       std::unique_lock<std::mutex> lock(shared->mutex);
       shared->wake.wait(lock, [&shared] { return !shared->jobs.empty() || shared->quitting; });
-      // Quitting drains: queued jobs still run, so a shutdown-time job (the
-      // EGL unbind) can be posted and then waited for.
+      // Quitting drains, so a shutdown-time job (the EGL unbind) still runs.
       if (shared->jobs.empty()) return;
       job = std::move(shared->jobs.front().first);
       completion = std::move(shared->jobs.front().second);

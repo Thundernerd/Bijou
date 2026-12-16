@@ -1,4 +1,3 @@
-// T4 for phase 6: journeys through Anime and Downloads with arrows, OK and Back only.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -83,14 +82,11 @@ void main() {
     await Bed.up(t, times: 4);
     expect(Bed.focused(), contains('Open folder'), reason: 'Up from the list reaches the page’s own button');
     await Bed.down(t, times: 3);
-    // Each row has an Open folder button of its own now, under the page's: Down from the page's
-    // follows that column (Open folder, Resume, Try again) rather than the Remove buttons.
     expect(Bed.focused(), allOf(contains('_DownloadCard'), contains('Try again')), reason: 'Down from there reaches the third row');
     await Bed.right(t);
     expect(Bed.focused(), contains('_DownloadCard'));
     expect(Bed.focused(), isNot(contains("'")), reason: 'the third row’s Remove (an icon, so it has no words)');
 
-    // remove the failed one: the question opens on the safe answer
     await Bed.ok(t);
     await Bed.settle(t, rounds: 3);
     expect(_inBox(), isTrue);

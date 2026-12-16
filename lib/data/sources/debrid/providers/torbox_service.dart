@@ -58,7 +58,6 @@ class TorBoxService {
 
     final headers = {'Authorization': 'Bearer $apiKey'};
 
-    // 1. Create Torrent
     final createRes = await http.post(
       Uri.parse('https://api.torbox.app/v1/api/torrents/createtorrent'),
       headers: headers,
@@ -72,7 +71,6 @@ class TorBoxService {
 
     final torrentId = (createData['data'] as Map)['torrent_id'];
 
-    // 2. Poll status
     Map<String, dynamic>? info;
     int attempts = 0;
     while (attempts < 25) {
@@ -103,7 +101,6 @@ class TorBoxService {
     final List rawFiles = (info['files'] as List?) ?? const [];
     if (rawFiles.isEmpty) throw Exception('TorBox returned no files');
 
-    // 3. Pick file
     final picked = await DebridMediaMatcher.pickOrAsk<Map<dynamic, dynamic>>(
       ask,
       rawFiles.cast(),

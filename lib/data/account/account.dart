@@ -11,8 +11,6 @@ import '../profiles/profile_stores.dart';
 import '../profiles/profiles.dart';
 import 'account_server.dart';
 
-// The account server's address is picked on this device (account_server.dart); a build can
-// bring one of its own (server_config.example.dart).
 export 'account_server.dart' show AccountServer, ServerProblem;
 
 class AccountUser {
@@ -30,8 +28,6 @@ class AccountUser {
   final bool verified;
 }
 
-/// Sign-up, sign-in and sign-out. The session is kept on the device; the profile (display
-/// name, avatar) follows the account.
 class Account {
   static late final PocketBase pb;
   static final user = ValueNotifier<AccountUser?>(null);
@@ -67,8 +63,6 @@ class Account {
     }
   }
 
-  /// Takes up the session saved now (another profile's is in place): signed in as it, or
-  /// signed out when it has none.
   static Future<void> reload() async {
     final raw = (await SharedPreferences.getInstance()).getString(_key);
     if (raw == null || raw.isEmpty) {
@@ -86,18 +80,13 @@ class Account {
     _fromStore();
   }
 
-  /// The session a profile is signed in with, as a profile's own store
-  /// (data/profiles/profile_stores.dart). Read again first on a switch: the settings read in
-  /// after it that go to the account (the name, the avatar) go to the new profile's own.
+  /// reloadOrder 0: reloaded first on a profile switch so account-bound settings land on the new profile.
   static final store = ProfileStore(name: 'account', keys: const {_key}, signIn: true, load: initialize, reload: reload, reloadOrder: 0);
 
   static bool get signedIn => user.value != null;
 
-  /// Whether this device has an account server to sign in to.
   static bool get hasServer => AccountServer.address.value.isNotEmpty;
 
-  /// Moves this device to the account server at [address] ('' for none). Every profile is signed
-  /// out first when it is another server: their sign-ins were the old server's.
   static Future<void> useServer(String address) async {
     if (address != AccountServer.address.value) {
       if (signedIn) {
@@ -124,7 +113,6 @@ class Account {
       name: r.getStringValue('name'),
       verified: r.getBoolValue('verified'),
     );
-    // the account's profile is the one shown in the app
     _pulling = true;
     final name = r.getStringValue('name');
     final avatar = r.getStringValue('avatarUrl');
@@ -137,7 +125,6 @@ class Account {
     _pulling = false;
   }
 
-  /// Profile edits made in the app go up to the account.
   static void _schedulePush() {
     if (_pulling || !signedIn) return;
     _pushTimer?.cancel();
@@ -158,7 +145,6 @@ class Account {
   static Future<void> signIn(String identity, String password) =>
       pb.collection('users').authWithPassword(identity.trim().toLowerCase(), password);
 
-  /// Creates the account with the profile already set up on this device, then signs in.
   static Future<void> register({required String email, required String username, required String name, required String password}) async {
     final local = AppSettings.displayName.value;
     await pb.collection('users').create(body: {
@@ -174,7 +160,6 @@ class Account {
     await signIn(email, password);
   }
 
-  /// Saves profile fields (such as avatarUrl) on the account. Throws when the server refuses, e.g. a bad image link.
   static Future<void> updateProfile(Map<String, dynamic> body) async {
     final u = user.value;
     if (u == null) return;
@@ -182,22 +167,18 @@ class Account {
     pb.authStore.save(pb.authStore.token, r);
   }
 
-  /// Fetches the account again (after the server changed something on it).
   static Future<void> refresh() async {
     if (pb.authStore.isValid) await pb.collection('users').authRefresh();
   }
 
-  /// Forgot password, step 1: emails a 6-digit code if the email or username has an account.
   static Future<void> requestPasswordReset(String identity) =>
       pb.send('/api/vyse/reset/request', method: 'POST', body: {'login': identity.trim().toLowerCase()});
 
-  /// Step 2: sets the new password with the emailed code, then signs in with it.
   static Future<void> resetPassword(String identity, String code, String password) async {
     await pb.send('/api/vyse/reset/confirm', method: 'POST', body: {'login': identity.trim().toLowerCase(), 'code': code.trim(), 'password': password});
     await signIn(identity, password);
   }
 
-  /// Changes the password (other devices get signed out), then signs in again here.
   static Future<void> changePassword(String current, String next) async {
     final u = user.value;
     if (u == null) return;
@@ -205,8 +186,7 @@ class Account {
     await signIn(u.email, next);
   }
 
-  /// Deletes the account for good once the password checks out. Synced data goes with the
-  /// account on the server. Null once it's gone; otherwise why not.
+  /// Null once deleted; otherwise the reason.
   static Future<String?> deleteAccount(String password) async {
     final u = user.value;
     if (u == null) return null;
@@ -224,7 +204,6 @@ class Account {
     return null;
   }
 
-  /// Back to a guest profile on this device.
   static void signOut() {
     pb.authStore.clear();
     _pulling = true;
@@ -247,7 +226,6 @@ class Account {
     }
   }
 
-  /// A plain-language message for a failed request.
   static String describe(Object e, {bool signingIn = false}) {
     if (e is! ClientException) return 'Something went wrong. Try again.';
     if (e.statusCode == 0) return "Can't reach the server. Check your connection.";

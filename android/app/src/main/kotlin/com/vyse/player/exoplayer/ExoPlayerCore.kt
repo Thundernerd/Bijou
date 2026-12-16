@@ -87,11 +87,6 @@ import org.chromium.net.CronetProvider
 
 interface ExoPlayerDelegate : com.vyse.player.shared.PlayerDelegate {
 
-  /**
-   * Called when ExoPlayer encounters a format it cannot play.
-   * The plugin should handle fallback to MPV.
-   * @return true if fallback was handled, false to emit error event to Flutter
-   */
   fun onFormatUnsupported(
     mediaGeneration: Int,
     uri: String,
@@ -124,11 +119,9 @@ class ExoPlayerCore(private val activity: Activity) :
      *  [HttpDataSource.InvalidResponseCodeException]. */
     private val RESPONSE_CODE_PATTERN = Regex("""\bResponse code: (\d{3})\b""")
 
-    // VyseTV: for the report card's account of a hand-over (see scrubbed)
     private val ADDRESS_PATTERN = Regex("""[a-zA-Z][a-zA-Z0-9+.-]*://[^\s,;)\]}"']+""")
     private const val MAX_DETAIL_CHARS = 400
 
-    /** VyseTV: the part of getStats a report card shows (see reportSnapshot). */
     private val REPORT_KEYS = setOf(
       "videoCodec", "videoMimeType", "videoWidth", "videoHeight", "videoFps", "videoBitrate", "videoDecoderName",
       "videoRenderedFrames", "videoDroppedFrames", "colorTransfer", "hdrStaticInfo",
@@ -140,17 +133,13 @@ class ExoPlayerCore(private val activity: Activity) :
       "videoTrackSupport", "videoDecoderLimit", "httpStack", "serverBusy"
     )
 
-    /** Per-frame "video is at X" logcat stream (tag AssFrameCb) for diagnosing
-     *  ASS subtitle lag against the libass pipeline's render/swap lines. */
+    /** Logs per-frame video pts (tag AssFrameCb) for diagnosing ASS subtitle lag. */
     private const val ASS_FRAME_LOGS = false
     private const val ASS_SYNC_LOG_INTERVAL_FRAMES = 120L
 
-    /** Auto-calibrate the subtitle/video layer offset per device (API 34+) by measuring the
-     *  video vs overlay plane present timing. See [AssLatencyCalibrator]. Falls back to the
-     *  seeded value (persisted calibration or the Dart perf-tier proxy) when off/unsupported. */
+    /** Measures the subtitle/video plane latency per device (API 34+); see [AssLatencyCalibrator]. */
     private const val ASS_LATENCY_AUTOCAL = true
 
-    /** SharedPreferences store for the per-device subtitle/video latency calibration. */
     private const val ASS_CAL_PREFS = "vyse_ass_calibration"
     private const val ASS_CAL_KEY_FRAMES = "video_latency_frames"
     private const val TS_TIMESTAMP_SEARCH_PACKETS = 1800
@@ -208,30 +197,23 @@ class ExoPlayerCore(private val activity: Activity) :
   private var assHandler: AssHandler? = null
   private var assSubtitleView: AssSubtitleSurfaceView? = null
 
-  // Touched from the codec metadata listener, the GL-thread overlay hook, and the main-thread
-  // media-item-transition/dispose paths — keep visibility across threads.
+  // Touched from the codec metadata listener, the GL thread and the main thread.
   @Volatile private var latencyCalibrator: AssLatencyCalibrator? = null
   private var assForceMargins = false
   private var lastAssMargins: IntArray? = null
   private var overlayLayoutListener: ViewTreeObserver.OnGlobalLayoutListener? = null
   private var lastVideoSize: VideoSize? = null
 
-  // VyseTV: a shape the viewer forced on the picture (16:9, 4:3, 21:9), width over height, or 0
-  // for the video's own. Applied as the pixel shape it comes to, so the picture's frame, the
-  // subtitle views and the libass margins all follow it (see shapedPixelRatio).
+  // Forced display aspect (width over height), or 0 for the video's own; see shapedPixelRatio.
   @Volatile private var aspectOverride: Float = 0f
   private var exoPlayer: ExoPlayer? = null
   private var renderersFactory: VyseRenderersFactory? = null
   private val subtitleDelayUs = AtomicLong(0L)
 
   /**
-   * Frames the hardware codec→display path lags a GL subtitle overlay pinned to the
-   * same release time (the overlay otherwise shows a frame ahead of the picture).
-   * The subtitle is rendered this many frames earlier to match the later video — a
-   * content-time shift, so it never delays the overlay's present (delaying the
-   * present freezes the single-slot latest-wins pipeline). Device-specific: ~1 on
-   * low-end TV boxes (longer video pipeline), 0 on phones. Set from Dart at init
-   * from the device performance tier ([vyse/device] auto low-end signal).
+   * Frames the hardware codec→display path lags a GL overlay pinned to the same release time.
+   * Subtitles render this many frames early as a content-time shift: delaying the present would
+   * freeze the single-slot latest-wins pipeline.
    */
   @Volatile private var assVideoLatencyFrames = 0
   private var subtitlePositionPercent: Int = 100
@@ -242,8 +224,7 @@ class ExoPlayerCore(private val activity: Activity) :
   // Retain the inferred composition-plane aspect across empty cue groups.
   private var bitmapSubtitlePlaneAspect: Float? = null
 
-  // Tracks whether a text track was selected on the previous onTracksChanged so we
-  // can detect the transition to "no subtitle" and clear the painted overlays (#1387).
+  // Detects the switch to no subtitle so the painted overlays get cleared (#1387).
   private var hadSelectedTextTrack: Boolean = false
   private var httpDataSourceFactory: HttpDataSource.Factory? = null
   private var dataSourceFactory: DefaultDataSource.Factory? = null
@@ -251,10 +232,7 @@ class ExoPlayerCore(private val activity: Activity) :
   private var tunnelingUserEnabled: Boolean = true
   private var tunnelingDisabledForAudioCodec: Boolean = false
 
-  // Tunnelled playback is driven by the audio codec's clock, so without a
-  // hardware audio decoder media3 never tunnels regardless of the flag —
-  // used to skip selector churn for no-op flips (see
-  // updateCurrentTunnelingState). True until an evaluation says otherwise.
+  // Tunneling needs a hardware audio decoder; used to skip no-op selector churn.
   private var selectedAudioHasHwDecoder: Boolean = true
   private var tunnelingDisabledForVideoCodec: Boolean = false
   private var tunnelingDisabledForDecodedPcm: Boolean = false
@@ -293,11 +271,8 @@ class ExoPlayerCore(private val activity: Activity) :
   private var frameWatchdogRunnable: Runnable? = null
   private var frameWatchdogStartTime: Long = 0L
 
-  // Post-resume video stall watchdog (#1454): some TV SoCs (Amlogic Mi Box class)
-  // stall the MediaCodec output path after pause→resume — the clock and audio keep
-  // advancing but the picture freezes until a seek flushes the codec. Armed on every
-  // transition to playing with a warm decoder; recovers with a micro seek-back,
-  // capped per session.
+  // Post-resume stall watchdog (#1454): some TV SoCs (Amlogic Mi Box class) freeze MediaCodec
+  // output after pause→resume until a seek flushes the codec.
   private var resumeStallRunnable: Runnable? = null
   private var resumeStallVerifyRunnable: Runnable? = null
   private var resumeStallBaselineFrames = 0
@@ -306,30 +281,18 @@ class ExoPlayerCore(private val activity: Activity) :
   private var resumeStallRecoveryCount = 0
   private var loggedResumeStallCap = false
 
-  // Buffering stall watchdog (#1790): a renderer that never becomes ready pins the player in
-  // STATE_BUFFERING with a full buffer and a frozen clock, and — when media3 absorbs the
-  // underlying failure instead of raising it — nothing else ever notices. Armed on every
-  // transition into buffering; see BufferingStallPolicy.
+  // Buffering stall watchdog (#1790): a renderer that never becomes ready can pin STATE_BUFFERING
+  // with no error raised; see BufferingStallPolicy.
   private var bufferingStallRunnable: Runnable? = null
   private var bufferingStallSinceMs = 0L
   private var bufferingStallBaselinePositionMs = 0L
 
-  /**
-   * The live load control, so the buffering watchdog can ask whether media3 itself considers the
-   * buffer sufficient to start rather than re-deriving that from durations.
-   */
   private var observingLoadControl: ObservingLoadControl? = null
 
-  /**
-   * The read-ahead limits this session actually resolved to, kept so [getStats] can report them.
-   * Both ceilings matter and the smaller one binds: with `prioritizeTimeOverSizeThresholds`
-   * disabled the byte target stops the loader even below `minBufferMs`, so a raised Maximum
-   * Buffer that changes nothing on a UHD remux is explained by these two numbers side by side.
-   */
+  /** Resolved read-ahead limits for [getStats]; the smaller one binds. */
   private var resolvedTargetBufferBytes: Int? = null
   private var resolvedBufferDurations: LoadControlPolicy.BufferDurations? = null
 
-  // Decoder hang detection: tracks gap between decoder init and first rendered frame
   private var decoderHangRunnable: Runnable? = null
   private var decoderInitName: String? = null
   private var audioDecoderInitName: String? = null
@@ -346,10 +309,8 @@ class ExoPlayerCore(private val activity: Activity) :
   private var loggedDecodedPcmTunnelingGuard: Boolean = false
   private var hasRenderedVideoFrameForMedia: Boolean = false
 
-  // Rendered-frame progress, sampled by the position loop. handlePlayerError
-  // reads it to tell "the renderer is done and the player will not end" (#1673)
-  // apart from a container that under-declares its duration and is still
-  // painting frames past it.
+  // Rendered-frame progress: tells a renderer that is done (#1673) from an under-declared
+  // duration that is still painting frames.
   private var lastRenderedFrameCount: Int = -1
   private var lastRenderedFrameChangeMs: Long = 0L
   private var videoDecoderRecoveryConsecutiveAttempts: Int = 0
@@ -357,8 +318,6 @@ class ExoPlayerCore(private val activity: Activity) :
   private var videoDecoderRecoveryPositionMs: Long? = null
   private var firstFrameRendered: Boolean = false
 
-  // VyseTV: for the report card. When this video was opened, how long its first frame took,
-  // and how often it stopped to load again afterwards (a seek's own loading is not one).
   private var openedAtMs: Long = 0L
   private var firstFrameMs: Long? = null
   private var rebufferCount: Int = 0
@@ -370,7 +329,6 @@ class ExoPlayerCore(private val activity: Activity) :
   var isInitialized: Boolean = false
     private set
 
-  // Frame rate matching
   private var frameRateManager: FrameRateManager? = null
   private val handler = Handler(Looper.getMainLooper())
 
@@ -378,41 +336,32 @@ class ExoPlayerCore(private val activity: Activity) :
   // active mode, and a downgraded mode can report none (#2302).
   @Volatile private var displayHdrSupported: Boolean = false
 
-  // FPS detection from frame timestamps (fallback when Format.frameRate is NO_VALUE)
+  // FPS from frame timestamps, for when Format.frameRate is NO_VALUE.
   @Volatile private var detectedFrameRate: Float = -1f
   private val fpsTimestamps = LongArray(FPS_SAMPLE_COUNT)
 
-  // Frame rate the media server reported for the open item, or -1 when unknown.
-  // Supplied per open because the extractors media3 uses for direct play (Matroska,
-  // MP4) never populate Format.frameRate, and the tunneled path renders no frames
-  // back to the app for detectedFrameRate to derive one from.
+  // Server-reported frame rate, or -1: media3's Matroska/MP4 extractors never set Format.frameRate,
+  // and tunneled playback renders no frames to derive one from.
   @Volatile private var contentFrameRate: Float = -1f
 
   @Volatile private var fpsTimestampCount = 0
   private var assSyncFrameCount = 0L
 
-  // Audio focus
   private var audioFocusManager: AudioFocusManager? = null
 
-  // Track state for event emission
   private var lastPosition: Long = 0
 
   /**
-   * Highest position actually reached in the current media generation, or the last explicit seek
-   * target. [lastPosition] tracks the emitted timeline and follows the player down as well as up,
-   * so a renderer that reports 0 while its clock is dead would otherwise hand recovery a 0ms
-   * resume point — which is how an audio recovery restarted a resumed episode from the top
-   * (#1790). Recovery reads this instead.
+   * Furthest position reached or last seek target. Recovery reads this, not [lastPosition], which a
+   * dead renderer clock can drag to 0 and restart a resumed episode from the top (#1790).
    */
   private var lastKnownGoodPositionMs: Long = 0L
 
-  /** Position to use for fallback: the furthest of the tracked positions. */
   private val effectivePosition: Long get() = maxOf(lastPosition, pendingStartPositionMs, lastKnownGoodPositionMs)
   private var lastDuration: Long = 0
   private var lastBufferedPosition: Long = 0
   private var positionUpdateRunnable: Runnable? = null
 
-  // External subtitles added dynamically
   private val externalSubtitles = mutableListOf<MediaItem.SubtitleConfiguration>()
   private val externalSubtitleUris = mutableListOf<String>()
   private val externalSubtitleContainerUris = mutableListOf<String>()
@@ -429,10 +378,7 @@ class ExoPlayerCore(private val activity: Activity) :
   private val subtitleTrackGroupMap = mutableMapOf<String, TrackGroup>()
   private var pendingTrackRestore: PendingTrackRestore? = null
 
-  // VyseTV: the subtitle file addSubtitleTrack just attached (its index among the externals), put
-  // on once the reload lists it. Left to Media3's own pick, a file attached earlier could win (each
-  // was marked default), or none, and the subtitles were gone after a switch until the player was
-  // opened again (the user's Android TV, 2026-12-11).
+  // External subtitle to select once the reload lists it; left to Media3, an earlier one could win.
   private var pendingExternalSubtitleIndex: Int? = null
 
   private data class PendingTrackRestore(
@@ -503,16 +449,9 @@ class ExoPlayerCore(private val activity: Activity) :
   }
 
   /**
-   * Terminal end-of-file for media the player will not end on its own (#1673).
-   *
-   * Shaped exactly like the [Player.STATE_ENDED] branch so the Dart completion
-   * flow (stop report, Play Next / auto-play) cannot tell a synthesized end from
-   * a real one, and sharing [terminalErrorGeneration] so one media generation
-   * never emits both an error and an EOF.
-   *
-   * The timeline is pinned to [positionMs] first: Dart classifies an EOF by
-   * position against duration — a stream that dies mid-file reports the same
-   * event — and media3 has already stopped the player by the time we get here.
+   * Synthesized end-of-file for media the player will not end on its own (#1673), shaped exactly like
+   * the STATE_ENDED branch. The timeline is pinned to [positionMs] first because Dart classifies an
+   * EOF by position against duration.
    */
   private fun emitPlaybackEofOnce(mediaGeneration: Int, positionMs: Long) {
     if (mediaGeneration != currentMediaGeneration || terminalErrorGeneration == mediaGeneration) return
@@ -527,26 +466,21 @@ class ExoPlayerCore(private val activity: Activity) :
     delegate?.onEvent("end-file", mapOf("reason" to "eof"))
   }
 
-  // VyseTV: what the last hand-over to mpv was for, read by the plugin as it takes over so the
-  // app can say which: "audio", "video", "stream" (the network, the server or the address),
-  // "format" (the container), "stuck" or "error". Every hand-over used to read "Media3 can't
-  // play this one", a network timeout included, and a tester's report could not tell them apart.
+  // Why the last hand-over to mpv happened: "audio", "video", "stream", "format", "stuck" or "error".
   @Volatile
   var fallbackKind: String = "error"
     private set
 
-  // VyseTV: the same hand-over in full, for the report card (the app's Stream info): the error's
-  // own name and what caused it, or what a watchdog measured. Never an address: see scrubbed().
+  // The hand-over in full for the report card. Never an address: see scrubbed().
   @Volatile
   var fallbackDetail: String = ""
     private set
 
-  /** VyseTV: [text] with every address cut down to its host (links carry tokens and sign-ins). */
+  /** [text] with every address cut down to its host: links carry tokens and sign-ins. */
   private fun scrubbed(text: String): String = ADDRESS_PATTERN.replace(text) { m ->
     runCatching { Uri.parse(m.value).host }.getOrNull()?.takeIf { it.isNotEmpty() } ?: "(address)"
   }.take(MAX_DETAIL_CHARS)
 
-  /** VyseTV: which part of playing an error is about, by media3's own error code ranges. */
   private fun fallbackKindFor(error: PlaybackException, rendererMimeType: String?): String = when (error.errorCode) {
     in 2000..2999 -> "stream"
     in 3000..3999 -> "format"
@@ -559,10 +493,6 @@ class ExoPlayerCore(private val activity: Activity) :
     else -> "error"
   }
 
-  /**
-   * VyseTV: an error for the report card: its name and number, the server's status when it is
-   * one, media3's own words, and what lies at the bottom of it (the timeout, the codec's error).
-   */
   private fun playerErrorDetail(error: PlaybackException, httpStatus: Int?): String {
     var root: Throwable? = error.cause
     while (root?.cause != null) root = root.cause
@@ -572,7 +502,6 @@ class ExoPlayerCore(private val activity: Activity) :
       httpStatus?.let { "HTTP $it" },
       error.message?.takeIf { it.isNotBlank() },
       rootText,
-      // (a link that went quiet: how long it was waited for, and over how many tries)
       slowLinkPolicy.lastGivenUp?.takeIf { error.errorCode in 2000..2999 }
     ).joinToString(" · ")
   }
@@ -583,14 +512,12 @@ class ExoPlayerCore(private val activity: Activity) :
     positionMs: Long,
     playWhenReady: Boolean,
     errorMessage: String,
-    kind: String = "error", // VyseTV
-    detail: String = errorMessage, // VyseTV
-    decoderFailed: Boolean = false, // VyseTV
-    videoFormat: Format? = null // VyseTV
+    kind: String = "error",
+    detail: String = errorMessage,
+    decoderFailed: Boolean = false,
+    videoFormat: Format? = null
   ): Boolean {
     if (mediaGeneration != currentMediaGeneration) return true
-    // VyseTV: a picture too big for this device's decoder steps down to a smaller quality when
-    // there is one; handed over, it is said as what it was (the report card's "what for")
     val tooBig = pictureTooBigForDecoder(kind, decoderFailed, videoFormat)
     if (tooBig != null && lowerQualityAvailable) {
       stepDownInsteadOfFallback(mediaGeneration, tooBig, detail)
@@ -611,17 +538,8 @@ class ExoPlayerCore(private val activity: Activity) :
   }
 
   /**
-   * VyseTV: a picture bigger than 1080p that this device's decoder would not play, when the app
-   * has a smaller quality of the same video to go to ([lowerQualityAvailable], said with the
-   * open). Reported as an error of its own ("video-too-big") instead of a hand-over to mpv, and
-   * the app opens the smaller quality at the same spot: mpv decodes with the same TV's decoders,
-   * and a 4K picture its decoder refused was a black screen or a slideshow there too (testers:
-   * 4K HLS fails on both engines). Media3's own choice in Auto does the same: a quality beyond
-   * the decoder is never picked while another one plays.
-   *
-   * A decoder that failed on the picture counts; a black screen or a track nothing took counts
-   * only when Media3 had said the picture was beyond the decoder. Anything else is handed over
-   * as before, and so is a video with nothing smaller (said as "video-too-big").
+   * A >1080p picture the decoder refused steps down to the app's smaller quality ("video-too-big")
+   * instead of handing over: mpv uses the same hardware decoders and fails the same way.
    */
   private fun pictureTooBigForDecoder(kind: String, decoderFailed: Boolean, videoFormat: Format?): Format? {
     if (kind != "video") return null
@@ -642,8 +560,7 @@ class ExoPlayerCore(private val activity: Activity) :
       "This device's decoder would not play ${VideoDecodeCheck.describe(format)} " +
         "(${if (support != null) VideoDecodeCheck.supportWords(support) else "no verdict"}): a smaller quality instead"
     )
-    // As emitPlaybackErrorOnce, but the app is not told the video paused: it opens the smaller
-    // quality straight away and plays it as this one was going to be played.
+    // Unlike emitPlaybackErrorOnce, the app is not told the video paused.
     if (mediaGeneration != currentMediaGeneration || terminalErrorGeneration == mediaGeneration) return
     terminalErrorGeneration = mediaGeneration
     exoPlayer?.playWhenReady = false
@@ -659,9 +576,8 @@ class ExoPlayerCore(private val activity: Activity) :
   }
 
   /**
-   * Keeps a backend hand-off inside the media — see [EndOfStreamPolicy] (#1673).
-   * Uses the last published duration, not the player's: an error fallback runs
-   * after media3 has stopped the player, when its timeline may already be gone.
+   * Keeps a backend hand-off inside the media (#1673). Uses the last published duration: media3 has
+   * stopped the player by now and its timeline may be gone.
    */
   private fun fallbackStartPositionMs(positionMs: Long): Long = EndOfStreamPolicy.fallbackStartPositionMs(
     positionMs = positionMs,
@@ -698,14 +614,11 @@ class ExoPlayerCore(private val activity: Activity) :
     }
   }
 
-  // DV conversion state
   private var dvMode: DvConversionMode = DvConversionMode.DISABLED
   private var debugDvModeOverride: DvConversionMode? = null
   private var dv7RetryAttempted = false
   private var currentVideoFormat: Format? = null
 
-  // VyseTV: Media3's verdict on the stream's video tracks and what the decoders say of the one
-  // playing (VideoDecodeCheck), and whether the app has a smaller quality to go to
   private var videoTrackSupportText: String? = null
   private var videoDecoderLimitText: String? = null
   private var selectedVideoSupport: Int? = null
@@ -724,7 +637,7 @@ class ExoPlayerCore(private val activity: Activity) :
     if (override != null) return override
 
     val decision = DoviBridge.getConversionDecision(activity)
-    dvAutoDecision = decision // VyseTV: kept for the report card
+    dvAutoDecision = decision
     emitLog("info", "dv-auto", decision.logMessage())
     return decision.mode
   }
@@ -732,9 +645,7 @@ class ExoPlayerCore(private val activity: Activity) :
   fun initialize(
     tunnelingEnabled: Boolean = true,
     audioPassthroughEnabled: Boolean = false,
-    // Read-ahead depth, as the wire name Dart sends. Kept a String because `LoadControlPolicy`
-    // is internal and this function is not; unrecognised names resolve to Auto, which is also
-    // the default (#1816).
+    // A String because LoadControlPolicy is internal; unrecognised names resolve to Auto.
     bufferTier: String = "auto"
   ): Boolean {
     if (isInitialized) {
@@ -768,12 +679,9 @@ class ExoPlayerCore(private val activity: Activity) :
         log = { emitLog("info", "framerate", it) }
       )
 
-      // Create FrameLayout container for video (clips overflow for ZOOM crop mode).
       surfaceContainer = PlayerSurfaceHost.createContainer(activity, clipChildren = true)
 
-      // AspectRatioFrameLayout drives FIT/ZOOM/FILL via Media3's resizeMode.
-      // Centered inside the container; in ZOOM mode it measures larger than
-      // the container and the parent's clipChildren crops the overflow.
+      // In ZOOM mode the ARFL measures larger than the container, whose clipChildren crops the overflow.
       videoAspectContainer = AspectRatioFrameLayout(activity).apply {
         layoutParams = FrameLayout.LayoutParams(
           FrameLayout.LayoutParams.MATCH_PARENT,
@@ -784,7 +692,6 @@ class ExoPlayerCore(private val activity: Activity) :
         resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
       }
 
-      // Create SurfaceView for video rendering (fills the ARFL).
       surfaceView = PlayerSurfaceHost.createVideoSurface(activity, surfaceCallback)
 
       videoAspectContainer!!.addView(surfaceView)
@@ -800,17 +707,14 @@ class ExoPlayerCore(private val activity: Activity) :
         )
       }
 
-      // Create SubtitleView - added to surfaceContainer above video. Hosts only
-      // the built-in CanvasSubtitleOutput for non-ASS text cues; the ASS overlay
-      // is screen-sized and tracks the video rect via libass margins.
+      // Hosts only non-ASS text cues; the ASS overlay is screen-sized and follows the video rect via
+      // libass margins.
       subtitleView = SubtitleView(activity).apply {
         layoutParams = FrameLayout.LayoutParams(
           FrameLayout.LayoutParams.MATCH_PARENT,
           FrameLayout.LayoutParams.MATCH_PARENT
         )
       }
-      // Add SubtitleView to surfaceContainer (above video SurfaceView)
-      // Flutter renders on top of entire surfaceContainer, keeping subtitles below UI
       surfaceContainer!!.addView(bitmapSubtitleView)
       surfaceContainer!!.addView(subtitleView)
       Log.d(TAG, "SubtitleViews created and added to surfaceContainer")
@@ -820,7 +724,6 @@ class ExoPlayerCore(private val activity: Activity) :
       ensureFlutterOverlayOnTop()
       overlayLayoutListener = ViewTreeObserver.OnGlobalLayoutListener {
         ensureFlutterOverlayOnTop()
-        // Recalculate surface size on layout change (orientation/PiP transitions)
         lastVideoSize?.let { vs ->
           if (vs.width > 0 && vs.height > 0) {
             updateSurfaceViewSize(vs.width, vs.height, vs.pixelWidthHeightRatio)
@@ -831,7 +734,6 @@ class ExoPlayerCore(private val activity: Activity) :
 
       Log.d(TAG, "SurfaceView added to content view")
 
-      // Create track selector with text tracks enabled
       trackSelector = DefaultTrackSelector(activity).apply {
         setParameters(
           buildUponParameters()
@@ -840,18 +742,14 @@ class ExoPlayerCore(private val activity: Activity) :
             // encoded audio track when capabilities come back. See androidx/media#2258.
             .setAllowInvalidateSelectionsOnRendererCapabilitiesChange(true)
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-            // VyseTV: no cap from the display's size. Media3 reads a TV's panel size from system
-            // properties and its display mode; a 4K TV running its interface at 1080p would
-            // otherwise never be given a stream's 4K quality in Auto (google/ExoPlayer#8904).
-            // What the decoder can take still decides (its capabilities, not the screen's).
+            // No cap from the display size: a 4K TV running its UI at 1080p would never get 4K in Auto
+            // (google/ExoPlayer#8904).
             .clearViewportSizeConstraints()
         )
       }
 
-      // Create ExoPlayer with FFmpeg audio decoder fallback
       val audioAttributes = buildMovieAudioAttributes()
 
-      // Use DefaultRenderersFactory with FFmpeg fallback for unsupported or blocked audio codecs.
       val renderersFactory = VyseRenderersFactory(activity).apply {
         audioDiagnosticsLogger = { level, prefix, message -> emitLog(level, prefix, message) }
         videoDiagnosticsLogger = { level, prefix, message -> emitLog(level, prefix, message) }
@@ -888,11 +786,10 @@ class ExoPlayerCore(private val activity: Activity) :
         httpFactory = DefaultHttpDataSource.Factory()
           .setConnectTimeoutMs(15_000)
           .setReadTimeoutMs(10_000)
-          // VyseTV: stream hosts and TV providers redirect between http and https
+          // Stream hosts and TV providers redirect between http and https.
           .setAllowCrossProtocolRedirects(true)
       }
-      // VyseTV: a video file asked of its host straight goes over plain HTTP/1.1, as the user's
-      // own TV app and mpv fetch it; everything else stays on Cronet (DirectFileHttpFactory)
+      // Direct video file requests go over plain HTTP/1.1, as mpv fetches them (DirectFileHttpFactory).
       val routedFactory: HttpDataSource.Factory = if (cronetEngine != null) {
         DirectFileHttpFactory(
           cronet = httpFactory,
@@ -904,12 +801,9 @@ class ExoPlayerCore(private val activity: Activity) :
       } else {
         httpFactory
       }
-      // VyseTV: with Encrypted DNS on (Settings > Playback > Network), a video from its host goes
-      // to OkHttp with the chosen server instead; off, everything stays as above (EncryptedDns.kt)
       val dnsFactory = EncryptedDnsHttpFactory(routedFactory)
       httpDataSourceFactory = dnsFactory
       dataSourceFactory = DefaultDataSource.Factory(activity, dnsFactory)
-      // VyseTV: a busy server being waited for is said on screen (ServerBusyPolicy)
       slowLinkPolicy.onBusy = { status, waitMs, wait, of ->
         handler.post {
           emitLog("warn", "server-busy", "HTTP $status: the server is busy, asked again in ${waitMs / 1000} s ($wait of $of)")
@@ -928,10 +822,8 @@ class ExoPlayerCore(private val activity: Activity) :
       // composition object and blanks palette-only fade updates (#1953).
       val subtitleParserFactory = PgsSubtitleParserFactory(AssSubtitleParserFactory(handler))
 
-      // Wrap extractors: replace MatroskaExtractor with the ASS+zlib+LATM
-      // variant, wrap MP4 extractors with the DV converter when enabled.
-      // Reads this.dvMode each time (not captured) so DV7→8.1 retry can
-      // change mode and reload without reinitializing the player.
+      // Reads this.dvMode each time (not captured) so a DV7→8.1 retry can reload without
+      // reinitializing the player.
       val wrappedExtractorsFactory = androidx.media3.extractor.ExtractorsFactory {
         val currentDvMode = this.dvMode
         val doviEnabled = currentDvMode != DvConversionMode.DISABLED
@@ -948,7 +840,6 @@ class ExoPlayerCore(private val activity: Activity) :
               } else {
                 assExtractor
               }
-              // Wrap with approximate seeking for MKV files without Cues
               CuelessSeekExtractorWrapper(inner)
             }
             doviEnabled && (extractor is Mp4Extractor || extractor is FragmentedMp4Extractor) -> {
@@ -965,19 +856,15 @@ class ExoPlayerCore(private val activity: Activity) :
 
       val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory!!, wrappedExtractorsFactory)
         .setSubtitleParserFactory(subtitleParserFactory)
-        // VyseTV: a link that is only slow is waited for as long as mpv would wait
         .setLoadErrorHandlingPolicy(slowLinkPolicy)
       playbackMediaSourceFactory = mediaSourceFactory
 
-      // Wrap text renderers with subtitle delay support
       val wrappedRenderersFactory = RenderersFactory { eventHandler, videoListener, audioListener, textOutput, metadataOutput ->
         renderersFactory.createRenderers(eventHandler, videoListener, audioListener, textOutput, metadataOutput)
           .map { if (it.trackType == C.TRACK_TYPE_TEXT) SubtitleDelayRenderer(it, subtitleDelayUs) else it }
           .toTypedArray()
       }
 
-      // Buffer budget. Derived natively from device memory (LoadControlPolicy);
-      // mpv's demuxer sizes itself the same way in MpvPlayerCore.
       val activityManager = activity.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
       val memoryInfo = ActivityManager.MemoryInfo()
       activityManager.getMemoryInfo(memoryInfo)
@@ -1020,24 +907,14 @@ class ExoPlayerCore(private val activity: Activity) :
         .setAudioAttributes(audioAttributes, false) // We handle audio focus manually
         .setMediaSourceFactory(mediaSourceFactory)
         .setRenderersFactory(wrappedRenderersFactory)
-        // Cut the wait before media3 reports a player that runs past its duration
-        // without ending (#1673) — see EndOfStreamPolicy.STALL_TIMEOUT_MS.
+        // Shortens media3's wait on a player running past its duration (#1673).
         .setStuckPlayingNotEndingTimeoutMs(EndOfStreamPolicy.STALL_TIMEOUT_MS)
         .build()
 
-      // Add ASS overlay view to the full-screen surfaceContainer (NOT the zoom-scaled
-      // videoAspectContainer): the libass frame = screen, and mpv-style ass_set_margins
-      // describe where the video dst rect sits inside it (negative when zoomed past the
-      // edges) — see updateAssMargins(). Non-positioned dialogue can then be forced
-      // on-screen (sub-ass-force-margins) while positioned/typeset events stay glued to
-      // the video rect, matching mpv. Also keeps the subtitle surface unscaled (crisp
-      // text, no per-gesture geometry churn).
-      // AssSubtitleSurfaceView gives us a SurfaceFlinger-layer-backed overlay that
-      // eglPresentationTimeANDROID can vsync-pin to the video frame.
-      // Z-order: video SurfaceView (-2) < this MediaOverlay-flagged
-      // SurfaceView (-1) < parent canvas < Flutter SurfaceView (+1) in the window.
-      // Inserted before the Media3 subtitle views so both punches run before
-      // PGS/VOB/SRT/VTT cues draw on the parent canvas.
+      // On the full-screen container, not the zoom-scaled one: the libass frame is the screen and
+      // mpv-style margins place the video rect inside it (see updateAssMargins()).
+      // Z-order: video SurfaceView (-2) < this MediaOverlay SurfaceView (-1) < parent canvas < Flutter
+      // (+1). Inserted before the Media3 subtitle views so both punches run before their cues draw.
       surfaceContainer?.let { container ->
         val assView = AssSubtitleSurfaceView(container.context, handler)
         assSubtitleView = assView
@@ -1061,22 +938,15 @@ class ExoPlayerCore(private val activity: Activity) :
         )
       }
 
-      // Initialize handler (registers as Player.Listener, creates Handler).
-      // AssHandler.init calls player.setVideoFrameMetadataListener internally, but
-      // our own setVideoFrameMetadataListener below would overwrite it (ExoPlayer
-      // only keeps one listener). Skip AssHandler's wiring and invoke
-      // assView.requestRender directly from the listener below.
+      // AssHandler's own frame-metadata wiring is skipped: ExoPlayer keeps one listener and ours below
+      // would overwrite it, so it calls assView.requestRender directly.
       handler.init(exoPlayer!!)
 
       exoPlayer!!.addListener(this)
       exoPlayer!!.addAnalyticsListener(decoderHangListener)
       exoPlayer!!.setVideoFrameMetadataListener { presentationTimeUs, releaseTimeNs, _, _ ->
-        // ASS bypasses Media3's text renderer, so apply sub-delay before libass renders.
-        // Also render the subtitle one video-frame earlier than the picture: the
-        // hardware codec→display path lags a GL overlay pinned to the same release
-        // time, so without this the overlay shows a frame ahead of the video. Done
-        // as a content-time shift (not a present delay, which would freeze the
-        // single-slot latest-wins pipeline by superseding every frame).
+        // ASS bypasses Media3's text renderer: apply sub-delay and the frame-lag shift here (see
+        // assVideoLatencyFrames).
         val assView = assSubtitleView
         val latencyFrames = assVideoLatencyFrames
         val fps = detectedFrameRate.takeIf { it > 1f } ?: currentVideoFormat?.frameRate?.takeIf { it > 1f } ?: 0f
@@ -1128,10 +998,7 @@ class ExoPlayerCore(private val activity: Activity) :
           )
         }
         if (ASS_FRAME_LOGS) {
-          // Reference stream for subtitle-lag diagnosis: the video frame ExoPlayer
-          // is releasing right now and how far ahead of its vsync we are. Subtitle
-          // "render pts=" lines lagging these pts values = pipeline behind;
-          // budgetMs far from ~10-50 = release-time clock-domain trouble.
+          // Subtitle-lag diagnosis: the frame being released and its lead over vsync (~10-50ms is healthy).
           val budgetMs = (releaseTimeNs - System.nanoTime()) / 1_000_000
           Log.d(
             "AssFrameCb",
@@ -1151,7 +1018,6 @@ class ExoPlayerCore(private val activity: Activity) :
       }
       surfaceView?.let { exoPlayer!!.setVideoSurfaceView(it) }
 
-      // Debug: Log SubtitleView child hierarchy
       subtitleView?.post {
         Log.d(TAG, "Text SubtitleView post-layout: width=${subtitleView?.width}, height=${subtitleView?.height}, childCount=${subtitleView?.childCount}")
         for (i in 0 until (subtitleView?.childCount ?: 0)) {
@@ -1163,7 +1029,6 @@ class ExoPlayerCore(private val activity: Activity) :
         Log.d(TAG, "Bitmap SubtitleView post-layout: width=${bitmapSubtitleView?.width}, height=${bitmapSubtitleView?.height}, childCount=${bitmapSubtitleView?.childCount}")
       }
 
-      // Start position update loop
       startPositionUpdates()
 
       isInitialized = true
@@ -1207,23 +1072,19 @@ class ExoPlayerCore(private val activity: Activity) :
           updateVideoDecoderRecoveryHealth(currentPosition, player.isPlaying)
           updateRenderedFrameProgress(player)
 
-          // Emit position changes (every 250ms update). A media generation that
-          // already reported its terminal event keeps the position it ended on:
-          // media3 can still be running a clock nobody can see (#1673), and Dart
-          // classifies an EOF by position against duration.
+          // A generation that already reported its terminal event keeps its final position (#1673):
+          // Dart classifies an EOF by position against duration.
           if (currentPosition != lastPosition && terminalErrorGeneration != currentMediaGeneration) {
             lastPosition = currentPosition
             if (currentPosition > lastKnownGoodPositionMs) lastKnownGoodPositionMs = currentPosition
             delegate?.onPropertyChange("time-pos", currentPosition / 1000.0)
           }
 
-          // Emit duration changes
           if (duration != lastDuration && duration != C.TIME_UNSET) {
             lastDuration = duration
             delegate?.onPropertyChange("duration", duration / 1000.0)
           }
 
-          // Emit buffer changes
           if (bufferedPosition != lastBufferedPosition && bufferedPosition != C.TIME_UNSET) {
             lastBufferedPosition = bufferedPosition
             delegate?.onPropertyChange("demuxer-cache-time", bufferedPosition / 1000.0)
@@ -1241,11 +1102,7 @@ class ExoPlayerCore(private val activity: Activity) :
     positionUpdateRunnable = null
   }
 
-  /**
-   * Sample the video renderer's output counter. Any change — including the reset
-   * that comes with a re-created decoder — counts as progress; the timestamp is
-   * what [handleEndOfStreamStall] reads.
-   */
+  /** Any change in the rendered-frame counter, including a decoder reset, counts as progress. */
   private fun updateRenderedFrameProgress(player: ExoPlayer) {
     val renderedFrames = player.videoDecoderCounters?.renderedOutputBufferCount ?: return
     if (renderedFrames == lastRenderedFrameCount) return
@@ -1284,8 +1141,6 @@ class ExoPlayerCore(private val activity: Activity) :
     emitCurrentSeekable(force = true)
   }
 
-  // VyseTV: how long a link that has gone quiet is asked again before the video is given up
-  // (SlowLinkPolicy). The app says it the way it tells mpv: `network-timeout`, in seconds.
   private val slowLinkPolicy = SlowLinkLoadErrorPolicy()
 
   fun setNetworkPatience(networkTimeout: String?) {
@@ -1295,11 +1150,7 @@ class ExoPlayerCore(private val activity: Activity) :
     emitLog("info", "network", if (patienceMs > 0L) "A quiet link is asked again for ${patienceMs / 1000}s" else "A quiet link gets media3's own retries")
   }
 
-  // Player.Listener
-
   override fun onCues(cueGroup: CueGroup) {
-    // ASS subtitles are rendered by the libass overlay surface. This callback
-    // handles non-ASS text cues plus bitmap image cues such as PGS/VOB.
     val incoming = cueGroup.cues
     lastSubtitleCues = incoming
     if (incoming.isNotEmpty()) {
@@ -1365,13 +1216,12 @@ class ExoPlayerCore(private val activity: Activity) :
 
     when (state) {
       Player.STATE_BUFFERING -> {
-        // VyseTV: a stop to load more, once the picture has shown and not for a seek
         if (firstFrameMs != null && !seekLoading) rebufferCount++
         delegate?.onPropertyChange("paused-for-cache", true)
         armBufferingStallWatchdog()
       }
       Player.STATE_READY -> {
-        seekLoading = false // VyseTV
+        seekLoading = false
         cancelBufferingStallWatchdog()
         // Restore start position if it was lost during track reselection
         // (e.g. tunneling state change in onTracksChanged triggers renderer teardown)
@@ -1425,22 +1275,17 @@ class ExoPlayerCore(private val activity: Activity) :
       return
     }
 
-    // Audio renderer bounce (loudness normalization): the playback thread has
-    // observed the disabled audio renderer — re-enable so selection re-queries
-    // the sink's direct-output verdict.
+    // Second half of the audio renderer bounce: the playback thread has seen it disabled.
     if (pendingAudioRendererBounce && tracks.groups.none { it.type == C.TRACK_TYPE_AUDIO && it.isSelected }) {
       completeAudioRendererBounce("audio-normalization (audio renderer back on)")
-      return // skip processing the intermediate no-audio track list
+      return
     }
 
     if (restorePendingTrackSelection(tracks)) return
     if (selectPendingExternalSubtitle(tracks)) return
 
-    // Log selected video and audio track details
     val videoGroup = tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_VIDEO && it.isSelected }
     val audioGroup = tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.isSelected }
-    // VyseTV: Media3's verdict on each video track, and what the decoders say of the one playing,
-    // for the report card (VideoDecodeCheck)
     videoTrackSupportText = VideoDecodeCheck.trackLines(tracks)
     val playingVideoIndex = videoGroup?.let { g -> (0 until g.length).firstOrNull { g.isTrackSelected(it) } }
     selectedVideoSupport = if (videoGroup != null && playingVideoIndex != null) videoGroup.getTrackSupport(playingVideoIndex) else null
@@ -1462,20 +1307,15 @@ class ExoPlayerCore(private val activity: Activity) :
     }
     if (audioGroup != null) {
       val af = audioGroup.mediaTrackGroup.getFormat(0)
-      lastAudioFormat = af // VyseTV
+      lastAudioFormat = af
       emitLog("info", "tracks", "Audio: ${formatAudioSummary(af)}")
       if (af.sampleMimeType == MimeTypes.AUDIO_TRUEHD) {
         updateAudioDecoderPolicy("tracks changed", af)
       }
     }
 
-    // Disabling the text track produces no trailing empty CueGroup, so the last
-    // SRT/VTT cue stays painted on the SubtitleViews. AssHandler (registered
-    // before this listener) has already nulled the libass track by now, so the
-    // invalidate pushes one request through the atlas pipeline, which swaps an
-    // explicit blank frame for a trackless render — required while paused, where
-    // no video frame triggers one. Gate on the transition to avoid redundant
-    // clears on every track change. (#1387, #1884)
+    // Disabling text leaves the last SRT/VTT cue painted, and while paused nothing triggers a libass
+    // render, so clear explicitly on the transition (#1387, #1884).
     val hasSelectedText = hasSelectedTextTrack(tracks)
     if (!hasSelectedText && hadSelectedTextTrack) {
       lastSubtitleCues = emptyList()
@@ -1509,21 +1349,16 @@ class ExoPlayerCore(private val activity: Activity) :
     cancelBufferingStallWatchdog()
     emitSeekable(false, force = true)
 
-    // If native DV7 failed, retry with conversion before falling to MPV
     if (error.errorCode in 4001..4005 && retryWithDvConversion("decoder error ${error.errorCode}")) return
 
-    // A server-side HTTP status is not a codec problem: MPV would replay the
-    // same request and fail identically, so skip the fallback (and its
-    // "switching to compatible player" toast) and report the status instead.
+    // An HTTP status is not a codec problem: MPV would fail identically, so report it instead.
     // Keep these tags in sync with PlayerError.serverHttp500/404 in Dart.
     val httpStatus = resolveHttpStatus(error, causeChain)
     val statusCause = when (httpStatus) {
-      // Shared-user bandwidth/transcoding limit rejection set by the server owner.
+      // Shared-user bandwidth/transcoding limit set by the server owner.
       500 -> "server-http-500"
-      // The server resolved the item but cannot read the file behind it.
       404 -> "server-http-404"
-      // VyseTV: a server that says it is busy (it was waited for as long as it asked, see
-      // ServerBusyPolicy). mpv would ask again at once, inside the same lock-out.
+      // Already waited out as long as it asked (ServerBusyPolicy); mpv would retry inside the lock-out.
       429 -> "server-http-429"
       503 -> "server-http-503"
       else -> null
@@ -1560,9 +1395,8 @@ class ExoPlayerCore(private val activity: Activity) :
         positionMs = effectivePosition,
         playWhenReady = exoPlayer?.playWhenReady ?: true,
         errorMessage = error.message ?: "Unknown error",
-        kind = fallbackKindFor(error, rendererFormat?.sampleMimeType), // VyseTV
+        kind = fallbackKindFor(error, rendererFormat?.sampleMimeType),
         detail = playerErrorDetail(error, httpStatus),
-        // VyseTV: the video's decoder itself failed, on the picture it was given
         decoderFailed = isVideoRenderer && error.errorCode in 4000..4999,
         videoFormat = rendererFormat?.takeIf { isVideoRenderer }
       )
@@ -1572,12 +1406,7 @@ class ExoPlayerCore(private val activity: Activity) :
     emitPlaybackErrorOnce(mediaGeneration, error.message ?: "Unknown error")
   }
 
-  /**
-   * HTTP status the failed request came back with, or null when this is not an
-   * HTTP failure. [HttpDataSource.InvalidResponseCodeException] carries the
-   * real code (both DefaultHttpDataSource and CronetDataSource raise it);
-   * [causeChain] is the already-built string fallback.
-   */
+  /** HTTP status of the failed request, or null; [causeChain] is the fallback for stringified stacks. */
   private fun resolveHttpStatus(error: PlaybackException, causeChain: String): Int? {
     var cause: Throwable? = error
     while (cause != null) {
@@ -1589,16 +1418,9 @@ class ExoPlayerCore(private val activity: Activity) :
   }
 
   /**
-   * media3 reports [StuckPlayerException.STUCK_PLAYING_NOT_ENDING] when the
-   * player sits in STATE_READY past the declared duration without any renderer
-   * ending (#1673). When the picture is gone as well, that is the end of the
-   * file: report it as one so the normal completion flow runs, instead of
-   * leaving a black screen behind a clock that keeps ticking. A player that is
-   * still painting frames past an under-declared duration keeps the existing
-   * recovery ladder, which hands the tail to MPV. See [EndOfStreamPolicy].
-   *
-   * media3 stops the player before reporting, so the last duration and position
-   * this core published are used rather than re-reading a cleared timeline.
+   * STUCK_PLAYING_NOT_ENDING with no picture left is the end of the file (#1673); a player still
+   * painting past an under-declared duration keeps the recovery ladder. See [EndOfStreamPolicy].
+   * Uses the last published duration and position: media3 has cleared its timeline by now.
    */
   private fun handleEndOfStreamStall(error: PlaybackException, mediaGeneration: Int): Boolean {
     if (!isStuckPlayingNotEnding(error)) return false
@@ -1737,11 +1559,7 @@ class ExoPlayerCore(private val activity: Activity) :
     )
   }
 
-  /**
-   * Re-prepares the current media with the audio output forced onto a path that has not just
-   * failed. Shared by the [PlaybackException] route and by the buffering stall watchdog, which
-   * reaches the same failure without an exception ever being raised (#1790).
-   */
+  /** Re-prepares with audio forced off the path that just failed; also used by the buffering watchdog (#1790). */
   private fun recoverAudioOutputInPlace(
     label: String,
     reason: String,
@@ -1921,10 +1739,6 @@ class ExoPlayerCore(private val activity: Activity) :
     )
   }
 
-  /**
-   * When native DV7 decoding fails, upgrade to DV7→8.1 conversion or HEVC strip
-   * and reload the media. Returns true if retry was initiated.
-   */
   private fun retryWithDvConversion(reason: String): Boolean {
     if (dv7RetryAttempted) return false
     if (debugDvModeOverride == DvConversionMode.DISABLED) {
@@ -1964,9 +1778,7 @@ class ExoPlayerCore(private val activity: Activity) :
     delegate?.onEvent("file-loaded", null)
     delegate?.onPropertyChange("eof-reached", false)
     emitCurrentSeekable(force = true)
-    // Re-calibrate the subtitle/video layer offset each play: tear down the converged calibrator
-    // so the metadata listener lazily spins up a fresh one. The seeded (persisted) value stays
-    // applied meanwhile, so subtitles are right from the first frame.
+    // Re-calibrate each play; the seeded value stays applied until the new calibrator converges.
     latencyCalibrator?.stop()
     latencyCalibrator = null
     assSubtitleView?.setPreSwapProbe(null)
@@ -1978,14 +1790,10 @@ class ExoPlayerCore(private val activity: Activity) :
     updateSurfaceViewSize(videoSize.width, videoSize.height, videoSize.pixelWidthHeightRatio)
   }
 
-  /** VyseTV: the pixel shape that shows a [videoWidth] by [videoHeight] picture at [aspectOverride]. */
   private fun shapedPixelRatio(videoWidth: Int, videoHeight: Int, pixelRatio: Float): Float =
     if (aspectOverride > 0f && videoWidth > 0 && videoHeight > 0) aspectOverride * videoHeight / videoWidth else pixelRatio
 
-  /**
-   * VyseTV: the picture's shape the viewer chose, as mpv's `video-aspect-override` writes it
-   * ("16:9", "1.3333"; "no", "-1" or "0" for the video's own). The plugin passes it on.
-   */
+  /** [aspect] as mpv's `video-aspect-override` writes it ("16:9", "1.3333"; "no", "-1" or "0" for the video's own). */
   fun setAspectOverride(value: String) {
     if (disposing) return
     val ratio = parseAspect(value)
@@ -2024,7 +1832,7 @@ class ExoPlayerCore(private val activity: Activity) :
   private fun updateSubtitleViewSize(videoWidth: Int, videoHeight: Int, ownPixelRatio: Float) {
     if (disposing) return
     if (videoWidth == 0 || videoHeight == 0) return
-    val pixelRatio = shapedPixelRatio(videoWidth, videoHeight, ownPixelRatio) // VyseTV
+    val pixelRatio = shapedPixelRatio(videoWidth, videoHeight, ownPixelRatio)
 
     val contentView = activity.findViewById<ViewGroup>(android.R.id.content)
     val containerWidth = surfaceContainer?.width?.takeIf { it > 0 } ?: contentView.width
@@ -2080,11 +1888,8 @@ class ExoPlayerCore(private val activity: Activity) :
     }
   }
 
-  // Pushes mpv-style libass margins: the offsets of the video dst rect within the
-  // full-screen container (= the libass frame). Negative when the video extends past
-  // the screen (cover mode, zoom > 1) — libass supports that explicitly. Pure math +
-  // a native setter (no view mutation), so it is safe to run per layout pass and per
-  // pinch-zoom tick (#1261 no-churn invariant).
+  // mpv-style libass margins: the video rect's offsets in the full-screen frame, negative when zoomed
+  // past the edges. No view mutation, so safe per layout pass and pinch tick (#1261).
   private fun updateAssMargins() {
     if (disposing) return
     val handler = assHandler ?: return
@@ -2107,17 +1912,14 @@ class ExoPlayerCore(private val activity: Activity) :
         containerWidth.toFloat() to containerHeight.toFloat()
       } else {
         when (resizeMode) {
-          // Cover: scale up to fill the container, cropping the overflow
           AspectRatioFrameLayout.RESIZE_MODE_ZOOM ->
             if (videoAspect > containerAspect) {
               containerHeight * videoAspect to containerHeight.toFloat()
             } else {
               containerWidth.toFloat() to containerWidth / videoAspect
             }
-          // Stretch: video fills the container, aspect overridden
           AspectRatioFrameLayout.RESIZE_MODE_FILL ->
             containerWidth.toFloat() to containerHeight.toFloat()
-          // Fit: letterbox within the container
           else -> SubtitleViewLayout.letterbox(containerWidth, containerHeight, videoAspect)
         }
       }
@@ -2140,8 +1942,7 @@ class ExoPlayerCore(private val activity: Activity) :
     }
   }
 
-  // mpv's sub-ass-force-margins, live-applied from the Dart-managed property: lay out
-  // non-positioned ASS events against the visible screen instead of the video rect.
+  // mpv's sub-ass-force-margins: non-positioned ASS events lay out against the screen, not the video.
   fun setAssForceMargins(force: Boolean) {
     if (disposing) return
     activity.runOnUiThread {
@@ -2199,7 +2000,7 @@ class ExoPlayerCore(private val activity: Activity) :
     audioTrackGroupMap.clear()
     subtitleTrackGroupMap.clear()
 
-    // Group tracks by type and use group index as track ID (matching select functions)
+    // The group index is the track ID (the select functions match on it).
     val audioGroups = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
     val textGroups = tracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }
     val videoGroups = tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }
@@ -2207,10 +2008,8 @@ class ExoPlayerCore(private val activity: Activity) :
     var selectedAudioId: String? = null
     var selectedSubId: String? = null
 
-    // Process audio tracks
     audioGroups.forEachIndexed { groupIndex, group ->
       val trackGroup = group.mediaTrackGroup
-      // Use first format in group as the representative track
       val format = trackGroup.getFormat(0)
       val trackId = "${C.TRACK_TYPE_AUDIO}_$groupIndex"
       audioTrackGroupMap[trackId] = trackGroup
@@ -2234,7 +2033,6 @@ class ExoPlayerCore(private val activity: Activity) :
       }
     }
 
-    // Process subtitle tracks (embedded + side-loaded external)
     Log.d(TAG, "emitTrackList: found ${textGroups.size} subtitle track groups")
     textGroups.forEachIndexed { groupIndex, group ->
       val trackGroup = group.mediaTrackGroup
@@ -2273,7 +2071,6 @@ class ExoPlayerCore(private val activity: Activity) :
       }
     }
 
-    // Process video tracks (for completeness, typically only one)
     videoGroups.forEachIndexed { groupIndex, group ->
       val trackGroup = group.mediaTrackGroup
       val format = trackGroup.getFormat(0)
@@ -2291,7 +2088,6 @@ class ExoPlayerCore(private val activity: Activity) :
       trackList.add(track)
     }
 
-    // Emit selected track IDs
     if (selectedAudioId != null) {
       selectedAudioTrackId = selectedAudioId
       delegate?.onPropertyChange("aid", selectedAudioId)
@@ -2374,8 +2170,6 @@ class ExoPlayerCore(private val activity: Activity) :
 
   private fun hasSelectedTextTrack(tracks: Tracks): Boolean = tracks.groups.any { it.type == C.TRACK_TYPE_TEXT && it.isSelected }
 
-  /// VyseTV: puts on the file addSubtitleTrack attached ([pendingExternalSubtitleIndex]) once the
-  /// reload lists it. True when the selection is about to change (the next track list has it).
   private fun selectPendingExternalSubtitle(tracks: Tracks): Boolean {
     val index = pendingExternalSubtitleIndex ?: return false
     if (trackSelector == null) return false
@@ -2394,7 +2188,7 @@ class ExoPlayerCore(private val activity: Activity) :
       )
       return true
     }
-    return false // (not listed yet: the reload is on its way)
+    return false
   }
 
   private fun restorePendingTrackSelection(tracks: Tracks): Boolean {
@@ -2543,8 +2337,6 @@ class ExoPlayerCore(private val activity: Activity) :
 
   private fun normalizedLanguage(value: String?): String? = normalizedText(value)?.lowercase()?.takeUnless { it == "und" }
 
-  // Tunneling control — disabled when audio playback cannot use the platform tunneled pipeline.
-
   private data class TrueHdDirectOutputDecision(
     val blockDirectOutput: Boolean,
     val decisionSource: String,
@@ -2596,11 +2388,8 @@ class ExoPlayerCore(private val activity: Activity) :
       }
       return true
     }
-    // DTS that is going to decode must not decode in a platform codec: on license-gated
-    // Amlogic boxes (the Onn family) the platform decoder drains normally while rendering
-    // silence (#1995). Bitstream-capable routes are untouched — media3 selects direct output
-    // before consulting the decoder list, and the visible platform decoder keeps the
-    // tunneling gate as it was.
+    // Decoded DTS must avoid the platform codec: license-gated Amlogic boxes (the Onn family) drain
+    // normally while rendering silence (#1995).
     val forceDts = shouldForceFfmpegDtsDecode(
       mimeType,
       directOutputBlocked = { shouldBlockDirectAudioOutput(dtsProbeFormat(mimeType), "decoder selection") },
@@ -2718,11 +2507,7 @@ class ExoPlayerCore(private val activity: Activity) :
       .build()
   }
 
-  /**
-   * Whether the current route can bitstream [mimeType] at all: media3's raw direct path
-   * ([AudioCapabilities]) or, for DTS-HD, the IEC 61937 carrier ([IecCarrierSink]). When this
-   * is false the stream decodes regardless of the passthrough setting.
-   */
+  /** Whether the route can bitstream [mimeType] at all (direct or IEC carrier); if not, it decodes regardless of passthrough. */
   private fun routeCanBitstreamDts(mimeType: String): Boolean {
     if (mimeType == MimeTypes.AUDIO_DTS_HD && supportsDtsHdIecCarrier(activity)) return true
     val audioAttributes = buildMovieAudioAttributes()
@@ -2731,14 +2516,11 @@ class ExoPlayerCore(private val activity: Activity) :
         .getCapabilities(activity, audioAttributes, null)
         .isPassthroughPlaybackSupported(dtsProbeFormat(mimeType), audioAttributes)
     } catch (e: Exception) {
-      // An unanswerable probe biases toward FFmpeg decode. A wrong "can't bitstream" is benign
-      // (bypass still wins before decoder selection); a wrong "can" leaves the silent platform
-      // decode path reachable.
+      // Unanswerable probes bias toward FFmpeg decode: a wrong "can" leaves the silent platform decoder reachable.
       false
     }
   }
 
-  /** DTS selection probe at the family's common shape; decoder selection only knows the mime. */
   private fun dtsProbeFormat(mimeType: String): Format = Format.Builder()
     .setSampleMimeType(mimeType)
     .setChannelCount(6)
@@ -2889,10 +2671,8 @@ class ExoPlayerCore(private val activity: Activity) :
     applyTrackSelectorPolicy(reason = reason, forceSelector = forceSelector)
   }
 
-  /** True when [format] is an ASS/SSA subtitle track (rendered by libass). */
   private fun isAssSubtitleFormat(format: Format): Boolean = format.sampleMimeType == MimeTypes.TEXT_SSA || format.codecs == MimeTypes.TEXT_SSA
 
-  /** Sets the ASS-subtitles tunneling block; returns true when the flag changed. */
   private fun updateAssSubtitlesForTunneling(assActive: Boolean): Boolean {
     if (assActive == tunnelingDisabledForAssSubtitles) return false
     tunnelingDisabledForAssSubtitles = assActive
@@ -2976,14 +2756,9 @@ class ExoPlayerCore(private val activity: Activity) :
 
   private fun updateCurrentTunnelingState(reason: String, shouldTunnel: Boolean): Boolean {
     if (shouldTunnel == currentTunneledPlayback) return false
-    // A switch to "off" that the selected audio decoder could never have
-    // honored anyway is transparent to media3: tunnelled playback needs a
-    // tunneling-capable audio codec (it owns the AV-sync clock), so a
-    // software decoder already ignored the flag. Writing the selector
-    // parameter regardless forces a renderer rebuild that can tear down a
-    // live codec mid-queueInputBuffer — observed as
-    // "queueInputBuffer ... Released state" right after tracks arrive from
-    // the ffmpeg demuxer. Record the state without the churn.
+    // Tunneling needs a tunneling-capable audio codec, so "off" under a software decoder changes
+    // nothing. Writing the parameter anyway rebuilds the renderers and can tear down a live codec
+    // ("queueInputBuffer ... Released state"), so only record the state.
     if (!shouldTunnel && !selectedAudioHasHwDecoder) {
       currentTunneledPlayback = false
       return false
@@ -3007,9 +2782,8 @@ class ExoPlayerCore(private val activity: Activity) :
 
   private fun updateAudioCodecForTunneling(format: Format) {
     val mimeType = format.sampleMimeType ?: return
-    // The decoded-PCM guard only applies to passthrough-type codecs that can be
-    // force-decoded; clear it when the selected codec can't have set it. (onAudioTrackInitialized
-    // re-sets/clears it for passthrough codecs based on the actual output encoding.)
+    // The decoded-PCM guard only applies to force-decodable passthrough codecs; onAudioTrackInitialized
+    // re-sets it from the actual output encoding.
     if (!isPassthroughAudioMimeType(mimeType)) {
       tunnelingDisabledForDecodedPcm = false
     }
@@ -3027,9 +2801,8 @@ class ExoPlayerCore(private val activity: Activity) :
       .setMediaId(currentMediaGeneration.toString())
       .setUri(uri)
 
-    // Live streams use HLS.
-    // Pin the MIME type so tokenized manifests never fall back to progressive
-    // extension sniffing, and so initial opens and recovery use one source path.
+    // Pinned MIME type: tokenized manifests must not fall back to extension sniffing, and opens and
+    // recovery share one source path.
     playbackMimeType(currentMediaIsLive)?.let(mediaItemBuilder::setMimeType)
 
     if (externalSubtitles.isNotEmpty()) {
@@ -3106,10 +2879,7 @@ class ExoPlayerCore(private val activity: Activity) :
       "tunneling=${config.tunneling}, offload=${config.offload}"
   }
 
-  // Decoder hang detection via AnalyticsListener:
-  // Tracks the gap between onVideoDecoderInitialized and onRenderedFirstFrame.
-  // If the decoder is initialized and fed input but never produces output, it's hung
-  // (e.g. DV profile 7 on PowerVR GPUs that accept the format but never decode).
+  // Decoder hang: initialized and fed but never producing output (e.g. DV profile 7 on PowerVR GPUs).
 
   private fun mediaGenerationAt(eventTime: AnalyticsListener.EventTime): Int? {
     val timeline = eventTime.timeline
@@ -3126,7 +2896,6 @@ class ExoPlayerCore(private val activity: Activity) :
     if (hasAnyVideoGroup && !hasSelectedVideo) {
       if (retryWithDvConversion("video track not selected")) return
       emitLog("warn", "fallback", "Video track present but not selected (unsupported codec)")
-      // VyseTV: the codecs go with the message, for the app to name
       val videoCodecs = tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }.joinToString { it.getTrackFormat(0).sampleMimeType ?: "?" }
       requestFormatFallback(
         mediaGeneration = mediaGeneration,
@@ -3135,18 +2904,13 @@ class ExoPlayerCore(private val activity: Activity) :
         playWhenReady = exoPlayer?.playWhenReady ?: true,
         errorMessage = "Video track present but no decoder available ($videoCodecs)",
         kind = "video",
-        // VyseTV: the track no decoder took, for the step down to a smaller quality
         videoFormat = tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_VIDEO }?.getTrackFormat(0)
       )
       return
     }
 
-    // VyseTV: the same for the sound. A file whose every audio track is one that nothing here
-    // can decode plays on in silence: no error is raised, so nothing handed it over (testers:
-    // "no audio" on TrueHD and DTS-HD remuxes). mpv decodes them all.
-    // A track media3 would still try counts as playable (isSupported(true)): one that only
-    // "exceeds capabilities" (more channels than the TV's decoder declares) is picked by the
-    // selector and usually plays, and must not be taken away from it.
+    // Audio nothing here can decode plays on silently with no error, so hand it over to mpv. Tracks that
+    // only exceed capabilities count as playable: the selector picks them and they usually play.
     val audioGroups = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
     if (audioGroups.isEmpty() || audioGroups.any { it.isSupported(true) }) return
     val codecs = audioGroups.joinToString { it.getTrackFormat(0).sampleMimeType ?: "?" }
@@ -3269,10 +3033,8 @@ class ExoPlayerCore(private val activity: Activity) :
         "AudioTrack initialized: input=${audioFormat?.let { formatAudioSummary(it) } ?: "unknown"}, " +
           "decoder=${audioDecoderInitName ?: "direct/bypass"}, ${describeAudioTrackConfig(audioTrackConfig)}"
       )
-      // A passthrough-type codec (AC3/EAC3/DTS/TrueHD…) force-decoded to PCM must not
-      // stay on a tunneled AudioTrack: some Amlogic/AOSP boxes deliver the PCM frames
-      // but render silence (#1458). Generalizes the original TrueHD-only guard to every
-      // codec the passthrough block (and #1289 normalization) can force-decode.
+      // A passthrough codec force-decoded to PCM must not stay on a tunneled AudioTrack: some
+      // Amlogic/AOSP boxes render silence (#1458).
       val passthroughSrcMime = audioFormat?.sampleMimeType?.takeIf { isPassthroughAudioMimeType(it) }
       if (passthroughSrcMime != null) {
         if (audioTrackConfig.tunneling && isPcmEncoding(audioTrackConfig.encoding)) {
@@ -3321,29 +3083,19 @@ class ExoPlayerCore(private val activity: Activity) :
       val mediaGeneration = mediaGenerationAt(eventTime) ?: return
       if (mediaGeneration != currentMediaGeneration) return
       hasRenderedVideoFrameForMedia = true
-      if (firstFrameMs == null) firstFrameMs = SystemClock.elapsedRealtime() - openedAtMs // VyseTV
+      if (firstFrameMs == null) firstFrameMs = SystemClock.elapsedRealtime() - openedAtMs
       if (claimPlaybackOutputReady()) {
         emitLog("debug", "decoder-hang", "First frame rendered — decoder OK")
         logNativeDvFirstFrameIfNeeded()
         logDolbyVisionPlaybackPathIfNeeded()
       }
-      // STATE_READY fires when the player has enough buffered to start, but
-      // the first frame may not be on screen yet (decoder init + keyframe
-      // decode). The MPV-parity `playback-restart` event consumers (Dart
-      // first-frame detection, frame-rate matching) want the moment the
-      // pixel actually hits the screen, which is here.
-      // The claim above is a one-shot decoder-hang latch and must not gate the
-      // event: ExoPlayer re-arms its first-frame state on every position reset,
-      // so this callback also fires after each seek. That is exactly MPV's
-      // MPV_EVENT_PLAYBACK_RESTART contract — first frame after load *and*
-      // after every seek — which the Dart consumers rely on.
+      // Only here is the frame on screen (STATE_READY is earlier). Fires after every seek too, matching
+      // MPV_EVENT_PLAYBACK_RESTART, so the one-shot hang latch above must not gate it.
       delegate?.onEvent("playback-restart", null)
     }
   }
 
-  // VyseTV: looked at every second, and the five seconds count only while the decoder has input
-  // and media waiting behind it (see DecoderHangPolicy). It was one look five seconds after the
-  // decoder was created, which a host slow to send the first frames could not pass.
+  // Polled every second; the timeout only counts while the decoder has input waiting (DecoderHangPolicy).
   private fun startDecoderHangCheck(decoderName: String, mediaGeneration: Int) {
     cancelDecoderHangCheck()
     if (mediaGeneration != currentMediaGeneration || currentMediaUri == null) return
@@ -3362,7 +3114,6 @@ class ExoPlayerCore(private val activity: Activity) :
           return
         }
 
-        // Confirm via DecoderCounters: input queued but no output produced
         val counters = player.videoDecoderCounters
         val inputQueued = counters?.queuedInputBufferCount ?: 0
         val outputTotal = (counters?.renderedOutputBufferCount ?: 0) +
@@ -3397,10 +3148,10 @@ class ExoPlayerCore(private val activity: Activity) :
               positionMs = effectivePosition,
               playWhenReady = player.playWhenReady,
               errorMessage = "Decoder hang: $decoderName accepted input but produced no output",
-              kind = "video", // VyseTV
+              kind = "video",
               detail = "Decoder hang: $decoderName took $inputQueued frames and showed none in ${fedForMs}ms, " +
                 "with ${bufferedAheadMs}ms of the video waiting",
-              decoderFailed = true // VyseTV
+              decoderFailed = true
             )
           }
         }
@@ -3415,8 +3166,7 @@ class ExoPlayerCore(private val activity: Activity) :
     decoderHangRunnable = null
   }
 
-  // Frame watchdog: detects when ExoPlayer plays audio but renders 0 video frames
-  // (common with HDR tunneling on unsupported devices — black screen, no error)
+  // Audio plays but no video frames render (common with HDR tunneling on unsupported devices).
 
   private fun frameWatchdogElapsedMs(nowMs: Long, isPlaying: Boolean): Long {
     if (!isPlaying) frameWatchdogStartTime = nowMs
@@ -3449,7 +3199,6 @@ class ExoPlayerCore(private val activity: Activity) :
 
         val elapsed = frameWatchdogElapsedMs(System.currentTimeMillis(), player.isPlaying)
 
-        // Check if we have a video track selected
         val hasVideoTrack = player.currentTracks.groups.any {
           it.type == C.TRACK_TYPE_VIDEO && it.isSelected
         }
@@ -3469,7 +3218,7 @@ class ExoPlayerCore(private val activity: Activity) :
             positionMs = player.currentPosition,
             playWhenReady = player.playWhenReady,
             errorMessage = "Video track present but no decoder available",
-            kind = "video" // VyseTV
+            kind = "video"
           )
           return
         }
@@ -3479,7 +3228,6 @@ class ExoPlayerCore(private val activity: Activity) :
           stopFrameWatchdog()
           if (retryWithDvConversion("watchdog: black screen after ${elapsed}ms")) return
           if (retryVideoDecoderInPlace("black screen after ${elapsed}ms")) return
-          // Trigger fallback via the same delegate path as player errors
           val uri = currentMediaUri ?: return
           requestFormatFallback(
             mediaGeneration = mediaGeneration,
@@ -3487,7 +3235,7 @@ class ExoPlayerCore(private val activity: Activity) :
             positionMs = player.currentPosition,
             playWhenReady = player.playWhenReady,
             errorMessage = "Black screen detected: 0 video frames rendered after ${elapsed}ms",
-            kind = "video", // VyseTV
+            kind = "video",
             detail = "Black screen: playing for ${elapsed}ms with no new frame from ${decoderInitName ?: "the decoder"}"
           )
           return
@@ -3503,10 +3251,6 @@ class ExoPlayerCore(private val activity: Activity) :
     frameWatchdogRunnable?.let { handler.removeCallbacks(it) }
     frameWatchdogRunnable = null
   }
-
-  // Post-resume video stall watchdog (#1454) — see the field comment. Decision
-  // logic lives in ResumeStallPolicy; this wiring is main-thread only, like the
-  // frame watchdog above.
 
   private fun armResumeStallWatchdog() {
     cancelResumeStallCheck()
@@ -3539,9 +3283,7 @@ class ExoPlayerCore(private val activity: Activity) :
     handler.postDelayed(resumeStallRunnable!!, windowMs)
   }
 
-  /** Cancels a pending stall check but keeps a recovery verification alive: the
-   * recovery seek itself flickers isPlaying through buffering, which must not
-   * silence its own confirmation log. */
+  /** Keeps a recovery verification alive: the recovery seek itself flickers isPlaying. */
   private fun cancelResumeStallCheck() {
     resumeStallRunnable?.let { handler.removeCallbacks(it) }
     resumeStallRunnable = null
@@ -3613,7 +3355,7 @@ class ExoPlayerCore(private val activity: Activity) :
     resumeStallVerifyRunnable = null
     if (disposing || !isInitialized) return
     val player = exoPlayer ?: return
-    if (!player.isPlaying) return // paused or reloaded since; nothing to verify
+    if (!player.isPlaying) return
     val frames = player.videoDecoderCounters?.renderedOutputBufferCount ?: return
     if (frames != stalledFrames) {
       emitLog("info", "resume-stall", "Recovery confirmed: video frames advancing again (frames $stalledFrames→$frames)")
@@ -3621,9 +3363,6 @@ class ExoPlayerCore(private val activity: Activity) :
       emitLog("warn", "resume-stall", "Recovery seek did not restart video frames (still $frames after ${windowMs}ms)")
     }
   }
-
-  // Buffering stall watchdog (#1790) — see BufferingStallPolicy for the coverage argument.
-  // Main-thread only, like the watchdogs above.
 
   private fun armBufferingStallWatchdog() {
     cancelBufferingStallWatchdog()
@@ -3658,14 +3397,11 @@ class ExoPlayerCore(private val activity: Activity) :
           baselinePositionMs = bufferingStallBaselinePositionMs,
           currentPositionMs = current.currentPosition,
           bufferedPositionMs = current.bufferedPosition,
-          // The load control's bar is in playout time, so a fast-forward legitimately needs
-          // proportionally more media. Only used when media3 has not answered for itself yet.
+          // Playout time: a fast-forward legitimately needs proportionally more media.
           playbackSpeed = current.playbackParameters.speed,
-          // media3's own verdict, which also covers the byte-target release no duration comparison
-          // can express — but it is only asked once the renderers are ready.
+          // Also covers the byte-target release, but media3 only answers once the renderers are ready.
           loadControlReady = observingLoadControl?.startPlaybackVerdict,
-          // A loader that has stopped asking for data has all it wants, whatever the duration says.
-          // This is the signal that survives a renderer which never becomes ready.
+          // A loader that stopped asking has all it wants; survives a renderer that never becomes ready.
           loading = current.isLoading
         )
         if (verdict == BufferingStallPolicy.Verdict.STALLED) {
@@ -3673,8 +3409,7 @@ class ExoPlayerCore(private val activity: Activity) :
           recoverFromBufferingStall(current, mediaGeneration, elapsedMs)
           return
         }
-        // Moving again, or still short of the load control's play-start threshold: either way the
-        // clock was not measuring a stall this watchdog owns, so it restarts.
+        // Moving again, or short of the play-start threshold: not a stall this watchdog owns.
         if (BufferingStallPolicy.resetsStallClock(verdict)) {
           bufferingStallSinceMs = now
           bufferingStallBaselinePositionMs = current.currentPosition
@@ -3716,8 +3451,6 @@ class ExoPlayerCore(private val activity: Activity) :
       return
     }
 
-    // In-place recovery is spent. Hand over to the MPV backend, which has its own audio path,
-    // rather than leaving the user on a spinner.
     val uri = currentMediaUri ?: return
     requestFormatFallback(
       mediaGeneration = mediaGeneration,
@@ -3727,13 +3460,11 @@ class ExoPlayerCore(private val activity: Activity) :
       positionMs = maxOf(positionMs, effectivePosition),
       playWhenReady = playWhenReady,
       errorMessage = "Playback stalled while buffering for ${stalledMs}ms",
-      kind = "stuck", // VyseTV
+      kind = "stuck",
       detail = "Stuck buffering for ${stalledMs}ms with ${player.bufferedPosition - positionMs}ms of the video waiting" +
         (sinkError?.let { " · $it" } ?: "")
     )
   }
-
-  // Public API
 
   fun open(
     uri: String,
@@ -3744,7 +3475,7 @@ class ExoPlayerCore(private val activity: Activity) :
     isLive: Boolean = false,
     externalSubtitleList: List<Map<String, Any?>>? = null,
     contentFrameRate: Float = -1f,
-    lowerQualityAvailable: Boolean = false // VyseTV: see stepDownInsteadOfFallback
+    lowerQualityAvailable: Boolean = false
   ) {
     if (!isInitialized) return
     this.lowerQualityAvailable = lowerQualityAvailable
@@ -3758,15 +3489,13 @@ class ExoPlayerCore(private val activity: Activity) :
     cancelBufferingStallWatchdog()
     resumeStallRecoveryCount = 0
     loggedResumeStallCap = false
-    slowLinkPolicy.reset() // VyseTV
+    slowLinkPolicy.reset()
 
-    // Reset FPS detection for new content
     detectedFrameRate = -1f
     this.contentFrameRate = contentFrameRate
     fpsTimestampCount = 0
     assSyncFrameCount = 0
 
-    // Reset DV7 retry flag when opening a different file
     if (uri != currentMediaUri) {
       dv7RetryAttempted = false
     }
@@ -3782,7 +3511,6 @@ class ExoPlayerCore(private val activity: Activity) :
     loggedDirectAudioRecoveryBlocks.clear()
     currentVideoFormat = null
     firstFrameRendered = false
-    // VyseTV (the report card's clock and counts start with the video)
     openedAtMs = SystemClock.elapsedRealtime()
     firstFrameMs = null
     rebufferCount = 0
@@ -3807,9 +3535,7 @@ class ExoPlayerCore(private val activity: Activity) :
     currentMediaIsLive = isLive
     resetPlaybackProgress(startPositionMs)
 
-    // VyseTV: which HTTP stack fetches it (EncryptedDnsHttpFactory, DirectFileHttpFactory)
     (httpDataSourceFactory as? EncryptedDnsHttpFactory)?.useFor(uri, isLive)
-    // Apply auth/custom headers to the HTTP DataSource for this session
     httpDataSourceFactory?.setDefaultRequestProperties(
       if (!headers.isNullOrEmpty()) headers else emptyMap()
     )
@@ -3827,9 +3553,7 @@ class ExoPlayerCore(private val activity: Activity) :
     pendingTrackRestore = null
     pendingExternalSubtitleIndex = null
 
-    // Build external subtitle sources before prepare. Container sidecars are
-    // filtered to text tracks and merged with the primary source; standalone
-    // subtitle files continue to use MediaItem subtitle configurations.
+    // Container sidecars merge into the primary source; standalone files use MediaItem subtitle configs.
     externalSubtitleList?.forEach { sub ->
       val subUri = sub["uri"] as? String ?: return@forEach
       if (subUri.isBlank()) return@forEach
@@ -3892,9 +3616,7 @@ class ExoPlayerCore(private val activity: Activity) :
       setCurrentMediaSource(this, uri, startPositionMs)
       prepare()
       playWhenReady = autoPlay
-      // Same reason as the recovery reloads: replacing the source while the previous item was
-      // already buffering produces no state change, so nothing would arm the watchdog for this
-      // generation. The runnable cancels itself as soon as the player is not buffering.
+      // Replacing the source while already buffering produces no state change, so arm the watchdog here.
       armBufferingStallWatchdog()
     }
 
@@ -4045,11 +3767,7 @@ class ExoPlayerCore(private val activity: Activity) :
     assVideoLatencyFrames = frames.coerceIn(-2, 2)
   }
 
-  /**
-   * Seed the subtitle/video layer offset at init: prefer this device's persisted measured
-   * calibration, falling back to [proxyDefault] (the Dart perf-tier guess) on first-ever play.
-   * The live [AssLatencyCalibrator] re-confirms and updates it each play.
-   */
+  /** Seeds the offset from this device's persisted calibration, else [proxyDefault] on first-ever play. */
   fun seedAssVideoLatencyFrames(proxyDefault: Int) {
     val stored = activity.getSharedPreferences(ASS_CAL_PREFS, Context.MODE_PRIVATE)
       .getInt(ASS_CAL_KEY_FRAMES, Int.MIN_VALUE)
@@ -4058,7 +3776,6 @@ class ExoPlayerCore(private val activity: Activity) :
     Log.d(TAG, "ass latency seed=$seed (stored=${if (stored == Int.MIN_VALUE) "none" else stored}, proxy=$proxyDefault)")
   }
 
-  /** Apply + persist a freshly measured calibration (called by [AssLatencyCalibrator]). */
   private fun onAssLatencyCalibrated(frames: Int) {
     val clamped = frames.coerceIn(-2, 2)
     val previous = assVideoLatencyFrames
@@ -4175,14 +3892,12 @@ class ExoPlayerCore(private val activity: Activity) :
     // from open/reload recovery re-seek back over an early seek near zero once
     // ExoPlayer reports STATE_READY.
     pendingStartPositionMs = 0L
-    seekLoading = true // VyseTV: the loading that follows is the seek's, not a rebuffer
+    seekLoading = true // the loading that follows is the seek's, not a rebuffer
     player.seekTo(clampedPositionMs)
     lastPosition = clampedPositionMs
     lastKnownGoodPositionMs = clampedPositionMs
-    // A seek discards whatever the stall watchdog was measuring: it compares against a baseline
-    // position, and the policy reads a lower position as stalled, so a backward seek during a
-    // legitimate buffered wait would inherit the pre-seek stall time and trip recovery on the next
-    // poll. Re-baseline here so the new position gets the full timeout.
+    // Re-baseline the stall watchdog: a backward seek would otherwise inherit the pre-seek stall time
+    // and trip recovery on the next poll.
     if (bufferingStallRunnable != null) {
       bufferingStallSinceMs = System.currentTimeMillis()
       bufferingStallBaselinePositionMs = clampedPositionMs
@@ -4252,8 +3967,7 @@ class ExoPlayerCore(private val activity: Activity) :
     val formatId = ExternalSubtitleIds.idFor(index)
 
     if (isNew && select) {
-      // VyseTV: only the file being put on is marked default. Each earlier pick kept the mark,
-      // and after the reload Media3 could put one of those on instead of this one.
+      // Only the file being put on is marked default, or Media3 could pick an earlier one after reload.
       for (i in externalSubtitles.indices) {
         val c = externalSubtitles[i]
         if (c.selectionFlags and C.SELECTION_FLAG_DEFAULT != 0) {
@@ -4262,11 +3976,8 @@ class ExoPlayerCore(private val activity: Activity) :
       }
     }
     if (isNew) {
-      // SELECTION_FLAG_DEFAULT marks this as the preferred text track so ExoPlayer's
-      // natural selection picks it on prepare. Avoids pinning the selector to a
-      // specific TrackGroup override — if the URL 404s (e.g. a stale stream key),
-      // ExoPlayer falls back to another available track (e.g. embedded SRT) instead
-      // of leaving text disabled.
+      // The DEFAULT flag, not a TrackGroup override: if the URL 404s, ExoPlayer falls back to another
+      // track instead of leaving text disabled.
       val selectionFlags = if (select) C.SELECTION_FLAG_DEFAULT else 0
       val subtitleConfig = MediaItem.SubtitleConfiguration.Builder(Uri.parse(uri))
         .setId(formatId)
@@ -4279,30 +3990,20 @@ class ExoPlayerCore(private val activity: Activity) :
       externalSubtitleUris.add(uri)
     }
 
-    // Media3 only picks up MediaItem.SubtitleConfiguration at prepare() time
-    // (tracking issue androidx/media #1649). When the caller wants this subtitle
-    // activated immediately (e.g. after OpenSubtitles download), rebuild the
-    // MediaItem and re-prepare with the position preserved.
+    // Media3 only reads SubtitleConfiguration at prepare() (androidx/media #1649), so re-prepare.
     val player = exoPlayer
     val mediaUri = currentMediaUri
     if (select && player != null && mediaUri != null && !currentMediaIsLive) {
-      // VyseTV: preparing again with the files attached, for a new file and for one that is
-      // attached but has no track (below).
       fun prepareAgain() {
         val savedPosition = player.currentPosition
         val savedPlayWhenReady = player.playWhenReady
-        // VyseTV: the reload lists the tracks anew: the audio playing is put back (as the other
-        // reloads do), and this file is put on once it is listed (selectPendingExternalSubtitle)
         val audio = captureSelectedTrackIdentity(player.currentTracks, C.TRACK_TYPE_AUDIO)
           ?: captureMappedTrackIdentity(selectedAudioTrackId, audioTrackGroupMap, C.TRACK_TYPE_AUDIO)
         pendingTrackRestore = audio?.let { PendingTrackRestore(it, null, false) }
         pendingExternalSubtitleIndex = index
 
-        // Clear any stale text-type override (pointing at a pre-reload TrackGroup)
-        // and re-enable the text type — mirrors the reset done in open(). Without
-        // this, a previously-selected sub's override would either block the new
-        // DEFAULT-flagged sub from winning or, if the new sub fails to load, keep
-        // the text renderer stuck with no selection.
+        // Clear any stale text override (it points at a pre-reload TrackGroup): it would block the new
+        // DEFAULT-flagged sub or leave the text renderer with no selection.
         applyTrackSelectorPolicy(
           reason = "external subtitle reload",
           clearTextOverrides = true,
@@ -4320,17 +4021,14 @@ class ExoPlayerCore(private val activity: Activity) :
       if (isNew) {
         prepareAgain()
       } else {
-        // Already attached — select the existing track via override. The
-        // reported id carries media3's merge prefixes, so compare the tag.
+        // The reported id carries media3's merge prefixes, so compare the tag.
         val trackId = subtitleTrackGroupMap.entries
           .firstOrNull { (_, group) -> ExternalSubtitleIds.indexOf(group.getFormat(0).id) == index }
           ?.key
         if (trackId != null) {
           selectSubtitleTrack(trackId)
         } else {
-          // VyseTV: attached, but the player lists no track for it (the prepare it went in
-          // with was replaced, or never finished). Being asked for it again used to do
-          // nothing, and the subtitle never showed: prepare again with it, as for a new one.
+          // Attached but not listed (its prepare was replaced or never finished): prepare again with it.
           prepareAgain()
         }
       }
@@ -4383,7 +4081,6 @@ class ExoPlayerCore(private val activity: Activity) :
     anchorToScreen: Boolean = false
   ) {
     activity.runOnUiThread {
-      // 1. Non-ASS subtitles: CaptionStyleCompat on SubtitleView
       val fgColor = Color.parseColor(textColor)
       val bgAlpha = (bgOpacity * 255 / 100)
       val bgColorInt = Color.parseColor(bgColor).let {
@@ -4451,7 +4148,6 @@ class ExoPlayerCore(private val activity: Activity) :
       }
       if (lastSubtitleCues.isNotEmpty()) renderSubtitleCues(lastSubtitleCues)
 
-      // 2. ASS subtitles: font scale via libass
       // MPV default sub-font-size is 38
       val defaultSize = 38f
       val scale = fontSize / defaultSize
@@ -4469,8 +4165,7 @@ class ExoPlayerCore(private val activity: Activity) :
     if (disposing) return
     activity.runOnUiThread {
       if (disposing) return@runOnUiThread
-      // Force recalculation of surface size based on new container dimensions
-      // Use a slight delay to allow the window to resize first
+      // Delayed so the window resizes first.
       handler.postDelayed({
         if (disposing) return@postDelayed
         val videoSize = exoPlayer?.videoSize
@@ -4494,15 +4189,11 @@ class ExoPlayerCore(private val activity: Activity) :
     }
   }
 
-  // Audio Focus
-
   override fun requestAudioFocus(): Boolean = audioFocusManager?.requestAudioFocus() ?: false
 
   override fun abandonAudioFocus() {
     audioFocusManager?.abandonAudioFocus()
   }
-
-  // Frame Rate Matching
 
   override fun setVideoFrameRate(
     fps: Float,
@@ -4544,23 +4235,18 @@ class ExoPlayerCore(private val activity: Activity) :
     return if (kotlin.math.abs(nearest - fps) < 0.5) nearest.toFloat() else fps.toFloat()
   }
 
-  // Stats
-
   fun getStats(): Map<String, Any?> {
     val player = exoPlayer ?: return emptyMap()
-    // VyseTV: the formats last selected stand in once an error has taken the renderers down, so
-    // a report made as the video is handed to mpv still says what the video was
+    // The last selected formats stand in once an error has taken the renderers down.
     val videoFormat = player.videoFormat ?: currentVideoFormat
     val audioFormat = player.audioFormat ?: lastAudioFormat
     val audioTrackConfig = lastAudioTrackConfig
 
-    // Get decoder info from the format's codecs field and check if hardware accelerated
     val videoDecoderInfo = getVideoDecoderInfo(videoFormat)
     val videoDecoderName = decoderInitName ?: videoDecoderInfo
     val dvPlaybackInfo = buildDvPlaybackInfo(videoFormat, videoDecoderName) ?: lastDvPlaybackInfo
 
     return mapOf(
-      // Video metrics
       "videoCodec" to videoFormat?.codecs,
       "videoMimeType" to videoFormat?.sampleMimeType,
       "videoWidth" to videoFormat?.width,
@@ -4610,15 +4296,13 @@ class ExoPlayerCore(private val activity: Activity) :
       "subPresentInvalid" to assSubtitleView?.presentInvalidCount,
       "subPresentDropped" to assSubtitleView?.presentDroppedCount,
       "subPresentErrHist" to assSubtitleView?.presentErrorHistogram,
-      // Color info
       "colorSpace" to videoFormat?.colorInfo?.colorSpace,
       "colorRange" to videoFormat?.colorInfo?.colorRange,
       "colorTransfer" to videoFormat?.colorInfo?.colorTransfer,
       "hdrStaticInfo" to (videoFormat?.colorInfo?.hdrStaticInfo != null),
-      // Audio metrics
       "audioCodec" to audioFormat?.codecs,
       "audioMimeType" to audioFormat?.sampleMimeType,
-      "audioLanguage" to audioFormat?.language, // VyseTV
+      "audioLanguage" to audioFormat?.language,
       "audioSampleRate" to audioFormat?.sampleRate,
       "audioChannels" to audioFormat?.channelCount,
       "audioBitrate" to audioFormat?.bitrate?.takeIf { it > 0 },
@@ -4636,34 +4320,26 @@ class ExoPlayerCore(private val activity: Activity) :
       "audioRecoveryLastAction" to lastAudioRecoveryAction,
       "audioRecoveryLastReason" to lastAudioRecoveryReason,
       "audioDirectOutputBlockedMimes" to directAudioOutputBlockedAfterFailure.toList(),
-      // Tunneling
       "tunneledPlayback" to currentTunneledPlayback,
       "tunnelingStatus" to getTunnelingStatus(player),
-      // Buffer metrics
       "bufferedPositionMs" to player.bufferedPosition,
       "currentPositionMs" to player.currentPosition,
-      // Both read-ahead ceilings. The smaller binds, so a Maximum Buffer that appears to do
-      // nothing on a high bitrate file is explained by the byte target sitting beside it.
       "bufferTargetBytes" to resolvedTargetBufferBytes,
       "bufferMaxMs" to resolvedBufferDurations?.maxBufferMs,
       "totalBufferedDurationMs" to player.totalBufferedDuration,
-      // Playback state
       "playbackSpeed" to player.playbackParameters.speed,
       "isPlaying" to player.isPlaying,
       "playbackState" to player.playbackState,
-      // VyseTV: the report card's outcome and its Dolby Vision decision
       "firstFrameMs" to firstFrameMs,
       "sinceOpenMs" to (SystemClock.elapsedRealtime() - openedAtMs),
       "rebuffers" to rebufferCount,
       "networkPatienceMs" to slowLinkPolicy.patienceMs,
-      // VyseTV: why a picture did or did not play, and how the video was fetched
       "videoTrackSupport" to videoTrackSupportText,
       "videoDecoderLimit" to videoDecoderLimitText,
       "httpStack" to httpStackLabel(),
       "serverBusy" to slowLinkPolicy.lastBusy,
       "dvAutoMode" to dvAutoDecision?.mode?.name,
       "dvAutoReason" to dvAutoDecision?.reason,
-      // DV conversion (query extractor's track output, which is set during extraction)
       *(
         activeDoviMkvWrapper?.doviTrackOutput
           ?: activeDoviMp4Wrapper?.doviTrackOutput
@@ -4689,7 +4365,6 @@ class ExoPlayerCore(private val activity: Activity) :
     )
   }
 
-  /** VyseTV: the HTTP stack the video in use is fetched with (DirectFileHttpFactory). */
   private fun httpStackLabel(): String = when (val f = httpDataSourceFactory) {
     is EncryptedDnsHttpFactory -> f.label
     is DirectFileHttpFactory -> f.label
@@ -4697,10 +4372,7 @@ class ExoPlayerCore(private val activity: Activity) :
     else -> "HTTP/1.1"
   }
 
-  /**
-   * VyseTV: what a report card keeps of [getStats], taken as this player gives the video up (it
-   * is disposed straight after, and mpv cannot say what Media3 saw).
-   */
+  /** Taken as this player gives the video up: it is disposed straight after and mpv cannot see what Media3 saw. */
   fun reportSnapshot(): Map<String, Any?> = runCatching { getStats().filterKeys { it in REPORT_KEYS } }.getOrDefault(emptyMap())
 
   private fun getVideoDecoderInfo(videoFormat: androidx.media3.common.Format?): String? {
@@ -4740,8 +4412,6 @@ class ExoPlayerCore(private val activity: Activity) :
       errorMessage = "debug: manual fallback trigger"
     )
   }
-
-  // Cleanup
 
   fun dispose() {
     if (disposing) return
@@ -4815,7 +4485,6 @@ class ExoPlayerCore(private val activity: Activity) :
     assHandler?.release()
     assHandler = null
 
-    // Capture locals for deferred cleanup
     val cb = surfaceCallback
     val sv = surfaceView
     val container = surfaceContainer
@@ -4833,7 +4502,6 @@ class ExoPlayerCore(private val activity: Activity) :
     bitmapSubtitleView = null
     assSubtitleView = null
 
-    // Remove layout listener synchronously
     overlayLayoutListener?.let { listener ->
       contentView.viewTreeObserver.removeOnGlobalLayoutListener(listener)
     }
@@ -4841,9 +4509,7 @@ class ExoPlayerCore(private val activity: Activity) :
 
     isInitialized = false
 
-    // Deferred view removal only — uses captured locals.
-    // postAtFrontOfQueue as defense-in-depth: orders removal before
-    // queued initialize messages.
+    // postAtFrontOfQueue orders removal before queued initialize messages.
     Handler(Looper.getMainLooper()).postAtFrontOfQueue {
       sv?.holder?.removeCallback(cb)
       if (container?.parent != null) {

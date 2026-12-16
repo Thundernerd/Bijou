@@ -1,15 +1,9 @@
 #!/usr/bin/env python3
-"""Builds VyseTV's TV converter (src/, vtc.h): one shared library with FFmpeg inside it.
+"""Builds libvyse_tvconv.so with a static, LGPL-only FFmpeg inside.
 
     python3 native/tvconv/build.py linux-x64 <out>        for the tests (test/run_tests.py)
     python3 native/tvconv/build.py linux-x64-asan <out>   the same, with AddressSanitizer
-    python3 native/tvconv/build.py tizen-arm <out>        for Samsung TVs (Tizen's own compiler,
-                                                          after tool/tizen/setup.sh)
-
-FFmpeg 7.1.1 and zlib 1.3.1 are fetched (checked against their SHA-256), built static with only
-what the converter uses, and linked into libvyse_tvconv.so, which exports the vtc_* functions
-and nothing else. FFmpeg is built without its GPL parts (LGPL 2.1 or later); VyseTV itself is
-GPL 3, which takes it either way.
+    python3 native/tvconv/build.py tizen-arm <out>        for Samsung TVs (after tool/tizen/setup.sh)
 """
 
 import hashlib
@@ -30,11 +24,7 @@ FFMPEG = ("ffmpeg-7.1.1", "https://ffmpeg.org/releases/ffmpeg-7.1.1.tar.xz",
 ZLIB = ("zlib-1.3.1", "https://zlib.net/fossils/zlib-1.3.1.tar.gz",
         "9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23")
 
-# Only what the converter uses (src/conv.c, src/media.c):
-#  read  Matroska/WebM, MP4/MOV, AVI and MPEG-TS films;
-#  write MPEG-TS (and ADTS, which it uses for AAC inside);
-#  turn into AC3 the sound a TV can't play (DTS, TrueHD, FLAC, ALAC, Opus, Vorbis, PCM, WMA);
-#  read picture subtitles (PGS, DVD, DVB) to hand them over as pictures.
+# Only what src/conv.c and src/media.c use; widen when they start handling a new codec or container.
 FFMPEG_FLAGS = [
     "--disable-autodetect", "--enable-zlib", "--disable-shared", "--enable-static", "--enable-pic",
     "--disable-programs", "--disable-doc", "--disable-debug", "--disable-network",
@@ -86,10 +76,8 @@ def target_env(target: str):
         for need in (tc / "arm-linux-gnueabi-gcc", sysroot):
             if not need.exists():
                 raise SystemExit(f"missing: {need} (tool/tizen/setup.sh installs it)")
-        # (Tizen's C library and the TV's own libraries are soft-float ARM EABI; softfp uses the
-        # FPU and NEON inside while calling the soft-float way. Every Samsung TV since 2015 has
-        # NEON. The compiler's built-in system folder is Samsung's build machine's: every call
-        # names the TV's.)
+        # Tizen's libraries are soft-float ARM EABI; softfp still uses the FPU/NEON (every Samsung
+        # TV since 2015 has NEON). --sysroot on every call: the compiler's default is Samsung's.
         cc = f"{tc}/arm-linux-gnueabi-gcc --sysroot={sysroot}"
         arch = ["-march=armv7-a", "-mfpu=neon", "-mfloat-abi=softfp", "-O2", "-fPIC"]
         cross = ["--enable-cross-compile", "--arch=arm", "--cpu=armv7-a", "--target-os=linux",

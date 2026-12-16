@@ -1,7 +1,3 @@
-// WebCrypto for plugins (web_crypto.dart): what a script's crypto.subtle asks, done in Dart and
-// checked against published test vectors (FIPS 180, RFC 4231, RFC 7914, the GCM spec, NIST SP
-// 800-38A). No JavaScript engine needed; t4_journeys_plugins_engine_test.dart runs the same through
-// a script's crypto.subtle.
 import 'dart:convert';
 import 'dart:typed_data';
 

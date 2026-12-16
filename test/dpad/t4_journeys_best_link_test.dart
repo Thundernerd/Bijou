@@ -24,7 +24,6 @@ void main() {
     AppSettings.autoSourceSwap.set(AppSettings.autoSourceSwap.fallback);
   });
 
-  /// The links mpv was asked to open, oldest first.
   List<String> opened() => [
     for (final c in Bed.videoCalls)
       if (c.startsWith('command') && c.contains('loadfile')) RegExp(r'files\.test/(\w+)\.mkv').firstMatch(c)?[1] ?? c,
@@ -48,7 +47,6 @@ void main() {
     await gaveUp(t);
     expect(opened(), ['big', 'mid', 'small']);
     expect(find.textContaining('Pick another source'), findsNothing);
-    // the last one too: now there is nothing left, and the screen says why
     await gaveUp(t);
     expect(opened(), ['big', 'mid', 'small']);
     expect(find.textContaining('Pick another source'), findsWidgets, reason: 'nothing else to try: said, with the controls up');

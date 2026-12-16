@@ -1,20 +1,3 @@
-// HDR, Dolby Vision and Atmos (2026-11-25). Testers: "HDR or Dolby Vision does not work, and a
-// lot of people simply get a black screen, no audio on their TV", and "it doesn't completely
-// play the desired true Dolby format".
-//
-// What reading both engines found, and what is checked here:
-//  - a player error was written to the report card and nowhere else: the spinner went and the
-//    screen stayed black and silent, whatever the cause. It is now said, and a link that was
-//    picked for you is moved on from;
-//  - Passthrough was off on every device, so Dolby Atmos was always decoded here and never
-//    reached a TV or receiver. On an Android TV it now starts on;
-//  - nothing said how a video ended up on screen. Stream info and the report card now do ("On
-//    screen", "Heard as"), and a line comes up once when a link plays in a lesser form.
-//
-// As the engine tests are: the real player page on a PC, with the bed standing in for the
-// Media3 plugin and the device (Bed.exoEvent, Bed.exoAnswers, Bed.deviceAnswers) and made-up
-// addon streams. No TV is involved: what a decoder or a receiver does with a stream is not
-// something these can show.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/core/platform/platform_detector.dart';
@@ -31,7 +14,6 @@ import 'package:vyse_tv/widgets/common.dart';
 import 'harness.dart';
 import 'playback_report_test.dart' show begin, fact, playing, tcl;
 
-/// A TV whose screen takes HDR10 and nothing more, with no Dolby Vision decoder.
 const hdr10Tv = <String, Object?>{
   'device': 'Xiaomi MiTV',
   'android': '11',
@@ -45,11 +27,8 @@ const hdr10Tv = <String, Object?>{
   'dvAutoMode': 'HEVC_STRIP',
 };
 
-/// A TV with no HDR at all.
 const sdrTv = <String, Object?>{'device': 'Old TV', 'android': '9', 'sdk': 28, 'displayHdr': <String>[], 'dvDecoders': <String>[]};
 
-/// What Media3 says of a profile 8 film with Atmos that it plays through the HEVC decoder,
-/// its sound decoded to 5.1.
 const p8AsHdr10 = <String, Object?>{
   'videoCodec': 'dvhe.08.06',
   'videoMimeType': 'video/dolby-vision',
@@ -115,19 +94,15 @@ void main() {
     expect(key(), name);
   }
 
-  /// The links the player was asked to open, oldest first.
   List<String> opened() => [
     for (final c in Bed.exoCalls)
       if (c.startsWith('open ')) RegExp(r'files\.test/(\w+)\.mkv').firstMatch(c)?[1] ?? c,
   ];
 
-  /// Media3 gives the video up with [message], as its plugin reports it.
   Future<void> gaveUp(WidgetTester t, String message) async {
     await Bed.exoProperty(t, 'paused-for-cache', false);
     await Bed.exoEvent(t, 'end-file', {'reason': 'error', 'message': message});
   }
-
-  // ── The black, silent screen ──
 
   testWidgets('a link picked for you that the player gives up is moved on from, at once and not 25 seconds later', (t) async {
     Bed.exoCalls.clear();
@@ -158,10 +133,8 @@ void main() {
     expect(find.byType(CircularProgressIndicator), findsNothing, reason: 'nothing is loading any more');
     await Bed.picture(t, 'hdr/did_not_play');
 
-    // the controls came up with it: Sources is a few presses away
     await Bed.down(t);
     await goTo(t, 'Sources');
-    // and the card keeps the engine's own words
     await goTo(t, 'Stream info');
     await Bed.ok(t);
     await Bed.settle(t, rounds: 3);
@@ -194,7 +167,7 @@ void main() {
     await Bed.exoProperty(t, 'paused-for-cache', false);
     // (the player passes positions on a few times a second, by the clock: let one through)
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 260)));
-    await Bed.exoProperty(t, 'time-pos', 1200.0); // (no length given: nothing is kept of where it stopped)
+    await Bed.exoProperty(t, 'time-pos', 1200.0);
     await t.pump(const Duration(seconds: 6));
     await gaveUp(t, 'Source error');
     await Bed.settle(t, rounds: 4);
@@ -203,8 +176,6 @@ void main() {
     expect(find.descendant(of: problem, matching: find.text('The link did not answer')), findsOneWidget);
     await Bed.closePlayer(t);
   }, variant: tv);
-
-  // ── A lesser form is never silent ──
 
   testWidgets('Dolby Vision shown as HDR10 says so once, and Stream info says what is on screen and how the sound leaves', (t) async {
     Bed.streams = [Bed.streams!.first];
@@ -217,7 +188,7 @@ void main() {
     await Bed.settle(t, rounds: 3);
     expect(find.text('Dolby Vision shown as HDR10 · this screen has no Dolby Vision\nAtmos decoded to 5.1 · Passthrough is off'), findsOneWidget, reason: 'the picture, then the sound');
     await Bed.picture(t, 'hdr/shown_as_hdr10');
-    await t.pump(const Duration(seconds: 6)); // (the line goes by itself)
+    await t.pump(const Duration(seconds: 6));
 
     await Bed.down(t);
     await goTo(t, 'Stream info');
@@ -248,8 +219,6 @@ void main() {
     expect(fact(last.stream, 'Audio', 'Heard as'), 'Passed through as Dolby Digital Plus with Atmos');
   }, variant: tv);
 
-  // ── Passthrough ──
-
   testWidgets('an Android TV starts with Passthrough on, and the player tells the engine so', (t) async {
     expect(AppSettings.passthroughStartsOn, isTrue);
     AppSettings.audioPassthrough.set(AppSettings.passthroughStartsOn);
@@ -279,11 +248,8 @@ void main() {
     }
   });
 
-  // ── Memory: a 4K remux on a TV ──
-
-  // mpv fills the read-ahead it is allowed. Its Android core sets that from the device's memory
-  // (32 to 100 MB); the player page replaced it with 400 MB ahead and 128 MB behind, which only
-  // a high-bitrate film (a 4K HDR or Dolby Vision remux) ever fills, on TVs with 2 GB in all.
+  // On Android the read-ahead is left to mpv's core (32-100 MB by device memory); a fixed 400 MB
+  // overran 2 GB TVs.
   testWidgets('on Android the player leaves the read-ahead memory to the engine, also for the mpv Media3 hands over to', (t) async {
     Bed.streams = [Bed.streams!.first];
     Bed.exoCalls.clear();
@@ -294,12 +260,8 @@ void main() {
     await Bed.closePlayer(t);
   }, variant: tv);
 
-  // ── A slow link ──
-
-  // Media3 gave a link that sends nothing four tries, about 43 seconds, then handed the video to
-  // mpv, which the app tells to wait 60 (120 for a torrent). The plugin now takes mpv's
-  // `network-timeout` as Media3's patience too (SlowLinkPolicy.kt): it has to be said before the
-  // video is opened, each time.
+  // The Media3 plugin takes mpv's network-timeout as its own patience, so it must be sent before
+  // each open.
   testWidgets('the player says how long to wait for a link before it opens it, on Media3 as on mpv', (t) async {
     Bed.streams = [Bed.streams!.first];
     Bed.exoCalls.clear();
@@ -320,8 +282,6 @@ void main() {
     expect(quiet(null), isNull, reason: 'an older plugin, or mpv: nothing is claimed');
   });
 
-  // ── The words ──
-
   test('why a video did not play, in plain words', () {
     ({String title, String why, String hint}) w(String m, {String? cause, bool started = false, bool off = false, bool others = true}) =>
         PlaybackFailure.words(m, cause: cause, started: started, handOverOff: off, otherSources: others);
@@ -341,32 +301,24 @@ void main() {
     expect(w('loading failed', started: true).title, 'Playback stopped');
     expect(PlaybackFailure.line(w('loading failed')), "This link didn't play: the link did not answer. Pick another source");
     expect(PlaybackFailure.line(w('Playback error')), "This link didn't play. Pick another source");
-    // (the mpv switch only matters for what a decoder could not do)
     expect(w('loading failed', off: true).hint, 'Pick another source');
   });
 
   test('what is on screen, by what the engine did and what the screen takes', () {
     PlaybackReport r(Map<String, Object?> exo, Map<String, Object?> caps) => begin().withMedia3(exo).withDevice(caps);
-    // profile 5 on a Dolby Vision TV: as it is
     expect((r(playing, tcl).onScreen, r(playing, tcl).lesser), ('Dolby Vision', null));
-    // profile 8 through the HEVC decoder
     expect(r(p8AsHdr10, hdr10Tv).onScreen, 'HDR10, its HDR10 layer');
     expect(r(p8AsHdr10, hdr10Tv).lesser, startsWith('Dolby Vision shown as HDR10 · this screen has no Dolby Vision'), reason: 'the picture first (the sound, decoded here, follows)');
     expect(r(p8AsHdr10, tcl).lesser, startsWith('Dolby Vision shown as HDR10 · no Dolby Vision decoder here plays it'));
     expect(r(p8AsHdr10, sdrTv).onScreen, 'SDR, mapped by the TV from its HDR10 layer');
-    // profile 7: converted, or its Dolby Vision taken out
     final p7 = {...playing, 'videoCodec': 'dvhe.07.06', 'dvSourceProfile': 7};
     expect(r({...p7, 'dvPlaybackPath': 'P7 -> P8.1', 'dvConversionActive': true}, tcl).onScreen, 'Dolby Vision, profile 7 converted to 8.1');
     expect(r({...p7, 'dvPlaybackPath': 'P7 -> HEVC', 'dvConversionMode': 'HEVC_STRIP', 'dvConversionActive': true}, hdr10Tv).lesser, 'Dolby Vision shown as HDR10 · this screen has no Dolby Vision');
-    // a Dolby Vision decoder on a box whose screen has none: the box converts
     expect(r(playing, hdr10Tv).onScreen, "Converted by the TV's Dolby Vision decoder");
-    // plain HDR10
     const hdr10 = {'videoMimeType': 'video/hevc', 'videoCodec': 'hvc1.2.4.L153.B0', 'colorTransfer': 6};
     expect((r(hdr10, hdr10Tv).onScreen, r(hdr10, hdr10Tv).lesser), ('HDR10', null));
     expect((r(hdr10, sdrTv).onScreen, r(hdr10, sdrTv).lesser), ('SDR, mapped by the TV', 'HDR10 shown as SDR · this screen has no HDR'));
-    // a device that does not say what its screen takes (a PC): nothing is claimed
     expect(begin(engine: 'mpv').withMpv(const {'video-params/w': '3840', 'video-params/gamma': 'pq'}).onScreen, '');
-    // mpv on a TV, by the way it took the video
     PlaybackReport m(String route, Map<String, Object?> caps, [String gamma = 'pq']) =>
         begin(engine: 'mpv').withMpv({'video-params/w': '3840', 'video-params/gamma': gamma, 'dvSourceProfile': 5, 'dvRoute': route}).withDevice(caps);
     expect(m('dv-decoder', tcl).onScreen, 'Dolby Vision');
@@ -386,11 +338,9 @@ void main() {
     expect(r(decoded, passthrough: false).lesser, 'Atmos decoded to stereo · Passthrough is off');
     expect(r(decoded, forced: true).lesser, 'Atmos decoded to stereo · levelling or Stereo is on');
     expect(r(decoded).lesser, "Atmos decoded to stereo · the TV's sound output does not take it");
-    // TrueHD in its carrier, and plain surround decoded (nothing lesser about that)
     expect(r({'audioMimeType': 'audio/true-hd', 'audioOutputEncoding': 13}).heard, 'Passed through as TrueHD');
     expect(r({'audioMimeType': 'audio/ac3', 'audioOutputEncoding': 4, 'audioOutputChannels': 6}, passthrough: false).lesser, isNull);
     expect(r(const {'audioMimeType': 'audio/eac3-joc'}).heard, '', reason: 'until the sound output is open, nothing is said');
-    // mpv
     PlaybackReport m(Map<String, Object?> mpv) => begin(engine: 'mpv').withMpv({'audio-codec-name': 'eac3', ...mpv}).withSoundSettings(passthrough: false);
     expect(m({'audio-params/format': 'spdif-eac3', 'current-tracks/audio/codec-profile': 'Dolby Digital Plus + Dolby Atmos'}).heard, 'Passed through as Dolby Digital Plus, Atmos inside');
     expect(m({'audio-params/format': 'spdif-truehd'}).heard, 'Passed through as TrueHD');

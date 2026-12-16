@@ -1,23 +1,6 @@
 #!/usr/bin/env bash
-# Builds VyseTV's installable package (.ipk) for LG webOS.
-#
-#     tool/webos/build.sh [--install <tv>] [--debug]
-#
-# Linux only, after tool/webos/setup.sh has run once on this machine (see webos/README.md).
-# Two packages come out in build/webos/ of this repository: one for webOS 26, as LG's tool
-# makes it, and one for older webOS (..._older-webos.ipk), which is the same build on a
-# runtime of its own (tool/webos/older.sh).
-#
-#   --install <tv>   also puts the right one on a TV in Developer Mode: <tv> is the name you
-#                    gave the TV with `ares-setup-device` (see webos/README.md)
-#   --debug          a debug build instead of a release one (slower; for looking for a fault)
-#
-# What it does: lays out the copy LG's tool can build (stage.py: the same lib/, a pubspec
-# their older Flutter can resolve), in ~/.cache/vysetv-webos/stage, which is on the Linux
-# side even when the repository is a Windows folder seen from WSL (a build there fails).
-# Then LG's `flutter-webos build webos`, and a look inside the package for the parts that
-# are easy to lose on the way: the torrent engine, still marked as a program, and the
-# JavaScript engine the scraper plugins run in.
+# Builds the LG webOS .ipk packages (webOS 26 and older webOS); Linux only, after
+# tool/webos/setup.sh. Usage: tool/webos/build.sh [--install <tv>] [--debug]
 
 set -euo pipefail
 
@@ -38,8 +21,6 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-# The NDK's settings file: one you named, the one setup.sh installs, or one put where LG's
-# guide puts it.
 if [ -n "${WEBOS_FLUTTER_NDK_ENV:-}" ] && [ -f "$WEBOS_FLUTTER_NDK_ENV" ]; then
   NDK_ENV="$WEBOS_FLUTTER_NDK_ENV"
 else
@@ -57,12 +38,7 @@ echo "== 1. the copy LG's tool builds"
 python3 "$REPO/tool/webos/stage.py" --out "$STAGE"
 
 echo "== 2. LG's build ($MODE)"
-# LG's tool reads the NDK's settings (its compiler, the TV's libraries) itself, from the file
-# named here.
 export WEBOS_FLUTTER_NDK_ENV="$NDK_ENV"
-# (for the record: how LG's header for webOS 26 declares the one call that places the picture
-# on a TV without exported windows. The native side uses it only if it is there, and as it is
-# declared: packages/vyse_webos/webos/CMakeLists.txt.)
 SYSROOT="$(sed -n 's/^export SDKTARGETSYSROOT=//p' "$NDK_ENV" | head -n 1 | tr -d '"' || true)"
 if [ -n "$SYSROOT" ] && [ -f "$SYSROOT/usr/include/NDL/NDL_media.h" ]; then
   echo "   NDL_MediaSetDisplayWindow in LG's header: $(grep -n 'NDL_MediaSetDisplayWindow' "$SYSROOT/usr/include/NDL/NDL_media.h" | head -n 2 | tr '\n' ' ' || true)"
@@ -76,10 +52,8 @@ flutter-webos build webos "--$MODE" --dart-define=VYSE_WEBOS=true
 IPK="$(ls -t "$STAGE"/build/webos/*/"$MODE"/ipk/*.ipk 2>/dev/null | head -n 1 || true)"
 [ -n "$IPK" ] || { echo "LG's tool finished without an .ipk under $STAGE/build/webos." >&2; exit 1; }
 
-# The torrent engine is a program, and LG's tool does not keep it one: it copies the app into
-# the package file by file, which drops every "this is a program" mark, and then puts the mark
-# back on the app's main program only. So the engine is marked here, in the folder the tool
-# packed from, and the package is made again the same way the tool made it.
+# LG's tool drops executable bits except on the main program, so the torrent engine is marked here
+# and the package rebuilt.
 IPK_DIR="$(dirname "$IPK")"
 ENGINE="$(find "$IPK_DIR/data" -type f -path '*/lib/torrserver-linux-arm7' 2>/dev/null | head -n 1 || true)"
 if [ -n "$ENGINE" ] && [ ! -x "$ENGINE" ]; then
@@ -100,7 +74,7 @@ OUT="$REPO/build/webos/$(basename "$IPK")"
 echo "== 3. a look inside the package"
 LIST="$(ar p "$IPK" data.tar.gz | tar -tzvf -)"
 BAD=0
-want() { # want <what it is> <pattern in the listing>
+want() {
   if printf '%s\n' "$LIST" | grep -Eq -- "$2"; then echo "   ok       $1"; else echo "   MISSING  $1" >&2; BAD=1; fi
 }
 want "the app's own code (libapp.so)"                      '/lib/libapp\.so$'

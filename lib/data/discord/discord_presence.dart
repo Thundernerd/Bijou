@@ -1,12 +1,3 @@
-// Your Discord status from VyseTV (desktop only): what you watch and listen to, the part
-// of the app you're in. It keeps itself up to date quietly:
-// connects when the Discord app is there (also when Discord starts or restarts later), sends
-// only real changes (a new title, episode or chapter, pause and play, a seek), at most one
-// update every few seconds (Discord takes 5 per 20 s), and lets the timestamps run the progress
-// bars in between. Nothing here is ever shown to you as an error.
-//
-// What each state says: discord_activity.dart. Settings > Account > Discord has its switches.
-
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show Platform;
@@ -19,7 +10,6 @@ import 'discord_activity.dart';
 import 'discord_ipc.dart';
 import 'discord_status.dart';
 
-/// Opens a connection to Discord (DiscordRpc.connect; a stand-in in tests).
 typedef DiscordConnect = Future<DiscordRpc?> Function();
 
 class DiscordPresence {
@@ -39,29 +29,22 @@ class DiscordPresence {
         _now = now ?? (() => clock.now()),
         linked = linked ?? ValueNotifier<bool>(false);
 
-  /// What is on right now.
   final PresenceSnapshot Function() snapshot;
 
-  /// Fires when any of it may have changed.
   final Listenable changes;
 
-  /// Show on Discord, and Show titles (Settings).
   final ValueListenable<bool> on;
   final ValueListenable<bool> titles;
 
-  /// Whether Discord is connected (Settings says so under the switch).
   final ValueNotifier<bool> linked;
 
   /// The least time between two updates (Discord takes 5 every 20 seconds).
   final Duration gap;
 
-  /// How often to look for Discord again while it isn't there.
   final Duration retry;
 
-  /// How often the state is looked at anyway (a seek).
   final Duration tick;
 
-  /// Changes in a burst are sent as one.
   final Duration settle;
 
   final DiscordConnect _connect;
@@ -72,7 +55,6 @@ class DiscordPresence {
   bool _connecting = false;
   bool _busy = false;
 
-  /// This Discord refused the full activity once: only the older fields from then on.
   bool _basic = false;
 
   Map<String, dynamic>? _want;
@@ -80,7 +62,6 @@ class DiscordPresence {
   DateTime _lastSend = DateTime.fromMillisecondsSinceEpoch(0);
   Timer? _settleTimer, _gapTimer, _retryTimer, _tickTimer;
 
-  /// The activity last sent (null: none showing). For tests and Settings.
   Map<String, dynamic>? get shown => _sent;
 
   void start() {
@@ -93,7 +74,6 @@ class DiscordPresence {
     _recompute();
   }
 
-  /// Clears the status and lets go of Discord.
   Future<void> stop() async {
     if (!_started) return;
     _started = false;
@@ -126,7 +106,7 @@ class DiscordPresence {
       try {
         want = discordActivity(snapshot(), titles: titles.value, now: _now());
       } catch (_) {
-        want = null; // (something on screen we couldn't read: nothing rather than nonsense)
+        want = null;
       }
     }
     _want = want;
@@ -142,7 +122,6 @@ class DiscordPresence {
       return;
     }
     if (!on.value) {
-      // switched off: the status goes, and so does the connection
       _busy = true;
       unawaited(() async {
         try {
@@ -187,7 +166,7 @@ class DiscordPresence {
       _lastSend = _now();
       _busy = false;
     }
-    _pump(); // (something newer may have come in meanwhile)
+    _pump();
   }
 
   void _lost() {
@@ -215,7 +194,7 @@ class DiscordPresence {
       return;
     }
     if (rpc == null) {
-      _retryTimer = Timer(retry, _pump); // Discord isn't open (yet)
+      _retryTimer = Timer(retry, _pump);
       return;
     }
     _rpc = rpc;
@@ -224,14 +203,10 @@ class DiscordPresence {
     _pump();
   }
 
-  // ───────── the app's own ─────────
-
   static DiscordPresence? _app;
 
-  /// Whether the app's status is connected to Discord (Settings > Account > Discord).
   static final connected = ValueNotifier<bool>(false);
 
-  /// Starts VyseTV's status for this run. Desktop only: anywhere else nothing is made at all.
   static void startForApp() {
     if (!DiscordStatus.here || _app != null) return;
     // (never from a test run, which may say it is Windows: the real Discord on that computer
@@ -248,8 +223,6 @@ class DiscordPresence {
   }
 }
 
-/// Two activities say the same, give or take a few seconds of clock (a bar that runs on as it
-/// should is not a change; a seek is).
 bool sameDiscordActivity(Map<String, dynamic>? a, Map<String, dynamic>? b, {int slackMs = 3000}) {
   if (a == null || b == null) return a == null && b == null;
   final ta = a['timestamps'], tb = b['timestamps'];
@@ -265,7 +238,6 @@ bool sameDiscordActivity(Map<String, dynamic>? a, Map<String, dynamic>? b, {int 
   return true;
 }
 
-/// Reads what is on from the app's own players and the pages' reports.
 class _AppInputs {
   final _started = clock.now();
 

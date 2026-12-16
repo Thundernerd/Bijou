@@ -1,4 +1,3 @@
-/// Status enum representing the operational state of a torrent.
 enum TorrentStat {
   added(0),
   gettingInfo(1),
@@ -22,7 +21,6 @@ enum TorrentStat {
   }
 }
 
-/// Statistics for an individual file within a torrent.
 class TorrentFileStat {
   final int id;
   final String path;
@@ -54,7 +52,6 @@ class TorrentFileStat {
   String toString() => 'TorrentFileStat(id: $id, path: $path, length: $length)';
 }
 
-/// Complete torrent information and live metrics returned by TorrServer API.
 class TorrentInfo {
   final String title;
   final String category;

@@ -1,17 +1,8 @@
 #!/usr/bin/env bash
-# Installs what VyseTV's Samsung TV packages are built with, on Ubuntu 22.04 (the GitHub job,
-# .github/workflows/build.yml, or a Linux PC). Then tool/tizen/build.sh builds them.
-#
-#  * the Tizen SDK's command-line tools, with its native toolchain and the Tizen 6.0 and 6.5
-#    rootstraps (Samsung's TV player plugin has a C++ side, built against them), as flutter-tizen's
-#    own plugins are built on GitHub (github.com/flutter-tizen/plugins, .github/workflows)
-#  * flutter-tizen, at the release made from the very Flutter this project is pinned to
-#  * a Tizen author certificate made here, and a signing profile with it. A package signed with
-#    it installs on a TV in Developer Mode that takes Tizen's own distributor certificate; one
-#    that wants a Samsung certificate gets the package signed again (tizen/README.md).
-#
-# The Tizen SDK comes under the Tizen SDK licence, which only the person building can accept:
-# the script runs with --accept-tizen-sdk-license and not otherwise.
+# Installs the Tizen SDK CLI, flutter-tizen and a signing profile on Ubuntu 22.04; then
+# tool/tizen/build.sh builds.
+# The Tizen SDK licence can only be accepted by the person building: pass
+# --accept-tizen-sdk-license.
 set -euo pipefail
 
 FLUTTER_TIZEN_TAG="3.47.1-tizen.1.1.2"

@@ -1,12 +1,11 @@
 // From upstream (lib/focus/focus_theme.dart, GPL-3.0). Kept as upstream wrote it so the two can be
 // compared; anything changed for VyseTV is marked "VyseTV".
 import 'package:flutter/material.dart';
-import '../core/accent.dart'; // VyseTV
-import '../core/tv_theme.dart'; // VyseTV
+import '../core/accent.dart';
+import '../core/tv_theme.dart';
 import '../core/platform/device_performance.dart';
-// VyseTV: upstream's theme tokens (theme/mono_tokens.dart) are not here; durations are fixed.
 import '../core/platform/platform_detector.dart';
-import '../core/platform/tizen_tv.dart' show LinuxTv; // VyseTV
+import '../core/platform/tizen_tv.dart' show LinuxTv;
 
 class FocusTheme {
   FocusTheme._();
@@ -14,17 +13,12 @@ class FocusTheme {
   static const double focusScale = 1.02;
   static const double fullCardFocusScale = 1.03;
 
-  /// Round 40px player controls: the card scale is imperceptible on a
-  /// control that small, so the focused disc grows enough to be seen move.
+  /// Larger than the card scale, which is imperceptible on a 40px control.
   static const double playerControlFocusScale = 1.12;
-  // VyseTV: 2 px (upstream: 2.5) and a tighter glow, to sit with VyseTV's thin outlines.
   static const double focusBorderWidth = 2;
 
-  /// VyseTV: how many times thicker the ring is drawn on an LG or a Samsung TV. An Android TV
-  /// lays the app out at 960 by 540 on a 1080p screen, so 2 points of ring are 4 pixels; an LG
-  /// TV lays it out at 1920 by 1080, where they were 2, half as thick from the sofa (an LG
-  /// tester, 2026-11-27: "highlight selected options, making them easier to see"). Drawn as
-  /// thick on the screen as on an Android TV.
+  /// LG and Samsung lay the app out at 1920x1080 (Android TV at 960x540), so the ring is boosted to look
+  /// as thick from the sofa.
   static double get ringBoost {
     if (!LinuxTv.isTv) return 1;
     final views = WidgetsBinding.instance.platformDispatcher.views;
@@ -32,44 +26,28 @@ class FocusTheme {
     return ratio > 0 ? (2 / ratio).clamp(1.0, 2.0).toDouble() : 1;
   }
 
-  /// Where the ring goes for a control that is only text (a link in a line of them: a studio's
-  /// name, an artist's). It has no room of its own: drawn inside its edge the ring cuts through
-  /// the first and last letters, so it goes round the text, this far outside it.
+  /// Outside the text: drawn inside its edge, the ring cuts through the first and last letters.
   static const EdgeInsets textLinkInset = EdgeInsets.symmetric(horizontal: -5, vertical: -2);
   static const double defaultBorderRadius = 8.0;
   static const double focusGlowInnerBlurRadius = 12;
   static const double focusGlowOuterBlurRadius = 26;
   static const double focusGlowSpreadRadius = 1;
 
-  /// VyseTV: the ring wears the colour of the theme picked in Settings > Appearance
-  /// (upstream: the Material theme's primary colour).
-  /// VyseTV: on a TV, TV Material 3's focus border (the theme's `border`).
   static Color getFocusBorderColor(BuildContext context) {
     return TvTheme.maybeOf(context)?.border ?? accentOf(context);
   }
 
   static Duration getAnimationDuration(BuildContext context) {
-    // Reduced tier: snap focus transitions (scale/border/glow) instead of
-    // animating — each animation frame re-rasterizes the focused card.
+    // Each animation frame re-rasterizes the focused card.
     if (DevicePerformance.isReduced) return Duration.zero;
     return const Duration(milliseconds: 150);
   }
 
-  /// How long a TV row (or the hub list) glides after one D-pad focus step.
-  ///
-  /// Apple TV keeps the ~500ms ease-out measured from the native focus
-  /// engine's scrollable containers (issue #2006): Siri Remote swipes chain
-  /// steps into one continuous glide and users expect that inertia. D-pad
-  /// platforms have no such reference: Leanback's `GridLayoutManager` prices a
-  /// one-card step at roughly 100-150ms, so a 500ms glide there trails the
-  /// focus border on every press and reads as input lag next to the launcher.
-  /// Successive presses (including hold-repeats) retarget the animation from
-  /// wherever the row currently is, so a fast series still glides continuously.
+  /// Apple TV keeps ~500ms to match the native Siri Remote glide (#2006); D-pad platforms use ~Leanback's
+  /// per-step timing, since a 500ms glide trails the focus border and reads as input lag.
   static Duration navigationScrollDuration() =>
       PlatformDetector.isAppleTV() ? const Duration(milliseconds: 500) : const Duration(milliseconds: 150);
 
-  /// [radii] overrides [borderRadius] when per-corner radii are needed
-  /// (M3E grouped cards: large outer / small inner corners).
   static BoxDecoration focusDecoration(
     BuildContext context, {
     required bool isFocused,
@@ -84,17 +62,13 @@ class FocusTheme {
       borderRadius: radii ?? BorderRadius.circular(borderRadius),
       border: Border.all(
         color: isFocused ? focusColor : Colors.transparent,
-        width: focusBorderWidth * ringBoost, // VyseTV: see ringBoost
+        width: focusBorderWidth * ringBoost,
         strokeAlign: borderStrokeAlign,
       ),
     );
   }
 
-  /// The focus glow as a list of [BoxShadow]s.
-  ///
-  /// Rendered by [FocusGlowOverlay] in the root overlay so the glow paints
-  /// above sibling cards on all four sides (an in-tree background shadow is
-  /// occluded by later-painted neighbours, which produced the one-sided halo).
+  /// Painted by [FocusGlowOverlay] in the root overlay; an in-tree shadow is occluded by later-painted neighbours.
   static List<BoxShadow> focusGlowShadows(Color color) {
     return [
       BoxShadow(
@@ -106,21 +80,11 @@ class FocusTheme {
     ];
   }
 
-  /// How far the focus glow visibly reaches beyond the card edge. Used to size
-  /// the overlay paint area so the blur is not clipped.
   static double get focusGlowExtent => focusGlowOuterBlurRadius * 2 + focusGlowSpreadRadius;
 
-  /// Translucent fill over video for on-media controls, which sit on dark
-  /// frames whatever the app theme is. Pass it as the wrapper's `focusColor`
-  /// together with `useBackgroundFocus`.
   static const Color onMediaFocusFill = Color(0x33FFFFFF);
 
-  /// Build focus decoration with background color instead of border.
-  ///
-  /// The fill derives from the theme's `onSurface` so it reads on light and
-  /// dark surfaces alike (a fixed white fill vanished on light themes, #2929).
-  /// [color] overrides it; over video use [onMediaFocusFill].
-  /// [radii] overrides [borderRadius] when per-corner radii are needed.
+  /// The fill derives from `onSurface` so it reads on light themes too (#2929).
   static BoxDecoration focusBackgroundDecoration(
     BuildContext context, {
     required bool isFocused,
@@ -133,6 +97,4 @@ class FocusTheme {
       color: isFocused ? color ?? Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.2) : Colors.transparent,
     );
   }
-
-  // VyseTV: upstream's textFillFocusDecoration (a fill taken from its theme tokens) is left out.
 }

@@ -1,5 +1,3 @@
-// On a TV: the subtitle sync panel (the lines at the left, the tools at the right: Up goes up
-// through the lines as the film plays on, Right reaches them) and the seek bar (the dot is ringed).
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/core/platform/platform_detector.dart';
@@ -45,7 +43,6 @@ void main() {
     await Bed.settle(t, rounds: 4);
     debugPrint('opens on: ${Bed.focused()}');
     await Bed.picture(t, 'tvsync/1_opens');
-    // into the lines, down a few, then up again: up must move up (follow is off while browsing)
     for (var i = 0; i < 6 && !_inLines(); i++) {
       await Bed.left(t);
     }
@@ -54,7 +51,7 @@ void main() {
       await Bed.down(t);
     }
     final low = Bed.focused();
-    position.value = const Duration(minutes: 30); // the film plays on: a later line is spoken
+    position.value = const Duration(minutes: 30);
     await Bed.settle(t, rounds: 2);
     await Bed.up(t);
     await Bed.up(t);

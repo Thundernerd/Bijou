@@ -1,12 +1,5 @@
-// VyseTV: refresh-rate matching for the mpv player, so 23.976 fps film plays on a
-// 23.976/24 Hz-family mode instead of juddering on 60 Hz. The mode choice
-// (findBestRefreshRate) and the Android decoder refresh follow upstream
-// (upstream, GPL-3.0: display_mode_service.dart, display_matching.dart).
-//
-// Windows switches the monitor with ChangeDisplaySettingsExW (upstream's
-// display_mode_manager.cpp, standard Windows calls, no DDC/CI) and restores it
-// afterwards; Android asks the system for a matching display mode.
-// Off by default (AppSettings.matchRefreshRate).
+// Refresh-rate matching (after upstream GPL-3.0: display_mode_service.dart, display_matching.dart) so 23.976 fps
+// film plays on a 24 Hz-family mode instead of juddering on 60 Hz.
 
 import 'dart:io';
 
@@ -23,8 +16,7 @@ class DisplayMatch {
   bool _windowsChanged = false;
   bool _androidChanged = false;
 
-  /// Matches the display to [fps]. On Windows only call this while full screen.
-  /// Returns whether the display changed.
+  /// On Windows only call this while full screen.
   Future<bool> match({required double fps, required Duration duration, int width = 0, int height = 0}) async {
     if (fps <= 0) return false;
     try {
@@ -34,7 +26,6 @@ class DisplayMatch {
     return false;
   }
 
-  /// Puts the display back the way it was.
   Future<void> restore() async {
     try {
       if (_windowsChanged) {
@@ -86,8 +77,7 @@ class DisplayMatch {
     return rate.toDouble();
   }
 
-  /// The lowest whole multiple of [fps] within 0.5% at the current resolution (upstream's rule),
-  /// as the platform reported it; 0 when none fits.
+  /// The lowest whole multiple of [fps] within 0.5% (upstream's rule); 0 when none fits.
   static num findBestRefreshRate(double fps, List<Map> modes, int width, int height) {
     if (fps <= 0) return 0;
     final rates = <num>{

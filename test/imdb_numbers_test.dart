@@ -1,6 +1,3 @@
-// A TMDB show whose episodes IMDb counts differently (data/catalog/imdb_numbers.dart): TMDB has
-// one long season, IMDb two. Each database's id goes out with its own numbers. The databases and
-// addons are made up; nothing is fetched.
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';

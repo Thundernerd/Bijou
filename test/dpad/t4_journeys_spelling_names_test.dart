@@ -1,12 +1,3 @@
-// Three things asked for on 2026-12-10, on a TV and on a phone:
-//  - Search corrects a misspelling as Google does (data/catalog/spelling.dart): a search that
-//    finds nothing shows the better spelling's results ("Showing results for", "Search instead
-//    for"); one that finds a few little-known titles offers it ("Did you mean"). Reached with a
-//    remote. Here Google's suggestions and Wikipedia's "did you mean" are made up.
-//  - Names under posters in every grid (Discover and its pages, Anime, My List): the same height
-//    under every card, the ring round the poster, nothing overflowing. Pictured.
-//  - "Couldn't reach TMDB" (data/catalog/tmdb_reach.dart): Encrypted DNS turned on by itself with
-//    a toast, then a key of your own offered once; offline, neither.
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -36,7 +27,6 @@ const _key = 'a1b2c3d4e5f60718293a4b5c6d7e8f90'; // a key the made-up TMDB takes
 
 Map<String, Object> _none() => {'results': <Object>[], 'page': 1, 'total_pages': 1, 'total_results': 0};
 
-/// Two little-known titles, as TMDB finds for "the boyz".
 Map<String, Object> _obscure() => {
   'results': [
     for (var i = 0; i < 2; i++)
@@ -49,7 +39,7 @@ Map<String, Object> _obscure() => {
 
 void main() {
   late FakeRoute route;
-  var blocked = false; // the network lets nothing through to TMDB
+  var blocked = false;
   setUpAll(() async {
     // (the pause for the typing to stop is a test's whole search here: none)
     SearchPage.spellingPause = Duration.zero;
@@ -99,7 +89,6 @@ void main() {
   });
   final screens = OnScreens(Screens.android);
 
-  /// The TV screen runs as a TV, the phone as a phone.
   Future<void> asDevice(WidgetTester t) async {
     TvDetectionService.debugReset();
     await t.runAsync(() => TvDetectionService.getInstance(forceTv: OnScreens.current == Screens.tv));
@@ -141,7 +130,6 @@ void main() {
       expect(find.text('Movies'), findsWidgets, reason: "the better spelling's results");
       expect(Bed.http.seen.where((s) => s.contains('suggestqueries.google.com')), isNotEmpty);
 
-      // a remote: off the box, Down lands on the way back, and OK shows what was typed
       await Bed.dpadMode(t);
       for (var i = 0; i < 3 && (typing() || !Bed.focused().contains(_typo)); i++) {
         await Bed.down(t);
@@ -194,7 +182,6 @@ void main() {
         await Bed.settle(t, rounds: 6);
         final names = find.descendant(of: find.byType(page), matching: find.byType(CardName));
         expect(names, findsWidgets);
-        // each name's card: the control it is part of
         final cards = [for (final e in names.evaluate()) e.findAncestorStateOfType<State<Pressable>>()!];
         final height = cards.first.context.size!.height;
         for (final card in cards) {
@@ -236,15 +223,13 @@ void main() {
       expect(TmdbReach.switchedDns, isTrue);
       expect(find.textContaining('now looks names up with Cloudflare 1.1.1.1'), findsOneWidget, reason: 'the toast says so');
       expect(find.byType(TmdbKeyHelp), findsNothing, reason: 'not over the toast');
-      await t.pump(const Duration(seconds: 5)); // (the toast's time on screen)
+      await t.pump(const Duration(seconds: 5));
       await Bed.settle(t, rounds: 4);
       expect(find.byType(TmdbKeyHelp), findsOneWidget, reason: 'asked again after the switch, still nothing: the box');
       expect(find.text("Still can't reach TMDB"), findsOneWidget);
       if (tv) expect(find.text('Paste it on your phone'), findsOneWidget);
       await Bed.picture(t, 'tmdb_reach/key_box');
 
-      // a remote: it starts in the box, Back closes it (from its text box, the first Back leaves
-      // the text box, as everywhere)
       await Bed.dpadMode(t);
       await Bed.settle(t, rounds: 2);
       final inBox = FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<TmdbKeyHelp>();
@@ -255,12 +240,10 @@ void main() {
       expect(find.byType(TmdbKeyHelp), findsNothing);
       expect(find.text("Couldn't reach TMDB"), findsOneWidget);
 
-      // once a run: Retry fails again, and nothing more comes up
       await t.tap(find.text('Retry'));
       await Bed.settle(t, rounds: 6);
       expect(find.byType(TmdbKeyHelp), findsNothing, reason: 'once a run, never a loop');
 
-      // the network lets TMDB through again (a key was added, say): the page asks again by itself
       blocked = false;
       TmdbReach.retry.value++;
       await Bed.settle(t, rounds: 6);
@@ -301,6 +284,6 @@ void main() {
     expect(await saved, isTrue);
     expect(TmdbKey.own.value, isTrue);
     expect(find.byType(TmdbKeyHelp), findsNothing);
-    await t.pump(const Duration(seconds: 4)); // (the toast's time on screen)
+    await t.pump(const Duration(seconds: 4));
   }, variant: OnScreens([Screens.phone]));
 }

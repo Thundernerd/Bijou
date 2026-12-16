@@ -3,19 +3,15 @@ import Cocoa
 import Libmpv
 import QuartzCore
 
-/// The plain layer at the bottom of the window's content layer that holds
-/// mpv's display layer. vo_avfoundation adds its OSD layer beside the display
-/// layer here, so subtitles and the video both stay below Flutter. It never
-/// animates: AppKit resizes it with the window and the core hides it, and an
-/// implicit fade or slide would trail both.
+/// Never animates: AppKit resizes it and the core hides it, and an implicit fade or slide
+/// would trail both.
 private final class MpvVideoContainerLayer: CALayer {
   weak var videoLayer: CALayer?
 
   override func action(forKey event: String) -> CAAction? { nil }
 
-  /// Sizes the display layer through bounds and position, never `frame`,
-  /// which the zoom transform leaves undefined. The OSD sibling follows its
-  /// autoresizing mask and the VO's bounds observer.
+  /// Sizes the display layer through bounds and position, never `frame`, which the zoom
+  /// transform leaves undefined.
   override func layoutSublayers() {
     super.layoutSublayers()
     guard let videoLayer, videoLayer.superlayer === self else { return }
@@ -27,7 +23,6 @@ private final class MpvVideoContainerLayer: CALayer {
   }
 }
 
-/// Core MPV player using AVFoundation sample-buffer rendering on macOS.
 class MpvPlayerCore: MpvPlayerCoreBase {
 
   private weak var window: NSWindow?
@@ -35,18 +30,11 @@ class MpvPlayerCore: MpvPlayerCoreBase {
   private var playbackActivity: NSObjectProtocol?
   private var layerHiddenForOcclusion = false
   private var layerHiddenForScreenSleep = false
-  /// VyseTV: between a full-screen switch's "will" and "did" notifications.
   private var isSwitchingFullScreen = false
-  /// VyseTV: where the video sits when it is smaller than the window (a
-  /// preview tile, the mini player), in points from the content view's top
-  /// left, as Flutter reports it. Nil while it fills the window. See
-  /// `vyseSetVideoRect`.
+  /// Points from the content view's top left (Flutter's coordinates); nil while it fills the window.
   var vyseTileRect: CGRect?
-  /// The viewer's zoom, kept so the display layer gets it back after PiP,
-  /// which shows the whole picture.
   private var videoZoomScale = 1.0
 
-  /// True while any reason (occlusion, screen sleep) requires the layer hidden.
   private var hasLayerHideReason: Bool {
     layerHiddenForOcclusion || layerHiddenForScreenSleep
   }
@@ -138,9 +126,7 @@ class MpvPlayerCore: MpvPlayerCoreBase {
       object: window
     )
 
-    // Display/system sleep does not reliably change occlusionState, so observe
-    // NSWorkspace screen sleep/wake directly. This is a DIFFERENT notification
-    // center than NotificationCenter.default used above.
+    // Screen sleep does not reliably change occlusionState; NSWorkspace has its own notification center.
     let workspaceCenter = NSWorkspace.shared.notificationCenter
     workspaceCenter.addObserver(
       self,
@@ -220,9 +206,7 @@ class MpvPlayerCore: MpvPlayerCoreBase {
 
     let targetFrame: CGRect
     if let contentView = window?.contentView, let tile = vyseTileFrame(in: contentView.bounds) {
-      // VyseTV: a tile keeps its place when anything else asks for a refresh
-      // (full screen, occlusion, a new screen); every other caller means
-      // "the whole content view".
+      // A tile keeps its place across full-screen, occlusion and screen refreshes.
       targetFrame = tile
     } else if let frame {
       targetFrame = frame
@@ -238,13 +222,8 @@ class MpvPlayerCore: MpvPlayerCoreBase {
     }
   }
 
-  /// Applies viewer zoom by scaling the display layer about its centre.
-  ///
-  /// Zoom must never reach mpv's `video-zoom` on this VO: any nonzero zoom
-  /// flips vo_avfoundation into a Core Image re-render of every frame, which
-  /// destroys HDR/Dolby Vision passthrough. The transform sits on the display
-  /// layer itself, as on iOS; its bounds never change, so the VO's bounds
-  /// observer stays quiet and the OSD sibling keeps its geometry.
+  /// Never use mpv's `video-zoom` on this VO: any nonzero zoom forces a Core Image re-render of
+  /// every frame and breaks HDR/Dolby Vision passthrough.
   func setVideoZoom(_ scale: Double) {
     let clamped = min(max(scale, 0.25), 4.0)
     DispatchQueue.main.async { [weak self] in
@@ -268,9 +247,6 @@ class MpvPlayerCore: MpvPlayerCoreBase {
     }
   }
 
-  /// Hands the display layer and vo_avfoundation's OSD layer beside it to the
-  /// PiP window, which sizes them from then on. They leave unzoomed: PiP
-  /// shows the whole picture.
   func lendVideoLayersForPip() -> [CALayer]? {
     guard let containerLayer, let layers = containerLayer.sublayers, !layers.isEmpty else { return nil }
     withoutLayerAnimations {
@@ -281,8 +257,6 @@ class MpvPlayerCore: MpvPlayerCoreBase {
     return layers
   }
 
-  /// PiP closed: the layers it hosted come back into the container at the
-  /// container's size, with the viewer's zoom.
   func takeBackVideoLayers(_ layers: [CALayer]) {
     guard let containerLayer else { return }
     withoutLayerAnimations {
@@ -295,8 +269,6 @@ class MpvPlayerCore: MpvPlayerCoreBase {
     recoverDisplayLayerIfNeeded()
   }
 
-  /// EDR lets the display layer show HDR above SDR white; off, the system
-  /// tone-maps HDR frames to SDR.
   override func updateEDRMode(sigPeak: Double) {
     guard let videoLayer else { return }
     let shouldEnableEDR = hdrEnabled && sigPeak > 1.0
@@ -309,8 +281,7 @@ class MpvPlayerCore: MpvPlayerCoreBase {
     }
   }
 
-  /// How long the hidden layers stay in the tree after mpv is gone; matches
-  /// vo_avfoundation's AVF_LAYER_RETIRE_DELAY_NS for its OSD layer.
+  /// Matches vo_avfoundation's AVF_LAYER_RETIRE_DELAY_NS for its OSD layer.
   private static let layerRetireDelay: TimeInterval = 0.2
 
   func dispose() {
@@ -358,8 +329,7 @@ class MpvPlayerCore: MpvPlayerCoreBase {
     finishFullScreenSwitch()
   }
 
-  /// VyseTV: the window counts as visible again only a moment after the "did" notification, so
-  /// occlusion is looked at again a little later, in case it really did end up out of sight.
+  /// Occlusion is only reliable a moment after the full-screen "did" notification, so re-check later.
   private func finishFullScreenSwitch() {
     isSwitchingFullScreen = false
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
@@ -379,11 +349,10 @@ class MpvPlayerCore: MpvPlayerCoreBase {
     guard containerLayer != nil, hasActiveMpv, !isPipActive else { return }
 
     let windowVisible = window?.occlusionState.contains(.visible) ?? true
-    // VyseTV: macOS reports the window as out of sight while it animates into or out of full
-    // screen. That is not leaving the player, and must not start picture-in-picture.
+    // macOS reports the window as occluded while it animates into or out of full screen; that
+    // must not start picture-in-picture.
     if !windowVisible && isSwitchingFullScreen { return }
     if !windowVisible && !layerHiddenForOcclusion {
-      // VyseTV: automatic picture-in-picture goes first; the video then plays on in its window
       delegate?.playerWindowHidden()
       if isPipActive { return }
       MpvLog.debug("[MpvPlayerCore] Window occluded - hiding video layer")
@@ -424,7 +393,6 @@ class MpvPlayerCore: MpvPlayerCoreBase {
     layerHiddenForScreenSleep = false
 
     if isPipActive {
-      // The PiP window hosts the video layers; the container has nothing to show.
       setBackgrounded(false)
     } else if !layerHiddenForOcclusion {
       if shouldRestoreOnWindowVisible {
@@ -434,7 +402,6 @@ class MpvPlayerCore: MpvPlayerCoreBase {
       }
       setBackgrounded(!isVisible)
     }
-    // else: window still occluded; windowOcclusionDidChange owns the restore.
 
     if !layerHiddenForOcclusion && !pausedState {
       beginPlaybackActivity()
@@ -442,9 +409,8 @@ class MpvPlayerCore: MpvPlayerCoreBase {
     recoverDisplayLayerIfNeeded()
   }
 
-  /// A display layer that failed while it was out of sight shows nothing
-  /// until flushed. Playing video refills it with its next frames; a paused
-  /// one needs a redraw.
+  /// A display layer that failed while out of sight shows nothing until flushed; a paused one
+  /// also needs a redraw.
   private func recoverDisplayLayerIfNeeded() {
     guard let videoLayer, containerLayer?.isHidden == false || isPipActive else { return }
     guard videoLayer.status == .failed || videoLayer.requiresFlushToResumeDecoding else { return }
@@ -501,15 +467,12 @@ class MpvPlayerCore: MpvPlayerCoreBase {
         superlayer.insertSublayer(containerLayer, at: 0)
       }
 
-      // VyseTV: every caller passes the content view's bounds; a tile stays a tile.
       containerLayer.frame = vyseTileFrame(in: frame) ?? frame
       updateContentsScale()
     }
   }
 
-  /// The VO observes the display layer's contentsScale to size its OSD, so
-  /// it follows the window's screen. While PiP hosts the display layer, the
-  /// PiP window owns its scale.
+  /// The VO sizes its OSD from the display layer's contentsScale; while PiP hosts it, PiP owns the scale.
   private func updateContentsScale() {
     guard let containerLayer else { return }
     let scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
@@ -533,30 +496,22 @@ class MpvPlayerCore: MpvPlayerCoreBase {
   }
 }
 
-// MARK: - VyseTV: video in a sub-rectangle of the window (a preview tile, the mini player)
-
 extension MpvPlayerCore {
-  /// [rect] is in points, top-left origin (Flutter's), relative to the window's
-  /// content view; the container layer sits in the content view's layer, whose
-  /// origin is bottom-left.
+  /// [rect] uses Flutter's top-left origin; the content view's layer is bottom-left.
   func vyseSetVideoRect(_ rect: CGRect) {
     guard let bounds = window?.contentView?.bounds else { return }
-    // Full screen: upstream's own path (follow the content view), so full-screen playback
-    // is exactly upstream's. Only a smaller rect (a tile) gets an explicit frame, and it
-    // is remembered so later refreshes keep it (see updateFrame).
     let fillsWindow =
       abs(rect.minX) < 1 && abs(rect.minY) < 1 && abs(rect.width - bounds.width) < 1
       && abs(rect.height - bounds.height) < 1
     vyseTileRect = fillsWindow ? nil : rect
     withoutLayerAnimations {
-      // A tile is a fixed size pinned to the top left (what an unchanged rect from
-      // Flutter means while the window is resized); full screen follows the window.
+      // A tile is pinned to the top left at a fixed size (Flutter sends no new rect while the window
+      // resizes); full screen follows the window.
       containerLayer?.autoresizingMask = fillsWindow ? [.layerWidthSizable, .layerHeightSizable] : [.layerMinYMargin]
     }
     updateFrame()
   }
 
-  /// The tile in the content view's layer, whose origin is bottom-left.
   fileprivate func vyseTileFrame(in bounds: CGRect) -> CGRect? {
     guard let rect = vyseTileRect else { return nil }
     return CGRect(x: rect.minX, y: bounds.height - rect.maxY, width: rect.width, height: rect.height)

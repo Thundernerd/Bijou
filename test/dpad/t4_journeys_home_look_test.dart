@@ -1,9 +1,3 @@
-// Home's look, chosen in Settings > Appearance > Home (screens/home/home_look.dart): the cards of
-// its rows (classic, posters, backdrops, mixed), their size, the hero carousel, the genre and
-// collection cards, logo art or names on backdrop cards, and names under posters. On a TV and on
-// a phone: each look pictured (docs/dpad/pictures/home_look) with no overflow, Home following a
-// change at once, a remote going through rows-only Home, the switches in Settings and on the
-// phone page. Out of the box nothing changes (the pointer-mode baseline pictures say so).
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/core/platform/platform_detector.dart';
@@ -25,7 +19,6 @@ import 'bed/phase6_pages.dart' show pressOn;
 import 'bed/phase8_pages.dart' show openSettings;
 import 'harness.dart';
 
-/// Settings > Appearance > Home, as [look] says (no argument: out of the box).
 void look({String cards = 'classic', String size = 'standard', bool hero = true, bool categories = true, bool logos = true, bool names = false}) {
   AppSettings.homeCards.value = cards;
   AppSettings.homeCardSize.value = size;
@@ -43,7 +36,6 @@ Future<void> scrollHome(WidgetTester t, double to) async {
   await Bed.settle(t, rounds: 4);
 }
 
-/// Whether a title's name shows at rest on [card] (the details under the mouse are see-through).
 bool nameShows(WidgetTester t, Finder card, String title) => find
     .descendant(of: card, matching: find.text(title))
     .evaluate()
@@ -60,7 +52,6 @@ void main() {
   tearDown(look);
   final screens = OnScreens(Screens.android);
 
-  /// The TV screen runs as a TV, the phone as a phone.
   Future<void> asDevice(WidgetTester t) async {
     TvDetectionService.debugReset();
     await t.runAsync(() => TvDetectionService.getInstance(forceTv: OnScreens.current == Screens.tv));
@@ -71,10 +62,7 @@ void main() {
     expect(HomeLook.cards, HomeCards.classic);
     expect(HomeLook.size, HomeCardSize.standard);
     expect(HomeLook.size.scale, 1);
-    // (names under posters: on out of the box on a phone or tablet since 2026-12-10, and these
-    // tests run as Android; off on a computer)
     expect([HomeLook.hero, HomeLook.categories, HomeLook.logos, HomeLook.names], [true, true, true, true]);
-    // a value an older or newer build saved that this one does not know: the classic look
     AppSettings.homeCards.value = 'tiles';
     AppSettings.homeCardSize.value = 'huge';
     expect(HomeLook.cards, HomeCards.classic);
@@ -145,7 +133,6 @@ void main() {
   testWidgets("Settings > Appearance > Home: Addon rows and Plugin rows leave their rows out of Home, and bring them back", (t) async {
     await asDevice(t);
     MetaAddons.debugReset();
-    // Lantern a Stremio addon, Kite a plugin repository (made one from its saved form)
     final kite = Addon.fromJson({...Addon.fromManifest(kiteUrl, kiteManifest).toJson(), 'pl': true})!;
     Addons.list.value = Addons.withBuiltIns([Addon.fromManifest(lanternUrl, lanternManifest), kite]);
     addTearDown(() {
@@ -176,7 +163,6 @@ void main() {
     expect(await shows(lanternUrl), isTrue, reason: 'back on: back on Home');
     expect(await shows(kiteUrl), isTrue);
 
-    // the two switches in Settings, reached and worked with a remote
     await openSettings(t, 'Appearance', part: 'Home');
     await Bed.settle(t);
     expect(find.text('Addon rows'), findsOneWidget);
@@ -201,9 +187,8 @@ void main() {
   }, variant: screens);
 
   testWidgets('Home follows a change at once, with no restart', (t) async {
-    // From names off (look's out of the box): the test turns them on below and measures the
-    // change. Set here, not left to the test before it: a shard of the run has only some of
-    // this file's tests, and out of the box on Android names are on.
+    // Set here, not by the previous test: a shard may run only some tests, and Android defaults
+    // names on.
     look();
     await asDevice(t);
     await Bed.pumpShell(t);
@@ -215,7 +200,6 @@ void main() {
     AppSettings.homeHero.set(false);
     await Bed.settle(t, rounds: 3);
     expect(onHome(find.byType(HeroCarousel)), findsNothing);
-    // (back at the top of the page, which looking down it left)
     await scrollHome(t, 0);
     expect(t.getTopLeft(find.text('Continue watching')).dy, lessThan(80), reason: 'the rows start at the top');
 
@@ -232,7 +216,6 @@ void main() {
 
     AppSettings.homeNames.set(true);
     await Bed.settle(t, rounds: 3);
-    // (a TV's cards have their names under them whatever this says: the TV look's own)
     if (OnScreens.current != Screens.tv) {
       expect(onHome(find.byType(CardName)), findsWidgets);
       expect(t.getSize(onHome(find.byType(PosterCard)).first).height, poster.height + CardName.height);
@@ -243,7 +226,6 @@ void main() {
     await Bed.settle(t, rounds: 3);
     expect(await Bed.anywhereOnHome(t, onHome(find.byType(PosterCard))), isFalse);
     final card = onHome(find.byType(LandscapeCard)).first;
-    // (a TV's cards write the name under the picture, never the logo art: the TV look's own)
     if (OnScreens.current != Screens.tv) {
       expect(nameShows(t, card, t.widget<LandscapeCard>(card).media.title), isTrue, reason: 'the name, not the logo art');
     }
@@ -303,7 +285,6 @@ void main() {
       await Bed.down(t);
       expect(Bed.focusInView(), isTrue, reason: 'row ${i + 3}: ${Bed.focused()}');
     }
-    // sitting still at the top drifts into no spotlight either
     await scrollHome(t, 0);
     await t.pump(const Duration(seconds: 12));
     await Bed.settle(t, rounds: 2);
@@ -314,7 +295,6 @@ void main() {
     await asDevice(t);
     await Bed.pumpShell(t);
     await Bed.dpadMode(t);
-    // (the TV look's Play is its own button, in the hero's row of them)
     expect(Bed.focused(), OnScreens.current == Screens.tv ? contains("TvButton in _Actions") : contains('_PlayButton'));
     if (OnScreens.current == Screens.tv) {
       await Bed.up(t);
@@ -331,10 +311,8 @@ void main() {
 
   testWidgets('Settings > Appearance: the Home choices, and Home after them', (t) async {
     await asDevice(t);
-    // (names under posters start off here, as on a computer; a phone has them on since 2026-12-10)
     AppSettings.homeNames.set(false);
     await Bed.pumpShell(t);
-    // (Appearance is a list of parts since 2026-12-04: the Home choices are in Home)
     await openSettings(t, 'Appearance', part: 'Home');
     await Bed.settle(t);
     for (final row in ['Cards', 'Card size', 'Hero carousel', 'Genre and collection cards', 'On backdrop cards', 'Names under posters']) {
@@ -363,13 +341,11 @@ void main() {
       await Bed.picture(t, 'home_look/settings_changed');
     });
     expect(problems, isEmpty);
-    // out of the part, out of Settings, Home
     for (var i = 0; i < 4 && find.byType(ProfilePage).evaluate().isNotEmpty; i++) {
       await Bed.back(t);
       await Bed.settle(t);
     }
     expect(onHome(find.byType(HeroCarousel)), findsNothing);
-    // (the TV look writes the name under every card itself)
     expect(onHome(find.byType(OnScreens.current == Screens.tv ? TvCard : CardName)), findsWidgets);
   }, variant: screens);
 

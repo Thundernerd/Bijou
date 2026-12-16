@@ -1,14 +1,9 @@
-// The playback report (lib/data/playback/playback_report.dart): what the player's Stream info
-// and the report card say, from what the engines and the TV report. The values are the ones a
-// tester photographed in another app on a TCL TV (2026-11-19, docs/dpad/PLAN.md note 95):
-// Dolby Vision profile 5 and 8 at about 12 Mbps with E-AC-3 5.1, from a workers.dev host.
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vyse_tv/data/playback/playback_report.dart';
 
-/// What the device channel says of that TV.
 const tcl = <String, Object?>{
   'device': 'TCL Smart TV Pro',
   'android': '12',
@@ -23,7 +18,6 @@ const tcl = <String, Object?>{
   'dvAutoReason': 'active display supports Dolby Vision and decoder advertises Profile 8; converting to Profile 8.1',
 };
 
-/// What Media3 says of a profile 5 film it is playing.
 const playing = <String, Object?>{
   'videoCodec': 'dvhe.05.06',
   'videoMimeType': 'video/dolby-vision',
@@ -129,7 +123,6 @@ void main() {
     r = r.withFirstFrame(9800).withMpv(const {'video-codec': 'hevc', 'video-params/w': 3840, 'video-params/h': 2160, 'video-params/gamma': 'pq', 'hwdec-current': 'mediacodec', 'audio-codec-name': 'eac3', 'current-tracks/audio/demux-channel-count': 6});
     expect(r.result, 'Media3 could not play the picture after 6.2 s and handed it to mpv, which played it');
     expect(fact(r.card, 'Outcome', 'First frame'), '9800 ms');
-    // (now mpv describes the stream)
     expect(fact(r.stream, 'Player engine', 'Video decoder'), 'mediacodec');
     expect(fact(r.stream, 'Audio', 'Codec'), 'E-AC-3');
 
@@ -201,7 +194,7 @@ void main() {
     await PlaybackReport.keep(begin().withDevice(tcl).withMedia3(playing));
     expect(PlaybackReport.last.value?.result, 'Played on Media3');
 
-    PlaybackReport.debugReset(); // the app starts again
+    PlaybackReport.debugReset();
     expect(PlaybackReport.last.value, isNull);
     await PlaybackReport.load();
     final back = PlaybackReport.last.value!;
@@ -229,7 +222,7 @@ void main() {
     expect([for (final r in PlaybackReport.recent.value) r.title], ['Film 7', 'Film 6', 'Film 5', 'Film 4', 'Film 3']);
     expect(PlaybackReport.last.value?.title, 'Film 7');
 
-    PlaybackReport.debugReset(); // the app starts again
+    PlaybackReport.debugReset();
     await PlaybackReport.load();
     expect([for (final r in PlaybackReport.recent.value) r.title], ['Film 7', 'Film 6', 'Film 5', 'Film 4', 'Film 3']);
   });
@@ -238,7 +231,6 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     PlaybackReport.debugReset();
     final broken = film('Broken film', 1);
-    // the player keeps a report again as it learns more: each word on it takes the same place
     await PlaybackReport.keep(broken);
     await PlaybackReport.keep(broken.withFailure('Source error'));
     await PlaybackReport.keep(film('Good film', 5).withMedia3(playing));

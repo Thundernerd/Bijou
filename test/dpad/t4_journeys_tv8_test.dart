@@ -1,10 +1,3 @@
-// The player on a TV, as the user asked for it on 2026-11-19: "i want the player UI to be fully
-// different for android tv, more like [another TV app], and all panels to be transparent fullscreen
-// menu's ... especially their subtitles ui". docs/dpad/PLAN.md note 94 has what was looked at
-// and what was built.
-//
-// These are the real player page's journeys with a remote. What each menu holds, with made-up
-// subtitles, tracks and links, is walked and drawn in look_tv_menus_test.dart.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/core/platform/platform_detector.dart';
@@ -26,14 +19,11 @@ void main() {
   final tv = OnScreens([Screens.tv]);
   const screen = Rect.fromLTWH(0, 0, 960, 540);
 
-  /// The name (tooltip) of the key the ring is on.
   String key() => FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<Pressable>()?.tooltip ?? '';
 
-  /// The row the ring is on, and the column it is in.
   String row() => FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<MenuRow>()?.title ?? '';
   String rail() => FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<TvRail>()?.title ?? '';
 
-  /// The controls' keys from the left, by walking Right from the first to the last.
   Future<List<String>> keys(WidgetTester t) async {
     for (var i = 0; i < 12; i++) {
       await Bed.left(t);
@@ -63,7 +53,7 @@ void main() {
 
   testWidgets('a TV: the controls are a row of round keys from the left, and each menu fills the screen: OK on its key opens it, Back closes it onto that key', (t) async {
     await Bed.openPlayer(t);
-    await Bed.down(t); // the controls come up
+    await Bed.down(t);
     expect(find.byType(TvDock), findsOneWidget);
     expect(find.byType(PlayerDock), findsNothing, reason: 'not the desktop\'s dock');
     expect(key(), 'Play / pause (Space)', reason: 'the ring starts on Play');
@@ -73,7 +63,6 @@ void main() {
     expect(t.getRect(find.byType(TvDock)).left, lessThan(60), reason: 'from the left edge');
     await Bed.picture(t, 'tv8/controls_film');
 
-    // Subtitles: the whole screen, over a picture that has not moved
     await goTo(t, 'Subtitles (C)');
     await Bed.ok(t);
     await Bed.settle(t, rounds: 2);
@@ -92,7 +81,6 @@ void main() {
     expect(key(), 'Subtitles (C)', reason: 'and the ring is back on its key');
     expect(controlsTakeFocus(t), isTrue);
 
-    // Audio and Sources the same way
     for (final (name, tab) in const [('Audio', MenuTab.audio), ('Sources', MenuTab.sources)]) {
       await goTo(t, name);
       await Bed.ok(t);
@@ -104,7 +92,6 @@ void main() {
       expect(key(), name);
     }
 
-    // Settings: quality, speed and the rest side by side
     await goTo(t, 'Settings (S)');
     await Bed.ok(t);
     await Bed.settle(t, rounds: 2);
@@ -148,7 +135,7 @@ void main() {
     expect(row(), 'Season 2');
     expect([for (final r in t.widgetList<TvRail>(inEpisodes(find.byType(TvRail)))) r.title], ['Seasons', 'Season 2'], reason: 'its episodes show beside it at once');
     await Bed.picture(t, 'tv8/episodes_2_another_season');
-    await Bed.ok(t); // OK on a season goes on into its episodes
+    await Bed.ok(t);
     await Bed.settle(t, rounds: 2);
     expect(rail(), 'Season 2');
     await Bed.back(t);
@@ -163,7 +150,7 @@ void main() {
     await goTo(t, 'Subtitles (C)');
     await Bed.ok(t);
     await Bed.settle(t, rounds: 2);
-    await Bed.right(t); // (nothing to stop on in the middle column: no subtitles were found)
+    await Bed.right(t);
     expect(rail(), 'Style');
     final here = FocusManager.instance.primaryFocus!.context!.findAncestorWidgetOfExactType<Pressable>()!;
     expect(
@@ -184,12 +171,10 @@ void main() {
     expect(FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<SubtitleSyncPanel>(), isNull);
     await Bed.closePlayer(t);
   }, variant: tv);
-  // A tester (2026-11-19): "the button to go from play/pause skips the progress tracking bar".
-  // Up from Play went to the source line above the bar: the bar's middle is far to the right
-  // of Play, and the kit measured how far off the line a control is middle to middle.
+  // The bar's middle is far right of Play, so measuring middle to middle sent Up past it.
   testWidgets('a TV: Up from Play reaches the seek bar, and Down from the bar comes back to Play', (t) async {
     await Bed.openPlayer(t);
-    await Bed.down(t); // the controls come up, the ring on Play
+    await Bed.down(t);
     expect(key(), 'Play / pause (Space)');
     await Bed.up(t);
     expect(Bed.focused(), contains('PlayerRail'), reason: 'the seek bar is right above the keys');

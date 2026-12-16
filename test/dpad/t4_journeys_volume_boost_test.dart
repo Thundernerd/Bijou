@@ -1,5 +1,3 @@
-// The volume boost on a desktop: the video player's volume goes past 100% to 130% (mpv's
-// volume-max), the slider marked at 100% and the boost in the accent.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/core/theme.dart';
@@ -8,7 +6,6 @@ import 'package:vyse_tv/screens/player/volume_slider.dart';
 
 import 'harness.dart';
 
-/// The volumes mpv was given, in order.
 List<double> volumes() => [
   for (final c in Bed.videoCalls)
     if (c.startsWith('setProperty {name: volume,')) double.parse(RegExp(r'value: ([\d.]+)').firstMatch(c)![1]!),
@@ -60,6 +57,6 @@ void main() {
     expect(volumes().last, 0.0, reason: 'and all the way down');
     expect(t.widget<Slider>(slider).value, 0);
     await Bed.closePlayer(t);
-    t.takeException(); // (Continue watching hears the progress saved as the player closes)
+    t.takeException();
   }, variant: screen);
 }

@@ -1,8 +1,3 @@
-// Settings > Appearance > Interface size (lib/core/interface_scale.dart): at every size, a tap
-// anywhere on the screen reaches what is drawn there, the bottom and right edges included (at
-// 85% the bottom and right 15% of the screen once answered nothing: the navbar and Settings
-// were out of reach on phones and computers), and what a widget measures in the real screen
-// matches where it is drawn.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/core/interface_scale.dart';
@@ -39,17 +34,14 @@ void main() {
         ));
 
         final s = percent / 100;
-        // the app is laid out for the screen at this size
         final laidOut = t.getSize(find.byType(Scaffold));
         expect(laidOut.width, moreOrLessEquals(screen.width / s, epsilon: .01));
         expect(laidOut.height, moreOrLessEquals(screen.height / s, epsilon: .01));
-        // each spot is drawn where the real screen has it, 40 points drawn 40 x s
         final br = t.getRect(find.byKey(const ValueKey('bottom right')));
         expect(br.bottomRight.dx, moreOrLessEquals(screen.width, epsilon: .01));
         expect(br.bottomRight.dy, moreOrLessEquals(screen.height, epsilon: .01));
         expect(br.width, moreOrLessEquals(40 * s, epsilon: .01));
 
-        // a finger on the very edges of the screen, and in the middle of each spot
         await t.tapAt(Offset(screen.width - 1, screen.height - 1));
         await t.tapAt(Offset(1, screen.height - 1));
         await t.tapAt(Offset(screen.width - 1, 1));

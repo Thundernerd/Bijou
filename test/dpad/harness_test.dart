@@ -1,4 +1,3 @@
-// The test bed checking itself: if these fail, no other D-pad test can be trusted.
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -38,7 +37,6 @@ void main() {
     expect(find.byType(HomePage), findsOneWidget);
     expect(find.byType(LandscapeCard), findsWidgets);
     expect(find.text('Hot right now'), findsOneWidget);
-    // every picture asked for was made, none is still loading
     expect(Bed.images.seen, isNotEmpty);
     expect(imageCache.pendingImageCount, 0);
     expect(Bed.http.missed, isEmpty, reason: 'requests nothing answered');

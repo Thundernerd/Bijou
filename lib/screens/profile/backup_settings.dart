@@ -16,7 +16,6 @@ import '../../widgets/m3.dart';
 import '../../widgets/section_chrome.dart' show FilterChipPill;
 import '../../widgets/tv.dart' show TvButton;
 
-/// Full-featured Backup & Restore panel inside Settings / Profile.
 class BackupSettingsView extends StatefulWidget {
   const BackupSettingsView({
     super.key,
@@ -867,9 +866,6 @@ class _BackupRow extends StatelessWidget {
   );
 }
 
-/// A button of these settings, drawn as Settings draws its own (a small pill, the main one
-/// filled; TV M3's or Material 3's button in those looks). While something is under way
-/// ([onTap] null) a press does nothing.
 class _BackupButton extends StatelessWidget {
   const _BackupButton({required this.label, required this.icon, required this.onTap, this.primary = false});
   final String label;
@@ -911,8 +907,6 @@ class _BackupButton extends StatelessWidget {
   }
 }
 
-/// A part of a backup to restore, or a way to restore it: the whole row is pressed, a tick
-/// box shows whether it is on.
 class _CheckRow extends StatelessWidget {
   const _CheckRow({required this.title, required this.subtitle, required this.value, required this.onChanged});
   final String title;

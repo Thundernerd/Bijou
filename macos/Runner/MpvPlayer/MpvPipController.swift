@@ -2,29 +2,18 @@ import AVFoundation
 import Cocoa
 import QuartzCore
 
-/// Delegate to notify the plugin of PiP lifecycle events
 protocol MpvPipDelegate: AnyObject {
   func pipWillStart()
   func pipDidStart()
   /// Called when PiP stops. `restored` is true if the user pressed the close button (restore UI).
   func pipDidStop(restored: Bool)
-  /// Forward play/pause commands from PiP overlay to mpv
   func pipSetPlaying(_ playing: Bool)
-  /// Query whether mpv is currently playing
   var isPipPlaying: Bool { get }
 }
 
-/// Encapsulates macOS Picture-in-Picture using the private PIP.framework (PIPViewController).
-///
-/// The player lends its display layer and vo_avfoundation's OSD layer to a
-/// view in the PiP window, which keeps them at the window's size; mpv keeps
-/// rendering into them throughout, so there is no VO switch and subtitles come
-/// along. AVKit's sample-buffer PiP is not an option on macOS: it mirrors the
-/// display layer into its window at the layer's size in the player, unscaled,
-/// so a window smaller than the player shows one corner of the picture.
+/// Uses private PIP.framework: AVKit's sample-buffer PiP mirrors the display layer unscaled on
+/// macOS, so a window smaller than the player shows only one corner of the picture.
 class MpvPipController: NSObject, PIPViewControllerDelegate {
-
-  // MARK: - Properties
 
   private lazy var pip: PIPViewController = {
     let vc = PIPViewController()
@@ -39,14 +28,10 @@ class MpvPipController: NSObject, PIPViewControllerDelegate {
   private(set) var isActive = false
   var autoPipEnabled = false
 
-  // Keep reference to the window for restore animation
   private weak var sourceWindow: NSWindow?
-
-  // MARK: - Public API
 
   static var isSupported: Bool { true }
 
-  /// Enter PiP by hosting the player's video layers in the PiP window.
   func startPip(layers: [CALayer], window: NSWindow, aspectRatio: NSSize) {
     guard !isActive else { return }
 
@@ -76,12 +61,10 @@ class MpvPipController: NSObject, PIPViewControllerDelegate {
     pip.dismiss(pipVideoVC)
   }
 
-  /// Update the play/pause button state in the PiP overlay
   func setPlaying(_ playing: Bool) {
     pip.playing = playing
   }
 
-  /// Update the aspect ratio (e.g., when video track changes)
   func setAspectRatio(_ size: NSSize) {
     pip.aspectRatio = size
   }
@@ -90,8 +73,6 @@ class MpvPipController: NSObject, PIPViewControllerDelegate {
     autoPipEnabled = enabled
   }
 
-  /// Clean up after PiP closes: takes the lent layers out of the PiP window's
-  /// view and returns them, for the player to take back.
   @discardableResult
   func detachLayers() -> [CALayer] {
     let layers = pipVideoView?.releaseLayers() ?? []
@@ -99,8 +80,6 @@ class MpvPipController: NSObject, PIPViewControllerDelegate {
     pipVideoVC = nil
     return layers
   }
-
-  // MARK: - PIPViewControllerDelegate
 
   func pipShouldClose(_ pip: PIPViewController) -> Bool {
     prepareForClose()
@@ -128,21 +107,17 @@ class MpvPipController: NSObject, PIPViewControllerDelegate {
     delegate?.pipSetPlaying(false)
   }
 
-  // MARK: - Private
-
   private func prepareForClose() {
     guard let window = sourceWindow else { return }
     pip.replacementWindow = window
     pip.replacementRect = window.contentView?.frame ?? .zero
-    // Bring the main window forward for the restore animation
     NSApp.activate(ignoringOtherApps: true)
     window.deminiaturize(nil)
   }
 }
 
-/// The PiP window's content: hosts the player's display and OSD layers and
-/// keeps them at the view's size, in bounds and position (the VO tracks the
-/// display layer's bounds and contentsScale to size its output and OSD).
+/// Keeps the hosted layers at the view's size: the VO sizes its output and OSD from the
+/// display layer's bounds and contentsScale.
 private final class MpvPipVideoView: NSView {
   init(layers: [CALayer], size: NSSize) {
     super.init(frame: NSRect(origin: .zero, size: size))
@@ -158,8 +133,6 @@ private final class MpvPipVideoView: NSView {
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-  /// The PiP window's container shows the view at the view's own size: it
-  /// fills the container and follows it.
   override func viewDidMoveToSuperview() {
     super.viewDidMoveToSuperview()
     guard let superview else { return }
@@ -182,7 +155,6 @@ private final class MpvPipVideoView: NSView {
     sizeLayers()
   }
 
-  /// Takes the hosted layers out of the view.
   func releaseLayers() -> [CALayer] {
     let layers = layer?.sublayers ?? []
     CATransaction.begin()

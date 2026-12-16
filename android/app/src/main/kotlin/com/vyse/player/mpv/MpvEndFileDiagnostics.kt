@@ -5,21 +5,12 @@ import com.edde746.mpv.LogLevel
 import com.edde746.mpv.MpvError
 import com.edde746.mpv.MpvEvent
 
-/**
- * Adds the native diagnostic to an end-file: the last error line mpv logged for
- * the file. It relies on log lines and events arriving in one ordered stream,
- * with a failure's lines ahead of its end-file (the mpv-android library's
- * delivery order, MpvPlayer.Listener).
- */
+// Relies on mpv-android delivering a failure's log lines ahead of its end-file event.
 internal class MpvEndFileDiagnostics {
   private var errorMessage: String? = null
 
   companion object {
-    /**
-     * The audio device stopped taking audio (or never could) and mpv gave up
-     * on it. Keep in sync with PlayerError.audioOutputFailed in Dart: a device
-     * fault, so no stream retry or backend switch can recover it.
-     */
+    // Keep in sync with PlayerError.audioOutputFailed in Dart.
     const val CAUSE_AUDIO_OUTPUT_FAILED = "audio-output-failed"
   }
 
@@ -40,9 +31,7 @@ internal class MpvEndFileDiagnostics {
       data["reason"] = reason.id
       if (reason == EndFileReason.Error) {
         event.error?.let { data["error"] = it.code }
-        // The latched log line names the actual failure (an ffmpeg/demuxer
-        // message); mpv's own error string only classifies it, so it is the
-        // fallback for a failure nothing logged at error level.
+        // The latched log line names the actual failure; mpv's error string only classifies it.
         (errorMessage ?: event.errorMessage)?.let { data["message"] = it }
         if (event.error == MpvError.AoInitFailed) data["cause"] = CAUSE_AUDIO_OUTPUT_FAILED
       }

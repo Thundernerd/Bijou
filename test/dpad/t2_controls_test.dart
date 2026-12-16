@@ -1,6 +1,3 @@
-// T2: Pressable and every shared control built on it. For each: a tap still works and leaves
-// no focus behind; focus shows nothing while a pointer is in charge; in D-pad mode the ring
-// appears in the control's own shape without moving anything, and OK presses it.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -21,7 +18,6 @@ import 'harness.dart';
 const _tick = Duration(milliseconds: 320);
 
 Future<void> _show(WidgetTester t, Widget control) async {
-  // from nothing each time, so no focus or state is carried over from the control before
   await t.pumpWidget(const SizedBox());
   await t.pumpWidget(Bed.app(Scaffold(body: Center(child: control))));
   // long enough for entrances to finish: a card still sliding in is not a card moved by focus
@@ -44,21 +40,18 @@ Future<void> _pointer(WidgetTester t) async {
   await t.pump(_tick);
 }
 
-/// The whole contract, for a control whose press can be counted.
 Future<void> _checkStop(WidgetTester t, Widget control, {required int Function() presses, BorderRadius? shape, double scale = 1}) async {
   await _show(t, control);
   final wrapper = find.byType(FocusableWrapper).first;
   final node = _node(t, wrapper);
   final rect = t.getRect(wrapper);
 
-  // a pointer: pressing works as it always did, and leaves no focus behind
   await t.tap(wrapper);
   await t.pump(_tick);
   expect(presses(), 1, reason: 'a tap presses it');
   expect(node.hasFocus, isFalse, reason: 'a tap must not leave focus on it');
   expect(_shown(t, wrapper), 0);
 
-  // focused while the pointer is in charge: nothing shows, Enter does nothing
   node.requestFocus();
   await t.pump(_tick);
   expect(node.hasPrimaryFocus, isTrue);
@@ -67,7 +60,6 @@ Future<void> _checkStop(WidgetTester t, Widget control, {required int Function()
   await t.pump(_tick);
   expect(presses(), 1, reason: 'Enter must not press what is not shown as focused');
 
-  // D-pad mode: the ring, in the control's own shape; nothing moved; OK presses
   await _dpad(t);
   expect(_shown(t, wrapper), 1, reason: 'the ring is up');
   expect(t.getRect(wrapper), rect, reason: 'focus must not move or resize anything');
@@ -79,12 +71,10 @@ Future<void> _checkStop(WidgetTester t, Widget control, {required int Function()
   await t.pump(_tick);
   expect(presses(), 2, reason: 'OK presses it');
 
-  // the pointer comes back: the ring goes
   await _pointer(t);
   expect(_shown(t, wrapper), 0);
 }
 
-/// For a control whose press opens a page: that it is a stop and wears the right ring.
 Future<void> _checkLook(WidgetTester t, Finder wrapper, {BorderRadius? shape, double scale = 1}) async {
   final node = _node(t, wrapper);
   final rect = t.getRect(wrapper);
@@ -263,7 +253,6 @@ void main() {
       await _show(t, const SizedBox(width: 200, height: 160, child: StudioTile(studio: Studio(70, 'Northlight Pictures', '/c70.png', isNetwork: false))));
       await _checkLook(t, find.byType(FocusableWrapper).first, shape: _r(12), scale: 1.03);
       await _show(t, const SizedBox(width: 1000, child: GenreGrid()));
-      // (in the grid: on Windows the app's window bar has buttons of its own)
       final tiles = find.descendant(of: find.byType(GenreGrid), matching: find.byType(FocusableWrapper));
       expect(tiles, findsNWidgets(8));
       await _checkLook(t, tiles.at(2), shape: _r(10), scale: 1.03);
@@ -281,7 +270,6 @@ void main() {
       }
       final card = find.descendant(of: find.byType(PosterCard).first, matching: find.byType(FocusableWrapper));
       expect(_node(t, card).canRequestFocus, isTrue);
-      // the mouse still pages the row
       final list = t.state<ScrollableState>(find.descendant(of: find.byType(Shelf<Media>), matching: find.byType(Scrollable)));
       await t.tap(chevrons.last);
       // (the row sits under the Windows window bar, whose drag area waits out a double click
@@ -329,7 +317,6 @@ void main() {
         height: 600,
         child: HeroCarousel(items: Bed.catalogue.take(5).toList(), scroll: scroll, immersive: false, height: 600),
       ));
-      // (in the hero: on Windows the app's window bar has buttons of its own)
       final wrappers = find.descendant(of: find.byType(HeroCarousel), matching: find.byType(FocusableWrapper));
       final stops = [for (final e in wrappers.evaluate()) _node(t, find.byWidget(e.widget)).canRequestFocus];
       expect(stops, [true, true, true, false, false, false, false, false], reason: 'three buttons, then five dots');
@@ -366,7 +353,6 @@ void main() {
         await _pointer(t);
         expect(DpadRoot.debugRinged, isNull);
       }
-      // OK presses a Material button as it always has
       nodes[0].requestFocus();
       await _dpad(t);
       await t.sendKeyEvent(LogicalKeyboardKey.enter);
@@ -377,7 +363,6 @@ void main() {
       await t.sendKeyEvent(LogicalKeyboardKey.enter);
       await t.pump(_tick);
       expect(on, isTrue, reason: 'OK flips a switch');
-      // focus moving to one of the app's own controls takes this ring away at once
       _node(t, find.byType(FocusableWrapper).first).requestFocus();
       await t.pump();
       expect(DpadRoot.debugRinged, isNull, reason: 'one ring, not two');

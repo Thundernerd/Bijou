@@ -1,4 +1,3 @@
-// T5 for phase 4: see bed/look_pages.dart. Saved to docs/dpad/pictures/phase4.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

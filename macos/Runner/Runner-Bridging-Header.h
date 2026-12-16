@@ -1,6 +1,6 @@
 #import <Cocoa/Cocoa.h>
 
-// MARK: - PIP.framework (Private Framework)
+// Private PIP.framework (no public headers).
 
 @protocol PIPViewControllerDelegate;
 

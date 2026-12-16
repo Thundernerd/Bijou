@@ -194,7 +194,6 @@ void main() {
       await isolatedB.initialize(storeB.sources(), overridePort: 0);
 
       try {
-        // Seed initial shared list item on A
         storeA.mylist['movie_keep'] = {'a': 1000, 'm': {'id': 10, 'title': 'Keep Me'}};
         storeA.mylist['movie_drop'] = {'a': 1000, 'm': {'id': 11, 'title': 'Drop Later'}};
         final token = await nodeA.createBubble();
@@ -203,10 +202,8 @@ void main() {
 
         expect(storeB.mylist.keys, containsAll(['movie_keep', 'movie_drop']));
 
-        // Step outside the bubble cleanly: pause sync / offline edits on both
         await isolatedB.setEnabled(false);
 
-        // Inside bubble (Device A): delete 'movie_drop' + watch S1E2 of show 1396
         storeA.mylist.remove('movie_drop');
         storeA.bumpList();
         storeA.progress['tv/1396'] = _showProgress(
@@ -220,7 +217,6 @@ void main() {
         storeA.bumpProgress();
         await Future<void>.delayed(const Duration(milliseconds: 450));
 
-        // Outside bubble (Device B, phone on the train): add 'movie_road' + watch S1E3 of show 1396
         storeB.mylist['movie_road'] = {'a': 2500, 'm': {'id': 12, 'title': 'Watched Offline'}};
         storeB.progress['tv/1396'] = _showProgress(
           s: 1,
@@ -231,18 +227,15 @@ void main() {
           marks: {'S1E3': 3000},
         );
 
-        // Step back into the LAN bubble on Device B
         await isolatedB.setEnabled(true);
         await isolatedB.syncAllPeers();
         await nodeA.syncAllPeers();
 
-        // Tombstone prevents zombie resurrection of 'movie_drop' on BOTH devices
         expect(storeA.mylist.containsKey('movie_drop'), isFalse);
         expect(storeB.mylist.containsKey('movie_drop'), isFalse);
         expect(storeA.mylist.containsKey('movie_road'), isTrue);
         expect(storeB.mylist.containsKey('movie_keep'), isTrue);
 
-        // Episode-level CRDT merge kept BOTH S1E2 (from TV/PC) and S1E3 (from Phone)!
         final epsA = Map<String, dynamic>.from(storeA.progress['tv/1396']!['x'] as Map);
         final epsB = Map<String, dynamic>.from(storeB.progress['tv/1396']!['x'] as Map);
         expect(epsA.keys, containsAll(['S1E1', 'S1E2', 'S1E3']));
@@ -288,7 +281,6 @@ void main() {
         storeA.mylist['p1_only'] = {'a': 1000, 'm': {'id': 1, 'title': 'User 1'}};
         storeB.mylist['p2_only'] = {'a': 1500, 'm': {'id': 2, 'title': 'User 2'}};
 
-        // Unauthenticated peer request gets 401
         final badReq = await rawHttp.postUrl(Uri.parse('http://127.0.0.1:${nodeA.httpPort}/v1/sync/exchange'));
         badReq.write('{}');
         final badRes = await badReq.close();
@@ -298,11 +290,9 @@ void main() {
         await nodeB.joinBubble(token);
         await nodeB.syncAllPeers();
 
-        // Profile 1 stays clean on Device A while Profile 2 was staged until switch
         expect(storeA.mylist.containsKey('p2_only'), isFalse);
         expect(storeA.mylist.containsKey('p1_only'), isTrue);
 
-        // Simulate profile switch to p2 on Device A -> p2 item hydrates immediately!
         nodeA.pause();
         storeA.mylist.clear();
         profileA = 'p2';
@@ -397,7 +387,6 @@ void main() {
           storeA.mylist['item1'] = {'id': 1, 'title': 'Blade Runner', 'a': 5000};
           storeA.bumpList();
 
-          // 1) Wrong PINs trigger 5-attempt brute-force lockout, then valid 6-digit PIN succeeds.
           final pinSess = await nodeA.openPairPinWindow();
           final wrongPin = pinSess.pin == '000000' ? '111111' : '000000';
           for (var i = 0; i < 5; i++) {
@@ -414,7 +403,6 @@ void main() {
           expect(nodeB.config.value.bubbleId, tokenA.bubbleId);
           expect(storeB.mylist['item1']?['title'], 'Blade Runner');
 
-          // 2) Reset nodeB and verify 1-tap offer sent from paired nodeA -> acceptPendingPairOffer on TV.
           await nodeB.leaveBubble();
           await nodeB.setEnabled(true);
           final targetDev = UnpairedLanDevice(
@@ -432,7 +420,6 @@ void main() {
           expect(await nodeB.acceptPendingPairOffer(), isTrue);
           expect(nodeB.config.value.bubbleId, tokenA.bubbleId);
 
-          // 3) Reset nodeB and verify local Phone-Camera QR web bridge (GET/POST /pair).
           await nodeB.leaveBubble();
           await nodeB.setEnabled(true);
           final webSess = await nodeB.openWebPairSession();
@@ -454,13 +441,11 @@ void main() {
           } finally {
             client.close(force: true);
           }
-          // Wait briefly for post-response joinBubble microtask to settle.
           for (var i = 0; i < 20 && !nodeB.config.value.paired; i++) {
             await Future<void>.delayed(const Duration(milliseconds: 25));
           }
           expect(nodeB.config.value.bubbleId, tokenA.bubbleId);
 
-          // 4) Verify GET /join?c=<pin> camera QR bridge + vysetv:// deep-link handler + LAN IP ranking
           expect(
             LanBubbleNode.pickBestLanIPv4(const [
               (name: 'Ethernet 3', address: '192.168.56.1'),
@@ -496,7 +481,6 @@ void main() {
             expect(joinedId, tokenA.bubbleId);
             expect(nodeB.config.value.bubbleId, tokenA.bubbleId);
 
-            // 5) Verify pairFromScannedQr works with HTTP /join URL AND HTTP /pair TV URL
             await nodeB.leaveBubble();
             await nodeB.setEnabled(true);
             final joinMsg = await nodeB.pairFromScannedQr('http://127.0.0.1:${nodeA.httpPort}/join?c=${joinPin.pin}');
@@ -513,7 +497,6 @@ void main() {
             }
             expect(nodeB.config.value.bubbleId, tokenA.bubbleId);
 
-            // 6) Verify per-category sync toggles isolate disabled categories without deleting peer data
             final listARev = ValueNotifier(0);
             final listBRev = ValueNotifier(0);
             final listA = <String, Map<String, dynamic>>{'film_1': {'t': 'Film One', 'u': 1000}};
@@ -671,7 +654,6 @@ void main() {
           await nodeB.joinBubble(tokenA);
           await nodeB.syncAllPeers();
 
-          // Pair C ONLY with B via a 6-digit PIN; C must auto-discover and sync with A via gossip.
           final pinB = await nodeB.openPairPinWindow();
           await nodeC.joinWithPin(host: '127.0.0.1', port: nodeB.httpPort, pin: pinB.pin);
           for (var i = 0; i < 40 && !storeC.mylist.containsKey('movie_from_a'); i++) {

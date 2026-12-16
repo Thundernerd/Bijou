@@ -58,7 +58,6 @@ class RealDebridService {
 
     final headers = {'Authorization': 'Bearer $token'};
 
-    // 1. Add the magnet
     final addRes = await http.post(
       Uri.parse('https://api.real-debrid.com/rest/1.0/torrents/addMagnet'),
       headers: headers,
@@ -72,7 +71,6 @@ class RealDebridService {
     final addData = json.decode(addRes.body) as Map<String, dynamic>;
     final torrentId = addData['id'] as String;
 
-    // 2. Poll info for file list
     Map<String, dynamic>? info;
     List<dynamic>? rdFiles;
     int attempts = 0;
@@ -102,7 +100,6 @@ class RealDebridService {
       throw Exception('Real-Debrid never returned a file list for this torrent.');
     }
 
-    // 3. Pick matching file
     final picked = await DebridMediaMatcher.pickOrAsk<Map<dynamic, dynamic>>(
       ask,
       rdFiles.cast(),
@@ -137,7 +134,6 @@ class RealDebridService {
       );
     }
 
-    // 4. Poll until downloaded / ready in cloud
     attempts = 0;
     while (attempts < 40) {
       final infoRes = await http.get(
@@ -160,7 +156,6 @@ class RealDebridService {
       throw Exception('Real-Debrid download timed out. Torrent not cached on RD.');
     }
 
-    // 5. Unrestrict link
     final links = (info['links'] as List?) ?? const [];
     if (links.isEmpty) throw Exception('Real-Debrid returned no download links.');
 

@@ -22,7 +22,6 @@ import androidx.media3.common.util.LibraryLoader;
 import androidx.media3.common.util.Log;
 import androidx.media3.common.util.UnstableApi;
 
-/** Configures and queries the FFmpeg libraries shared with libmpv. */
 @UnstableApi
 final class FfmpegLibrary {
 
@@ -41,12 +40,10 @@ final class FfmpegLibrary {
   private FfmpegLibrary() {}
 
 
-  /** Returns whether the JNI adapter and libmpv's FFmpeg libraries can be loaded. */
   static boolean isAvailable() {
     return LOADER.isAvailable();
   }
 
-  /** Returns the linked FFmpeg version. The native libraries must be available. */
   static String getVersion() {
     String cachedVersion = version;
     if (cachedVersion == null) {
@@ -56,7 +53,6 @@ final class FfmpegLibrary {
     return cachedVersion;
   }
 
-  /** Returns the required FFmpeg input-buffer padding. The native libraries must be available. */
   static int getInputBufferPaddingSize() {
     if (inputBufferPaddingSize == C.LENGTH_UNSET) {
       inputBufferPaddingSize = ffmpegGetInputBufferPaddingSize();
@@ -64,7 +60,6 @@ final class FfmpegLibrary {
     return inputBufferPaddingSize;
   }
 
-  /** Returns whether the linked FFmpeg build supports the MIME type. */
   static boolean supportsFormat(String mimeType) {
     @Nullable String codecName = getCodecName(mimeType);
     if (codecName == null) {
@@ -77,7 +72,6 @@ final class FfmpegLibrary {
     return true;
   }
 
-  /** Returns the FFmpeg decoder name for a supported MIME type. */
   @Nullable
   static String getCodecName(String mimeType) {
     switch (mimeType) {

@@ -1,12 +1,3 @@
-// T4 for the update box on a TV (2026-11-17). The box comes up by itself a little after start-up
-// when there is a newer version, over whatever page is open; if a remote can't use it, a TV never
-// updates. So, on a TV: it takes focus the moment it comes up, on Update, wherever focus was;
-// Left and Right reach each of its buttons and nothing outside it; Up and Down scroll long
-// release notes; Back is Later; nothing behind it moves or hears a key; it keeps focus as it
-// changes (Update gives way to Cancel, then to nothing while the download is checked, then to
-// Done); a held OK presses once; and when it closes focus is where it was. The bed is told it is
-// a TV, as in phase 11. (Pressing Update for real needs a release to download: what the app does
-// after OK on Update is the updater's own, and is set here by hand, stage by stage.)
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -25,9 +16,6 @@ import 'package:vyse_tv/widgets/dialogs/update_dialog.dart';
 
 import 'harness.dart';
 
-/// Tells the app a newer version exists, as the automatic check does a little after start-up.
-/// The box comes up by itself once a run of the app ([byItself], the first test here); after that
-/// it is brought up the way Settings' "Check for updates" does: the same box on the same route.
 Future<void> _offer(WidgetTester t, {String notes = 'Fixes for the TV.', bool byItself = false}) async {
   addTearDown(_reset);
   Updater.instance
@@ -49,13 +37,11 @@ Future<void> _offer(WidgetTester t, {String notes = 'Fixes for the TV.', bool by
   expect(find.text('Bijou 9.0.0 is ready'), findsOneWidget, reason: byItself ? 'the box came up by itself' : 'the box came up');
 }
 
-/// What the updater does when its state changes.
 void _tell() {
   // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
   Updater.instance.notifyListeners();
 }
 
-/// Moves the updater on by hand (see the top of this file).
 Future<void> _stage(WidgetTester t, UpdateStage stage, {double? progress}) async {
   Updater.instance
     ..stage = stage
@@ -76,7 +62,6 @@ void _reset() {
   AppSettings.updateSkipped.value = '';
 }
 
-/// The words on the focused control (the first text inside it), or '' with focus on nothing.
 String _label() {
   final context = FocusManager.instance.primaryFocus?.context;
   if (context is! Element) return '';
@@ -97,19 +82,15 @@ String _label() {
 
 FocusNode? get _focus => FocusManager.instance.primaryFocus;
 
-/// Whether focus is in the update box (on one of its buttons, or on the box itself while it has
-/// none to offer).
 bool _inBox() {
   final context = _focus?.context;
   return context != null && context.mounted && ModalRoute.of(context) is DialogRoute;
 }
 
-/// The list that runs down Home.
 ScrollPosition _home(WidgetTester t) => t
     .state<ScrollableState>(find.descendant(of: find.byType(HomePage), matching: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down)).first)
     .position;
 
-/// Holds [key] for [held], the way a remote sends it (one press, then repeats), and lets go.
 Future<void> _hold(WidgetTester t, LogicalKeyboardKey key, Duration held) async {
   await t.sendKeyDownEvent(key, platform: 'android');
   var gone = Duration.zero;
@@ -124,13 +105,11 @@ Future<void> _hold(WidgetTester t, LogicalKeyboardKey key, Duration held) async 
   await Bed.settle(t, rounds: 3);
 }
 
-/// The app from its start: the box comes up by itself once a run, so each test starts one.
 Future<void> _start(WidgetTester t) async {
   await t.pumpWidget(const SizedBox());
   await Bed.pumpShell(t);
 }
 
-/// Home with focus some way down it, on a card: where a viewer is when the box comes up.
 Future<(FocusNode, double)> _onHome(WidgetTester t) async {
   await _start(t);
   await Bed.down(t, times: 3);
@@ -206,7 +185,6 @@ void main() {
     expect(find.text('Bijou 9.0.0 is ready'), findsNothing);
     expect(identical(_focus, card), isTrue);
     expect(AppSettings.updateSkipped.value, '');
-    // again, as from Settings, and skipped this time
     await _offer(t);
     await Bed.left(t, times: 2);
     expect(_label(), 'Skip this version');
@@ -308,7 +286,6 @@ void main() {
     await _offer(t);
     await _stage(t, UpdateStage.downloading, progress: .4);
     expect(_label(), 'Cancel');
-    // what Cancel ends in (the updater stops the download and offers the release again)
     await _stage(t, UpdateStage.available);
     expect(find.text('Bijou 9.0.0 is ready'), findsOneWidget);
     expect(_label(), 'Update');

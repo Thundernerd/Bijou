@@ -44,7 +44,6 @@ String _ago(DateTime t) {
   return '${d.inDays ~/ 30}mo ago';
 }
 
-/// "Today", "Yesterday", "This week", "This month", "Earlier".
 String _bucket(DateTime t) {
   final now = DateTime.now();
   final today = DateTime(now.year, now.month, now.day);
@@ -57,8 +56,6 @@ String _bucket(DateTime t) {
   return 'Earlier';
 }
 
-/// Everything played, newest first: progress for what's unfinished, a Finished badge for the
-/// rest, grouped by when it was watched.
 class HistoryPage extends StatefulWidget {
   const HistoryPage({super.key});
 
@@ -124,7 +121,6 @@ class _HistoryPageState extends State<HistoryPage> {
         final shown = all.where((e) => _filter.test(e) && (q.isEmpty || e.media.title.toLowerCase().contains(q))).toList();
         final finished = all.where((e) => e.finished).length;
 
-        // group by when it was watched, keeping newest-first order
         final groups = <String, List<WatchEntry>>{};
         for (final e in shown) {
           (groups[_bucket(e.updated)] ??= []).add(e);
@@ -274,7 +270,6 @@ class _Toolbar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // segmented pill like a tab strip
     final segments = Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(color: VyseColors.ink.withValues(alpha: .05), borderRadius: BorderRadius.circular(14)),
@@ -321,7 +316,6 @@ class _Toolbar extends StatelessWidget {
           hintText: 'Search history',
           hintStyle: TextStyle(fontSize: 13.5, color: VyseColors.textFaint),
           prefixIcon: Icon(Icons.search_rounded, size: 19, color: VyseColors.textFaint),
-          // (and on a TV a microphone: say what to look for)
           suffixIcon: withVoiceSearch(
             search.text.isEmpty ? null : IconButton(icon: Icon(Icons.close_rounded, size: 17, color: VyseColors.textDim), onPressed: search.clear),
             controller: search,

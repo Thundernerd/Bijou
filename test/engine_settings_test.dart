@@ -1,7 +1,3 @@
-// EngineSettings (lib/screens/player/engine_settings.dart) through its interface: the picture,
-// sound and display settings as each engine takes them (mpv's properties, written to the fake
-// engine), what Media3 and a TV's own player don't offer, and refresh-rate matching once per
-// video.
 import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/mpv/mpv.dart' as pz;
@@ -10,7 +6,6 @@ import 'package:vyse_tv/screens/player/picture_shape.dart';
 
 import 'fake_player.dart';
 
-/// The fake engine, saying it is another kind of engine.
 class _Engine extends FakePlayer {
   _Engine(this.playerType);
 
@@ -18,7 +13,6 @@ class _Engine extends FakePlayer {
   final String playerType;
 }
 
-/// The screen: counts the frame rates it is asked to match.
 class _Screen extends pz.DisplayMatch {
   _Screen(super.player);
 

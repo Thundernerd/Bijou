@@ -1,38 +1,6 @@
-// VyseTV addition (not in upstream).
-//
-// Game controllers: an Xbox, PlayStation or Switch Pro controller, or a plain USB or Bluetooth
-// one, drives the app as a remote does. Its buttons become keys the D-pad kit and the players
-// already answer, so no page needs to know a controller from a remote or a keyboard:
-//
-//   D-pad, left stick        the arrows
-//   A (PlayStation: Cross)   OK (gameButtonA)
-//   B (Circle)               Back (gameButtonB)
-//   X (Square)               the menu a held OK opens (gameButtonX)
-//   Y (Triangle), Start      play/pause
-//   View, Share, Minus       the Menu key (contextMenu): that same menu
-//   LB, RB                   previous and next (the player's next episode)
-//   LT, RT                   rewind and fast forward (the player's seek)
-//
-// Each platform's runner reads the controllers, and only while Settings has them on (it is told
-// with `enable`):
-//   Windows   windows/runner/gamepads.cpp: XInput (Xbox controllers and the many that speak it),
-//             and the older joystick API for PlayStation, Switch Pro and plain USB ones
-//   macOS     macos/Runner/MainFlutterWindow.swift and iOS ios/Runner/AppDelegate.swift: Apple's
-//             GameController
-//   Linux     linux/runner/gamepads.cc: the kernel's joystick devices (/dev/input/js*)
-//   Android   MainActivity.kt: the sticks, the triggers, and a D-pad that comes as a hat. Android
-//             sends a controller's buttons as keys by itself; A, B and X are keys the kit knows,
-//             and the rest (Y, Start, Select, the shoulders, triggers that are buttons too) are
-//             turned into the keys above here, as they come ([nativeKey]).
-// What a runner sends: `button` {name, down}, `stick` {x, y} (each -1 to 1, up is +y),
-// `connected` (a controller's name, or null when there is none) and `reset` (let go of
-// everything: the window went behind another, or a controller went).
-//
-// The keys go in the way a keyboard's do, into HardwareKeyboard and then down the focus, so all
-// that watches keys sees them: the app goes into D-pad mode, the ring shows, a held arrow
-// repeats and speeds up (DpadRoot), a held A opens a card's menu. Nothing is left held down:
-// what is held goes up when the app goes to the background, a controller goes, or Settings
-// turns controllers off.
+// Turns game controller input from the platform runners (windows/runner/gamepads.cpp, MainFlutterWindow.swift,
+// AppDelegate.swift, linux/runner/gamepads.cc, MainActivity.kt) into keys fed through HardwareKeyboard, so pages
+// treat a controller like a remote.
 import 'dart:async';
 import 'dart:ui' as ui;
 
@@ -41,9 +9,7 @@ import 'package:flutter/widgets.dart';
 
 import '../data/app_settings.dart';
 
-/// A controller's buttons, by the names the runners send. The directions are its D-pad's (the
-/// left stick's come through [GamepadStick]); a, b, x and y are where an Xbox controller has
-/// them: a at the bottom, b on the right, x on the left, y on top.
+/// a, b, x and y are named by Xbox positions: a bottom, b right, x left, y top.
 enum GamepadButton {
   up,
   down,
@@ -70,14 +36,10 @@ enum GamepadButton {
     _ => null,
   };
 
-  /// While held, how often it presses again (after [Gamepad.repeatAfter]), as a held key does;
-  /// null for a button that presses once however long it is held. The arrows as fast as DpadRoot
-  /// ever steps; the triggers ten skips a second.
   Duration? get repeatEvery => isDirection
       ? const Duration(milliseconds: 40)
       : (this == GamepadButton.lt || this == GamepadButton.rt ? const Duration(milliseconds: 100) : null);
 
-  /// The key this button is.
   LogicalKeyboardKey get key => switch (this) {
     GamepadButton.up => LogicalKeyboardKey.arrowUp,
     GamepadButton.down => LogicalKeyboardKey.arrowDown,
@@ -94,7 +56,6 @@ enum GamepadButton {
     GamepadButton.rt => LogicalKeyboardKey.mediaFastForward,
   };
 
-  /// The same key as a place on a keyboard (HardwareKeyboard keeps what is held by it).
   PhysicalKeyboardKey get physicalKey => switch (this) {
     GamepadButton.up => PhysicalKeyboardKey.arrowUp,
     GamepadButton.down => PhysicalKeyboardKey.arrowDown,
@@ -112,32 +73,21 @@ enum GamepadButton {
   };
 }
 
-/// The left stick as the arrows: which one it holds down.
-///
-/// A direction goes down only well out of the middle ([pressAt]) and comes up only once the
-/// stick is well back ([releaseAt]), so a stick resting near the edge cannot flicker a key up and
-/// down. And the axis a push set off along is kept until the other clearly takes over
-/// ([takeOver]), so a push that drifts across the diagonal does not jump between two arrows.
+/// Hysteresis ([pressAt]/[releaseAt]) and axis stickiness ([takeOver]) keep a stick resting near an edge or
+/// drifting across the diagonal from flickering between arrows.
 class GamepadStick {
   GamepadStick({this.pressAt = .55, this.releaseAt = .35, this.takeOver = 1.5});
 
-  /// How far out (0 to 1) the stick goes for its direction to go down.
   final double pressAt;
 
-  /// How far back it comes for that direction to come up.
   final double releaseAt;
 
-  /// How many times further out along the other axis the stick must be for that one to take
-  /// over (and then also past [pressAt]).
   final double takeOver;
 
   GamepadButton? _held;
 
-  /// The direction held down now, if any.
   GamepadButton? get held => _held;
 
-  /// The stick is at [x] (right is 1) and [y] (up is 1): the direction that came up and the one
-  /// that went down, each null when none did.
   (GamepadButton?, GamepadButton?) move(double x, double y) {
     final held = _held;
     if (held != null) {
@@ -158,7 +108,7 @@ class GamepadStick {
     return (held, now);
   }
 
-  /// Back to the middle without a word: the held direction, which the caller lets go of itself.
+  /// Returns the held direction without releasing it; the caller lets go of it.
   GamepadButton? reset() {
     final was = _held;
     _held = null;
@@ -168,8 +118,6 @@ class GamepadStick {
 
 enum _Edge { down, repeat, up }
 
-/// The controllers, turned into keys (see the top of this file). One for the app: [instance],
-/// started once from main().
 class Gamepad with WidgetsBindingObserver {
   Gamepad({@visibleForTesting void Function(KeyEvent event)? send}) : _send = send ?? _intoTheApp;
 
@@ -177,23 +125,19 @@ class Gamepad with WidgetsBindingObserver {
 
   static const channel = MethodChannel('vyse/gamepad');
 
-  /// A held button's first repeat comes this long after it went down, as a keyboard's does.
   static const repeatAfter = Duration(milliseconds: 400);
 
-  /// The name of a connected controller (the first, with several), or null: for Settings.
   final connected = ValueNotifier<String?>(null);
 
   final void Function(KeyEvent event) _send;
   final _stick = GamepadStick();
 
-  // What holds each button down: 'pad' (the runner's button), 'stick', or 'key' (a key Android
-  // sent for it). The key goes up when the last of them lets go, so a D-pad and the stick
-  // pushed the same way, or a trigger Android sends both as a key and as motion, are one press.
+  // Sources holding each button ('pad', 'stick', 'key'). The key goes up when the last one lets go, so a D-pad and
+  // stick pushed together, or a trigger Android sends as both key and motion, are one press.
   final _holds = <GamepadButton, Set<String>>{};
   final _repeats = <GamepadButton, Timer>{};
   bool _started = false;
 
-  /// Buttons held down now (their keys are down in the app).
   @visibleForTesting
   Set<GamepadButton> get held => _holds.keys.toSet();
 
@@ -218,7 +162,6 @@ class Gamepad with WidgetsBindingObserver {
     unawaited(channel.invokeMethod<void>('enable', on).catchError((Object _) {}));
   }
 
-  /// One message from a runner. Public for the tests.
   @visibleForTesting
   void handle(String method, Object? args) {
     switch (method) {
@@ -239,7 +182,6 @@ class Gamepad with WidgetsBindingObserver {
     }
   }
 
-  /// [button] went down or came up. [by] is what moved it (see [_holds]).
   void press(GamepadButton button, {required bool down, String by = 'pad'}) {
     if (!down) {
       final holds = _holds[button];
@@ -248,7 +190,6 @@ class Gamepad with WidgetsBindingObserver {
       return;
     }
     if (!AppSettings.gamepad.value) return;
-    // never two opposite arrows at once: the one held goes up first
     final opposite = button.opposite;
     if (opposite != null && _holds.containsKey(opposite)) _up(opposite);
     final holds = _holds.putIfAbsent(button, () => <String>{});
@@ -264,7 +205,7 @@ class Gamepad with WidgetsBindingObserver {
     });
   }
 
-  /// The left stick is at [x], [y] (each -1 to 1, up is +y).
+  /// Each -1 to 1, up is +y.
   void moveStick(double x, double y) {
     if (!AppSettings.gamepad.value) return;
     final (cameUp, wentDown) = _stick.move(x, y);
@@ -272,7 +213,6 @@ class Gamepad with WidgetsBindingObserver {
     if (wentDown != null) press(wentDown, down: true, by: 'stick');
   }
 
-  /// Everything held goes up, the stick back to the middle.
   void letGoOfAll() {
     _stick.reset();
     for (final button in _holds.keys.toList()) {
@@ -297,14 +237,10 @@ class Gamepad with WidgetsBindingObserver {
     });
   }
 
-  /// A key into the app the way the engine puts one in: HardwareKeyboard (which keeps what is
-  /// held, and whose watchers switch the app to D-pad mode), then the focus (FocusManager's
-  /// handlers, DpadRoot's among them, then the focused control and up through its parents).
   static void _intoTheApp(KeyEvent event) {
     final keyboard = HardwareKeyboard.instance;
     final isDown = keyboard.physicalKeysPressed.contains(event.physicalKey);
-    // A key goes down once, and repeats and comes up only while down: the same key held on a
-    // keyboard meanwhile leaves the controller's press out rather than break that.
+    // Down, repeat and up must pair; with the same key already held on a keyboard, the controller's press is dropped.
     if (event is KeyDownEvent ? isDown : !isDown) return;
     keyboard.handleKeyEvent(event);
     // (Flutter has no other way in to the focus for a key that did not come from the engine;
@@ -313,7 +249,6 @@ class Gamepad with WidgetsBindingObserver {
     ServicesBinding.instance.keyEventManager.keyMessageHandler?.call(KeyMessage(<KeyEvent>[event], null));
   }
 
-  // Android's own keys for a controller's buttons that the app has no use for as they are.
   static final _nativeButtons = <LogicalKeyboardKey, GamepadButton>{
     LogicalKeyboardKey.gameButtonY: GamepadButton.y,
     LogicalKeyboardKey.gameButtonStart: GamepadButton.start,
@@ -324,14 +259,12 @@ class Gamepad with WidgetsBindingObserver {
     LogicalKeyboardKey.gameButtonRight2: GamepadButton.rt,
   };
 
-  /// A key from the engine (HardwareKeyboard's handler): one of Android's controller keys the
-  /// app has no use for becomes the button's key above. Its own repeats are left out: the
-  /// button repeats here, as every controller's does. Public for the tests.
+  /// Android's own key repeats are ignored; the button repeats here.
   @visibleForTesting
   bool nativeKey(KeyEvent event) {
     final button = _nativeButtons[event.logicalKey];
     if (button == null || !AppSettings.gamepad.value) return false;
-    // (HardwareKeyboard takes no other key while it hands this one round: it goes in right after)
+    // HardwareKeyboard takes no other key while dispatching this one, so it goes in right after.
     if (event is KeyDownEvent) scheduleMicrotask(() => press(button, down: true, by: 'key'));
     if (event is KeyUpEvent) scheduleMicrotask(() => press(button, down: false, by: 'key'));
     return true;

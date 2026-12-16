@@ -2,12 +2,7 @@ import 'dart:math' as math;
 
 import 'tmdb.dart';
 
-/// A random episode that is out, for a show's "Random episode": every one out has the same
-/// chance, whichever season it is in. A season is picked by how many episodes it has, then a
-/// place in its list; a place whose episode isn't out (a season still airing lists the ones to
-/// come) is picked again, so an airing season gets no more than its share. [seasons] are the
-/// ones to pick from (specials left out by the caller), [episodes] a season's list and [out]
-/// whether one of them has aired. Null when no season has any out.
+/// Every aired episode equally likely: a season is weighted by its episode count, and a pick that isn't out is redrawn.
 Future<(Season, T)?> randomEpisode<T>(
   List<Season> seasons,
   Future<List<T>> Function(int season) episodes,
@@ -30,13 +25,12 @@ Future<(Season, T)?> randomEpisode<T>(
     }
     final l = lists[season.number] ??= await episodes(season.number);
     if (!l.any(out)) {
-      left.remove(season); // nothing out in it: never picked again
+      left.remove(season);
       continue;
     }
     final e = l[rng.nextInt(l.length)];
     if (out(e)) return (season, e);
   }
-  // (unlucky every time: any episode out, of a season that has one)
   for (final s in left..shuffle(rng)) {
     final aired = [for (final e in lists[s.number] ??= await episodes(s.number)) if (out(e)) e];
     if (aired.isNotEmpty) return (s, aired[rng.nextInt(aired.length)]);

@@ -9,8 +9,6 @@
 
 #define IO_BUF (64 * 1024)
 
-/* ── reading through http_src ── */
-
 static int io_read(void *opaque, uint8_t *buf, int size) {
   input *in = opaque;
   if (in->stop || in->jump) return AVERROR_EXIT;
@@ -79,15 +77,13 @@ input *input_open(const char *url, const char *headers, const char *name, int ti
   in->fmt->flags |= AVFMT_FLAG_CUSTOM_IO;
   in->fmt->interrupt_callback.callback = interrupted;
   in->fmt->interrupt_callback.opaque = in;
-  /* (what FFmpeg reads to tell the container: a few MiB is plenty for Matroska and MP4) */
   in->fmt->probesize = 4 * 1024 * 1024;
   AVDictionary *opts = NULL;
-  /* (MP4: the sample table can be large; the whole film's index is wanted anyway) */
   av_dict_set(&opts, "use_mfra_for", "auto", 0);
   int r = avformat_open_input(&in->fmt, name && *name ? name : "", NULL, &opts);
   av_dict_free(&opts);
   if (r < 0) {
-    /* (avformat_open_input frees the context on failure) */
+    /* avformat_open_input frees the context on failure */
     in->fmt = NULL;
     char e[128];
     av_strerror(r, e, sizeof e);
@@ -124,8 +120,6 @@ int64_t media_duration_us(const AVFormatContext *f) {
   }
   return best;
 }
-
-/* ── what a stream is ── */
 
 const void *media_dovi(const AVStream *st) {
   const AVPacketSideData *sd = av_packet_side_data_get(st->codecpar->coded_side_data, st->codecpar->nb_coded_side_data, AV_PKT_DATA_DOVI_CONF);
@@ -241,8 +235,6 @@ char *media_probe_json(input *in) {
   return s ? s : json_error("out of memory");
 }
 
-/* ── the keyframes ── */
-
 static int cmp_i64(const void *a, const void *b) {
   int64_t x = *(const int64_t *)a, y = *(const int64_t *)b;
   return x < y ? -1 : x > y;
@@ -254,12 +246,12 @@ int media_keyframes(input *in, int vidx, int64_t budget, int64_t **out, int *by_
   AVStream *st = f->streams[vidx];
   *by_dts = f->iformat && strstr(f->iformat->name, "mov") != NULL;
   int64_t before = http_src_bytes(in->src);
-  /* (Matroska reads its Cues the first time it seeks; MP4 has the table from its header) */
+  /* Matroska only reads its Cues on the first seek */
   if (avformat_index_get_entries_count(st) < 2) {
     in->budget_until = before + budget;
     av_seek_frame(f, vidx, st->start_time != AV_NOPTS_VALUE ? st->start_time : 0, AVSEEK_FLAG_BACKWARD);
     in->budget_until = 0;
-    /* (a search stopped by the budget leaves the reader marked failed: it reads on from here) */
+    /* a search stopped by the budget leaves the reader marked failed */
     in->io->error = 0;
     in->io->eof_reached = 0;
   }
@@ -280,7 +272,7 @@ int media_keyframes(input *in, int vidx, int64_t budget, int64_t **out, int *by_
   int u = 0;
   for (int i = 0; i < c; i++)
     if (!u || k[i] != k[u - 1]) k[u++] = k[i];
-  /* (an index worth cutting by: it starts near the start and runs near to the end) */
+  /* only usable if it covers roughly the whole film */
   double dur = media_duration_us(f) / (double)AV_TIME_BASE;
   double tb = av_q2d(st->time_base);
   int64_t t0 = st->start_time != AV_NOPTS_VALUE ? st->start_time : 0;

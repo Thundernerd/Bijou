@@ -58,7 +58,6 @@ open class AssMatroskaExtractor(
   override fun endMasterElement(id: Int) {
     when (id) {
       ID_VIDEO -> {
-        // We need to get the video dimensions very early
         val track = getCurrentTrack(id)
         assHandler.setVideoSize(track.width, track.height)
         super.endMasterElement(id)

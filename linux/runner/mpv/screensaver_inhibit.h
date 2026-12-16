@@ -2,9 +2,7 @@
 
 namespace vyse {
 
-// Keeps the desktop screensaver off while video plays, over D-Bus.
-// Tries org.freedesktop.ScreenSaver first, then org.gnome.SessionManager
-// (Cinnamon, MATE, GNOME). Does nothing if neither answers.
+// Tries org.freedesktop.ScreenSaver, then org.gnome.SessionManager (Cinnamon, MATE, GNOME).
 class ScreensaverInhibitor {
  public:
   void Acquire(const char* reason);

@@ -8,13 +8,8 @@ import '../settings_catalogue.dart';
 import '../sources/addons.dart';
 import '../subtitles/subtitle_style.dart';
 
-/// Edit on your phone: the settings catalogue (data/settings_catalogue.dart) drawn for the phone
-/// page, in the catalogue's order and words. The phone page draws whatever this sends (it knows
-/// controls, not settings), so a setting added to the catalogue shows up there with no change to
-/// the page. Every change that comes back is checked against what is described before anything is
-/// set: a change the TV doesn't offer is dropped.
+// Every change from the phone is checked against what is described before anything is set: anything else is dropped.
 
-/// A line the phone shows under something after the TV acted on it.
 class PhoneNote {
   const PhoneNote(this.text, {this.bad = false});
   final String text;
@@ -22,8 +17,6 @@ class PhoneNote {
   Map<String, Object?> toJson() => {'text': text, if (bad) 'bad': true};
 }
 
-/// What a change from the phone did: [what] for the TV's own screen ("Text size: 32"), [note]
-/// for the phone, next to what changed.
 class PhoneTook {
   const PhoneTook(this.what, [this.note]);
   final String? what;
@@ -38,12 +31,10 @@ abstract class PhoneItem {
   String get kind;
   Map<String, Object?> get fields => const {};
 
-  /// What changes what this shows, so the TV sends its settings again.
   List<Listenable> get watched => const [];
 
   Map<String, Object?> toJson() => {'id': id, 'kind': kind, 'title': title, 'sub': ?sub, ...fields};
 
-  /// Takes a change from the phone. Null: it made no sense here, and nothing changed.
   Future<PhoneTook?> take(Map<String, Object?> change);
 }
 
@@ -56,7 +47,6 @@ class PhoneSection {
   Map<String, Object?> toJson() => {'id': id, 'title': title, 'blurb': blurb, 'items': [for (final i in items) i.toJson()]};
 }
 
-/// A heading inside a section.
 class _Group extends PhoneItem {
   _Group(String title) : super('group.$title', title);
   @override
@@ -65,7 +55,6 @@ class _Group extends PhoneItem {
   Future<PhoneTook?> take(Map<String, Object?> change) async => null;
 }
 
-/// An entry of the catalogue, drawn for the phone: its words, and what changes them.
 abstract class _Entry<E extends CatalogueEntry> extends PhoneItem {
   _Entry(this.entry) : super(entry.id, entry.title, entry.subtitle);
   final E entry;
@@ -88,8 +77,6 @@ class _Toggle extends _Entry<ToggleEntry> {
   }
 }
 
-/// One of a few values: pills (`choice`), colour dots (`colors`), or a list for long ones
-/// (`select`).
 class _Choice<T> extends _Entry<ChoiceEntry<T>> {
   _Choice(super.entry);
   @override
@@ -119,8 +106,6 @@ class _Choice<T> extends _Entry<ChoiceEntry<T>> {
   }
 }
 
-/// A number stepped through with − and +. `fmt` says how the phone writes it: `tenths` (25 is
-/// 2.5), `percent`, `delay` (milliseconds as ±s), or `plain`; `zero` is what 0 is called.
 class _Stepper extends _Entry<RangeEntry> {
   _Stepper(super.entry);
   @override
@@ -141,7 +126,6 @@ class _Stepper extends _Entry<RangeEntry> {
     final n = v.toInt();
     if (!entry.holds(n)) return null;
     entry.write(n);
-    // (the TV's screen says a size as the phone writes it: a number)
     return PhoneTook('$title: ${entry.format == RangeFormat.px ? '$n' : entry.label(n)}');
   }
 }
@@ -176,7 +160,6 @@ class _Action extends _Entry<ActionEntry> {
   }
 }
 
-/// Your trackers, typed on the phone: addresses split by spaces, commas or lines. Empty clears them.
 class _Trackers extends PhoneItem {
   _Trackers(this.entry) : super(entry.id, entry.title, 'Added to every torrent. Separate them with spaces');
   final TrackersEntry entry;
@@ -194,7 +177,6 @@ class _Trackers extends PhoneItem {
   }
 }
 
-/// The navbar's sections, in an order of your own, each one on or off.
 class _NavOrder extends _Entry<NavOrderEntry> {
   _NavOrder(super.entry);
   @override
@@ -219,8 +201,7 @@ class _NavOrder extends _Entry<NavOrderEntry> {
   }
 }
 
-/// Stremio addons: the list, Remove, and Install from a link pasted on the phone. Their links
-/// can hold keys, so only names go to the phone; an addon is known there by a hash of its link.
+/// Addon links can hold keys: only names go to the phone, where an addon is known by a hash of its link.
 class _Addons extends PhoneItem {
   _Addons(CustomEntry e) : super(e.id, e.title, e.subtitle);
   @override
@@ -264,8 +245,7 @@ class _Addons extends PhoneItem {
   }
 }
 
-/// The debrid key, typed (or pasted) on the phone: checked with the service, then kept in the
-/// TV's keychain like one typed on the TV. It never comes back to the phone.
+/// Never sent back to the phone.
 class _DebridKey extends _Entry<DebridKeyEntry> {
   _DebridKey(super.entry);
   @override
@@ -286,7 +266,6 @@ class _DebridKey extends _Entry<DebridKeyEntry> {
   @override
   Future<PhoneTook?> take(Map<String, Object?> change) async {
     final key = change['v'];
-    // (the phone saves a key; it doesn't remove one)
     if (key is! String || key.trim().isEmpty || key.length > DebridKeyEntry.max) return null;
     final p = entry.provider;
     final r = await entry.take(key);
@@ -295,8 +274,7 @@ class _DebridKey extends _Entry<DebridKeyEntry> {
   }
 }
 
-/// Your own TMDB key, pasted on the phone: checked with TMDB, then kept in the TV's keychain like
-/// one typed on the TV, and used instead of VyseTV's. It never comes back to the phone.
+/// Never sent back to the phone.
 class _TmdbKey extends _Entry<TmdbKeyEntry> {
   _TmdbKey(super.entry);
   @override
@@ -319,10 +297,7 @@ class _TmdbKey extends _Entry<TmdbKeyEntry> {
   }
 }
 
-/// Encrypted DNS (EncryptedDns, data/net.dart): off, a preset, or Custom, which needs its
-/// server's address first ([_DnsAddress]).
 class _Dns extends PhoneItem {
-  // (what it covers here said after what it does: the TV says it under the choices)
   _Dns(this.entry) : super(entry.id, entry.title, '${entry.subtitle} ${entry.coverage}');
   final DnsEntry entry;
   @override
@@ -344,8 +319,6 @@ class _Dns extends PhoneItem {
   }
 }
 
-/// The Custom DNS-over-HTTPS server, typed on the phone: asked for a name first, then saved and
-/// used, as Check and save does on the TV.
 class _DnsAddress extends _Entry<DnsAddressEntry> {
   _DnsAddress(super.entry);
   @override
@@ -369,8 +342,6 @@ String cssColor(int argb) {
   return a == 0xFF ? rgb : '$rgb${hex(a)}';
 }
 
-/// The sections, as Settings has them, drawn from the catalogue (data/settings_catalogue.dart).
-/// [fonts]: the subtitle fonts this device has (SubtitleStyle.available()).
 List<PhoneSection> phoneSections({required List<SubtitleFontChoice> fonts}) => [
   for (final section in CatalogueSection.values)
     if (section.available)

@@ -1,18 +1,5 @@
-// The content warning the player shows for a few seconds when a film or an episode starts (the
-// user's ask, 2026-12-04: "like the netflix style thing that shows on the top left"): the age
-// rating, and what is in it (violence, language, nudity, drugs, fear) with how much.
-//
-// Only what the ratings boards themselves say (2026-12-10: testers found most warnings wrong when
-// they were guessed from TMDB's keywords, which are about the story, not what's on screen):
-// - the rating (the United States' first), and
-// - the content descriptors boards publish with it, which TMDB carries per country: Germany's
-//   "Violence, Threat, Language", the Netherlands' "Fear, Violence", Brazil's "Extreme
-//   Violence, Drugs", South Africa's letters (V, L, N, S, D, H), Turkey's "Violence / Horror"...
-// - and the Horror genre, which is frightening by definition.
-// How much comes from the rating (a PG-13 is at most moderate unless a board says "strong") and
-// the board's own words ("Extreme", "Strong"). A title no board described shows its rating alone.
-// IMDb's parents guide would be better (votes per category) but IMDb doesn't serve it to apps and
-// licenses the data.
+// Only what ratings boards publish (TMDB's per-country descriptors) plus the Horror genre: warnings
+// guessed from TMDB keywords were mostly wrong. IMDb's parents guide isn't available to apps.
 
 import 'title_facts.dart';
 import 'tmdb.dart';
@@ -36,7 +23,6 @@ enum WarningKind {
   final String label;
 }
 
-/// A title's rating and what is in it, strongest first.
 class ContentWarning {
   const ContentWarning({this.rating, this.items = const []});
   final String? rating;
@@ -46,7 +32,6 @@ class ContentWarning {
 
   static final _cache = <String, Future<ContentWarning?>>{};
 
-  /// [m]'s warning (a TMDB film or show; null for anything else, or when TMDB has nothing).
   static Future<ContentWarning?> of(Media m) {
     if (m.anime || m.isAddon || m.id <= 0) return Future.value();
     final key = '${m.isTv ? 'tv' : 'movie'}/${m.id}';
@@ -57,13 +42,12 @@ class ContentWarning {
         return w.isEmpty ? null : w;
       } catch (_) {
         // ignore: unawaited_futures (drops a cached future; nothing to wait for)
-        _cache.remove(key); // (try again next time)
+        _cache.remove(key);
         return null;
       }
     });
   }
 
-  /// Read from a TMDB details answer with its ratings appended.
   static ContentWarning fromTmdb(Map<String, dynamic> j, {required bool tv}) {
     String? rating;
     final descriptors = <String>[];
@@ -93,8 +77,6 @@ class ContentWarning {
     return ContentWarning(rating: rating, items: judge(descriptors, rating, horror: horror));
   }
 
-  /// What the boards' [descriptors] say is in a title rated [rating] (and [horror] for a horror
-  /// title), strongest first. Nothing a board didn't say.
   static List<(WarningKind, WarningLevel)> judge(List<String> descriptors, String? rating, {bool horror = false}) {
     final tier = ratingTier(rating);
     final strongest = <WarningKind, bool>{}; // kind -> said strongly
@@ -133,7 +115,6 @@ class ContentWarning {
     return out;
   }
 
-  /// How much, from the rating and whether a board said it strongly.
   static WarningLevel _level(int? tier, bool strong) => switch (tier) {
     0 || 1 => WarningLevel.mild,
     2 || 3 => strong ? WarningLevel.severe : WarningLevel.moderate,

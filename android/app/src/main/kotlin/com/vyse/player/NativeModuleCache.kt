@@ -1,10 +1,6 @@
 package com.vyse.player
 
-/**
- * VyseTV stand-in. Upstream uses this to drop Sentry's cached native-library list
- * once libmpv is loaded, so crash reports symbolicate. VyseTV has no Sentry, so
- * there is nothing to invalidate.
- */
+// No-op stand-in: upstream invalidates Sentry's native-library cache here; there is no Sentry.
 internal object NativeModuleCache {
   fun invalidate() {}
 }

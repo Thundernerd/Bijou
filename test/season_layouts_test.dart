@@ -1,6 +1,3 @@
-// A show's episodes split as one of its TMDB episode groups (data/catalog/season_layouts.dart):
-// what is shown changes, what an episode is kept and played by doesn't. The show is made up;
-// nothing is fetched.
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';

@@ -47,8 +47,6 @@ class _HomePageState extends State<HomePage> {
   final _feed = HomeFeed.instance;
   late Future<List<Media>> _hero = _loadHero();
 
-  // The hero is TMDB's while TMDB is on, else made from your first catalogs: asked again when
-  // that changes in Settings > Addons.
   late String _heroFrom = _heroSource;
   String get _heroSource => Addons.tmdbOn
       ? 'tmdb'
@@ -56,12 +54,8 @@ class _HomePageState extends State<HomePage> {
           for (final r in MetaAddons.catalogs)
             if (r.catalog.board && AddonHome.isAllowedOnHome(r.addon, r.catalog)) r.key,
         ].take(3).join(',');
-  // (asked once more if TMDB became worth asking again while it was on its way: tmdb_reach.dart)
   Future<List<Media>> _loadHero() => TmdbReach.again(() => Addons.tmdbOn ? _feed.hero() : AddonHome.hero());
 
-  /// What Home shows of your addons: TMDB on or off, which addons give rows and in what order, the
-  /// rows and cards each gives (its catalogs turned off left out) and their names, and where the
-  /// hero and the genre cards come from.
   String get _addonsShown {
     String ref(CatalogRef r) => '${r.key}=${r.title}${r.catalog.genreRequired ? '/${r.catalog.genres.firstOrNull}' : ''}';
     String addon(Addon a) {
@@ -80,15 +74,13 @@ class _HomePageState extends State<HomePage> {
     ].join('\n');
   }
 
-  /// [_addonsShown] as Home was last laid out for.
   late String _shownAddons;
 
   void _onAddons() {
     if (!mounted) return;
     if (afterBuild(_onAddons)) return;
-    // The list is set again with nothing Home shows changed (the daily refresh, the list read
-    // again, an account sync of the same list): nothing is rebuilt. With five addons, rebuilding
-    // was some ten thousand widgets, a freeze on a TV every time.
+    // Unchanged content (daily refresh, a sync of the same list) rebuilds nothing: with five addons a rebuild was
+    // ~10,000 widgets, a freeze on a TV every time.
     final shown = _addonsShown;
     if (shown == _shownAddons) return;
     _shownAddons = shown;
@@ -107,7 +99,6 @@ class _HomePageState extends State<HomePage> {
   double _panZoomDy = 0;
   final Map<int, double> _activePointers = <int, double>{};
 
-  /// True while Home is the visible tab and not covered by a pushed route (e.g. Profile/Details).
   bool get _pageActive =>
       mounted &&
       // (TickerMode.of, not the newer valuesOf: LG webOS builds on Flutter 3.38, which has only this)
@@ -123,8 +114,7 @@ class _HomePageState extends State<HomePage> {
       _activePointers.clear();
       _immersiveDragDy = 0;
       _panZoomDy = 0;
-      // Leave spotlight when leaving Home or covering it with a pushed route so returning never
-      // lands on a locked NeverScrollableScrollPhysics list.
+      // Leave spotlight when Home is left or covered, so returning never lands on a locked NeverScrollableScrollPhysics list.
       if (_immersive) {
         _immersive = false;
         _lastExit = DateTime.now();
@@ -134,8 +124,6 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  /// Settings > Appearance > Home changed (on this screen or from a phone): laid out again, and
-  /// out of the spotlight if the hero is gone.
   void _onLook() {
     if (!mounted) return;
     if (afterBuild(_onLook)) return;
@@ -144,27 +132,22 @@ class _HomePageState extends State<HomePage> {
     _armIdle();
   }
 
-  /// Settings > Appearance > Unreleased titles changed: the hero and the rows are asked for again
-  /// (from what HomeFeed keeps), so what they leave out follows it.
   void _onUnreleased() {
     if (!mounted) return;
     if (afterBuild(_onUnreleased)) return;
     setState(() => _hero = _loadHero());
   }
 
-  /// The hero failed, and TMDB can be reached again (VyseTV turned Encrypted DNS on, or a key of
-  /// your own was added: data/catalog/tmdb_reach.dart): it asks again by itself, as the rows do.
   bool _heroFailed = false;
   void _onReach() {
     if (!mounted || !_heroFailed) return;
-    // (its failure is the builder's to show, even when it fails before the builder is told of it)
+    // Its failure is the builder's to show, even when it fails before the builder is told of it.
     setState(() => _hero = _loadHero()..ignore());
   }
 
   @override
   void initState() {
     super.initState();
-    // "Couldn't reach TMDB": Encrypted DNS turned on by itself, then a key of your own offered
     installTmdbHelp();
     TmdbReach.retry.addListener(_onReach);
     _scroll.addListener(_onScroll);
@@ -190,11 +173,10 @@ class _HomePageState extends State<HomePage> {
 
   bool get _atTop => !_scroll.hasClients || _scroll.offset <= 1;
 
-  /// Leaving spotlight briefly blocks re-entry so a trackpad's momentum can't bounce us back in.
+  /// Briefly blocks re-entry so a trackpad's momentum can't bounce back into the spotlight.
   bool get _cooledDown =>
       DateTime.now().difference(_lastExit) > const Duration(milliseconds: 600);
 
-  /// Scrolling back up to the top (wheel, trackpad, scrollbar drag or touch) opens the spotlight.
   void _onScroll() {
     if (_immersive) {
       if (!_atTop) _setImmersive(false);
@@ -213,7 +195,6 @@ class _HomePageState extends State<HomePage> {
     if (_immersive) _setImmersive(false);
   }
 
-  /// Sitting still at the top of Home for a while drifts into spotlight mode.
   void _armIdle() {
     _idle?.cancel();
     if (_immersive || !HomeLook.hero || !_pageActive) return;
@@ -223,9 +204,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   void _setImmersive(bool value) {
-    // phones never enter the spotlight, but must always be able to leave it (e.g. after rotating
-    // from landscape, where they count as wide, back to portrait); with the hero turned off in
-    // Settings there is none, and background/covered routes never enter it
+    // Phones never enter the spotlight but must always be able to leave it (e.g. rotating back to portrait).
     if (value == _immersive || (value && (Layout.isPhone(context) || PlatformDetector.isPhone(context) || !HomeLook.hero || !_pageActive))) return;
     if (value && !_atTop) {
       _scroll.animateTo(
@@ -242,7 +221,6 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  /// Whether focus is on one of the hero's own buttons.
   bool get _heroFocused {
     final hero = _heroKey.currentContext;
     final focused = FocusManager.instance.primaryFocus?.context;
@@ -255,14 +233,11 @@ class _HomePageState extends State<HomePage> {
     return inside;
   }
 
-  /// Keys the focused control did not use pass through here on their way to moving focus.
-  /// Home keeps two things for itself. In the spotlight, Left and Right browse the slides and
-  /// Down or Back leaves, as its hints say. And Up from the hero opens the spotlight.
   KeyEventResult _onKey(FocusNode node, KeyEvent e) {
     if (e is! KeyDownEvent && e is! KeyRepeatEvent) {
       return KeyEventResult.ignored;
     }
-    _armIdle(); // any key is someone being here
+    _armIdle();
     final hero = _heroKey.currentState;
     final key = e.logicalKey;
     if (_immersive) {
@@ -305,7 +280,7 @@ class _HomePageState extends State<HomePage> {
     if (!_immersive) return;
     final startY = _activePointers[e.pointer];
     if (startY == null) return;
-    // Exit spotlight on any cumulative upward drag/swipe, even slow ones or ones inside HeroCarousel.
+    // Any cumulative upward drag, even slow ones or ones inside HeroCarousel.
     if (e.position.dy - startY <= -12) _exitFromGesture();
   }
 
@@ -326,9 +301,6 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  /// TMDB and your metadata addons with catalogs, as Home lays out their rows: in your order,
-  /// those that are on (TMDB first when the list isn't read yet), without the addons' or the
-  /// plugins' rows when Settings > Appearance > Home leaves them out.
   List<Addon> get _order {
     final l = Addons.list.value;
     return [
@@ -344,11 +316,10 @@ class _HomePageState extends State<HomePage> {
     final ff = Layout.of(context);
     final phone = ff == FormFactor.phone;
     final w = size.width;
-    // rotated to portrait while in the spotlight: back to the normal page
     if (phone && _immersive) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _setImmersive(false) : null);
 
-    // A TV: TV M3's grid at 960 x 540 dp (posters 124 wide, landscape cards 196: TV M3's five
-    // and four across), and a hero short enough that the first row peeks under it.
+    // TV M3's grid at 960x540 dp (posters 124 wide, landscape 196), with a hero short enough that the first row peeks
+    // under it.
     final tv = tvLook;
     final heroH = phone
         ? (size.height * .74).clamp(460.0, 700.0)
@@ -356,19 +327,15 @@ class _HomePageState extends State<HomePage> {
             ? size.height * .8
             : (size.height * .9).clamp(500.0, 1200.0);
 
-    // Settings > Appearance > Home (out of the box: classic, at the standard size)
     final cards = HomeLook.cards;
     final scale = HomeLook.size.scale;
     final logos = HomeLook.logos;
     final names = HomeLook.names;
     final showHero = HomeLook.hero;
     final categories = HomeLook.categories;
-    // the new looks give a title with no logo art its name, and one with no backdrop its poster
     final standIns = cards != HomeCards.classic;
     final shapes = RowShapes(cards);
 
-    // A TV: the TV look's grid at 960 x 540 dp (posters 124 wide, landscape cards 196: five and
-    // four across), and a hero short enough that the first row peeks under it.
     final posterW = scale * (tv
         ? 124.0
         : switch (ff) {
@@ -383,7 +350,6 @@ class _HomePageState extends State<HomePage> {
             FormFactor.tablet => 250.0,
             FormFactor.desktop => (w * .2).clamp(250.0, 380.0),
           });
-    // (Backdrops: every card one size, the top 10s' too)
     final topW = cards == HomeCards.backdrops
         ? landW
         : scale * (tv
@@ -393,7 +359,6 @@ class _HomePageState extends State<HomePage> {
             FormFactor.tablet => 210.0,
             FormFactor.desktop => (w * .14).clamp(200.0, 270.0),
           });
-    // a TV writes the title under a card
     final titleH = tv ? TvCard.textHeight(context) : 0.0;
     final titleSubH = tv ? TvCard.textHeight(context, subtitle: true) : 0.0;
 
@@ -415,7 +380,6 @@ class _HomePageState extends State<HomePage> {
           itemHeight: landW * 9 / 16 + titleSubH,
           itemBuilder: (_, m, _) => LandscapeCard(media: m, logo: logos, standIns: standIns),
         );
-    // a row of titles in the cards the look gives it ([own]: its classic ones)
     Widget titles(String title, Future<List<Media>> Function() load, CardShape own) =>
         shapes.next(own) == CardShape.poster ? posters(title, load) : landscape(title, load);
     Widget top10(String title, Future<List<Media>> Function() load) =>
@@ -429,18 +393,13 @@ class _HomePageState extends State<HomePage> {
                 itemHeight: topW * 9 / 16,
                 itemBuilder: (_, m, i) => Top10Card(media: m, rank: i + 1),
               );
-    // an addon's rows: the look of each, in turn
     List<ShelfLook> addonLooks(Addon a) => [
       for (final s in shapes.take(AddonHome.split(a).$1.length, CardShape.poster))
         ShelfLook(shape: s, landscapeWidth: landW, logos: logos, names: names, standIns: standIns),
     ];
 
-    // One of Home's rows, under the hero. Each is a child of the page's list of its own, so that
-    // only those near the screen are built, and so fetch their titles and decode their pictures:
-    // with five addons Home is some sixteen screens of rows. In the spotlight they are out of
-    // sight: out of a pointer's and a D-pad's reach too. ([key]: the row keeps its state while
-    // it is built, wherever it moves to; made afresh when Unreleased titles changes, so it asks
-    // for its titles again.)
+    // Each row is a separate child of the list so only those near the screen are built (Home can be ~16 screens of
+    // rows). Keyed on Unreleased titles so they refetch when it changes.
     final unreleased = ValueKey('unreleased/${AppSettings.unreleased.value}');
     Widget row(Key key, Widget child) => IgnorePointer(
       key: key,
@@ -451,7 +410,7 @@ class _HomePageState extends State<HomePage> {
       ),
     );
 
-    // Not a focus stop itself: it only listens to the keys of what is focused inside it.
+    // Not a focus stop itself: it only listens to keys of what is focused inside it.
     return Focus(
       focusNode: _focus,
       canRequestFocus: false,
@@ -493,8 +452,6 @@ class _HomePageState extends State<HomePage> {
               ),
               physics: _immersive ? const NeverScrollableScrollPhysics() : null,
               children: [
-                // turned off in Settings > Appearance > Home: rows only, from the top (where a
-                // browsing page starts)
                 if (!showHero)
                   SizedBox(height: Layout.topChrome(context) + (phone ? 12 : 26))
                 else
@@ -512,15 +469,13 @@ class _HomePageState extends State<HomePage> {
                         .where((m) => m.backdropPath != null)
                         .take(8)
                         .toList();
-                    // your addons gave nothing with a backdrop: no hero, the rows start at the top
                     if (items.isEmpty && snap.connectionState == ConnectionState.done && !Addons.tmdbOn) {
                       return SizedBox(height: Layout.topChrome(context) + 12);
                     }
                     if (items.isEmpty) {
                       return SizedBox(
-                        // (a TV: the whole screen while it loads, so a remote's first focus waits
-                        // for the hero's Play instead of taking the row that peeks under the
-                        // shorter hero, and the page scrolling down after it)
+                        // The whole screen on TV while loading, so a remote's first focus waits for the hero's Play rather than the row
+                        // peeking under it.
                         height: tv ? size.height : heroH,
                         child: Shimmer(
                           child: ColoredBox(
@@ -530,8 +485,6 @@ class _HomePageState extends State<HomePage> {
                         ),
                       );
                     }
-                    // one block for a D-pad: with focus on its buttons the whole hero is in
-                    // view (the page rests at its top), not just the button
                     return DpadRevealBlock(
                       child: HeroCarousel(
                         key: _heroKey,
@@ -553,7 +506,6 @@ class _HomePageState extends State<HomePage> {
                     names: names,
                   ),
                 ),
-                // TMDB's rows and each metadata addon's, in your order (Settings > Addons)
                 for (final a in _order)
                   if (a.manifestUrl == Addon.tmdb.manifestUrl) ...[
                     row(const ValueKey('tmdb/hot'), titles('Hot right now', _feed.hero, CardShape.backdrop)),
@@ -590,10 +542,8 @@ class _HomePageState extends State<HomePage> {
                     row(const ValueKey('tmdb/greats'), titles('All-time greats', _feed.topRated, CardShape.poster)),
                     row(const ValueKey('tmdb/soon'), titles('Coming soon', _feed.upcoming, CardShape.backdrop)),
                   ] else
-                    // (each of its rows and its collection cards a child of their own too)
                     for (final piece in AddonSection(addon: a, posterWidth: posterW, looks: addonLooks(a), collections: categories).pieces(context))
                       row(piece.key!, piece),
-                // TMDB off: genre cards from your addons, or where to turn one on
                 if (!Addons.tmdbOn)
                   if (!Addons.catalogAddons.any((a) => AddonHome.isAllowedOnHome(a)))
                     row(const ValueKey('no-metadata'), const NoMetadata())
@@ -609,10 +559,8 @@ class _HomePageState extends State<HomePage> {
   }
 }
 
-/// Fades the rows out under a background-coloured overlay instead of with Opacity (which
-/// composites every poster through an off-screen buffer each frame). The rows keep painting
-/// underneath (they're off-screen in the spotlight anyway) so their layers and textures survive
-/// the round trip instead of being rebuilt and re-uploaded on the way back.
+/// Fades with a background-coloured overlay rather than Opacity (which composites every poster offscreen each
+/// frame); the rows keep painting underneath so their layers and textures survive the round trip.
 class _FadeAway extends StatelessWidget {
   const _FadeAway({required this.hidden, required this.child});
   final bool hidden;
@@ -656,7 +604,7 @@ class _HeroError extends StatelessWidget {
             color: VyseColors.textFaint,
           ),
           const SizedBox(height: 12),
-          // (with no network at all it says so: nothing VyseTV changes would help)
+          // With no network at all it says so: nothing VyseTV changes would help.
           ValueListenableBuilder<bool>(
             valueListenable: TmdbReach.offline,
             builder: (context, offline, _) => Text(
@@ -715,8 +663,6 @@ class _Footer extends StatelessWidget {
   );
 }
 
-/// "If you like …": recommendations seeded by what you're watching (the newest Continue
-/// watching title), or today's top trending title when that's empty. The title is a picker.
 class _BecauseRow extends StatefulWidget {
   const _BecauseRow({
     required this.hero,
@@ -732,7 +678,6 @@ class _BecauseRow extends StatefulWidget {
   final HomeFeed feed;
   final double posterWidth;
 
-  /// Its cards, and how they're drawn (Settings > Appearance > Home).
   final CardShape shape;
   final double landscapeWidth;
   final bool logos;
@@ -744,7 +689,7 @@ class _BecauseRow extends StatefulWidget {
 }
 
 class _BecauseRowState extends State<_BecauseRow> {
-  String? _pickedKey; // chosen in the menu; otherwise the default seed
+  String? _pickedKey;
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<List<WatchEntry>>(
@@ -771,7 +716,6 @@ class _BecauseRowState extends State<_BecauseRow> {
           ),
           load: () => widget.feed.because(seed),
           itemWidth: w,
-          // (a TV writes the title under each card itself)
           itemHeight: tvLook
               ? (wide ? w * 9 / 16 + TvCard.textHeight(context, subtitle: true) : w * 1.5 + TvCard.textHeight(context))
               : (wide ? w * 9 / 16 : w * 1.5 + (widget.names ? CardName.height : 0)),
@@ -784,7 +728,6 @@ class _BecauseRowState extends State<_BecauseRow> {
   );
 }
 
-/// "If you like [Title ▾]": the title opens a menu of what you're watching and what's trending.
 class _SeedPicker extends StatelessWidget {
   const _SeedPicker({required this.seed, required this.watching, required this.trending, required this.onPick});
   final Media seed;
@@ -865,7 +808,6 @@ class _SeedItem extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
 
-  // (a remote opens the menu on the title in use)
   @override
   Widget build(BuildContext context) => DpadStart(
     start: selected,

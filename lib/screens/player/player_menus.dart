@@ -16,9 +16,6 @@ import '../../core/platform/platform_detector.dart' show PlatformDetector;
 import '../../widgets/common.dart';
 import 'tv_menus.dart';
 
-/// The player's settings panel: a pane of frosted glass above the dock, over the video, with its
-/// tabs and what's in them. It's plain Flutter, with no player in it.
-
 abstract final class MenuInk {
   static const title = Color(0xFFF8F8FB);
   static const body = Color(0xE0FFFFFF);
@@ -39,37 +36,25 @@ enum MenuTab {
   speed('Speed'),
   more('More'),
 
-  /// Stream info and the report card (player_info.dart). On a TV a screen of its own, like the
-  /// others; in the card it has no tab: More opens it, and More stays lit while it shows.
   info('Stream info');
 
   const MenuTab(this.label);
   final String label;
 }
 
-/// A phone on its side, or a short window: every pixel of height counts.
 bool shortMenus(BuildContext context) => MediaQuery.sizeOf(context).height < 520;
 
-/// On a TV a menu is the whole screen, over the picture: see tv_menus.dart. Each has a button
-/// of its own on the controls (Subtitles, Audio, Sources; Settings holds quality, speed and the
-/// rest side by side), so there are no tabs to go along and no list of menus to go through. The
-/// desktop and phone apps keep the card above the dock.
 bool get tvMenus => PlatformDetector.isTV();
 
-/// Rows sit closer on a phone, or in a small window.
 bool tightMenus(BuildContext context) {
   final s = MediaQuery.sizeOf(context);
   return s.width < 640 || s.height < 520;
 }
 
-// ───────────────────────── The panel ─────────────────────────
-
-/// Where the panel goes in a box of a given size.
 @immutable
 class PanelFit {
   const PanelFit({required this.right, required this.bottom, required this.maxBody, required this.narrow, this.left, this.width, this.tv = false});
 
-  /// A TV's menu: the whole screen, in columns ([tvMenus]).
   final bool tv;
   final double? left;
   final double right;
@@ -78,12 +63,11 @@ class PanelFit {
   final double maxBody;
   final bool narrow; // no room for two columns
 
-  static const _tabs = 60.0; // the tabs and the space round them
+  static const _tabs = 60.0;
   static const _shortTabs = 48.0;
 
   factory PanelFit.of(Size box, {required double side, required double top, required double dockH, required EdgeInsets safe}) {
     final w = box.width, h = box.height;
-    // a phone on its side, a small window: at the right, using the whole height
     if (h < 520) {
       final bottom = 8 + safe.bottom;
       final room = w - safe.horizontal - 20;
@@ -95,7 +79,6 @@ class PanelFit {
         narrow: true,
       );
     }
-    // a phone held upright: edge to edge
     if (w < 640) {
       return PanelFit(
         left: 10 + safe.left,
@@ -137,12 +120,8 @@ class PlayerPanel extends StatefulWidget {
   final double dockH;
   final Widget Function(PanelFit fit) body;
 
-  // ── on a TV only ([tvMenus]) ──
-
-  /// Any menu's contents, not only [tab]'s: Settings shows three of them side by side.
   final Widget Function(MenuTab tab, PanelFit fit)? bodyOf;
 
-  /// What each menu has in use, beside its name ("English", "2160p").
   final String Function(MenuTab tab)? value;
 
   @override
@@ -162,11 +141,8 @@ class _PlayerPanelState extends State<PlayerPanel> with SingleTickerProviderStat
   void didUpdateWidget(PlayerPanel old) {
     super.didUpdateWidget(old);
     if (old.open != widget.open) widget.open ? _t.forward() : _t.reverse();
-    // On a TV, another menu while one is open: once it is built, focus goes to where it starts
-    // (the choice in use). In the card the same for Stream info, which More's row opens in place
-    // of More itself and whose first row goes back: the row that was pressed is gone either way.
-    // Back in More the ring goes to More's tab, where it is when More is opened (the list being
-    // left is still sliding out, and its first row must not be taken for the menu's start).
+    // Another menu while one is open: focus goes to its start once built (the row that was pressed is gone either way).
+    // Back in More the ring goes to More's tab, since the list being left is still sliding out.
     if (widget.open && old.open && old.tab != widget.tab && (tvMenus || widget.tab == MenuTab.info || old.tab == MenuTab.info)) {
       _focusStartSoon(onTab: !tvMenus && old.tab == MenuTab.info);
     }
@@ -194,7 +170,6 @@ class _PlayerPanelState extends State<PlayerPanel> with SingleTickerProviderStat
       final fit = PanelFit.of(box.biggest, side: widget.side, top: widget.top, dockH: widget.dockH, safe: MediaQuery.paddingOf(context));
       final tight = tightMenus(context);
       final short = shortMenus(context);
-      // nothing is built, and nothing is blurred, while it's shut
       final content = !widget.open && _t.isDismissed
           ? null
           : Column(
@@ -233,13 +208,10 @@ class _PlayerPanelState extends State<PlayerPanel> with SingleTickerProviderStat
           if (child == null || _t.isDismissed) return const SizedBox.shrink();
           final v = _v.value.clamp(0.0, 1.0);
           final r = BorderRadius.circular(22);
-          // The player draws the video on a native surface behind Flutter, where a
-          // BackdropFilter can't see it, so the pane always takes the solid look (the blur
-          // used to sit here, behind !lightEffects).
+          // The video is a native surface behind Flutter that a BackdropFilter can't see, so the pane is always solid.
           final Widget pane = DecoratedBox(
             decoration: BoxDecoration(
               borderRadius: r,
-              // lit from above, like glass under a lamp
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
@@ -288,11 +260,8 @@ class _PlayerPanelState extends State<PlayerPanel> with SingleTickerProviderStat
     },
   );
 
-  // ── On a TV: the whole screen ──
-
   String _valueOf(MenuTab t) => widget.value?.call(t).trim() ?? '';
 
-  /// The menus Settings shows side by side.
   static const _settings = [MenuTab.quality, MenuTab.speed, MenuTab.more];
 
   Widget _pane(MenuTab t, PanelFit fit) => widget.bodyOf?.call(t, fit) ?? (t == widget.tab ? widget.body(fit) : const SizedBox.shrink());
@@ -304,23 +273,18 @@ class _PlayerPanelState extends State<PlayerPanel> with SingleTickerProviderStat
       const fit = PanelFit(right: 0, bottom: 0, maxBody: double.infinity, narrow: false, tv: true);
       final tab = widget.tab;
       final settings = _settings.contains(tab);
-      // (the same widgets from the first frame of the fade to the last: a row that was rebuilt
-      // as it finished would be a new row, and the ring on it would be gone)
+      // The same widgets for the whole fade: a row rebuilt as it finished would be a new row, and lose the ring.
       return IgnorePointer(
         ignoring: !widget.open,
         child: Opacity(
-          // (a fade is an off-screen buffer the size of the screen while it lasts: a TV on the
-          // lighter interface gets the menu at once, see core/lean.dart)
+          // A fade is a screen-sized offscreen buffer while it lasts; lean TVs get the menu at once (core/lean.dart).
           opacity: Lean.on ? 1 : _v.value.clamp(0.0, 1.0),
-          // (the shade is painted over the picture, which is never moved or shrunk for a menu)
           child: TvMenuScreen(
             child: MediaQuery(
-              // a size up from the card: read from the sofa
               data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.1)),
               child: settings
                   ? TvMenuFrame(
                       title: 'Settings',
-                      // (it opens with the ring in the menu that was asked for)
                       child: TvRails([for (final t in _settings) TvMenuScope(start: t == tab, child: _pane(t, fit))]),
                     )
                   : TvMenuFrame(title: tab.label, detail: _valueOf(tab), child: TvMenuScope(child: _pane(tab, fit))),
@@ -332,7 +296,6 @@ class _PlayerPanelState extends State<PlayerPanel> with SingleTickerProviderStat
   );
 }
 
-/// Changes what it shows by sliding the way you moved, and only the new one sets the height.
 class MenuSlide extends StatefulWidget {
   const MenuSlide({super.key, required this.index, required this.child});
   final int index;
@@ -375,7 +338,6 @@ class _MenuSlideState extends State<MenuSlide> {
   );
 }
 
-/// Each row arrives just after the one above it.
 class Rise extends StatelessWidget {
   const Rise({super.key, required this.index, required this.child});
   final int index;
@@ -398,7 +360,6 @@ class Rise extends StatelessWidget {
   }
 }
 
-/// A list that fades out at its ends rather than being cut off.
 class MenuScroll extends StatelessWidget {
   const MenuScroll({super.key, required this.children, this.padding = const EdgeInsets.fromLTRB(8, 6, 8, 12)});
   final List<Widget> children;
@@ -419,12 +380,10 @@ class MenuScroll extends StatelessWidget {
   );
 }
 
-/// A row of choices with one lit thumb that glides between them.
 class MenuSegments<T> extends StatelessWidget {
   const MenuSegments({super.key, required this.value, required this.options, required this.onChanged, this.height = 40, this.fontSize = 13, this.start = false});
 
-  /// These are a menu's tabs: with a D-pad the menu opens on the selected one, unless the
-  /// tab it shows has a current choice to open on.
+  /// With a D-pad the menu opens on the selected tab, unless that tab has a current choice to open on.
   final bool start;
   final T value;
   final List<(T, String)> options;
@@ -462,7 +421,6 @@ class MenuSegments<T> extends StatelessWidget {
                     ),
                   ),
                 ),
-              // one row to a D-pad: coming up or down into it lands on the tab that is showing
               DpadRail(
                 child: Row(
                   children: [
@@ -498,8 +456,6 @@ class MenuSegments<T> extends StatelessWidget {
   }
 }
 
-/// On a TV, once what [state] just changed is on screen: the ring goes one column to the right,
-/// as the Right key would take it (OK on a language goes on into its subtitles).
 void stepRightSoon(State state) => WidgetsBinding.instance.addPostFrameCallback((_) {
   if (!state.mounted || InputModeTracker.currentMode != InputMode.keyboard) return;
   FocusManager.instance.primaryFocus?.focusInDirection(TraversalDirection.right);
@@ -535,7 +491,6 @@ class MenuTag extends StatelessWidget {
   );
 }
 
-/// One choice. What's chosen is lit softly from the left.
 class MenuRow extends StatelessWidget {
   const MenuRow({
     super.key,
@@ -555,20 +510,16 @@ class MenuRow extends StatelessWidget {
   });
   final String title;
 
-  /// In a column of a TV menu: where a D-pad lands coming into the column from beside it.
   final bool entry;
 
-  /// Something small at the row's end, before its tick: a count.
   final Widget? trailing;
   final String? detail;
   final List<Widget> tags;
   final bool selected;
 
-  /// Whether a D-pad lands here when the menu opens on this row's tab. Left out: it does if
-  /// this is the current choice ([selected]), so a list opens on what is in use.
   final bool? start;
   final bool live; // playing right now: moving bars, not a tick
-  final bool chevron; // goes somewhere
+  final bool chevron;
   final String? value;
   final Widget? leading;
   final VoidCallback? onTap;
@@ -578,11 +529,10 @@ class MenuRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final tight = tightMenus(context);
     final short = shortMenus(context);
-    final inline = short && detail != null && detail!.isNotEmpty; // title and detail share the line
+    final inline = short && detail != null && detail!.isNotEmpty;
     final base = DefaultTextStyle.of(context).style;
     return Pressable(
       onTap: onTap,
-      // (a TV's screen of several menus starts in one of them: TvMenuScope.start)
       autofocus: (start ?? selected) && (TvMenuScope.maybeOf(context)?.start ?? true),
       railEntry: entry,
       builder: (context, hovered, pressed) => AnimatedScale(
@@ -692,11 +642,9 @@ class MenuRow extends StatelessWidget {
   }
 }
 
-/// Three bars that move: this one is playing.
 class LiveBars extends StatefulWidget {
   const LiveBars({super.key, this.color, this.height = 14});
 
-  /// The theme's accent unless given.
   final Color? color;
   final double height;
 
@@ -741,7 +689,6 @@ class _Bars extends CustomPainter {
   bool shouldRepaint(_Bars old) => old.color != color;
 }
 
-/// A step to somewhere else: sync subtitles, another source.
 class _Onward extends StatelessWidget {
   const _Onward({required this.title, required this.detail, required this.onTap});
   final String title;
@@ -792,8 +739,6 @@ class _Onward extends StatelessWidget {
   );
 }
 
-// ───────────────────────── Sources ─────────────────────────
-
 class MenuSource {
   const MenuSource({required this.name, this.note, this.quality, this.current = false, this.onTap});
   final String name;
@@ -806,7 +751,7 @@ class MenuSource {
 class SourcesPane extends StatelessWidget {
   const SourcesPane({super.key, required this.sources, this.now, this.onMore, this.onReportBad});
   final List<MenuSource> sources;
-  final Widget? now; // what's playing, when it came from an addon
+  final Widget? now;
   final VoidCallback? onMore;
   final VoidCallback? onReportBad;
 
@@ -848,12 +793,10 @@ class SourcesPane extends StatelessWidget {
     );
   }
 
-  /// One column on a TV; the card's list everywhere else.
   static Widget _column({required bool tv, required List<Widget> children}) =>
       tv ? TvRail(title: 'Servers', width: 470, children: children) : MenuScroll(children: children);
 }
 
-/// What's playing from an addon: its logo, its line, its badges.
 class MenuNow extends StatelessWidget {
   const MenuNow({super.key, required this.title, required this.leading, this.badges});
   final String title;
@@ -884,8 +827,6 @@ class MenuNow extends StatelessWidget {
   );
 }
 
-// ───────────────────────── Quality ─────────────────────────
-
 class MenuQuality {
   const MenuQuality({required this.label, this.detail, this.selected = false, this.onTap});
   final String label;
@@ -898,12 +839,11 @@ class QualityPane extends StatelessWidget {
   const QualityPane({super.key, required this.items, this.auto, this.only});
   final List<MenuQuality> items;
   final MenuQuality? auto;
-  final MenuQuality? only; // the server has one quality
+  final MenuQuality? only;
 
   @override
   Widget build(BuildContext context) {
     var i = 0;
-    // On a TV it is one of Settings' columns: narrow, so a quality's size goes under its name.
     if (TvMenuScope.isIn(context)) {
       return TvRail(
         title: 'Quality',
@@ -929,8 +869,6 @@ class QualityPane extends StatelessWidget {
   }
 }
 
-// ───────────────────────── Audio ─────────────────────────
-
 class MenuAudio {
   const MenuAudio({required this.title, this.detail, this.current = false, this.onTap});
   final String title;
@@ -946,12 +884,11 @@ class AudioPane extends StatelessWidget {
     this.sound = const [],
   });
   final List<MenuAudio> tracks;
-  final List<Widget> sound; // sync, passthrough, channels, levelling
+  final List<Widget> sound;
 
   @override
   Widget build(BuildContext context) {
     var i = 0;
-    // On a TV: what there is to hear in one column, how it sounds in the one beside it.
     if (TvMenuScope.isIn(context)) {
       return TvRails([
         TvRail(
@@ -983,12 +920,10 @@ class AudioPane extends StatelessWidget {
   }
 }
 
-// ───────────────────────── Speed ─────────────────────────
-
 class SpeedPane extends StatelessWidget {
   const SpeedPane({super.key, required this.speeds, this.more = const [], required this.value, required this.onChanged, required this.position, required this.duration});
   final List<(double, String)> speeds;
-  final List<(double, String)> more; // a second row: slow motion and fast forward
+  final List<(double, String)> more;
   final double value;
   final ValueChanged<double> onChanged;
   final ValueListenable<Duration> position;
@@ -999,7 +934,6 @@ class SpeedPane extends StatelessWidget {
     final tight = tightMenus(context);
     final rounded = (value * 100).roundToDouble() / 100;
     final shown = rounded == rounded.roundToDouble() ? rounded.toStringAsFixed(0) : rounded.toStringAsFixed(2).replaceFirst(RegExp(r'0$'), '');
-    // On a TV it is one of Settings' columns: every speed a row, slowest first.
     if (TvMenuScope.isIn(context)) {
       final seen = <double>{};
       final all = <(double, String)>[];
@@ -1115,9 +1049,6 @@ class _SpeedStepButton extends StatelessWidget {
   );
 }
 
-// ───────────────────────── Subtitles ─────────────────────────
-
-/// Tracks and how they look: side by side when there's room, otherwise a tab each.
 class SubtitlesPane extends StatefulWidget {
   const SubtitlesPane({
     super.key,
@@ -1147,14 +1078,10 @@ class SubtitlesPane extends StatefulWidget {
   final VoidCallback onSync;
   final String? art;
 
-  /// "Sync automatically" (the setting of that name), under Sync subtitles when [onAutoSync] is
-  /// given; [autoSyncNote] says what it is doing for this video.
   final bool autoSync;
   final String? autoSyncNote;
   final ValueChanged<bool>? onAutoSync;
 
-  /// Under it: Sync now (the file timed again from the start) when it isn't working on one,
-  /// and Undo when it set a timing.
   final VoidCallback? onSyncNow;
   final VoidCallback? onUndoSync;
   final VoidCallback? onLoadLocal;
@@ -1235,7 +1162,6 @@ class _SubtitlesPaneState extends State<SubtitlesPane> {
             onTap: widget.onSync,
           ),
         ),
-        // (a setting, not a choice of subtitle: its state in words, no tick)
         if (widget.onAutoSync case final onAutoSync?)
           Rise(
             index: i++,
@@ -1308,12 +1234,9 @@ class _SubtitlesPaneState extends State<SubtitlesPane> {
   /// Timed to a camera copy in a cinema: off against a Blu-ray or web release.
   static bool _cam(sub.SubtitleTrack t) => RegExp(r'(^|[^a-z0-9])(hd-?cam|cam(rip)?|hd-?ts|telesync|ts|tc|telecine|hdtc)([^a-z0-9]|$)', caseSensitive: false).hasMatch(t.release);
 
-  /// For extras rather than the film: a making-of, trailer, featurette.
   static bool _extra(sub.SubtitleTrack t) =>
       RegExp(r'making[ ._-]?of|behind[ ._-]?the[ ._-]?scenes|featurette|trailer|teaser|bonus|extras|the[ ._-]?asylums?[ ._-]', caseSensitive: false).hasMatch(t.release);
 
-  /// A language's subtitles: ones likely to be off (camera copies, extras) go last; the rest
-  /// keep their order.
   List<sub.SubtitleTrack> _ordered(String lang) {
     final all = _groups[lang] ?? const <sub.SubtitleTrack>[];
     return [...all.where((t) => !_cam(t) && !_extra(t)), ...all.where((t) => _cam(t) && !_extra(t)), ...all.where(_extra)];
@@ -1325,7 +1248,6 @@ class _SubtitlesPaneState extends State<SubtitlesPane> {
     selected: t.id == widget.active?.id,
     entry: entry,
     tags: [
-      // inside the video, or a file in the torrent
       if (t.provider == 'Built in') const MenuTag('Built in', strong: true),
       if (t.translated) const MenuTag('Auto-translated'),
       if (t.hearingImpaired) const MenuTag('SDH'),
@@ -1335,9 +1257,6 @@ class _SubtitlesPaneState extends State<SubtitlesPane> {
     onTap: () => widget.onTrack(t),
   );
 
-  // ── On a TV: three columns ──
-
-  /// Tells when the ring comes onto [child], or onto something inside it.
   static Widget _onRing(VoidCallback arrived, Widget child) => Focus(
     canRequestFocus: false,
     skipTraversal: true,
@@ -1356,9 +1275,6 @@ class _SubtitlesPaneState extends State<SubtitlesPane> {
     });
   }
 
-  /// Languages; the subtitles of the language the ring is on (the one in use, when the menu
-  /// opens); and how subtitles look. Moving down the languages shows each one's subtitles
-  /// beside it at once, and OK or Right goes into them.
   Widget _tvRails() {
     final groups = _groups;
     final real = groups.entries.where((e) => e.value.any((t) => !t.translated)).toList();
@@ -1377,7 +1293,7 @@ class _SubtitlesPaneState extends State<SubtitlesPane> {
           title: lang,
           detail: count == 0 ? 'Translated on demand' : null,
           selected: using == lang,
-          start: false, // (the menu opens on the subtitle in use, in the next column)
+          start: false,
           entry: open == lang,
           trailing: count == 0 ? null : TvCount(count, lit: using == lang),
           onTap: () {
@@ -1524,7 +1440,6 @@ class _SubtitlesPaneState extends State<SubtitlesPane> {
     );
   }
 
-  /// The release name when there is one, otherwise "English 3".
   static String _name(sub.SubtitleTrack t, List<sub.SubtitleTrack> list) {
     final r = t.release.replaceAll(RegExp(r'\.(srt|vtt|ass|ssa|sub)$', caseSensitive: false), '').trim();
     if (r.isNotEmpty && r.toLowerCase() != t.language.toLowerCase()) return r;
@@ -1532,10 +1447,6 @@ class _SubtitlesPaneState extends State<SubtitlesPane> {
   }
 }
 
-/// How captions look, on the title's artwork: the same settings, with the same steps and
-/// colours, as Settings > Subtitles (they're one set of settings, so a change here shows there).
-/// The player used to offer S / M / L / XL and three colours of its own, which fought with a
-/// size or colour picked in Settings.
 class _SubtitleStyle extends StatelessWidget {
   const _SubtitleStyle({
     this.art,
@@ -1550,8 +1461,6 @@ class _SubtitleStyle extends StatelessWidget {
   });
   final String? art;
 
-  /// A TV's Style column: no preview (the subtitles themselves show through the menu, and
-  /// change as the settings do), and Sync first, then Sync automatically.
   final bool tv;
   final double offset;
   final VoidCallback? onSync;
@@ -1585,7 +1494,7 @@ class _SubtitleStyle extends StatelessWidget {
       final italic = AppSettings.subtitleItalic.value;
       final outline = AppSettings.subtitleOutline.value;
       final lift = AppSettings.subtitleLift.value;
-      // a box strength from the old Soft preset (40) lights the nearest of today's steps
+      // A box strength from the old Soft preset (40) lights the nearest of today's steps.
       final box = captionBoxLevels.reduce((a, b) => (a - back).abs() <= (b - back).abs() ? a : b);
       final preview = Padding(
             padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
@@ -1662,7 +1571,6 @@ class _SubtitleStyle extends StatelessWidget {
             options: [for (final v in captionBoxLevels) (v, v == 0 ? 'None' : '$v%')],
             onChanged: AppSettings.subtitleBackground.set,
           ),
-          // the outline only shows without a box, as in Settings
           if (back == 0)
             MenuStepper(
               title: 'Outline',
@@ -1737,9 +1645,6 @@ class _Swatch extends StatelessWidget {
   );
 }
 
-// ───────────────────────── More ─────────────────────────
-
-/// The More tab: captioned groups of rows (picture, sleep, display, other players).
 class MorePane extends StatelessWidget {
   const MorePane({super.key, required this.sections});
   final List<(String, List<Widget>)> sections;
@@ -1754,12 +1659,10 @@ class MorePane extends StatelessWidget {
           for (final r in rows) Rise(index: i++, child: r),
         ],
     ];
-    // (on a TV it is the last of Settings' columns)
     return TvMenuScope.isIn(context) ? TvRail(title: 'More', width: 400, children: children) : MenuScroll(children: children);
   }
 }
 
-/// A setting that is on or off.
 class MenuToggle extends StatelessWidget {
   const MenuToggle({super.key, required this.title, this.detail, required this.value, required this.onChanged});
   final String title;
@@ -1772,7 +1675,6 @@ class MenuToggle extends StatelessWidget {
       MenuRow(title: title, detail: detail, value: value ? 'On' : 'Off', selected: value, start: false, onTap: () => onChanged(!value));
 }
 
-/// Title on the left, − value + on the right. Tapping the value resets it.
 class MenuStepper extends StatelessWidget {
   const MenuStepper({super.key, required this.title, this.detail, required this.label, required this.onMinus, required this.onPlus, this.onReset, this.changed = false});
   final String title;
@@ -1816,7 +1718,6 @@ class MenuStepper extends StatelessWidget {
   }
 }
 
-/// A titled row of choices.
 class MenuChoice<T> extends StatelessWidget {
   const MenuChoice({super.key, required this.title, this.detail, required this.value, required this.options, required this.onChanged});
   final String title;

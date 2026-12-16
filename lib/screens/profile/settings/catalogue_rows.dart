@@ -5,24 +5,14 @@ import '../../../data/settings_catalogue.dart';
 import '../../../widgets/common.dart';
 import 'settings_kit.dart';
 
-/// The settings catalogue (data/settings_catalogue.dart) drawn for Settings: one entry as a
-/// [SettingsRow], its words and its control from the catalogue. The tab files say which entries
-/// go where, and how wide a row's control is laid out ([inline], [scroll], [valueWidth]); what an
-/// entry says and does is the catalogue's.
-///
-/// Groups and custom entries have no row of their own here: a tab draws those its own way, with
-/// the entry's words.
 class CatalogueRow extends StatelessWidget {
   const CatalogueRow(this.entry, {super.key, this.inline = false, this.scroll = false, this.valueWidth = 70});
   final CatalogueEntry entry;
 
-  /// A choice's segments beside the title instead of under it (two short options).
   final bool inline;
 
-  /// A choice's segments slide sideways when they don't fit (a phone's width).
   final bool scroll;
 
-  /// How wide a range's value is between − and +.
   final double valueWidth;
 
   @override
@@ -107,7 +97,6 @@ class CatalogueRow extends StatelessWidget {
   }
 }
 
-/// − value + for a range entry.
 class CatalogueStepper extends StatelessWidget {
   const CatalogueStepper({super.key, required this.entry, this.valueWidth = 70});
   final RangeEntry entry;
@@ -131,7 +120,6 @@ class CatalogueStepper extends StatelessWidget {
   }
 }
 
-/// A row of colour dots for a colour choice.
 class CatalogueSwatches extends StatelessWidget {
   const CatalogueSwatches({super.key, required this.value, required this.colors, required this.onPick});
   final int value;

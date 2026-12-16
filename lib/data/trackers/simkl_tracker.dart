@@ -15,25 +15,16 @@ import 'token_store.dart';
 import 'tracker.dart';
 import 'tracker_keys.dart';
 
-/// Simkl turned a request down; [error] is its own code for why ("max_items", "id_err"…).
 class SimklRefusedException extends TrackerSkipException {
   const SimklRefusedException(super.message, this.error);
   final String error;
 }
 
-/// Simkl (simkl.com): what you watch, scrobbled live, and My List as its "plan to watch".
-///
-/// AUTH V2: the device flow (no secret, no redirect), 7-day access tokens and 180-day refresh
-/// tokens that stay the same. Every request carries client_id, app-name and app-version in the
-/// URL, as Simkl requires. Each user has a daily allowance (500 on a free account) shared by all
-/// their Simkl apps, and an app that keeps going over it is cut off for everyone, so VyseTV only
-/// calls Simkl when you do something, plus one "anything new?" check at app start (at most
-/// every six hours) once you've imported: never on a timer.
+/// The daily allowance (500 free) is shared by all the user's Simkl apps and an app that keeps exceeding it is cut off for everyone: call Simkl only on user action, never on a timer.
 class SimklTracker {
   static const _api = 'https://api.simkl.com';
   static String get _ua => 'Bijou/${TrackerKeys.appVersion} (${Platform.operatingSystem})';
 
-  /// What's left of the user's daily allowance, from the last response (null: not known yet).
   static int? remaining;
 
   static Uri _u(String path, [Map<String, String> query = const {}]) => Uri.parse('$_api$path').replace(
@@ -44,8 +35,6 @@ class SimklTracker {
       'app-version': TrackerKeys.appVersion,
     },
   );
-
-  // ── signing in ──
 
   static Future<DeviceCode> deviceCode() async {
     final r = await _form('/oauth2/device', {'client_id': TrackerKeys.simklClientId, 'scope': 'media:read media:write'});
@@ -62,8 +51,7 @@ class SimklTracker {
     );
   }
 
-  /// Waits for the code to be approved. Simkl never says "denied" (it just stays pending), so
-  /// this stops at the code's expiry, or when [cancelled] says so.
+  /// Simkl never says "denied" (it stays pending), so this stops at the code's expiry.
   static Future<TrackerToken> waitForApproval(DeviceCode c, {required bool Function() cancelled}) async {
     var interval = c.interval;
     while (true) {
@@ -78,7 +66,7 @@ class SimklTracker {
           'device_code': c.deviceCode,
         });
       } catch (_) {
-        continue; // a blip: ask again next time round
+        continue;
       }
       final j = _json(r);
       final error = j is Map ? '${j['error'] ?? ''}' : '';
@@ -124,38 +112,29 @@ class SimklTracker {
     return user is Map ? '${user['name'] ?? ''}' : '';
   }
 
-  /// Ends this device's sign-in on Simkl too (always answers 200).
   static Future<void> revoke(TrackerToken t) async {
     try {
       await _form('/oauth2/revoke', {'client_id': t.clientId, 'token': t.refresh ?? t.access});
     } catch (_) {}
   }
 
-  // ── what VyseTV sends ──
-
-  /// start / pause / stop. A 409 (already recorded within the hour) counts as done.
   static Future<void> scrobble(String action, MediaRef ref, double progress) async {
     final body = {..._scrobbleBody(ref), 'progress': double.parse(progress.clamp(0, 100).toStringAsFixed(2))};
-    // the watched point (only in the URL, and the same on every call, as Simkl asks): TrackerHub
-    // sends a stop at or past it only for a watch that counts, and holds everything else below
+    // min_progress must be in the URL and the same on every call, as Simkl asks.
     await _send('POST', '/scrobble/$action', body: body, query: const {'min_progress': '80'});
   }
 
-  /// Marks an episode or film watched at [at] (when the live stop didn't get through).
   static Future<void> addHistory(List<MediaRef> refs, DateTime at) async {
     final when = '${at.toUtc().toIso8601String().split('.').first}Z';
     final r = await _send('POST', '/sync/history', body: _historyBody(refs, when));
     if (_notFound(_json(r))) throw const TrackerSkipException('Not on Simkl', unmatched: true);
   }
 
-  /// Marked unwatched in VyseTV: those episodes leave your Simkl history (a film leaves your
-  /// Simkl list altogether, which is how Simkl unwatches a film).
+  /// A film leaves the Simkl list altogether, which is how Simkl unwatches a film.
   static Future<void> removeHistory(List<MediaRef> refs) async {
     await _send('POST', '/sync/history/remove', body: _historyBody(refs, null));
   }
 
-  /// Episodes of one title (or a film) for /sync/history (with [when], their watched_at) and
-  /// its removal, in one request.
   static Map<String, dynamic> _historyBody(List<MediaRef> refs, String? when) {
     final at = {'watched_at': ?when};
     final ref = refs.first;
@@ -188,19 +167,17 @@ class SimklTracker {
     };
   }
 
-  /// My List add: "plan to watch", but only when the title isn't in the Simkl library at all
-  /// (adding would otherwise move a Watching or Completed title back to plan to watch).
+  /// Only when not in the Simkl library at all: adding would move a Watching or Completed title back to plan to watch.
   static Future<void> listAdd(MediaRef ref) async {
     final status = await _libraryStatus(ref);
-    if (status == null || status.isNotEmpty) return; // unknown to Simkl, or already in the library
+    if (status == null || status.isNotEmpty) return;
     final r = await _send('POST', '/sync/add-to-list', body: {
       _plural(ref.kind): [{..._item(ref), 'to': 'plantowatch'}],
     });
     if (_notFound(_json(r))) throw const TrackerSkipException('Not on Simkl', unmatched: true);
   }
 
-  /// My List removal: taken off Simkl only while it's still just "plan to watch" there (the
-  /// removal also clears its history and rating, so never for anything watched).
+  /// Only while still "plan to watch": the removal also clears its history and rating.
   static Future<void> listRemove(MediaRef ref) async {
     if (await _libraryStatus(ref) != 'plantowatch') return;
     await _send('POST', '/sync/history/remove', body: {
@@ -208,18 +185,14 @@ class SimklTracker {
     });
   }
 
-  /// Removed from History in VyseTV (only with that switch on): its watch history on Simkl goes
-  /// too.
   static Future<void> historyRemove(MediaRef ref) async {
     final status = await _libraryStatus(ref);
-    if (status == null || status.isEmpty) return; // nothing there
+    if (status == null || status.isEmpty) return;
     await _send('POST', '/sync/history/remove', body: {
       _plural(ref.kind): [_item(ref)],
     });
   }
 
-  /// The title's status in the user's Simkl library: '' when not in it, null when Simkl doesn't
-  /// know the title.
   static Future<String?> _libraryStatus(MediaRef ref) async {
     // the user's other Simkl apps share the daily allowance: keep the last of it for scrobbles
     final left = remaining;
@@ -233,8 +206,6 @@ class SimklTracker {
     final list = first['list'];
     return list is String ? list : '';
   }
-
-  // ── bodies ──
 
   static Map<String, dynamic> _ids(MediaRef ref) => {
     'ids': {
@@ -254,8 +225,7 @@ class SimklTracker {
     MediaKind.anime => 'anime',
   };
 
-  /// One of movie / show + episode / anime + episode (anime: AniList and MAL ids with the
-  /// episode counted straight through, no season — what Simkl recommends for anime apps).
+  /// Anime: AniList and MAL ids with the episode counted straight through, as Simkl recommends for anime apps.
   static Map<String, dynamic> _scrobbleBody(MediaRef ref) => switch (ref.kind) {
     MediaKind.movie => {'movie': _item(ref)},
     MediaKind.show => {
@@ -277,18 +247,8 @@ class SimklTracker {
     return !anyAdded && nf.values.any((v) => v is List && v.isNotEmpty);
   }
 
-  // ── reading your lists ──
-
-  /// The lists whose titles an import puts in My List: still to watch, being watched, or on
-  /// hold (the shows you track there). Completed and dropped ones come in as History only.
   static const listed = {'plantowatch', 'watching', 'hold'};
 
-  /// Your whole library, on every list, with every episode watched and when, and your resume
-  /// points: five calls (more only for a library too big for one answer).
-  /// [RemoteLibrary.watchlist] is what's on plan to watch, watching or on hold, dated when it
-  /// was listed; [RemoteLibrary.history] is everything with anything watched, each with
-  /// [RemoteTitle.watched]. [RemoteLibrary.cursor] is Simkl's activity time from before the
-  /// read, for asking later what changed since.
   static Future<RemoteLibrary> library() async {
     final cursor = await _activity();
     final watchlist = <RemoteTitle>[], history = <RemoteTitle>[], resume = <RemoteTitle>[];
@@ -326,10 +286,7 @@ class SimklTracker {
     return RemoteLibrary(watchlist: watchlist, history: history, resume: resume, cursor: cursor);
   }
 
-  /// What moved onto plan to watch since [since]: one call when nothing changed, two when
-  /// something did. Also says which titles left it (moved to another list), and the new cursor.
-  /// (Only plan to watch: a show started here goes on Simkl's watching list by the scrobble,
-  /// and following that would put everything watched here into My List.)
+  /// Only plan to watch: following watching would put everything watched here into My List.
   static Future<({String? cursor, List<RemoteTitle> planned, List<RemoteTitle> moved})> changes(String since) async {
     final now = await _activity();
     if (now == null || now == since) return (cursor: now ?? since, planned: <RemoteTitle>[], moved: <RemoteTitle>[]);
@@ -344,10 +301,6 @@ class SimklTracker {
     return (cursor: now, planned: planned, moved: moved);
   }
 
-  /// Films and episodes watched on Simkl, one per film or episode, for every title changed
-  /// since [cursor] (Simkl's activity time from the last look; null: the last 30 days), with
-  /// the new cursor. One call when nothing changed, two when something did. A title completed
-  /// in one go there (no episode of it recorded on its own) comes with all its episodes.
   static Future<({String? cursor, List<RemoteTitle> watched})> watchedSince(String? cursor) async {
     final now = await _activity();
     final watched = <RemoteTitle>[];
@@ -363,7 +316,6 @@ class SimklTracker {
     return (cursor: now, watched: watched);
   }
 
-  /// [t] as one title per film or episode watched, each dated when it was.
   static List<RemoteTitle> perItem(RemoteTitle t) {
     final out = <RemoteTitle>[];
     for (final MapEntry(key: k, value: at) in t.watched.entries) {
@@ -387,10 +339,7 @@ class SimklTracker {
     return out;
   }
 
-  /// A /sync/all-items read with every episode watched and when, on every list. A library too
-  /// big for that in one answer (Simkl's 400 max_items) is read again with only the episodes
-  /// recorded one by one, and failing that, without the episodes of completed and dropped titles
-  /// (each of those then comes with its last episode watched).
+  /// Too big for one answer (400 max_items): read again with fewer episodes.
   static Future<Object?> _allItems(String path, Map<String, String> query) async {
     const tries = <String?>['yes', 'original', null];
     for (var n = 0; ; n++) {
@@ -405,8 +354,7 @@ class SimklTracker {
     }
   }
 
-  /// A big answer's JSON, read as UTF-8 (Simkl doesn't always name its charset) and, when it's
-  /// big, away from the interface.
+  /// Read as UTF-8: Simkl doesn't always name its charset.
   static Future<Object?> _read(http.Response r) async {
     try {
       return await decodeJsonBytes(r.bodyBytes);
@@ -422,12 +370,7 @@ class SimklTracker {
 
   static Iterable<Map> _items(Object? j, String type) => j is Map && j[type] is List ? (j[type] as List).whereType<Map>() : const [];
 
-  /// One row of /sync/all-items as VyseTV takes it: its ids (Simkl sends them as strings, and
-  /// often without TMDB's), the list it's on, and everything of it watched and when
-  /// ([RemoteTitle.watched]): a completed film; each episode recorded (anime counted straight
-  /// through, as season 0); or, for a title with only a count, its episodes 1 to that count
-  /// (anime) or the last one watched (shows). Dated when last watched, or ([listed]) when it was
-  /// put on its list. Null without a title or a date.
+  /// Simkl sends ids as strings, often without TMDB's.
   @visibleForTesting
   static RemoteTitle? entry(String type, Map i, {bool listed = false}) {
     final m = i['movie'] ?? i['show'] ?? i['anime'];
@@ -476,7 +419,6 @@ class SimklTracker {
         }
       }
     }
-    // the episode last watched: the newest, and of ones watched at the same time the furthest
     (int, int)? last;
     DateTime? lastTime;
     for (final MapEntry(key: k, value: at) in watched.entries) {
@@ -511,8 +453,6 @@ class SimklTracker {
     );
   }
 
-  // ── requests ──
-
   static Object? _json(http.Response r) {
     try {
       return json.decode(r.body);
@@ -537,7 +477,6 @@ class SimklTracker {
     );
   }
 
-  /// The OAuth endpoints (form-encoded).
   static Future<http.Response> _form(String path, Map<String, String> form) async {
     _notBlocked();
     return simklGate.run(
@@ -547,7 +486,6 @@ class SimklTracker {
     );
   }
 
-  /// Why Simkl last asked VyseTV to wait.
   static String _waitWhy = 'Simkl asked Bijou to wait';
 
   static void _block(Duration d, String why) {
@@ -555,17 +493,14 @@ class SimklTracker {
     _waitWhy = why;
   }
 
-  /// While Simkl has asked VyseTV to wait (the daily allowance used up, the app held back),
-  /// calls fail at once, to be retried when it said, instead of queuing behind the wait: that
-  /// held up every other service's updates as well.
+  /// While Simkl asks to wait, calls fail at once instead of queuing behind the wait, which held up every other service too.
   static void _notBlocked() {
     if (simklGate.blocked) throw TrackerRetryException(_waitWhy, after: simklGate.blockedFor);
   }
 
   static Future<TrackerToken>? _refreshing;
 
-  /// A new access token (single flight: a refresh cuts off the previous token, so two at once
-  /// would sign each other out).
+  /// Single flight: a refresh cuts off the previous token, so two at once would sign each other out.
   static Future<TrackerToken> _refresh(TrackerToken old) => _refreshing ??= () async {
     try {
       final rt = old.refresh;
@@ -593,7 +528,6 @@ class SimklTracker {
     }
   }();
 
-  /// No new attempt to renew until then, while the access token still works.
   static DateTime _refreshAgainAt = DateTime.fromMillisecondsSinceEpoch(0);
 
   static Future<TrackerToken> _current() async {
@@ -611,7 +545,6 @@ class SimklTracker {
     }
   }
 
-  /// One signed API call, errors sorted into retry / sign in again / give up.
   static Future<http.Response> _send(String method, String path, {Object? body, Map<String, String> query = const {}, TrackerToken? token, bool refreshed = false}) async {
     _notBlocked();
     final t = token ?? await _current();

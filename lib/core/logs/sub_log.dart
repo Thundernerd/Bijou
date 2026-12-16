@@ -1,8 +1,5 @@
 import 'dart:io';
 
-/// Subtitle trouble log, for chasing subtitles that don't show, vanish on a seek or drift:
-/// `%TEMP%/vyse_subs/subtitle-log.txt`. Each player session appends; it's cut back when it
-/// grows past 3 MB. Off unless built with --dart-define=VYSE_SUBLOG=true.
 class SubLog {
   static const enabled = bool.fromEnvironment('VYSE_SUBLOG');
 
@@ -32,7 +29,6 @@ class SubLog {
     } catch (_) {}
   }
 
-  /// [s] on one line, cut to [max] characters.
   static String clip(String? s, [int max = 70]) {
     if (s == null) return '';
     final one = s.replaceAll(RegExp(r'\s+'), ' ').trim();

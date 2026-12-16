@@ -10,9 +10,6 @@ import '../../../widgets/common.dart';
 import '../../../data/settings_catalogue.dart';
 import 'settings_kit.dart';
 
-/// Settings → Playback → Network: Encrypted DNS (EncryptedDns, data/net.dart), for this device,
-/// in the settings catalogue's words (SettingsCatalogue.dns), drawn its own way.
-/// A preset applies at once; Custom asks for its server's address first, unless one was saved.
 class NetworkSection extends StatelessWidget {
   const NetworkSection({super.key});
 
@@ -75,9 +72,6 @@ class NetworkSection extends StatelessWidget {
   );
 }
 
-/// The box a DNS-over-HTTPS server's address is typed into. "Check and save" asks it for a name
-/// first: an address that doesn't answer stays in the box with the reason under it, and nothing
-/// is saved.
 class _DnsAddressDialog extends StatefulWidget {
   const _DnsAddressDialog();
 

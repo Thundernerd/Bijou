@@ -12,47 +12,32 @@ import '../subtitles/subtitle_style.dart';
 import 'phone_code.dart';
 import 'phone_settings.dart';
 
-/// Where a phone session stands, for the TV's screen.
 enum PhoneLink {
-  /// Making a code and telling the server about it.
   opening,
 
-  /// The code is up; no phone has come yet.
   waiting,
 
-  /// A phone is on the page.
   connected,
 
-  /// The server stopped answering for a while (the session goes on when it answers again).
   lost,
 
-  /// The session is over: closed, or unused for too long.
   ended,
 
-  /// The server couldn't be reached to start one.
   unavailable,
 }
 
-/// The TV's side of Edit on your phone. It opens a session on the account server under a fresh
-/// [PhoneCode], then asks about once a second: with the changes the phone has sent since, and
-/// with its settings again whenever something changed. Both ways the server only carries sealed
-/// boxes; this is plain HTTPS asking, so any network the TV can reach the internet from works.
-///
-/// The server side is `pb_hooks/phone_edit.pb.js` in the account server's repository.
+/// Server side: `pb_hooks/phone_edit.pb.js` in the account server's repository.
 class PhoneSession {
   PhoneSession({String? server, http.Client? client, Random? random})
     : server = server ?? AccountServer.address.value,
       _client = client ?? netClient,
       _random = random ?? Random.secure();
 
-  /// Tests make their sessions here (with a server of their own).
   @visibleForTesting
   static PhoneSession Function()? testFactory;
 
-  /// A session the way the app makes one.
   static PhoneSession create() => testFactory?.call() ?? PhoneSession();
 
-  /// Whether this build has a server to go through.
   static bool get available => testFactory != null || AccountServer.address.value.isNotEmpty;
 
   final String server;
@@ -61,7 +46,6 @@ class PhoneSession {
 
   final link = ValueNotifier<PhoneLink>(PhoneLink.opening);
 
-  /// The last thing the phone changed, in words ("Text size: 32"), for the TV's screen.
   final lastChange = ValueNotifier<String?>(null);
 
   late PhoneCode code;
@@ -77,14 +61,11 @@ class PhoneSession {
   Listenable? _watching;
   final _notes = <String, (PhoneNote, DateTime)>{};
 
-  /// What the phone opens: the page, with the code after the #, which never reaches a server.
+  /// The code goes after the #, which never reaches a server.
   String get pageUrl => '$server/phone/#${code.code}';
 
-  /// The page without the code, for typing in by hand: `example.org/phone`.
   String get pageShort => '${Uri.parse(server).host}/phone';
 
-  /// Makes a code and opens a session for it. When the server can't be reached, [link] says so
-  /// and [start] can be called again.
   Future<void> start() async {
     _timer?.cancel();
     _closed = false;
@@ -109,7 +90,6 @@ class PhoneSession {
     _schedule(const Duration(seconds: 1));
   }
 
-  /// Ends the session (the server forgets it at once) and stops asking.
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
@@ -170,7 +150,7 @@ class PhoneSession {
         try {
           change = code.open('change', '${c['box']}');
         } catch (_) {
-          continue; // not sealed with this code's key: not from the phone
+          continue;
         }
         if (change is Map<String, Object?>) await _take(change);
         if (_closed) return;
@@ -198,7 +178,6 @@ class PhoneSession {
     note == null ? _notes.remove(id) : _notes[id] = (note, DateTime.now());
   }
 
-  /// The settings as they are now, sealed for the phone. Also (re)starts listening to them.
   String _sealState() {
     _sections = phoneSections(fonts: _fonts);
     _watch([for (final s in _sections) for (final i in s.items) ...i.watched]);
@@ -229,8 +208,6 @@ class PhoneSession {
   void _changed() {
     if (_closed || _dirty) return;
     _dirty = true;
-    // a change made on the TV goes out soon, not a whole second later (an ask under way sends it
-    // when it is back)
     if (!_ticking && (link.value == PhoneLink.connected || link.value == PhoneLink.waiting)) _schedule(const Duration(milliseconds: 300));
   }
 

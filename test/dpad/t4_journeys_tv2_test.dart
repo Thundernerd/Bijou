@@ -25,7 +25,6 @@ void main() {
     await t.runAsync(() => fx.apply(upscaler: pz.Upscaler.byId('nvscaler'), ambient: false));
     expect(shaders(), hasLength(1), reason: '${Bed.videoCalls}');
     expect(shaders().single, allOf(contains('glsl-shaders, set'), contains('NVScaler.glsl')));
-    // an audio track is changed; mpv says the picture's size again; the page applies again
     await t.runAsync(() => fx.apply(upscaler: pz.Upscaler.byId('nvscaler'), ambient: false, videoAspect: 16 / 9));
     await t.runAsync(() => fx.apply(upscaler: pz.Upscaler.byId('nvscaler'), ambient: false, videoAspect: 16 / 9));
     expect(shaders(), hasLength(1),

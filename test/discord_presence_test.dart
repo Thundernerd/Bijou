@@ -1,8 +1,3 @@
-// Discord status (lib/data/discord): the frames, the handshake and SET_ACTIVITY against a stand-in
-// Discord, what each state says, and the sender's manners (only real changes, at most one update
-// every few seconds, reconnecting quietly, the switches).
-// Nothing here talks to the real Discord.
-
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -15,15 +10,11 @@ import 'package:vyse_tv/data/discord/discord_ipc.dart';
 import 'package:vyse_tv/data/discord/discord_presence.dart';
 import 'package:vyse_tv/data/discord/discord_status.dart';
 
-// ───────── a stand-in Discord ─────────
-
 class FakeDiscord {
   bool running = true;
 
-  /// Answers nothing at all (a hung Discord).
   bool silent = false;
 
-  /// Refuses an activity that has the newer fields (an older Discord build).
   bool refuseNewer = false;
   String acceptId = VyseDiscord.clientId;
   int opened = 0;
@@ -40,7 +31,6 @@ class FakeDiscord {
     return pipe = FakePipe(this);
   }
 
-  /// Discord quits: the pipe ends.
   void quit() {
     running = false;
     pipe?.end();
@@ -114,7 +104,6 @@ class FakePipe implements DiscordPipe {
       }
       d.activities.add(a);
       d.pids.add(args['pid']);
-      // (another client's answer first: not ours, skipped)
       _reply(DiscordOp.frame, {'cmd': 'SET_ACTIVITY', 'nonce': 'not-yours', 'data': null});
       _reply(DiscordOp.frame, {'cmd': 'SET_ACTIVITY', 'nonce': body['nonce'], 'data': a});
     }
@@ -138,8 +127,6 @@ class FakePipe implements DiscordPipe {
     _more = null;
   }
 }
-
-// ───────── the states ─────────
 
 final t0 = DateTime.utc(2026, 11, 30, 20);
 
@@ -178,7 +165,6 @@ PresenceSnapshot snap({
 }) =>
     PresenceSnapshot(started: t0.subtract(const Duration(minutes: 30)), section: section, inSettings: settings, video: video);
 
-/// Every text Discord is sent, for the 2-to-128 rule.
 Iterable<String> texts(Map<String, dynamic> a) sync* {
   for (final k in ['details', 'state']) {
     if (a[k] is String) yield a[k] as String;
@@ -213,10 +199,9 @@ void main() {
       expect(unix, contains('/run/user/1000/app/com.discordapp.Discord/discord-ipc-0'));
       expect(unix, contains('/run/user/1000/snap.discord/discord-ipc-0'));
       expect(unix, contains('/run/user/1000/.flatpak/dev.vencord.Vesktop/xdg-run/discord-ipc-0'));
-      expect(unix, contains('/var/folders/ab/T/discord-ipc-0')); // (macOS: no doubled slash)
+      expect(unix, contains('/var/folders/ab/T/discord-ipc-0'));
       expect(unix, contains('/tmp/discord-ipc-9'));
       expect(unix.toSet().length, unix.length);
-      // every n = 0 path comes before any n = 1 path
       expect(unix.lastIndexWhere((p) => p.endsWith('-0')), lessThan(unix.indexWhere((p) => p.endsWith('-1'))));
     });
 
@@ -302,7 +287,6 @@ void main() {
             final reply = op == DiscordOp.handshake
                 ? encodeDiscordFrame(DiscordOp.frame, {'cmd': 'DISPATCH', 'evt': 'READY', 'data': {'v': 1}})
                 : encodeDiscordFrame(DiscordOp.frame, {'cmd': 'SET_ACTIVITY', 'nonce': body['nonce']});
-            // (one byte at a time for the first half, the rest in one go)
             final half = reply.length ~/ 2;
             for (var i = 0; i < half; i++) {
               client.add([reply[i]]);
@@ -344,7 +328,7 @@ void main() {
     test('a film: Watching, title (year), the poster linking to its page, a progress bar', () {
       final a = act(snap(video: film()));
       expect(a['type'], 3);
-      expect(a['status_display_type'], 2); // member list: "Watching Interstellar (2014)"
+      expect(a['status_display_type'], 2);
       expect(a['details'], 'Interstellar (2014)');
       expect(a['details_url'], 'https://www.themoviedb.org/movie/157336');
       expect(a['state'], 'Movie');
@@ -392,7 +376,7 @@ void main() {
       expect(jsonEncode(a), isNot(contains('Something')));
       expect(jsonEncode(a), isNot(contains('anilist')));
       expect(a['details'], 'Watching anime');
-      expect(a['status_display_type'], 0); // "Watching VyseTV"
+      expect(a['status_display_type'], 0);
     });
 
     test('Show titles off: what kind of thing, never which, and no pictures but the icon', () {
@@ -429,14 +413,14 @@ void main() {
 
     test('Discord\'s text limits: 2 to 128 characters everywhere, cut cleanly', () {
       final long = NowWatching(title: 'A' * 300, show: true, season: 1, episode: 1, episodeName: 'B' * 300, at: t0);
-      final one = NowWatching(title: 'M', year: '', at: t0); // (a 1931 film really is called M)
+      final one = NowWatching(title: 'M', year: '', at: t0);
       for (final a in [act(snap(video: long)), act(snap(video: one)), act(snap(video: film())), act(snap())]) {
         for (final t in texts(a)) {
           expect(t.length, inInclusiveRange(2, 128), reason: t);
         }
       }
       expect(act(snap(video: long))['details'], endsWith('…'));
-      expect(fitDiscordText('${'a' * 126}😀😀'), '${'a' * 126}…'); // never half an emoji
+      expect(fitDiscordText('${'a' * 126}😀😀'), '${'a' * 126}…');
       expect(fitDiscordText('  '), isNull);
     });
 
@@ -460,7 +444,7 @@ void main() {
       expect((basic['assets'] as Map).containsKey('large_url'), isFalse);
       expect((basic['assets'] as Map)['large_image'], (full['assets'] as Map)['large_image']);
       expect(basic['details'], full['details']);
-      expect(full.containsKey('details_url'), isTrue); // (untouched)
+      expect(full.containsKey('details_url'), isTrue);
     });
 
     test('the same activity a few seconds on is no change; a seek or a pause is', () {
@@ -501,7 +485,6 @@ void main() {
     }
 
     Future<void> wait(WidgetTester t, Duration d) async {
-      // the clock and the timers move together
       const step = Duration(milliseconds: 100);
       for (var left = d; left > Duration.zero; left -= step) {
         now = now.add(step);
@@ -514,7 +497,6 @@ void main() {
       p = make()..start();
       await wait(t, const Duration(seconds: 1));
       expect(d.activities.single!['details'], 'Browsing Home');
-      // the ten-second look finds nothing new: nothing sent
       await wait(t, const Duration(seconds: 25));
       expect(d.activities, hasLength(1));
       state.value = snap(section: 'tv');
@@ -543,7 +525,6 @@ void main() {
       for (var i = 1; i < sentAt.length; i++) {
         expect(sentAt[i].difference(sentAt[i - 1]), greaterThanOrEqualTo(const Duration(seconds: 4)));
       }
-      // after the burst the last state is what shows
       await wait(t, const Duration(seconds: 6));
       expect(d.activities.last!['details'], discordActivity(state.value, titles: true, now: now)['details']);
       await p.stop();
@@ -556,7 +537,6 @@ void main() {
       await wait(t, const Duration(seconds: 1));
       expect(d.activities.last!['details'], 'Interstellar (2014)');
       final n = d.activities.length;
-      // ten seconds later the player says where it is: same bar
       state.value = snap(video: NowWatching(title: 'Interstellar', year: '2014', image: film().image, link: film().link, position: const Duration(minutes: 72, seconds: 15), duration: const Duration(hours: 2, minutes: 49), at: t0.add(const Duration(seconds: 11))));
       await wait(t, const Duration(seconds: 5));
       expect(d.activities, hasLength(n));
@@ -610,7 +590,6 @@ void main() {
       expect(d.activities.last, isNull);
       expect(d.pipe!.closed, isTrue);
       expect(p.linked.value, isFalse);
-      // nothing is opened while off
       await wait(t, const Duration(seconds: 40));
       expect(d.opened, 1);
       on.value = true;
@@ -618,7 +597,7 @@ void main() {
       expect(d.opened, 2);
       expect(d.activities.last!['details'], 'Browsing Home');
       await p.stop();
-      expect(d.activities.last, isNull); // (stop clears it too)
+      expect(d.activities.last, isNull);
     });
 
     testWidgets('Show titles off: the next update has no names', (t) async {
@@ -642,7 +621,6 @@ void main() {
       await wait(t, const Duration(seconds: 1));
       expect(d.activities.single!['details'], 'Interstellar (2014)');
       expect(d.activities.single!.containsKey('status_display_type'), isFalse);
-      // and keeps getting it, without being refused first
       state.value = snap(video: episode());
       await wait(t, const Duration(seconds: 5));
       expect(d.activities, hasLength(2));
@@ -668,7 +646,6 @@ void main() {
     });
 
     test('only on a computer', () {
-      // (tests run as Android unless told otherwise)
       expect(DiscordStatus.here, defaultTargetPlatform == TargetPlatform.windows || defaultTargetPlatform == TargetPlatform.macOS || defaultTargetPlatform == TargetPlatform.linux);
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       expect(DiscordStatus.here, isFalse);

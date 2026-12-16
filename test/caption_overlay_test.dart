@@ -1,7 +1,3 @@
-// The subtitle lines the app draws itself where the engine draws none (an LG TV's player):
-// lib/screens/player/caption_overlay.dart. Where they sit, that they follow Settings, and that
-// they never take a press.
-
 // The controllers the tests hold come from show(), which closes each one when its test ends.
 // ignore_for_file: close_sinks
 
@@ -105,7 +101,6 @@ void main() {
     // (sized as mpv sizes it: 1.3 times the setting on a 1080-line screen)
     expect(fill().fontSize, closeTo(AppSettings.subtitleSize.value * 1.3, .01));
     expect(fill().color, Color(AppSettings.subtitleColor.value));
-    // out of the box, a box: the line once, on a backing three quarters solid
     expect(find.text('A line'), findsOneWidget, reason: 'with a box there is no outline');
 
     AppSettings.subtitleSize.set(40);
@@ -133,7 +128,7 @@ void main() {
   });
 
   testWidgets('the lean interface draws no blur', (t) async {
-    AppSettings.subtitleBackground.set(0); // (the blur softens the outline, and a box has none)
+    AppSettings.subtitleBackground.set(0);
     AppSettings.subtitleBlur.set(20);
     final lines = await show(t);
     lines.add('A line');
@@ -141,7 +136,7 @@ void main() {
     Paint outline() => t.widget<Text>(find.text('A line').first).style!.foreground!;
     expect(outline().maskFilter, isNotNull);
     Lean.debugOn = true;
-    AppSettings.subtitleBlur.set(25); // (anything that has it built again)
+    AppSettings.subtitleBlur.set(25);
     await t.pump();
     expect(outline().maskFilter, isNull);
   });

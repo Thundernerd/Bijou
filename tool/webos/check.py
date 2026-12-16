@@ -140,10 +140,8 @@ def main() -> None:
     dill = dills[-1]
     print(f"   {dill.relative_to(stage)}: {dill.stat().st_size >> 20} MB")
 
-    # ARM. A stock Flutter's ARM snapshot compiler (the android-arm one) reads the same Dart and
-    # so proves the program compiles ahead of time for a 32-bit ARM with the TV's calling
-    # convention. Its output is NOT what goes on a TV: it is stamped "arm android", and LG's
-    # engine only loads "arm linux", which only LG's own Linux-hosted gen_snapshot writes.
+    # Only proves AOT compilation for 32-bit ARM: the output is stamped arm android, and LG's engine
+    # loads only arm linux.
     if args.arm is not None:
         print("6. ahead-of-time for 32-bit ARM (a check, not the TV's binary)")
         aot = stage / "build" / "webos_check" / "aot"

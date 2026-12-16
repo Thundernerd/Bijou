@@ -1,6 +1,3 @@
-// The three kinds of addon asked through one interface (lib/data/sources/addon_source.dart):
-// a Stremio addon over a faked network, a plugin repository over faked plugins (no JS engine, no
-// debug hooks), and TMDB built in. And the saved list of them read as an older version wrote it.
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -31,7 +28,6 @@ final _manifest = <String, dynamic>{
   'behaviorHints': {'configurable': true},
 };
 
-/// A network that answers [routes] by path (and records every request).
 class _Net {
   _Net(this.routes);
   final Map<String, Object? Function()> routes;
@@ -45,8 +41,6 @@ class _Net {
   });
 }
 
-/// Plugins answered from memory: one repository, [plugins] on it, [hits] found, [answers] by
-/// entry point.
 class _Plugins implements PluginHost {
   _Plugins(this.plugins, {this.hits = const [], this.answers = const {}});
   final List<PluginEntry> plugins;
@@ -259,7 +253,6 @@ void main() {
       expect(meta['id'], id);
       expect(meta['background'], 'https://a.test/p.jpg');
       expect(((meta['videos'] as List).single as Map)['id'], PluginCatalogs.wrap(_repo, 'alpha', 's1:1:1'));
-      // (a plugin that gives no details, or a title not its own: none)
       expect((await source.meta('series', PluginCatalogs.wrap(_repo, 'beta', 'x')) as Map)['meta'], isNull);
       expect((await source.meta('series', 'tt1') as Map)['meta'], isNull);
     });
@@ -284,7 +277,6 @@ void main() {
       expect(can.pick, CatalogPicker.plugins);
       expect(can.log, isTrue);
       expect(source.homeRows, same(AppSettings.homePluginRows));
-      // (a show from TMDB: by TMDB's numbers, as the plugins were asked; an addon's title: IMDb's)
       const fromTmdb = AddonTarget(type: 'series', tmdb: 9, season: 1, episode: 25, imdbSeason: 2, imdbEpisode: 1);
       expect(source.linkNumbers(fromTmdb), (1, 25));
       const fromAddon = AddonTarget(type: 'series', raw: 'tt9', season: 1, episode: 25, imdbSeason: 2, imdbEpisode: 1);
@@ -317,7 +309,6 @@ void main() {
   });
 
   test('an addon list saved by an earlier version reads as before, each addon of its kind', () {
-    // (Settings' saved list, a backup, the phone and LAN sync all carry this JSON)
     const saved = '''[
       {"url": "https://lantern.test/manifest.json", "id": "test.lantern", "name": "Lantern", "version": "1.2.0",
        "description": "", "streams": true, "subtitles": false, "configurable": true, "st": ["movie"], "sp": ["tt"],
@@ -333,7 +324,6 @@ void main() {
     final raw = (json.decode(saved) as List).cast<Map<String, dynamic>>();
     final read = [for (final j in raw) Addon.fromJson(j)!];
     expect([for (final a in read) a.source.runtimeType], [StremioSource, PluginRepoSource, TmdbSource]);
-    // written again, it is what was saved
     for (final (i, a) in read.indexed) {
       expect(a.toJson(), raw[i], reason: a.name);
     }

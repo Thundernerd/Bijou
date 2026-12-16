@@ -4,7 +4,6 @@ import '../../core/theme.dart';
 import '../../data/sources/torrent_file_ask.dart';
 import '../common.dart';
 
-/// "1.4 GB", "730 MB".
 String bytesLabel(int bytes) {
   if (bytes <= 0) return '';
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];
@@ -16,8 +15,6 @@ String bytesLabel(int bytes) {
   return '${v >= 100 || u == 0 ? v.toStringAsFixed(0) : v.toStringAsFixed(1)} ${units[u]}';
 }
 
-/// Lists a torrent's files and answers the place of the one picked, or null when it's closed.
-/// Sits over the whole app (navbar included) and fits a phone as well as a desktop window.
 Future<int?> askTorrentFile(BuildContext context, List<TorrentFileChoice> files, {String? torrent, String? via}) {
   return showDialog<int>(
     context: context,
@@ -94,14 +91,12 @@ class _FileRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // the file's own name, with the folders it sits in underneath
     final parts = file.name.replaceAll('\\', '/').split('/').where((s) => s.isNotEmpty).toList();
     final name = parts.isEmpty ? file.name : parts.last;
     final folder = parts.length > 1 ? parts.sublist(0, parts.length - 1).join(' / ') : '';
     final size = bytesLabel(file.size);
     return Pressable(
       onTap: onTap,
-      // the first file is where a D-pad starts in the list
       autofocus: autofocus,
       builder: (context, hovered, _) => ColoredBox(
         color: hovered ? VyseColors.ink.withValues(alpha: .06) : Colors.transparent,

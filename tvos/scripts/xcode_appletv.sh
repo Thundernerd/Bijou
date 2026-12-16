@@ -1,18 +1,9 @@
 #!/usr/bin/env bash
 
-# Builds the Dart side of VyseTV for Apple TV and puts the engine beside it: the two build
-# phases of tvos/Runner.xcodeproj call this ("build" before the Swift is compiled,
-# "sync_version" at the end). Flutter's tool has no Apple TV target, so this does what
-# xcode_backend.sh does on iPhone, with the tvOS engine of tvos/engine.version: the app's assets
-# with `flutter build bundle`, the Dart compiled by that engine's own front end and gen_snapshot
-# with TVOS_BUILD on (lib/core/platform/apple_tv.dart), App.framework and Flutter.framework
-# copied into the app. From upstream; only VyseTV's build settings differ.
-#
-# based on scripts in /engine/src/flutter/testing/scenario_app
-# and xcode_backend.sh script for integration in xcode
+# Does what xcode_backend.sh does on iPhone, with the tvOS engine (Flutter's tool has no Apple TV
+# target); called by the Xcode build phases ("build", then "sync_version").
 
 
-# Exit on error
 set -e
 
 debug_sim=""
@@ -388,8 +379,6 @@ BuildAppDebug() {
 
   echo " └─Generate flutter_assets via flutter build bundle"
   mkdir -p "$OUTDIR/App.framework/flutter_assets"
-  # Resolve the flutter CLI: prefer FLUTTER_ROOT from Generated.xcconfig, else
-  # fall back to the `flutter` on PATH.
   FLUTTER_BIN=""
   if [ -n "$FLUTTER_ROOT" ] && [ -x "$FLUTTER_ROOT/bin/flutter" ]; then
     FLUTTER_BIN="$FLUTTER_ROOT/bin/flutter"
@@ -404,11 +393,8 @@ BuildAppDebug() {
 
   DART_AOT_RUNTIME=$(ResolveDartAotRuntime "$HOST_TOOLS") || return 1
 
-  # flutter build bundle produces: AssetManifest, FontManifest, NOTICES,
-  # shaders, fonts, assets, packages, plus a kernel_blob.bin and
-  # isolate_snapshot_data compiled against the stock flutter engine. We
-  # overwrite kernel_blob.bin and both snapshot blobs below with versions
-  # from our tvOS engine so the tvOS VM can load them.
+  # kernel_blob.bin and the snapshots are overwritten below with the tvOS engine's so its VM can
+  # load them.
   (
     # Flutter 3.47's tool rejects FLUTTER_BUILD_NAME/NUMBER in the environment;
     # they are consumed by this script's plist sync, not by `build bundle`.
@@ -476,18 +462,12 @@ BuildAppDebug() {
   echo " └─copy frameworks"
   CopyAppFrameworkInfoPlist "$OUTDIR/App.framework/Info.plist" "$tvos_deployment_target"
 
-  # BUILT_PRODUCTS_DIR — Swift/linker search path. For plain builds this
-  # equals TARGET_BUILD_DIR; for Archive it differs. The late sync_version
-  # phase (EmbedFlutterFrameworks) owns embedding into Runner.app and signing.
-  #
-  # DO NOT drop frameworks flat into TARGET_BUILD_DIR. During archive that's
-  # Products/Applications/ — sibling to Runner.app — and extra framework
-  # bundles there make Organizer classify the archive as "Other Items".
+  # Never drop frameworks flat into TARGET_BUILD_DIR: during archive that's Products/Applications/,
+  # and loose bundles make Organizer file the archive under "Other Items".
   mkdir -p "$BUILT_PRODUCTS_DIR"
   rm -rf "$BUILT_PRODUCTS_DIR/App.framework" "$BUILT_PRODUCTS_DIR/Flutter.framework"
   cp -R "${OUTDIR}/"{App.framework,Flutter.framework} "$BUILT_PRODUCTS_DIR"
 
-  # Sign the published build products. Skip when signing is disabled.
   echo " └─Sign"
   if [[ "$debug_sim" != "true" && -n "${EXPANDED_CODE_SIGN_IDENTITY:-}" && "${CODE_SIGNING_ALLOWED:-YES}" != "NO" ]]; then
     codesign --force --verbose --sign "${EXPANDED_CODE_SIGN_IDENTITY}" -- "${BUILT_PRODUCTS_DIR}/App.framework/App"
@@ -506,11 +486,8 @@ BuildAppRelease() {
   HOST_TOOLS=$FLUTTER_LOCAL_ENGINE/out/host_release
   DEVICE_TOOLS=$FLUTTER_LOCAL_ENGINE/out/tvos_release
 
-  # Locate gen_snapshot. Use the cross-compile variant that targets iOS/tvOS
-  # arm64 (emits arm64-ios assembly). The plain host gen_snapshot targets
-  # macOS and its snapshots are rejected at runtime by the iOS/tvOS VM.
-  # VyseTV: the first one this Mac can run (an Intel Mac cannot run an arm64-only one; upstream
-  # builds on Apple silicon only).
+  # The cross-compiling gen_snapshot for iOS/tvOS arm64 (the host one's snapshots are rejected at
+  # runtime); VyseTV: the first this Mac can run.
   GEN_SNAPSHOT=""
   local host_arch
   host_arch="$(uname -m)"
@@ -561,7 +538,6 @@ BuildAppRelease() {
 
   tvos_deployment_target="$TVOS_DEPLOYMENT_TARGET"
 
-  # Resolve flutter CLI.
   FLUTTER_BIN=""
   if [ -n "$FLUTTER_ROOT" ] && [ -x "$FLUTTER_ROOT/bin/flutter" ]; then
     FLUTTER_BIN="$FLUTTER_ROOT/bin/flutter"
@@ -641,9 +617,7 @@ BuildAppRelease() {
   CopyAppFrameworkInfoPlist "$OUTDIR/App.framework/Info.plist" "$tvos_deployment_target"
 
   echo " └─copy frameworks"
-  # BUILT_PRODUCTS_DIR = linker search path. DO NOT use TARGET_BUILD_DIR
-  # flat — during archive that's Products/Applications/ and loose framework
-  # bundles next to Runner.app make Xcode classify the archive as "Other".
+  # Not TARGET_BUILD_DIR flat: see above.
   mkdir -p "$BUILT_PRODUCTS_DIR"
   rm -rf "$BUILT_PRODUCTS_DIR/App.framework" "$BUILT_PRODUCTS_DIR/Flutter.framework"
   cp -R "${OUTDIR}/"{App.framework,Flutter.framework} "$BUILT_PRODUCTS_DIR"
@@ -692,7 +666,6 @@ BuildApp() {
       BuildAppRelease
     fi
   elif [[ "$build_mode" =~ "release" ]]; then
-    # release/archive   (archive: build mode == "release" && ${ACTION} == "install")
     BuildAppRelease
   else
     echo " └─ERROR: unknown target: ${build_mode}" 
@@ -703,9 +676,7 @@ BuildApp() {
 }
 
 
-# Main entry point.
 if [[ $# == 0 ]]; then
-  # Backwards-compatibility: if no args are provided, build and embed.
   BuildApp
   EmbedFlutterFrameworks
 else
@@ -714,7 +685,5 @@ else
       BuildApp ;;
     "sync_version")
       SyncRunnerVersion ;;
-#   "embed_and_thin")
-#       "Not needed, used from flutter xcode_backend.sh script"
   esac
 fi

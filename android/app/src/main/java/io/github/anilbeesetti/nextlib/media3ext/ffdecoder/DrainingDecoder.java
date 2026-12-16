@@ -29,11 +29,8 @@ import androidx.media3.decoder.DecoderOutputBuffer;
 import java.util.ArrayDeque;
 import java.util.concurrent.Executor;
 
-/**
- * Buffer-pool worker adapted from Media3 SimpleDecoder for codecs with delayed output.
- * Unlike SimpleDecoder, an input may produce no output, and EOS is decoded repeatedly
- * until the codec has emitted all delayed frames and an EOS output buffer.
- */
+// Media3 SimpleDecoder adapted for delayed output: an input may produce no output, and EOS is
+// decoded repeatedly until all delayed frames and an EOS output have been emitted.
 @SuppressWarnings("UngroupedOverloads")
 @UnstableApi
 abstract class DrainingDecoder<
@@ -62,10 +59,6 @@ abstract class DrainingDecoder<
   @Nullable private Runnable onOutputBufferAvailableRunnable;
   @Nullable private Runnable onInputBufferAvailableRunnable;
 
-  /**
-   * @param inputBuffers An array of nulls that will be used to store references to input buffers.
-   * @param outputBuffers An array of nulls that will be used to store references to output buffers.
-   */
   @SuppressWarnings("nullness:method.invocation")
   protected DrainingDecoder(I[] inputBuffers, O[] outputBuffers) {
     lock = new Object();
@@ -92,14 +85,7 @@ abstract class DrainingDecoder<
     decodeThread.start();
   }
 
-  /**
-   * Sets the initial size of each input buffer.
-   *
-   * <p>This method should only be called before the decoder is used (i.e. before the first call to
-   * {@link #dequeueInputBuffer()}.
-   *
-   * @param size The required input buffer size.
-   */
+  // Only call before the first dequeueInputBuffer().
   protected final void setInitialInputBufferSize(int size) {
     checkState(availableInputBufferCount == availableInputBuffers.length);
     for (I inputBuffer : availableInputBuffers) {
@@ -107,16 +93,6 @@ abstract class DrainingDecoder<
     }
   }
 
-  /**
-   * Returns whether a sample time is greater or equal to the {@link #setOutputStartTimeUs output
-   * start time}, if set.
-   *
-   * <p>If this method returns false, the buffer will not be made available as an output buffer.
-   *
-   * @param timeUs The buffer time, in microseconds.
-   * @return Whether the buffer time is greater or equal to the output start time, or {@code true}
-   *     if the output start time is not set.
-   */
   protected final boolean isAtLeastOutputStartTimeUs(long timeUs) {
     synchronized (lock) {
       return outputStartTimeUs == C.TIME_UNSET || timeUs >= outputStartTimeUs;
@@ -179,11 +155,6 @@ abstract class DrainingDecoder<
     }
   }
 
-  /**
-   * Releases an output buffer back to the decoder.
-   *
-   * @param outputBuffer The output buffer being released.
-   */
   @CallSuper
   protected void releaseOutputBuffer(O outputBuffer) {
     synchronized (lock) {
@@ -224,11 +195,6 @@ abstract class DrainingDecoder<
     }
   }
 
-  /**
-   * Throws a decode exception, if there is one.
-   *
-   * @throws E The decode exception.
-   */
   private void maybeThrowException() throws E {
     @Nullable E exception = this.exception;
     if (exception != null) {
@@ -236,12 +202,7 @@ abstract class DrainingDecoder<
     }
   }
 
-  /**
-   * Notifies the decode loop if there exists a queued input buffer and an available output buffer
-   * to decode into.
-   *
-   * <p>Should only be called whilst synchronized on the lock object.
-   */
+  // Caller must hold lock.
   private void maybeNotifyDecodeLoop() {
     if (canDecodeBuffer()) {
       lock.notify();
@@ -254,7 +215,6 @@ abstract class DrainingDecoder<
         // Do nothing.
       }
     } catch (InterruptedException e) {
-      // Not expected.
       throw new IllegalStateException(e);
     }
   }
@@ -264,7 +224,6 @@ abstract class DrainingDecoder<
     O outputBuffer;
     boolean resetDecoder;
 
-    // Wait until we have an input buffer to decode, and an output buffer to decode into.
     synchronized (lock) {
       while (!released && !canDecodeBuffer()) {
         lock.wait();
@@ -341,25 +300,13 @@ abstract class DrainingDecoder<
     availableOutputBuffers[availableOutputBufferCount++] = outputBuffer;
   }
 
-  /** Creates a new input buffer. */
   protected abstract I createInputBuffer();
 
-  /** Creates a new output buffer. */
   protected abstract O createOutputBuffer();
 
-  /**
-   * Creates an exception to propagate for an unexpected decode error.
-   *
-   * @param error The unexpected decode error.
-   * @return The exception to propagate.
-   */
   protected abstract E createUnexpectedDecodeException(Throwable error);
 
-  /**
-   * Submits input and receives one output, or drains one frame when input is EOS.
-   * Returns false when the codec needs more input. An EOS input will be passed again
-   * until an output with BUFFER_FLAG_END_OF_STREAM is returned. Reset must discard
-   * all codec state from before flush, including any partially completed drain.
-   */
+  // Returns false when the codec needs more input. EOS input is passed again until an EOS output is
+  // returned. Reset must discard all pre-flush codec state, including a partially completed drain.
   protected abstract boolean decode(I inputBuffer, O outputBuffer, boolean reset) throws E;
 }

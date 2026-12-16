@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-#
-# build-appimage.sh — Wrap a resolved Linux bundle into an AppImage.
-# (From upstream's linux/packaging/build-appimage.sh, without its update feed.)
-#
 # Usage: build-appimage.sh <bundle-dir> <x64|arm64> <output-dir>
 #
 # The bundle must already have been through bundle-libs.sh and have vysetv.sh

@@ -1,8 +1,3 @@
-// The settings catalogue's custom entries (data/settings_catalogue.dart): each one owns what its
-// value is, what it refuses (in the words shown) and what taking a value does. The TV's sections
-// and Edit on your phone only collect what was typed and hand it to the entry, so the rules are
-// driven here through the catalogue.
-
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -115,7 +110,7 @@ void main() {
     test('the phone hands them over the same way', () async {
       final items = _phoneItems();
       final item = items[C.trackers.id];
-      if (item == null) return; // (no torrents on this test host)
+      if (item == null) return;
       expect((await item.take({'v': 'udp://a.example:1/announce b'}))?.what, 'Your trackers: 1');
       expect(C.trackers.value, ['udp://a.example:1/announce']);
       expect(await item.take({'v': 'x' * (TrackersEntry.max + 1)}), isNull);
@@ -123,7 +118,6 @@ void main() {
   });
 
   group('the debrid key', () {
-    // TorBox, asked for the account behind a key: only "good-key" is one.
     final torbox = MockClient((req) async {
       if (req.url.path.endsWith('/user/me') && req.headers['Authorization'] == 'Bearer good-key') {
         return http.Response(jsonEncode({'success': true, 'data': {'email': 'ann@example.org', 'plan': 2}}), 200);

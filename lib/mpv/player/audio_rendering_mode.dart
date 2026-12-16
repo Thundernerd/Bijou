@@ -1,10 +1,4 @@
-/// The system's resolved audio rendering mode on Apple platforms, as reported
-/// by `AVAudioSession.renderingMode` (tvOS/iOS 17.2+).
-///
-/// Dolby's application guide requires players to badge playback from this
-/// value. Apple documents it as populated for CarPlay and AirPlay routes, so a
-/// direct HDMI route is expected to report `notApplicable`; that means
-/// "unknown", not "not Dolby", and [isConclusive] encodes the difference.
+/// A direct HDMI route reports `notApplicable`, which means unknown, not "not Dolby" (see [isConclusive]).
 class AudioRenderingMode {
   const AudioRenderingMode({
     required this.name,

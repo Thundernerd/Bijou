@@ -1,12 +1,3 @@
-// Continue watching's Up next, with a remote (arrows, OK, Back): a show whose episode was watched
-// to the end stays on the row with the episode after it, once that one is out ("S1:E4 · Up
-// next"); OK plays that episode from the start, and holding OK offers Mark as watched (the card
-// moves on to the episode after) and Remove from Continue watching. Films are left as they were.
-// On the TV screen the app runs as a TV, on the phone as a phone.
-//
-// The shows are the bed's made-up TMDB ones (three seasons of eight, all out); the anime is a
-// made-up AniList series of twelve (bed/fake_anilist.dart, turned into a series here); the addon
-// title is a show from the made-up Lantern addon (bed/fake_addons.dart: seasons of three and two).
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -28,8 +19,6 @@ import 'bed/fake_addons.dart';
 import 'bed/fake_anilist.dart';
 import 'harness.dart';
 
-/// AniList's answer for every question: the bed's made-up one, its anime a series of twelve
-/// episodes, all out.
 FakeReply? _aniList(String method, Uri uri) {
   if (uri.host != 'graphql.anilist.co') return null;
   final all = fakeAniList();
@@ -44,7 +33,6 @@ FakeReply? _aniList(String method, Uri uri) {
   });
 }
 
-/// The anime [_aniList] answers about, as Continue watching keeps it.
 const _anime = Media(
   id: 9000,
   title: 'Paper Lanterns',
@@ -57,7 +45,7 @@ const _anime = Media(
 void main() {
   setUpAll(() async {
     await Bed.boot(as: TargetPlatform.android, route: (method, uri) => _aniList(method, uri) ?? fakeAddons(method, uri));
-    Addons.start(); // as the app's main does
+    Addons.start();
     // asked here, outside any test, the anime's details are there for every test (see Bed._warm)
     await AniList.details(_anime.id);
     await AnimeExtras.of(_anime.id);
@@ -65,8 +53,6 @@ void main() {
   final screen = OnScreens(Screens.android);
   final lantern = Addon.fromManifest(lanternUrl, lanternManifest);
 
-  /// The TV screen runs as a TV, the phone as a phone; History is put back after each test, and
-  /// nothing Up next found is kept from one test to the next.
   Future<void> start(WidgetTester t) async {
     TvDetectionService.debugReset();
     await t.runAsync(() => TvDetectionService.getInstance(forceTv: OnScreens.current == Screens.tv));
@@ -78,7 +64,6 @@ void main() {
     MetaAddons.debugReset();
   }
 
-  /// [show] played to the end of episode [episode] of season [season], a moment ago.
   void finished(Media show, int season, int episode) => WatchProgress.record(
     show,
     position: const Duration(minutes: 47),
@@ -88,7 +73,6 @@ void main() {
     episodeName: 'Chapter $episode',
   );
 
-  /// Holds OK down for a moment, as on a remote.
   Future<void> holdOk(WidgetTester t) async {
     await t.sendKeyDownEvent(LogicalKeyboardKey.enter);
     await t.pump(const Duration(milliseconds: 600));
@@ -96,7 +80,6 @@ void main() {
     await Bed.settle(t, rounds: 2);
   }
 
-  /// Down from the top of Home onto Continue watching, then along it to [title]'s card.
   Future<void> toCard(WidgetTester t, String title) async {
     for (var i = 0; i < 8 && !Bed.focused().contains('Continue watching'); i++) {
       await Bed.down(t);
@@ -112,20 +95,15 @@ void main() {
     expect(Bed.focusInView(), isTrue);
   }
 
-  /// The Continue watching cards, first to last.
   Finder cards() => find.byWidgetPredicate((w) => w.runtimeType.toString() == '_ResumeCard');
 
-  /// [title]'s card.
   Finder card(String title) => find.ancestor(of: find.text(title), matching: cards());
 
-  /// What [title]'s card says under its name ("S1:E4  Chapter 4: …") and beside it ("Up next").
   List<String> says(WidgetTester t, String title) =>
       [for (final w in t.widgetList<Text>(find.descendant(of: card(title), matching: find.byType(Text)))) w.data ?? ''];
 
-  /// The requests for [show]'s seasons so far.
   int seasonAsks(Media show) => Bed.http.seen.where((r) => r.contains('/tv/${show.id}/season/')).length;
 
-  /// Toasts run out before the test ends.
   Future<void> done(WidgetTester t) => t.pump(const Duration(seconds: 4));
 
   testWidgets('a show watched to the end stays, with the next episode at the start (S1:E4, Up next); OK opens sources for it; a film and a show at its last episode leave', (t) async {
@@ -134,12 +112,11 @@ void main() {
     final ended = Bed.freshTitle(series: true);
     final film = Bed.freshTitle();
     final watching = WatchProgress.entries.value.where((e) => e.inContinue).map((e) => e.media).toList();
-    finished(ended, 3, 8); // the last of its three seasons
+    finished(ended, 3, 8);
     WatchProgress.record(film, position: const Duration(minutes: 100), duration: const Duration(minutes: 100));
     finished(show, 1, 3);
     await Bed.pumpShell(t);
 
-    // (each card's first words are its title: the made-up titles have no logo)
     String titleOf(Widget c) => t.widget<Text>(find.descendant(of: find.byWidget(c), matching: find.byType(Text)).first).data!;
     final row = t.widgetList(cards()).map(titleOf).toList();
     expect(row.first, show.title, reason: 'watched last: first on the row');
@@ -153,7 +130,6 @@ void main() {
     final rings = t.widgetList<CircularProgressIndicator>(find.descendant(of: card(show.title), matching: find.byType(CircularProgressIndicator)));
     expect(rings.map((r) => r.value), everyElement(0), reason: 'at the start');
 
-    // asked once, and only about the two shows that could have a next episode
     expect(seasonAsks(show), 1);
     expect(seasonAsks(ended), 1);
     for (final m in watching) {
@@ -173,7 +149,6 @@ void main() {
     expect(WatchProgress.resumeSeconds(show, season: 1, episode: 4), 0, reason: 'from its start: there is no place to carry on from');
     await Bed.back(t);
 
-    // Home again: the answers are kept, nothing is asked twice
     final asked = (seasonAsks(show), seasonAsks(ended));
     await Bed.pumpShell(t);
     expect(says(t, show.title), contains(contains('Up next')));
@@ -212,7 +187,6 @@ void main() {
     expect(Bed.focused(), isNot('nothing'));
     expect(Bed.focusInView(), isTrue);
 
-    // played again, it's back, as any show is
     finished(show, 2, 1);
     await Bed.settle(t, rounds: 2);
     expect(says(t, show.title), allOf(contains(startsWith('S2:E2')), contains(contains('Up next'))));
@@ -245,7 +219,7 @@ void main() {
     });
     Addons.list.value = Addons.withBuiltIns([lantern]);
     final show = MetaAddons.media(lanternShow(3), type: 'series', from: lantern)!;
-    finished(show, 1, 3); // the last of its first season
+    finished(show, 1, 3);
     await Bed.pumpShell(t);
     expect(says(t, show.title), allOf(contains(startsWith('S2:E1')), contains(contains('Up next'))));
     expect(Bed.http.seen, contains('GET https://lantern.test/meta/series/${show.addonId}.json'), reason: 'its episodes come from its addon');

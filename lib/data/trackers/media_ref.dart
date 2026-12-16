@@ -3,8 +3,6 @@ import '../catalog/tmdb.dart' show Media;
 
 enum MediaKind { movie, show, anime }
 
-/// A title (and episode) as the tracking services need it: its ids, name and year. Small
-/// enough to wait in the outbox.
 class MediaRef {
   const MediaRef({
     required this.kind,
@@ -21,35 +19,27 @@ class MediaRef {
   });
 
   final MediaKind kind;
-  final String key; // Vyse's own key for the title (Media.key)
+  final String key;
   final String title;
   final int? year;
-  final int? tmdb; // films and shows
-  final String? imdb; // a metadata addon's title known by its IMDb id ("tt0944947")
-  final int? anilist; // anime
+  final int? tmdb;
+  final String? imdb;
+  final int? anilist;
   final int? mal;
-  final int? season; // shows (TMDB numbering)
-  final int? episode; // shows; anime: counted straight through (a film is 1)
-  final bool film; // an anime film
+  final int? season; // TMDB numbering
+  final int? episode; // anime: counted straight through (a film is 1)
+  final bool film;
 
-  /// This exact episode (or the film).
   String get itemKey => '$key/${season ?? ''}/${episode ?? ''}';
 
-  /// An addon title's IMDb id, which Trakt and Simkl both know titles by.
   static String? _imdbOf(Media media) {
     final own = media.addonId;
     return own != null && RegExp(r'^tt\d+$').hasMatch(own) ? own : null;
   }
 
-  /// Whether the services can tell which title [media] is: a TMDB title, an addon title matched
-  /// to TMDB, or one known by its IMDb id.
   static bool known(Media media) => media.anime || media.tmdbKnown || _imdbOf(media) != null;
 
-  /// What the player is playing: an anime from AniList when [anime] is given (or [media] is
-  /// one), else a TMDB film, or a TMDB show's episode (null without one). A title from a
-  /// metadata addon counts once it is matched to TMDB or goes by an IMDb id (null otherwise),
-  /// and an episode of one only where its addon numbers episodes as TMDB does (IMDb's and
-  /// TMDB's own ids; not Kitsu's).
+  /// Null for an addon title not matched to TMDB or IMDb, and for an addon episode unless its addon numbers episodes as TMDB does (not Kitsu).
   static MediaRef? playing(Media media, {Anime? anime, int? season, int? episode}) {
     if (anime == null && media.isAddon) {
       final own = media.addonId!;
@@ -82,7 +72,6 @@ class MediaRef {
     );
   }
 
-  /// A whole title (My List, History).
   static MediaRef whole(Media media) => MediaRef(
     kind: media.anime ? MediaKind.anime : (media.isTv ? MediaKind.show : MediaKind.movie),
     key: media.key,

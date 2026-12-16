@@ -337,13 +337,7 @@ internal object AndroidExitReportMapper {
     else -> "other"
   }
 
-  /**
-   * The system's free-text exit description (`"[FORCE STOP] stop <pkg> due to
-   * from pid #"`, `"excessive cpu # during # dur=# limit=#"`) names the kill path that
-   * [mapReason]'s codes collapse. Dotted names - other apps' packages, a
-   * server's host name - and every number are masked, and only a fixed ASCII
-   * set survives, so the text can identify neither the device nor its owner.
-   */
+  // Masks dotted names and numbers and keeps only fixed ASCII, so the text identifies neither device nor owner.
   fun sanitizeDescription(raw: String?): String? {
     if (raw == null) return null
     return raw

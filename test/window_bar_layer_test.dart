@@ -6,11 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/core/layout.dart';
 import 'package:vyse_tv/screens/shell/shell.dart';
 
-// The window bar on every page (Windows and Linux): a page that places its own keeps it; any
-// other page over the whole window gets WindowBarLayer's (2026-12-11: "why do some pages not
-// have a title bar"). Never on a Mac.
-
-/// The layer's own bar (pages here place theirs in an Align).
 final _layerBar = find.byWidgetPredicate((w) => w is Positioned && w.child is ExcludeFocus && (w.child as ExcludeFocus).child is WindowBar);
 
 Widget _app(GlobalKey<NavigatorState> nav) => MaterialApp(
@@ -48,14 +43,12 @@ void main() {
       expect(find.text('bare'), findsOneWidget);
       expect(_layerBar, findsOneWidget, reason: 'a page without a bar gets the layer\'s');
 
-      // a dialog over it: the page under it still has its bar
       unawaited(showDialog<void>(context: nav.currentContext!, builder: (_) => const AlertDialog(content: Text('dialog'))));
       await t.pumpAndSettle();
       expect(_layerBar, findsOneWidget);
       nav.currentState!.pop();
       await t.pumpAndSettle();
 
-      // full screen: no bar
       windowFullScreen.value = true;
       await t.pump();
       expect(_layerBar, findsNothing);
@@ -63,7 +56,6 @@ void main() {
       await t.pump();
       expect(_layerBar, findsOneWidget);
 
-      // a page with its own (a player): the layer steps aside, also while that page hides its bar
       nav.currentState!.push(MaterialPageRoute<void>(builder: (_) => const _OwnBar('player')));
       await t.pumpAndSettle();
       expect(_layerBar, findsNothing);

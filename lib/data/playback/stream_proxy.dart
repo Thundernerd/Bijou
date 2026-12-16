@@ -7,14 +7,8 @@ import 'dart:typed_data';
 import '../../core/platform/tizen_tv.dart' show LinuxTv;
 import '../../mpv/support/relay_log.dart';
 
-/// Local HLS relay on 127.0.0.1, modelled on the London relay's stream-proxy + nginx pipes.
-///
-/// * Playlists are fetched with source headers and every URL is rewritten back through here.
-/// * Segments are piped with the same headers, no compression, and their real content type.
-/// * mpv's HLS demuxer can't seek inside fMP4 playlists (it reads the new segment with stale
-///   sample offsets). Those play as an EDL timeline of their segments instead ([timeline]);
-///   when that isn't possible, `from` trims a playlist to start at the segment holding that
-///   second and the player reopens it instead of seeking.
+/// Local HLS relay on 127.0.0.1. mpv's HLS demuxer can't seek inside fMP4 playlists (stale sample offsets),
+/// so those are trimmed with `from` and reopened instead of seeking.
 class StreamProxy {
   StreamProxy._();
   static final instance = StreamProxy._();
@@ -32,17 +26,14 @@ class StreamProxy {
     ..maxConnectionsPerHost = 16
     ..connectionTimeout = const Duration(seconds: 10);
 
-  /// Drops idle keep-alive sockets so half-open connections left behind after a
-  /// long pause or seek timeout are replaced cleanly while active reads finish.
   void resetIdleConnections() {
     final old = _client;
     _client = _newClient();
     old.close(force: false);
   }
   final _vod = <String, String>{}; // finished (VOD) playlists never change; keep their text
-  final _hosts = <String, Map<String, String>>{}; // hosts that want their own headers
+  final _hosts = <String, Map<String, String>>{};
 
-  /// Apply source headers to playlists and their segments. With [exact], an empty map clears previous headers.
   void useHeaders(String url, Map<String, String> headers, {bool exact = false}) {
     final host = Uri.parse(url).host;
     if (exact || headers.isNotEmpty) {
@@ -50,20 +41,13 @@ class StreamProxy {
     }
   }
 
-  // ── for downloads ──
-
-  /// A playlist's text, fetched as the relay fetches it for the player (same headers). The
-  /// part after a `#` (a master narrowed to one quality) is not sent.
   Future<String> fetchText(String url) => _text(url.split('#').first);
 
-  /// A piece of a stream (a segment, an init section, a key), fetched as for the player.
   Future<HttpClientResponse> fetch(String url, {String? range}) => _get(url, range: range);
 
-  final _folders = <String, String>{}; // token → a downloaded stream's folder
+  final _folders = <String, String>{};
 
-  /// A random secret at the start of every address this relay hands out. 127.0.0.1 keeps other
-  /// devices out, but any other app on this device could still reach the port and have the relay
-  /// fetch whatever it liked; without the key it gets a 404.
+  /// Secret prefix on every relay address: without it any app on this device could use the relay to fetch anything.
   static final String _key = () {
     final r = Random.secure();
     return base64Url.encode(List<int>.generate(24, (_) => r.nextInt(256))).replaceAll('=', '');
@@ -71,8 +55,6 @@ class StreamProxy {
 
   static String _root(int port) => 'http://127.0.0.1:$port/$_key';
 
-  /// An address the player can open for a stream saved in [dir] (its playlists and pieces, with
-  /// the names they have on disk): `<answer>/index.m3u8`. Served from this device only.
   Future<String> serveFolder(String dir) async {
     final s = await _start();
     final token = _enc(dir);
@@ -86,21 +68,15 @@ class StreamProxy {
     return _server = s;
   }();
 
-  /// A URL mpv can open in place of [url], optionally starting at the segment holding [from].
   Future<String> wrap(String url, {double? from}) async {
     final s = await _start();
     RelayLog.instance.start();
     return '${_root(s.port)}/hls/${_enc(url)}.m3u8${from == null ? '' : '?from=${from.toStringAsFixed(3)}'}';
   }
 
-  /// Whether the pieces of a playlist get a file ending in their address here (`.ts`, `.m4s`,
-  /// `.mp4` for the init section). mpv and Media3 look at what a piece holds; a TV's own player
-  /// (an LG's, a Samsung's) may go by the name, and the real names are often made up (`.jpg`,
-  /// `.html`, none at all) to look like something else.
+  /// A TV's own player may go by the file ending, and real piece names are often faked (`.jpg`, `.html`, none).
   static bool get namesPieces => LinuxTv.isTv;
 
-  /// The ending a piece's address gets on a TV: its own when it is a real one, else what the
-  /// playlist says it is ([fmp4]: the playlist has an init section).
   static String pieceEnding(String url, {required bool fmp4, bool init = false, bool key = false, bool subtitles = false}) {
     if (key) return '.key';
     if (init) return '.mp4';
@@ -112,8 +88,6 @@ class StreamProxy {
     return fmp4 ? '.m4s' : '.ts';
   }
 
-  /// For fMP4 streams: where a playlist trimmed at [from] really starts (in seconds).
-  /// Null when the stream is MPEG-TS, which mpv seeks normally.
   Future<double?> fragmentedStart(String url, double from) async {
     var text = await _text(url);
     var base = url;
@@ -128,15 +102,9 @@ class StreamProxy {
     return _trim(text, from).start;
   }
 
-  /// Off for now: after seeking around, mpv carried on from wherever it was last reading and
-  /// jumped ahead. Without it, fMP4 streams use
-  /// trimmed playlists, reopened on far seeks.
+  /// Off: after seeking around, mpv carried on from wherever it was last reading and jumped ahead.
   static const _useTimeline = false;
 
-  /// An fMP4 stream as an mpv EDL timeline: one entry per segment, all sharing the init
-  /// fragment. mpv opens whichever segment a seek lands in, so even a far seek stays in the same
-  /// stream: no reopen, no black screen. Null when the stream can't be described that way
-  /// (MPEG-TS, encrypted, byte ranges, live).
   Future<String?> timeline(String url) async {
     if (!_useTimeline) return null;
     final port = (await _start()).port;
@@ -144,7 +112,6 @@ class StreamProxy {
     var media = url;
     final audio = <({String url, String? lang, String? name})>[];
     if (text.contains('#EXT-X-STREAM-INF')) {
-      // the best rendition, and the separate audio it plays with (if any)
       final lines = const LineSplitter().convert(text).map((l) => l.trim()).toList();
       String? best, group;
       var bw = -1;
@@ -153,7 +120,7 @@ class StreamProxy {
         final b = int.tryParse(RegExp(r'[^-]BANDWIDTH=(\d+)').firstMatch(lines[i])?.group(1) ?? '') ?? 0;
         final next = lines.skip(i + 1).firstWhere((l) => l.isNotEmpty && !l.startsWith('#'), orElse: () => '');
         final only = _onlyOf(url);
-        if (only != null && Uri.parse(url).resolve(next).toString() != only) continue; // a quality was picked
+        if (only != null && Uri.parse(url).resolve(next).toString() != only) continue;
         if (next.isNotEmpty && b > bw) {
           bw = b;
           best = next;
@@ -187,7 +154,6 @@ class StreamProxy {
     return file.path;
   }
 
-  /// One fMP4 media playlist as EDL lines: the init fragment, then each segment with its length.
   Future<List<String>?> _dash(String url, int port) async {
     final text = await _text(url);
     if (!text.contains('#EXT-X-ENDLIST') || text.contains('#EXT-X-BYTERANGE')) return null;
@@ -214,12 +180,6 @@ class StreamProxy {
     return out.length > 1 ? out : null;
   }
 
-  /// The renditions a master playlist offers, best first. Empty for a single-quality stream.
-  ///
-  /// Each keeps what the master says of it: its size, bitrate, CODECS and frame rate (so the
-  /// player can ask this device's decoders about it before playing it). One quality per size;
-  /// qualities that give no size are each kept, told apart by their bitrate (they used to be
-  /// folded into one "Auto", which left mpv the whole master to read, every variant of it).
   Future<List<StreamVariant>> variants(String url) async {
     final text = await _text(url);
     if (!text.contains('#EXT-X-STREAM-INF')) return const [];
@@ -263,11 +223,8 @@ class StreamProxy {
     _starting = null;
   }
 
-  // ── routes ──
-
   Future<void> _handle(HttpRequest req) async {
     final all = req.uri.pathSegments;
-    // (no key, no answer: see [_key])
     if (all.isEmpty || all.first != _key) {
       req.response.statusCode = HttpStatus.notFound;
       try {
@@ -314,7 +271,6 @@ class StreamProxy {
     final base = Uri.parse(target);
     final port = _server!.port;
     final q = from == null ? '' : '?from=${from.toStringAsFixed(3)}';
-    // (on a TV a subtitle rendition says it is one, so its pieces are named as WebVTT)
     String hls(String u, {bool sub = false}) =>
         '${_root(port)}/hls/${_enc(u)}.m3u8$q${sub && namesPieces ? '${q.isEmpty ? '?' : '&'}sub=1' : ''}';
     final fmp4 = text.contains('#EXT-X-MAP');
@@ -335,14 +291,11 @@ class StreamProxy {
     final master = text.contains('#EXT-X-STREAM-INF');
     if (!master && from != null && text.contains('#EXT-X-MAP')) text = _trim(text, from).text;
     final only = master ? _onlyOf(target) : null;
-    // a master narrowed to one quality keeps only the sound and subtitle renditions that quality
-    // names (its AUDIO and SUBTITLES groups), and no I-frame playlists: mpv's HLS reader opens and
-    // probes every playlist a master lists, one after another, and one that fails to open fails
-    // the whole stream (FFmpeg's hls.c). A quality that names no group keeps them all, as before.
+    // keep only the renditions this quality names: mpv's hls.c probes every playlist in a master and one failure fails the stream
     final groups = only == null ? null : _groupsOf(text, base, only);
 
     var streamInf = false;
-    String? inf; // a narrowed master holds each quality's line until it knows which it is
+    String? inf;
     final out = StringBuffer();
     for (final raw in const LineSplitter().convert(text)) {
       final line = raw.trim();
@@ -397,7 +350,6 @@ class StreamProxy {
     await req.response.close();
   }
 
-  /// The AUDIO and SUBTITLES groups the quality [only] of a master ([text], at [base]) names.
   static ({String? audio, String? subtitles}) _groupsOf(String text, Uri base, String only) {
     String? inf;
     for (final raw in const LineSplitter().convert(text)) {
@@ -412,23 +364,14 @@ class StreamProxy {
     return (audio: null, subtitles: null);
   }
 
-  /// How long a piece's transfer may send nothing before it is asked again from the byte it got
-  /// to (about Media3's own read timeout). Tests shorten it.
+  /// Roughly Media3's own read timeout. Tests shorten it.
   static Duration stallAfter = const Duration(seconds: 8);
 
-  /// How many times one piece is asked again after its transfer broke off.
   static const resumeTries = 3;
 
   int _seeks = 0;
 
-  /// The player seeked. A piece asked for before this whose transfer then breaks off is not
-  /// asked for again: the player has moved on from it (Media3 and mpv drop the piece they were
-  /// reading when they seek out of what they hold), and nothing tells the relay so until it next
-  /// writes to it, which a stalled host never lets it do. Carrying such pieces on held one of a
-  /// host's connections each for up to three asks (half a minute or more apiece), and a run of
-  /// skips on a stalling host used them all up, so the piece the player wanted next waited behind
-  /// pieces nobody wanted. A piece the player still reads and that comes up short is asked for
-  /// again by the player itself (Media3 carries on from the byte it reached).
+  /// Pieces asked for before a seek aren't retried after a break: the player moved on, and retrying them used up a stalling host's connections.
   void seeked() {
     _seeks++;
     if (DateTime.now().difference(_lastGet) > const Duration(seconds: 90)) {
@@ -440,7 +383,6 @@ class StreamProxy {
     final seeks = _seeks;
     final range = req.headers.value(HttpHeaders.rangeHeader);
     final hidden = _hidden[target];
-    // a part of a piece hidden in a picture: the same part of the video inside it
     if (range != null && hidden != null) return _hiddenPart(req, target, range, hidden);
     // a cold CDN edge can stall or fail the first ask for a piece while it pulls it in;
     // a second ask usually gets it, so the player never sees that first failure
@@ -486,8 +428,6 @@ class StreamProxy {
       inside = hiddenVideo(bytes);
       if (inside != null || bytes.length >= 65536) break;
     }
-    // where this answer's bytes sit in the piece, so a transfer that breaks off can be carried on
-    // with a range (not for a compressed answer, nor one whose length is not said)
     final span = zipped || up.statusCode >= 300 ? null : _span(up);
     final res = req.response;
     if (inside != null) {
@@ -526,8 +466,6 @@ class StreamProxy {
     await res.close();
   }
 
-  /// Where an answer's body sits in the file it is part of, first and last byte: from its
-  /// Content-Range (206), or all of it (200 with a length). Null when that is not said.
   static ({int start, int end})? _span(HttpClientResponse up) {
     if (up.statusCode == HttpStatus.partialContent) {
       final m = RegExp(r'^bytes (\d+)-(\d+)/').firstMatch(up.headers.value(HttpHeaders.contentRangeHeader)?.trim() ?? '');
@@ -538,16 +476,7 @@ class StreamProxy {
     return null;
   }
 
-  /// A piece's bytes for the player: [head] (what was read to look at it), then the rest of
-  /// [first]. When the piece's place is known ([span]) and its transfer breaks off (it ends short,
-  /// fails, or sends nothing for [stallAfter]), the rest is asked for again with a range from the
-  /// byte it got to, up to [resumeTries] times, and carried on in the same answer.
-  ///
-  /// FFmpeg drops the rest of a piece whose transfer ends early and goes on to the next (its
-  /// hls.c), so mpv lost up to a whole piece of picture and sound each time a CDN cut one off,
-  /// most of all at 4K, where a piece is 10 MB or more; Media3 carries a broken piece on itself.
-  /// Without a known place nothing changes: the answer ends where the transfer did. Nor when the
-  /// player has seeked since the piece was asked for ([seeks], see [seeked]).
+  /// Resumes a piece whose transfer breaks off with range requests: FFmpeg (hls.c) drops the rest of a short piece, losing up to a whole piece at 4K.
   Stream<List<int>> _resumable(String target, StreamIterator<List<int>> first, Uint8List head, ({int start, int end})? span, {int? seeks}) async* {
     var it = first;
     var sent = 0;
@@ -574,7 +503,6 @@ class StreamProxy {
           }
           if (!more) break;
           var c = it.current;
-          // (never more than the piece holds)
           if (want != null && sent + c.length > want) c = c.sublist(0, want - sent);
           sent += c.length;
           if (c.isNotEmpty) yield c;
@@ -604,7 +532,6 @@ class StreamProxy {
     }
   }
 
-  /// The bytes [from] to [to] of [target], when its host answers with exactly those.
   Future<StreamIterator<List<int>>?> _rest(String target, int from, int to) async {
     try {
       final r = await _get(target, range: 'bytes=$from-$to');
@@ -620,13 +547,10 @@ class StreamProxy {
     }
   }
 
-  final _hidden = <String, ({int start, int length})>{}; // pieces hidden in a picture: where their video sits
+  final _hidden = <String, ({int start, int length})>{};
 
-  /// Some hosts dress MPEG-TS pieces up as PNG pictures (on a picture
-  /// CDN: a 1x1 picture with the video in a chunk of its own; others put it after the picture's
-  /// end). mpv opens such a piece as a picture, so the relay hands over the video alone. Where
-  /// the video sits in [head] (the piece's first bytes), or null when it isn't one of those (or
-  /// [head] is too short to tell).
+  /// Some hosts disguise MPEG-TS pieces as PNG pictures, which mpv would open as pictures.
+  /// Where the video sits in [head], or null when it isn't one (or [head] is too short to tell).
   static ({int start, int? length})? hiddenVideo(List<int> head) {
     if (!_png(head)) return null;
     var at = 8;
@@ -650,7 +574,6 @@ class StreamProxy {
   static bool _png(List<int> b) =>
       b.length >= 8 && b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47 && b[4] == 0x0D && b[5] == 0x0A && b[6] == 0x1A && b[7] == 0x0A;
 
-  /// [length] bytes from [start] of what [all] carries.
   static Stream<List<int>> _window(Stream<List<int>> all, int start, int? length) async* {
     var skip = start, left = length ?? -1;
     await for (var c in all) {
@@ -675,7 +598,6 @@ class StreamProxy {
     }
   }
 
-  /// The part [range] asks for of the video hidden in a piece, fetched as that part of the piece.
   Future<void> _hiddenPart(HttpRequest req, String target, String range, ({int start, int length}) inside) async {
     final seeks = _seeks;
     final res = req.response;
@@ -727,7 +649,6 @@ class StreamProxy {
     await res.close();
   }
 
-  /// One file of a downloaded stream ([serveFolder]), whole or the range asked for.
   Future<void> _saved(HttpRequest req, String token, List<String> path) async {
     final dir = _folders[token];
     final res = req.response;
@@ -769,7 +690,7 @@ class StreamProxy {
     if (m != null && length > 0) {
       final a = int.tryParse(m[1]!), b = int.tryParse(m[2]!);
       if (a == null && b != null) {
-        start = length - b < 0 ? 0 : length - b; // the last b bytes
+        start = length - b < 0 ? 0 : length - b;
       } else if (a != null) {
         start = a;
         if (b != null && b < end) end = b;
@@ -786,8 +707,6 @@ class StreamProxy {
     if (req.method != 'HEAD' && length > 0) await res.addStream(file.openRead(base + start, base + end + 1));
     await res.close();
   }
-
-  // ── playlists ──
 
   Future<String> _text(String url) async {
     final clean = url.split('#').first;
@@ -811,10 +730,6 @@ class StreamProxy {
     }
   }
 
-  /// Translates a static MPEG-DASH `<MPD>` manifest using `<SegmentTemplate>` (`<SegmentTimeline>`
-  /// or fixed `duration`) into a master HLS `#EXTM3U` playlist and per-track fMP4 VOD playlists
-  /// cached in [_vod], so players without a DASH demuxer (Android/desktop libmpv) play all
-  /// video and audio representations natively through the relay.
   String? _mpdToHls(String url, String mpd) {
     final mpdOpen = RegExp(r'<MPD\b([^>]*)>', caseSensitive: false).firstMatch(mpd);
     if (mpdOpen == null) return null;
@@ -1087,8 +1002,6 @@ class StreamProxy {
     return h * 3600 + min * 60 + s;
   }
 
-  /// Drops the segments that end before [from]. Header tags stay; per-segment tags go with
-  /// their segment.
   static ({String text, double start}) _trim(String text, double from) {
     final out = StringBuffer();
     final pending = <String>[];
@@ -1121,8 +1034,6 @@ class StreamProxy {
     return (text: out.toString(), start: start);
   }
 
-  // ── upstream ──
-
   Future<HttpClientResponse> _get(String url, {String? range}) async {
     _lastGet = DateTime.now();
     final uri = Uri.parse(url);
@@ -1148,8 +1059,6 @@ class StreamProxy {
 
   /// Disguised segments arrive as text/html or text/css; say what they really are.
   static ContentType _segmentType(ContentType? t, String url, {String ending = ''}) {
-    // (asked by the ending the relay gave it, on a TV: what the playlist says it is, whatever
-    // its host calls it)
     switch (ending) {
       case '.ts':
         return ContentType('video', 'mp2t');
@@ -1176,17 +1085,10 @@ class StreamProxy {
     return ContentType('video', 'mp2t');
   }
 
-  // ── helpers ──
-
-  /// [master] narrowed to one of its qualities, [variant], keeping the audio it plays with.
   static String _narrowed(String master, String variant) => '$master#only=${Uri.encodeComponent(variant)}';
 
-  /// [master] narrowed to [variant] (one of its [variants]), for a player that is to get one
-  /// quality with the sound and subtitles it names and nothing else; [variant] as it is when it
-  /// already is one.
   static String narrow(String master, String variant) => _onlyOf(variant) != null ? variant : _narrowed(master.split('#').first, variant);
 
-  /// The quality a narrowed master keeps, or null.
   static String? _onlyOf(String url) {
     final i = url.indexOf('#only=');
     return i < 0 ? null : Uri.decodeComponent(url.substring(i + 6));
@@ -1222,34 +1124,25 @@ class StreamVariant {
   final int bandwidth;
   final String? name;
 
-  /// The master playlist's CODECS for it ("avc1.640033,mp4a.40.2"), when it says.
   final String? codecs;
 
-  /// Its FRAME-RATE, when the master says (0 when not).
   final double frameRate;
 
-  /// This device's decoders take its size but none lists its profile and level (TVs under-report
-  /// those, so it is kept, and marked in the Quality menu). See DecodeCheck.
+  /// A decoder takes its size but none lists its profile and level (TVs under-report those). See DecodeCheck.
   final bool decoderDoubt;
 
-  /// Named by its size; a quality the master gives no size for, by its bitrate.
   String get label => name ?? (width > 0 || height > 0 || bandwidth <= 0 ? qualityLabel(width, height) : '${(bandwidth / 1e6).toStringAsFixed(1)} Mbps');
 
-  /// The same quality, marked as one this device's decoders may not play.
   StreamVariant doubted() =>
       StreamVariant(url: url, width: width, height: height, bandwidth: bandwidth, name: name, codecs: codecs, frameRate: frameRate, decoderDoubt: true);
 
-  /// How tall its picture is by its name ('4K' is 2160, '1080p' 1080): 0 when it doesn't say.
   int get lines => linesOf(label);
 
-  /// What '4K', '1080p' and the like come to in lines; 0 for a name that is not a size.
   static int linesOf(String label) {
     if (label.toUpperCase() == '4K') return 2160;
     return int.tryParse(RegExp(r'^(\d{3,4})p$').firstMatch(label)?[1] ?? '') ?? 0;
   }
 
-  /// The smallest of [all], for anything that needs the stream's sound and not its picture:
-  /// by size, then by bitrate. Null when none of them says how big it is.
   static StreamVariant? lightest(List<StreamVariant> all) {
     StreamVariant? best;
     for (final v in all) {

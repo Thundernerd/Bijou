@@ -1,7 +1,3 @@
-// Stream info on a desktop (2026-11-19, docs/dpad/PLAN.md note 95): a row at the end of the
-// menu's More opens it in the card, as a list; its first row goes back to More. The card keeps
-// its six tabs, with More lit while Stream info shows. With a mouse, and with the keyboard.
-// The TV's side is t4_journeys_tv9_test.dart and look_tv_info_test.dart.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -33,7 +29,7 @@ void main() {
 
   testWidgets('a desktop: More has Stream info at its end; it opens in the card as a list, and its first row goes back to More', (t) async {
     await Bed.openPlayer(t);
-    await t.sendKeyEvent(LogicalKeyboardKey.keyS); // Settings, as the dock's button does
+    await t.sendKeyEvent(LogicalKeyboardKey.keyS);
     await Bed.settle(t, rounds: 3);
     expect(panel(t).open, isTrue);
     await t.tap(inMenu(find.text('More')));
@@ -71,7 +67,6 @@ void main() {
     expect(copied, contains('Server: files.test'));
     expect(copied, isNot(contains('SECRET123')));
 
-    // back to More, by the list's first row
     await t.drag(menuList(t), const Offset(0, 4000));
     await Bed.settle(t, rounds: 2);
     await t.tap(inMenu(find.byIcon(Icons.arrow_back_rounded)));
@@ -103,7 +98,6 @@ void main() {
     expect(panel(t).tab, MenuTab.info);
     bool inList() => FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<InfoPane>() != null;
     expect((inList(), row()), (true, 'Stream info'), reason: 'the ring is on the first row of the list, the way back');
-    // Down reads the list a group of facts at a time, to its last row
     var stops = 0;
     for (var i = 0; i < 20 && row() != 'Copy report'; i++) {
       await Bed.down(t);

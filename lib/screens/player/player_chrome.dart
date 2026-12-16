@@ -19,12 +19,7 @@ import '../../widgets/common.dart';
 import '../../widgets/section_chrome.dart' show NetImage;
 import 'sources_page.dart' show AddonLogo, BadgeRow;
 import 'volume_slider.dart';
-import '../../core/layout.dart';
 
-/// The player's controls, apart from the player itself: what's playing (bottom left), the seek
-/// rail with its caption, and the dock (volume, transport, tools).
-
-/// A chapter in the video file.
 @immutable
 class PlayerChapter {
   const PlayerChapter(this.start, this.title);
@@ -50,7 +45,6 @@ PlayerChapter? _chapterAt(List<PlayerChapter> chapters, Duration at) {
   return now;
 }
 
-/// What's playing: the title's logo (or its name), the episode, and the source with its badges.
 class NowPlaying extends StatelessWidget {
   const NowPlaying({
     super.key,
@@ -91,7 +85,7 @@ class NowPlaying extends StatelessWidget {
               : ConstrainedBox(
                   constraints: BoxConstraints(maxHeight: phone ? 40 : 62, maxWidth: phone ? 190 : 300),
                   child: Image(
-                    // decoded as wide as the box's real pixels at most (a logo can be 2000 wide)
+                    // Decoded no wider than the box's real pixels (a logo can be 2000 wide).
                     image: ResizeImage.resizeIfNeeded(NetImage.decodeWidthFor(context, phone ? 190 : 300), null, CachedNetworkImageProvider(snap.data!)),
                     fit: BoxFit.contain,
                     alignment: Alignment.bottomLeft,
@@ -137,7 +131,6 @@ class NowPlaying extends StatelessWidget {
   }
 }
 
-/// The line over the rail: the chapter on the left; the time, and when it'll end, on the right.
 class RailCaption extends StatelessWidget {
   const RailCaption({super.key, required this.position, required this.duration, this.chapters = const [], this.rate = 1});
   final ValueListenable<Duration> position;
@@ -176,8 +169,6 @@ class RailCaption extends StatelessWidget {
   );
 }
 
-/// The seek rail: one bar, split only at the video's own chapters and skippable parts, with
-/// what's buffered ahead shaded in. It thickens under the pointer and shows the time and chapter.
 class PlayerRail extends StatefulWidget {
   const PlayerRail({
     super.key,
@@ -191,7 +182,6 @@ class PlayerRail extends StatefulWidget {
     this.seekSeconds = 10,
   });
 
-  /// How far one press of Left or Right moves, with focus on the rail.
   final int seekSeconds;
   final SeekThumbTrack? thumbs;
   final ValueListenable<Duration> position;
@@ -225,7 +215,6 @@ class _PlayerRailState extends State<PlayerRail> with SingleTickerProviderStateM
     (_hover != null || _drag != null || _focusShown) ? _grow.forward() : _grow.reverse();
   }
 
-  // ── D-pad: the rail is a focus stop. Left and Right seek; held, the steps grow. ──
   bool _focused = false;
   bool get _focusShown => _focused && InputModeTracker.currentMode == InputMode.keyboard;
   late final _keys = DpadSeekKeys(
@@ -255,13 +244,11 @@ class _PlayerRailState extends State<PlayerRail> with SingleTickerProviderStateM
       final w = c.maxWidth;
       double at(double dx) => (dx / w).clamp(0.0, 1.0);
       final total = widget.duration.value;
-      // under focus the bubble shows where playback is (or where the keys just sent it)
       final here = total > Duration.zero && _focusShown ? ((_keys.target ?? widget.position.value).inMilliseconds / total.inMilliseconds).clamp(0.0, 1.0) : null;
       final shown = _drag ?? _hover ?? here;
       final time = shown == null ? null : total * shown;
       final chapter = time == null ? null : _chapterAt(widget.chapters, time);
-      // (with a D-pad the ring isn't drawn round the whole bar: the dot that moves shows it,
-      // ringed, see _RailPainter's focused)
+      // With a D-pad no ring round the whole bar: the moving dot shows focus, ringed (see _RailPainter).
       return FocusableWrapper(
         onKeyEvent: _keys.handle,
         onFocusChange: _onFocus,
@@ -301,7 +288,6 @@ class _PlayerRailState extends State<PlayerRail> with SingleTickerProviderStateM
                         chapters: widget.chapters,
                         marks: widget.marks,
                         drag: _drag,
-                        // the dot where the keys send playback, ringed while a D-pad is on it
                         focused: _focusShown,
                         ring: FocusTheme.getFocusBorderColor(context),
                         target: _focusShown && _keys.target != null && total > Duration.zero ? _keys.target!.inMilliseconds / total.inMilliseconds : null,
@@ -435,13 +421,10 @@ class _RailPainter extends CustomPainter {
   final List<Segment> marks;
   final double? drag;
 
-  /// A D-pad is on the bar: the dot is drawn larger, with a ring round it.
   final bool focused;
 
-  /// The ring's colour: every focused control's (FocusTheme).
   final Color ring;
 
-  /// Where the keys are sending playback (0..1), ahead of the player's own position.
   final double? target;
 
   static const _gap = 3.0;
@@ -455,8 +438,6 @@ class _RailPainter extends CustomPainter {
     final y = size.height / 2;
     double x(Duration d) => total <= 0 ? 0 : (d.inMilliseconds / total).clamp(0.0, 1.0) * w;
 
-    // the rail is one bar, cut only at what's really in the video: its own chapters, and where
-    // a skippable part starts and ends
     final points = <double>{
       if (chapters.length <= 60)
         for (final c in chapters) x(c.start),
@@ -489,7 +470,6 @@ class _RailPainter extends CustomPainter {
     );
     canvas.restore();
     if (focused) {
-      // the dot a D-pad moves: larger, and ringed as any focused control is
       final c = Offset(played, y);
       canvas.drawCircle(c, 14 * t, Paint()..color = VyseColors.accent.withValues(alpha: .30));
       canvas.drawCircle(c, 8 * t, Paint()..color = Colors.white);
@@ -511,7 +491,6 @@ class _RailPainter extends CustomPainter {
   bool shouldRepaint(_RailPainter old) => true;
 }
 
-/// Volume on the left, the transport on the true centre, the tools in a capsule on the right.
 class PlayerDock extends StatelessWidget {
   const PlayerDock({
     super.key,
@@ -543,12 +522,11 @@ class PlayerDock extends StatelessWidget {
   });
   final bool paused;
 
-  /// False on a TV, whose remote sets the volume ([playersHaveVolume]).
+  /// False on a TV, whose remote sets the volume.
   final bool showVolume;
   final int seekSeconds;
   final double volume;
 
-  /// The loudest the slider goes: 130 where the player can boost the sound (marked at 100%).
   final double maxVolume;
   final bool subtitlesOn;
   final bool fullscreen;
@@ -566,10 +544,8 @@ class PlayerDock extends StatelessWidget {
   final VoidCallback? onEpisodes;
   final VoidCallback? onNext;
 
-  /// The episode before (P), from a season's first the last of the season before.
   final VoidCallback? onPrevious;
 
-  /// Picture-in-picture (I), where this device has it.
   final VoidCallback? onPip;
   final VoidCallback? onFullscreen;
   final VoidCallback? onAspectRatio;
@@ -586,8 +562,8 @@ class PlayerDock extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, c) {
         final extraWide = c.maxWidth >= 980;
-        final wide = c.maxWidth >= 860; // everything
-        final mid = c.maxWidth >= 620; // the slider and the shortcuts go first
+        final wide = c.maxWidth >= 860;
+        final mid = c.maxWidth >= 620;
         final capsule = _Capsule(
           children: [
             if (onPrevious != null && mid) _Tool(icon: Icons.skip_previous_rounded, tooltip: 'Previous episode (P)', onTap: onPrevious!),
@@ -665,11 +641,6 @@ class PlayerDock extends StatelessWidget {
   }
 }
 
-/// A TV's controls: a row of round keys from the left, in the order they are reached for (the
-/// way the TV player the user pointed to lays its own out). The key with the ring is a
-/// white disc. Play is where the ring starts. Each menu has a key of its own, and Settings
-/// holds quality, speed and the rest. No volume (the remote sets it) and no skip keys: Left and
-/// Right seek from the picture, or from the bar above the row.
 class TvDock extends StatelessWidget {
   const TvDock({
     super.key,
@@ -693,7 +664,6 @@ class TvDock extends StatelessWidget {
   final VoidCallback onSources;
   final VoidCallback onSettings;
 
-  /// Stream info and the report card: the last key, for when something won't play.
   final VoidCallback? onInfo;
   final VoidCallback? onEpisodes;
   final VoidCallback? onNext;
@@ -702,13 +672,11 @@ class TvDock extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox(
     height: 60,
-    // One row to a remote: Down from the seek bar comes back to the key that went up to it.
-    // (The keys sit at the left of a bar the width of the screen: by position alone, Down from
-    // the bar's middle landed on the last key.)
+    // One row to a remote: by position alone, Down from the middle of the full-width seek bar landed on the last key.
     child: DpadRail(
       child: Row(
         children: [
-        // (the names are the desktop's, keys and all: they are what a screen reader says)
+        // The desktop's names, keys and all: they're what a screen reader says.
         _TvKey(icon: paused ? Icons.play_arrow_rounded : Icons.pause_rounded, tooltip: 'Play / pause (Space)', onTap: onPause, first: true),
         if (onPrevious != null) _TvKey(icon: Icons.skip_previous_rounded, tooltip: 'Previous episode (P)', onTap: onPrevious!),
         if (onNext != null) _TvKey(icon: Icons.skip_next_rounded, tooltip: 'Next episode (N)', onTap: onNext!),
@@ -729,15 +697,13 @@ class TvDock extends StatelessWidget {
   );
 }
 
-/// One of a TV's round control keys.
 class _TvKey extends StatelessWidget {
   const _TvKey({required this.icon, required this.tooltip, required this.onTap, this.on = false, this.first = false});
   final IconData icon;
   final String tooltip;
   final VoidCallback onTap;
-  final bool on; // in use: a small dot under it
+  final bool on;
 
-  /// Play: a size up, on a faint disc of its own, and where the ring starts.
   final bool first;
 
   @override
@@ -747,7 +713,7 @@ class _TvKey extends StatelessWidget {
       tooltip: tooltip,
       onTap: onTap,
       autofocus: first,
-      // (on a TV "hovered" is the ring: nothing answers a pointer's hover there)
+      // On a TV "hovered" is the ring: nothing answers a pointer's hover there.
       builder: (context, lit, pressed) => AnimatedScale(
         scale: pressed ? .92 : 1,
         duration: const Duration(milliseconds: 120),
@@ -773,7 +739,6 @@ class _TvKey extends StatelessWidget {
   );
 }
 
-/// A row of tools for phones, spread across the width.
 class PhoneTools extends StatelessWidget {
   const PhoneTools({
     super.key,
@@ -798,21 +763,17 @@ class PhoneTools extends StatelessWidget {
   final VoidCallback? onEpisodes;
   final VoidCallback? onNext;
 
-  /// The episode before: on its side only (upright, the row has no room for it).
   final VoidCallback? onPrevious;
 
-  /// The picture's shape, when it isn't Fit ("Fill"): the button shows it's in use.
   final String? shapeLabel;
 
-  /// Fit, Fill, Stretch and round again.
   final VoidCallback? onShape;
   final VoidCallback? onSpeed;
   final bool speedActive;
 
-  /// Whether the screen is on its side now: the rotate button turns it the other way.
   final bool landscape;
 
-  /// Turns the screen, whatever the phone's own rotation lock says.
+  /// Ignores the phone's own rotation lock.
   final VoidCallback? onRotate;
 
   @override
@@ -837,7 +798,6 @@ class PhoneTools extends StatelessWidget {
   );
 }
 
-/// Play / pause: a soft-cornered key rather than a circle.
 class PlayKey extends StatelessWidget {
   const PlayKey({super.key, required this.paused, required this.onTap});
   final bool paused;
@@ -847,7 +807,6 @@ class PlayKey extends StatelessWidget {
   Widget build(BuildContext context) => Pressable(
     tooltip: 'Play / pause (Space)',
     onTap: onTap,
-    // with a D-pad, the controls start here when they come up
     autofocus: true,
     builder: (context, hovered, pressed) => AnimatedScale(
       scale: pressed ? .92 : (hovered ? 1.05 : 1),
@@ -908,7 +867,7 @@ class _Tool extends StatelessWidget {
   final IconData icon;
   final String tooltip;
   final VoidCallback onTap;
-  final bool on; // in use: a small dot under it
+  final bool on;
 
   @override
   Widget build(BuildContext context) => Pressable(
@@ -962,7 +921,6 @@ class _Volume extends StatelessWidget {
             child: Icon(
               v == 0 ? Icons.volume_off_rounded : (v < 50 ? Icons.volume_down_rounded : Icons.volume_up_rounded),
               size: 24,
-              // above 100%, the speaker wears the accent: the sound is boosted
               color: volumeBoosted(v) ? VyseColors.accent : (hovered ? Colors.white : const Color(0xE6FFFFFF)),
             ),
           ),
@@ -980,9 +938,7 @@ class _Volume extends StatelessWidget {
                 overlayShape: SliderComponentShape.noOverlay,
                 thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 5.5),
               ),
-              // A mouse's slider. A D-pad passes it over (it would keep Left and Right for
-              // itself and cut the dock in two); OK on the speaker mutes, and a remote has its
-              // own volume keys.
+              // A D-pad skips it: it would keep Left and Right for itself and cut the dock in two.
               child: ExcludeFocus(
                 excluding: InputModeTracker.isKeyboardMode(context),
                 child: VolumeSlider(volume: v, max: max, onChanged: onVolume),

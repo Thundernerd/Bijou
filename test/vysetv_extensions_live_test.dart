@@ -1,11 +1,4 @@
-// WizardOfXerox's VyseTV-Extensions, live (2026-12-11, added to the plugin index): each video
-// bundle installs the way Settings > Addons does, and each of its plugins answers its first
-// catalog through the real JavaScript engine. Needs the network and the engine library from a
-// build of the app, so it runs only when asked:
-//
-//   VYSE_EXT_LIVE=1 PATH="C:\Users\Ayman\VyseTV-dev;$PATH" flutter test test/vysetv_extensions_live_test.dart
-//
-// Only counts are printed (two of the bundles hold 18+ catalogs).
+// Runs only with VYSE_EXT_LIVE=1, the network, and the engine library from an app build on PATH.
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';

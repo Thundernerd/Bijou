@@ -1,6 +1,3 @@
-// T4 for the fourth round of TV feedback (testers on Android TVs, 2026-11-17). The bed is told it
-// is a TV, as in phase 11. Each test names the tester's item it answers (PLAN.md note 84).
-
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -33,17 +30,12 @@ void main() {
   });
   final tv = OnScreens([Screens.tv]);
 
-  /// The season label focus is on ('03'), or null when it is not on a season.
   String? onSeason() {
     final f = Bed.focused();
     if (!f.contains('_SeasonNumber')) return null;
     return RegExp(r"'(\d\d)'").firstMatch(f)?.group(1);
   }
 
-  // Items 20 to 23: "When you right click to try and bring up an episode from season 1 it doesn't
-  // highlight it ... I have to scroll down to Season 4 and then right click to have Play E1 be
-  // highlighted." The seasons run down the left; Right only reached the episode from the season
-  // level with its Play button.
   testWidgets('a series’ seasons: Right from any season reaches Play, Left comes back to the season showing, Up reaches the tabs', (t) async {
     await Bed.pumpShell(t);
     await Bed.push(t, DetailsPage(media: Bed.catalogue[80 + sixSeasons % 1000]));
@@ -53,7 +45,6 @@ void main() {
     expect(onSeason(), '01', reason: 'Down from the tabs comes to the seasons, on the first');
     await Bed.picture(t, 'tv4/seasons_1_on_season_01');
     for (var k = 1; k <= 6; k++) {
-      // from season k (season 01 is the one showing)
       for (var i = 1; i < k; i++) {
         await Bed.down(t);
       }
@@ -65,7 +56,6 @@ void main() {
       await Bed.left(t);
       expect(onSeason(), '01', reason: 'Left from the episode lands on the season showing, not on the one level with Play');
     }
-    // choose season 3: its episodes show, and the way back from them is season 3
     await Bed.down(t, times: 2);
     expect(onSeason(), '03');
     await Bed.ok(t);
@@ -75,7 +65,6 @@ void main() {
     await Bed.right(t);
     expect(Bed.focused(), contains("'Play E1'"));
     expect(find.textContaining('S03  ·  E01'), findsWidgets, reason: 'still season 3’s first episode');
-    // on Play, Left and Right pick the episode; Left at the first goes back to the season showing
     await Bed.right(t);
     await Bed.settle(t, rounds: 2);
     expect(Bed.focused(), contains("'Play E2'"));
@@ -85,7 +74,6 @@ void main() {
     await Bed.left(t);
     expect(onSeason(), '03');
     await Bed.picture(t, 'tv4/seasons_3_back_on_03');
-    // Up from the top of the seasons, and Up from Play, both reach the tabs, on the one showing
     await Bed.up(t, times: 2);
     expect(onSeason(), '01');
     await Bed.up(t);
@@ -98,9 +86,6 @@ void main() {
     expect(Bed.focused(), contains("'Episodes'"), reason: 'Up from Play reaches the tabs');
   }, variant: tv);
 
-  // Item 19: "We talked about lining up those borders ... why her husband Tom Holland's portrait
-  // isn't lined up perfectly?" The ring went round the cast card's whole slot: wider than the
-  // portrait, and down well below the name and the role.
   testWidgets('a cast card’s ring goes round its portrait, as the portrait is drawn (grown a little under focus)', (t) async {
     await Bed.pumpShell(t);
     await Bed.push(t, DetailsPage(media: Bed.catalogue[0]));
@@ -108,12 +93,11 @@ void main() {
       await Bed.down(t);
     }
     expect(Bed.focused(), contains('_CastTile'), reason: 'a film page’s tabs start on Cast');
-    await Bed.right(t); // the second card, as in the tester's picture
+    await Bed.right(t);
     await Bed.settle(t, rounds: 3);
     final node = FocusManager.instance.primaryFocus!;
     final card = find.byWidgetPredicate((w) => w is Focus && identical(w.focusNode, node));
     final chrome = t.renderObject<RenderFocusChrome>(find.descendant(of: card, matching: find.byType(FocusChrome)).first);
-    // (the TV look: TV M3's card, the portrait in a 2:3 frame with the name and role under it)
     final portrait = t.renderObject<RenderBox>(find.descendant(of: card, matching: find.byType(ClipRRect)).first);
     expect(portrait.size, const Size(124, 186));
     final drawn = MatrixUtils.transformRect(portrait.getTransformTo(chrome), Offset.zero & portrait.size);
@@ -129,11 +113,8 @@ void main() {
     await Bed.picture(t, 'tv4/cast_ring');
   }, variant: tv);
 
-  // Item 25 (another tester, another TV): "when im on the login with acc page i open the keyboard
-  // and when i start typing it fucks up the focus and moves around behind the keyboard, so i cant
-  // enter details". Some Google TVs (TCL, Philips, the Chromecast) bring their keyboard up with no
-  // typing session (upstream's notes, MainActivity.kt): letters go nowhere and the remote's arrows,
-  // meant for the keyboard's keys, reach the app, which took them as leaving the box.
+  // Some Google TVs (TCL, Philips, Chromecast) raise their keyboard with no typing session, so
+  // arrows meant for it reach the app.
   testWidgets('the sign-in box on a TV: the activity is told a text box has focus, and arrows that get past the keyboard leave focus in the box', (t) async {
     addTearDown(t.view.resetViewInsets);
     await Bed.pumpShell(t);
@@ -144,7 +125,6 @@ void main() {
     final editable = box?.context?.findAncestorStateOfType<EditableTextState>();
     expect(editable, isNotNull, reason: 'the box opens in its first text box (Email or username)');
     expect(Bed.nativeCalls, contains('vyse/text_input setNativeTextInputFocused true'), reason: 'so the TV binds its keyboard to the app');
-    // the keyboard is up (it covers the foot of the screen), and the person types
     t.view.viewInsets = const FakeViewPadding(bottom: 600);
     await t.pump();
     t.testTextInput.enterText('mara');
@@ -158,7 +138,6 @@ void main() {
     await t.pump();
     expect(editable.textEditingValue.text, 'mara.e', reason: 'typing still goes into the box');
     await Bed.picture(t, 'tv4/sign_in_keyboard_up');
-    // the keyboard put away (Back), arrows move on as they always did
     t.view.resetViewInsets();
     await t.pump();
     await Bed.down(t);
@@ -171,11 +150,6 @@ void main() {
     await Bed.back(t);
   }, variant: tv);
 
-  // Items 3 to 9: "Voice to text searching ... hit mic and say the name of what you are looking
-  // for ... A green button on the top right lights up but no input is logged?", "also ... the
-  // music section", "And the anime section", "Whatever has a search section", "Maybe just one
-  // button and it auto loads". (The green button is the TV keyboard's own microphone: it listens,
-  // but on these TVs the keyboard has no typing session, item 25, so the words went nowhere.)
   testWidgets('every search box on a TV has a microphone; one press listens, and what was heard is searched for at once', (t) async {
     final prompts = <String?>[];
     Object answer = 'Far Country';
@@ -192,7 +166,6 @@ void main() {
     String boxText(Type page) => t.widget<EditableText>(find.descendant(of: find.byType(page), matching: find.byType(EditableText)).first).controller.text;
 
     await Bed.pumpShell(t);
-    // the Search page: from its box, Right is the microphone; OK listens and the search runs
     await Bed.openSection(t, 'search');
     await Bed.settle(t, rounds: 4);
     if (typing()) await Bed.down(t);
@@ -212,19 +185,16 @@ void main() {
     expect(onMic(), isTrue, reason: 'the ring stays on the microphone');
     await Bed.picture(t, 'tv4/voice_2_search_heard');
 
-    // nothing said (Back on the listening screen): nothing changes
     answer = '';
     await Bed.ok(t);
     expect(boxText(SearchPage), 'Far Country');
 
-    // a TV with nothing that listens says so, plainly
     answer = PlatformException(code: 'UNAVAILABLE');
     await Bed.ok(t);
     expect(find.textContaining('This TV has no voice search'), findsOneWidget);
     await t.pump(const Duration(seconds: 5));
     answer = 'Frieren';
 
-    // Anime: its search opens from the round button, and the microphone is at the box's end
     await Bed.openSection(t, 'anime');
     await Bed.settle(t, rounds: 4);
     expect(find.byType(AnimePage), findsOneWidget);
@@ -239,7 +209,6 @@ void main() {
     expect(boxText(AnimePage), 'Frieren');
     expect(Bed.http.seen.where((r) => r.contains('anilist')), isNotEmpty, reason: 'Anime searched for it');
 
-    // and every other page with a search box has one
     for (final section in const ['history', 'list']) {
       await Bed.openSection(t, section);
       await Bed.settle(t, rounds: 4);
@@ -247,30 +216,25 @@ void main() {
     }
   }, variant: tv);
 
-  // Items 10 to 18: "It should be on off or Nvidia image scaling, the others lag or cause screen
-  // jitter for me", "Anime4k high quality crashed the app for me", "Mine didn't crash but lagging
-  // started", "Don't overcomplicate i guess".
   testWidgets('on a TV the player offers Off and NVIDIA Image Scaling only; a heavier one picked before is Off', (t) async {
-    AppSettings.upscaler.set('anime4k_hq'); // picked with an earlier build
+    AppSettings.upscaler.set('anime4k_hq');
     addTearDown(() => AppSettings.upscaler.set('none'));
     Bed.videoCalls.clear();
     await Bed.openPlayer(t);
     await t.sendKeyEvent(LogicalKeyboardKey.keyS);
     await Bed.settle(t, rounds: 3);
     expect(find.text('Anime4K · high quality'), findsNothing, reason: 'not named as in use anywhere');
-    // (S is Settings on a TV: quality, speed and More side by side, with upscaling under More)
     expect(find.text('UPSCALING'), findsOneWidget);
     expect(find.text('NVIDIA Image Scaling'), findsOneWidget);
     for (final gone in const ['ArtCNN', 'ArtCNN · high quality', 'Anime4K', 'Anime4K · high quality']) {
       expect(find.text(gone), findsNothing, reason: '$gone is not offered on a TV');
     }
     await Bed.picture(t, 'tv4/upscalers');
-    // a heavy one still saved is never handed to mpv
     AppSettings.upscaler.set('artcnn');
     await Bed.settle(t, rounds: 2);
     expect([for (final c in Bed.videoCalls) if (c.contains('ArtCNN') || c.contains('Anime4K')) c], isEmpty);
-    // NVIDIA's can be picked (handed to mpv once it says the picture is not HDR, which the
-    // bed's stand-in never does)
+    // NVIDIA's is handed to mpv only once it reports a non-HDR picture, which the bed's stand-in
+    // never does.
     await t.ensureVisible(find.text('NVIDIA Image Scaling'));
     await Bed.settle(t, rounds: 1);
     await t.tap(find.text('NVIDIA Image Scaling'));
@@ -282,11 +246,6 @@ void main() {
     expect(find.byType(PlayerPage), findsNothing);
   }, variant: tv);
 
-  // Item 29: "it would play the final episode on the list of the 13 episodes of bleach thousand
-  // year blood war ... during the episode the player kept playing despite me trying to pause it.
-  // I selected up down back button ... the media board was never brought up". The page hands
-  // the player the episode it was asked for; its Play at the top resumed the last episode
-  // recorded even when that one was over, and only said "Play".
   testWidgets('an anime’s Play carries on where you were and says which episode; the player it opens answers the remote', (t) async {
     // a finished series of 13, like the tester's (the bed's AniList otherwise answers with a film)
     final was = Bed.http.route;
@@ -336,7 +295,6 @@ void main() {
     expect(find.text('Play'), findsOneWidget, reason: 'the last one out finished: from the first again, not the finale once more');
     await Bed.picture(t, 'tv4/anime_play');
 
-    // Play, with the remote: episode 1's sources, and the player opens on the one picked
     await Bed.focus(t, find.ancestor(of: find.text('Play'), matching: find.byType(Pressable)).first);
     await Bed.ok(t);
     await Bed.settle(t, rounds: 4);
@@ -345,8 +303,6 @@ void main() {
     await Bed.settle(t, rounds: 4);
     expect(find.byType(PlayerPage), findsOneWidget);
     expect(t.widget<PlayerPage>(find.byType(PlayerPage)).episode?.number, 1);
-    // the remote reaches it: play/pause, Up brings the controls up with the ring on them, Back
-    // hides them and Back again leaves
     final calls = Bed.videoCalls.length;
     await t.sendKeyEvent(LogicalKeyboardKey.mediaPlayPause, platform: 'android');
     await t.pump(const Duration(milliseconds: 100));
@@ -356,24 +312,16 @@ void main() {
     await Bed.closePlayer(t);
   }, variant: tv);
 
-  // Item 1: "I'm a scroller, the plus side to page scrolling is that it has a yellow bar at the
-  // bottom that shows you the progress and how many pages are left which I think many would
-  // want. So keep that."
   testWidgets('on a TV Home at rest draws nothing: the hero picture holds still, and a new slide is a short fade', (t) async {
     await Bed.pumpShell(t);
     await t.pump(const Duration(seconds: 2));
     expect(find.byType(HeroCarousel), findsOneWidget);
     expect(t.binding.transientCallbackCount, 0, reason: 'nothing animates on Home at rest on a TV');
-    // the next slide: a fade, then still again
     t.state<HeroCarouselState>(find.byType(HeroCarousel)).next();
     await t.pump(const Duration(milliseconds: 100));
     expect(t.binding.transientCallbackCount, greaterThan(0), reason: 'the new slide fades in');
     await Bed.settle(t, rounds: 4);
-    await t.pump(const Duration(seconds: 1)); // (its pictures' own short fade-in, as they arrive)
+    await t.pump(const Duration(seconds: 1));
     expect(t.binding.transientCallbackCount, 0, reason: 'and then the screen is still');
   }, variant: tv);
-
-  // (After the fourth round the player's menus became a side panel on a TV, with a list of the
-  // menus to go through first. On 2026-11-19 the user asked for full-screen menus like another TV player's
-  // instead: the panel and its test are gone, and t4_journeys_tv8_test.dart has the new ones.)
 }

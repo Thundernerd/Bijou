@@ -1,6 +1,3 @@
-// Automatic subtitle sync (lib/data/subtitles/auto_sync.dart): a downloaded subtitle file lined
-// up with the video's own subtitle track, which mpv keeps on hidden as its second subtitle.
-// Testers asked for it; mpv has no command of its own for it.
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
@@ -25,8 +22,6 @@ import 'package:vyse_tv/widgets/common.dart' show Pressable;
 import 'bed/phase8_pages.dart' show openSettings;
 import 'harness.dart';
 
-/// A made-up film's own subtitle lines, from 4 s to [until]: a line of 1 to 3.5 s, then a pause
-/// that may be short or long, as people talk.
 List<Span> filmLines(int seed, {double until = 400}) {
   final rnd = math.Random(seed);
   final out = <Span>[];
@@ -39,9 +34,6 @@ List<Span> filmLines(int seed, {double until = 400}) {
   return out;
 }
 
-/// The same speech as someone else timed it, for another release and in another language:
-/// [shift] seconds early (late when negative), one line in eight joined to the next or cut in
-/// two, every time a little off. [scale]: made for another frame rate.
 List<Span> retimed(List<Span> film, double shift, int seed, {double scale = 1}) {
   final rnd = math.Random(seed);
   double j() => (rnd.nextDouble() - .5) * .3;
@@ -61,9 +53,6 @@ List<Span> retimed(List<Span> film, double shift, int seed, {double scale = 1}) 
   return out;
 }
 
-/// Plays [film] from [from] to [to] as the player would tell [a]: the clock every half second,
-/// each line as it starts (and, right after a jump, the line already showing), with a look at
-/// the verdict every 8 lines once there are enough. Returns the first verdict that isn't "wait".
 AutoSyncVerdict? play(AutoSync a, List<Span> film, double from, double to) {
   var looked = a.lineCount;
   for (var t = from; t <= to; t += .5) {
@@ -80,8 +69,6 @@ AutoSyncVerdict? play(AutoSync a, List<Span> film, double from, double to) {
   return null;
 }
 
-/// The share of [film]'s lines that [m] puts within 0.35 s of where they are, the file having
-/// each at [toFile] of its film time.
 double placed(SyncMap m, List<Span> film, double Function(double) toFile) {
   var ok = 0;
   for (final l in film) {
@@ -90,17 +77,11 @@ double placed(SyncMap m, List<Span> film, double Function(double) toFile) {
   return ok / film.length;
 }
 
-/// The subtitle delays in [calls] (mpv's "setProperty {name: sub-delay, value: 2.400}", or
-/// Media3's "setMpvProperty …"), oldest first; [method] '' takes either.
 List<double> delays(List<String> calls, String method) => [
   for (final c in calls)
     if (c.startsWith(method) && c.contains('name: sub-delay,')) double.parse(RegExp(r'value: (-?[\d.]+)').firstMatch(c)![1]!),
 ];
 
-/// A Matroska file as a muxer writes one, with no picture or sound in it: a seek table, its
-/// tracks (a video track and an English SRT track), a cluster where the film would begin, and
-/// at the end the index, where every subtitle line has its time and duration (as MKVToolNix
-/// and FFmpeg write them).
 Uint8List mkv(List<Span> subs) {
   List<int> id(int v) => [for (var k = 3; k >= 0; k--) if (v >> (8 * k) != 0) (v >> (8 * k)) & 0xFF];
   List<int> el(int i, List<int> body) => [...id(i), 0x01, for (var k = 6; k >= 0; k--) (body.length >> (8 * k)) & 0xFF, ...body];
@@ -125,7 +106,6 @@ Uint8List mkv(List<Span> subs) {
   return Uint8List.fromList([...ebml, ...el(0x18538067, [...seek(infoAt, tracksAt, cuesAt), ...info, ...tracks, ...cluster, ...cues])]);
 }
 
-/// [lines] as an SRT file, in French.
 String srt(List<Span> lines) {
   String at(double s) {
     final ms = (math.max(0, s) * 1000).round();
@@ -147,9 +127,9 @@ void main() {
   final desktop = OnScreens([Screens.desktop]);
 
   group('a film on mpv with English subtitles of its own, and a French file downloaded for another release', () {
-    final own = filmLines(21, until: 420); // the video's own English lines
+    final own = filmLines(21, until: 420);
     late FakeRoute route;
-    late String file; // the downloaded file, as its host sends it
+    late String file;
     setUp(() {
       Bed.streams = [
         FoundStream(url: 'http://files.test/film.mkv', type: 'mkv'),
@@ -160,7 +140,6 @@ void main() {
         'subs.test' => FakeReply(200, utf8.encode(file), type: 'text/plain; charset=utf-8'),
         _ => route(method, uri),
       };
-      // the video's tracks as mpv lists them: the picture, and English subtitles (SRT)
       Bed.videoProperties.addAll({
         'track-list/count': '2',
         'track-list/0/type': 'video',
@@ -180,9 +159,6 @@ void main() {
       AppSettings.autoSyncSubtitles.set(true);
     });
 
-    /// Opens a film you watched a few seconds of with the French file on ([delay]: the timing
-    /// you had; [mine]: the automatic sync's, not yours), and lets mpv list its tracks. [from]:
-    /// where the file is from ("Built in": it came in the video's torrent).
     Future<Media> open(WidgetTester t, {double delay = 0, bool mine = false, String from = 'OpenSubtitles'}) async {
       final film = Bed.freshTitle();
       WatchProgress.record(
@@ -211,10 +187,7 @@ void main() {
       return film;
     }
 
-    /// Plays from [from] to [to] as mpv tells it: the clock every 2 s, and each of the video's own
-    /// lines on the hidden second track as it shows and goes. (The player passes the clock on
-    /// four times a second at most, by the real clock: a quarter of a second really passes
-    /// before each reading.)
+    /// The player passes the clock on at most four times a second by the real clock.
     Future<void> play(WidgetTester t, double from, double to) async {
       await Bed.videoProperty(t, 'pause', false);
       await Bed.videoProperty(t, 'paused-for-cache', false);
@@ -238,16 +211,13 @@ void main() {
 
     Future<void> close(WidgetTester t) async {
       await Bed.closePlayer(t);
-      await t.pump(const Duration(seconds: 3)); // let the subtitle sync toast expire
+      await t.pump(const Duration(seconds: 3));
     }
 
     String set(String name) => 'setProperty {name: $name, ';
     List<String> sets(String name) => [for (final c in Bed.videoCalls) if (c.startsWith(set(name))) c];
     final none = {'setProperty {name: sub-delay, value: 0.000}'};
 
-    /// Opens a film you watched a few seconds of with its own English track on, at [delay]
-    /// ([mine]: a delay the automatic sync left on it, as it could before built-in subtitles
-    /// were left alone), and lets mpv list its tracks.
     Future<Media> openOwn(WidgetTester t, {double delay = 0, bool mine = false}) async {
       final film = Bed.freshTitle();
       WatchProgress.record(
@@ -273,8 +243,6 @@ void main() {
 
     MenuRow syncRow(WidgetTester t) => t.widget<MenuRow>(find.byWidgetPredicate((w) => w is MenuRow && w.title == 'Sync automatically'));
 
-    /// The dock's Subtitles, then along the list (from its tabs: the file in use, restored with
-    /// your progress, is in no language's list here) to "Sync automatically", under Sync subtitles.
     Future<void> toSyncRow(WidgetTester t) async {
       await Bed.down(t);
       final tool = Bed.nodeOf(t, find.byWidgetPredicate((w) => w is Pressable && w.tooltip == 'Subtitles (C)'));
@@ -305,7 +273,7 @@ void main() {
       expect(delays(Bed.videoCalls, 'setProperty').last, closeTo(2.4, .1), reason: '${sets('sub-delay')}');
       expect(find.textContaining('Subtitles synced to the video (+2.'), findsOneWidget);
       expect(sets('secondary-sid').last, contains('value: 1}'), reason: 'the English track stays on, to follow what comes');
-      await t.pump(const Duration(seconds: 10)); // (the note goes)
+      await t.pump(const Duration(seconds: 10));
       await play(t, 261, 300);
       expect(delays(Bed.videoCalls, 'setProperty').skip(1), everyElement(closeTo(2.4, .1)), reason: 'it stays put');
       expect(find.textContaining('Subtitles synced'), findsNothing, reason: 'said once');
@@ -317,7 +285,6 @@ void main() {
       expect(saved.subtitle?['autoSync'], isTrue, reason: "as the automatic sync's: it may time it again next time");
     }, variant: desktop);
 
-    // The copy the engine draws is the downloaded file as it came: nothing added, nothing moved.
     testWidgets('the file mpv is handed is the downloaded file, line for line', (t) async {
       file = srt(retimed(own, 2.4, 22));
       await open(t);
@@ -365,7 +332,6 @@ void main() {
       await close(t);
     }, variant: desktop);
 
-    // "Never sync built in subtitles automatically, they're always perfect."
     testWidgets("the video's own English track is never timed: a delay the automatic sync left on it is taken off, one you set yourself stays", (t) async {
       file = srt(retimed(own, 2.4, 31));
       final film = await openOwn(t, delay: 2.4, mine: true);
@@ -386,7 +352,7 @@ void main() {
     }, variant: desktop);
 
     testWidgets('a subtitle file that came in the torrent ("Built in") is never timed either, and the menu says so', (t) async {
-      file = srt(retimed(own, 2.4, 32)); // (2.4 s off the video's own track: a downloaded file would be moved)
+      file = srt(retimed(own, 2.4, 32));
       await open(t, from: 'Built in', delay: 2.4, mine: true);
       expect(sets('secondary-sid').where((c) => !c.contains('value: no}')), isEmpty, reason: "the video's track is never put on to time it by");
       expect(sets('sub-delay').last, none.single, reason: "the sync's 2.4 s is taken off: ${sets('sub-delay')}");
@@ -397,7 +363,6 @@ void main() {
 
       await toSyncRow(t);
       expect((syncRow(t).value, syncRow(t).detail), ('On', 'Not for built-in subtitles: they came timed for this video'));
-      // off and on again in the menu: still nothing times it
       await Bed.ok(t);
       await Bed.settle(t, rounds: 2);
       await Bed.ok(t);
@@ -414,7 +379,7 @@ void main() {
       await open(t);
       await play(t, 0, 260);
       expect(delays(Bed.videoCalls, 'setProperty').last, closeTo(2.4, .1));
-      await t.pump(const Duration(seconds: 10)); // (the note goes)
+      await t.pump(const Duration(seconds: 10));
       MenuRow row() => syncRow(t);
 
       await toSyncRow(t);
@@ -440,7 +405,7 @@ void main() {
   });
 
   group("a film whose MKV indexes its own English subtitles, and a French file for another release", () {
-    final own = filmLines(41, until: 3000); // the video's own English lines, in its index
+    final own = filmLines(41, until: 3000);
     late FakeRoute route;
     late String file;
     final video = mkv(own);
@@ -463,8 +428,6 @@ void main() {
       AppSettings.playerEngine.set('');
     });
 
-    /// Opens a film you watched a few seconds of with the French file on, on [engine]'s calls
-    /// (mpv's, or Media3's), and waits for the first delay that isn't nothing.
     Future<void> open(WidgetTester t, List<String> engine) async {
       final film = Bed.freshTitle();
       WatchProgress.record(
@@ -498,7 +461,7 @@ void main() {
       expect(delays(Bed.videoCalls, 'setProperty').last, closeTo(2.4, .1), reason: '${Bed.videoCalls.where((c) => c.contains('sub-delay'))}');
       expect(find.textContaining('Subtitles synced to the video (+2.'), findsOneWidget);
       await Bed.closePlayer(t);
-      t.takeException(); // (see close() above)
+      t.takeException();
       await t.pump(const Duration(seconds: 31));
     }, variant: desktop);
 
@@ -520,7 +483,7 @@ void main() {
       file = srt(retimed(own, 1, 45, scale: speed));
       await open(t, Bed.videoCalls);
       expect(find.textContaining('Subtitles synced to the video'), findsOneWidget);
-      await t.pump(const Duration(seconds: 10)); // (the note goes)
+      await t.pump(const Duration(seconds: 10));
       for (final at in [600.0, 1800.0, 2700.0]) {
         await clock(t, 'mpv', at);
         // a line of the file at c belongs at c × speed + 1 × speed: at film time t, the delay is
@@ -544,7 +507,7 @@ void main() {
     await openSettings(t, 'Subtitles');
     await Bed.settle(t, rounds: 2);
     expect(find.text('Sync automatically'), findsOneWidget);
-    AppSettings.playerEngine.set(''); // Media3
+    AppSettings.playerEngine.set('');
     await Bed.settle(t, rounds: 2);
     expect(find.text('Sync automatically'), findsOneWidget);
   }, variant: desktop);
@@ -696,7 +659,7 @@ void main() {
   });
 
   group('a film with no subtitles of its own (an MP4), and a French file for another release', () {
-    final own = filmLines(51, until: 1800); // when people speak in it
+    final own = filmLines(51, until: 1800);
     late FakeRoute route;
     late String file;
     setUp(() {
@@ -743,8 +706,6 @@ void main() {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 260)));
       await Bed.videoProperty(t, 'time-pos', 30.0);
 
-      // each stretch the listener is asked for: its sound written where it was told to write
-      // it, then "done", as mpv would
       final answered = <String>[];
       for (var i = 0; i < 150 && delays(Bed.videoCalls, 'setProperty').every((d) => d == 0); i++) {
         await t.pump(const Duration(seconds: 1));
@@ -771,14 +732,12 @@ void main() {
       await Bed.settle(t, rounds: 2);
       expect(Bed.audioCalls.where((c) => c.startsWith('mpv_audio_listener dispose')), hasLength(1), reason: 'nothing more to hear: the listener goes');
       await Bed.closePlayer(t);
-      t.takeException(); // (Continue watching hears the progress saved as the player closes)
+      t.takeException();
       await t.pump(const Duration(seconds: 31));
     }, variant: desktop);
   });
 }
 
-/// The speech heard in [seconds] of a film from [start]: where [own] has a line, speech, missed
-/// a sixth of the time; elsewhere, a third of the time taken for speech (music, a crowd).
 Heard heardOf(List<Span> own, double start, {double seconds = 45, int seed = 1}) {
   final rnd = math.Random(seed);
   final out = Uint8List((seconds * 100).round());
@@ -794,8 +753,6 @@ Heard heardOf(List<Span> own, double start, {double seconds = 45, int seed = 1})
   return Heard(start, out);
 }
 
-/// [seconds] of a film's sound from [start], 16 kHz mono 16-bit: a made-up voice (a buzz shaped
-/// like an "ah", four syllables a second) wherever [own] has a line, a faint hiss elsewhere.
 Int16List sound(List<Span> own, double start, double seconds) {
   final rnd = math.Random(start.round());
   final out = Int16List((seconds * 16000).round());
