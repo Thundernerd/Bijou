@@ -88,8 +88,6 @@ class MpvPlayerCore private constructor(
     /** Ten frames at 24 fps (420 ms) plus margin, so mpv's average spans a full field pattern. */
     private const val FIELD_OUTPUT_SETTLE_MS = 600L
 
-    private val FORWARD_CACHE_BYTES = Regex("\"fw-bytes\"\\s*:\\s*(\\d+)")
-
     private val dvDecoderCandidates: List<GpuVoPolicy.DvDecoderCandidate> by lazy {
       MediaCodecQuery.dvDecoderCandidates.also { candidates ->
         Log.i(
@@ -101,89 +99,6 @@ class MpvPlayerCore private constructor(
         )
       }
     }
-
-    /** Unlike the library: a display with any HDR type keeps the plane in every mode. */
-    internal fun needsToneMapping(
-      gamma: String?,
-      displayHdrSupported: Boolean,
-      conversionMode: String,
-      sdkInt: Int
-    ): Boolean = !displayHdrSupported &&
-      GpuVoPolicy.needsToneMapping(
-        gamma = gamma,
-        displayHdrTypes = IntArray(0),
-        dolbyVisionDecoder = false,
-        hdrOutput = true,
-        conversionMode = conversionMode,
-        sdkInt = sdkInt
-      )
-
-    /** Unlike the library: HEVC Main 10 without a hardware profile stays on hardware decode and mpv's own fallback. */
-    internal fun needsSoftwareDecode(
-      codec: String?,
-      codecProfile: String?,
-      hardwareHigh10: Boolean,
-      hardwareAv1: Boolean
-    ): Boolean = GpuVoPolicy.needsSoftwareDecode(
-      codec,
-      codecProfile,
-      hardwareHigh10,
-      hardwareHevcMain10 = true,
-      hardwareAv1 = hardwareAv1
-    )
-
-    /** Only options still at mpv's default are replaced, so a user's mpv.conf line wins. */
-    internal fun cheapRenderReplacements(current: (String) -> String?): Map<String, String> {
-      val replaced = LinkedHashMap<String, String>()
-      for (option in GpuVoPolicy.CHEAP_RENDER_OPTIONS.keys) {
-        if (option == "tone-mapping") continue
-        val value = current(option)
-        if (value == null || !GpuVoPolicy.isDefaultRenderOption(option, value)) {
-          PlayerDebugLog.d(TAG) { "Render tier keeps $option=$value (not the mpv default)" }
-          continue
-        }
-        replaced[option] = value
-      }
-      return replaced
-    }
-
-    /**
-     * Hardware sessions use vo=mediacodec (no GLES pass; gpu-next under hardware decode breaks on Tegra, #2010).
-     * Software sessions use gpu; DV P5 reshaping moves a file to gpu-next (#1902).
-     */
-    internal fun initialVideoOutput(hardwareDecoding: Boolean): String = if (hardwareDecoding) "mediacodec,gpu" else "gpu,gpu-next"
-
-    /**
-     * `ndk_codec=0`: the NDK wrapper cannot read the crop rectangle below API 28 (stretched picture, #2427).
-     * `async=1` from API 31 (Media3's threshold): a slow synchronous decoder stalls mpv's playloop (#2361).
-     * `priority=0`: some vendor decoders refuse an operating rate without a priority.
-     */
-    internal fun initialDecoderEntries(sdkInt: Int): List<Pair<String, String>> = buildList {
-      add("ndk_codec" to "0")
-      if (sdkInt >= Build.VERSION_CODES.S) add("async" to "1")
-      add("priority" to "0")
-    }
-
-    /** Tensor's AV1 decoder declares a 12-frame output delay; decoding ahead on its own thread avoids late frames (#2361). */
-    internal val DECODER_QUEUE_OPTIONS: List<Pair<String, String>> = listOf(
-      "vd-queue-enable" to "yes",
-      "vd-queue-max-samples" to "12",
-      "vd-queue-max-secs" to "0.5",
-      "vd-queue-max-bytes" to "48MiB"
-    )
-
-    /** Each costs a Lua state and a thread, and delays the first loadfile; nothing in the app reaches them. */
-    private val UNUSED_BUILTIN_SCRIPT_OPTIONS: List<String> = listOf(
-      "load-stats-overlay",
-      "load-console",
-      "load-auto-profiles",
-      "load-select",
-      "load-positioning",
-      "load-commands",
-      "load-context-menu"
-    )
-
-    internal fun wantsHdrSurface(transfer: String?): Boolean = transfer == "smpte2084" || transfer == "arib-std-b67"
   }
 
   /** Video-only: audio-only cores never touch these. */
@@ -206,7 +121,7 @@ class MpvPlayerCore private constructor(
   /** Surface callbacks must follow this, not a request still waiting for an OSD surface. */
   @Volatile private var appliedGpuVoTarget: String? = null
 
-  @Volatile private var softwareVideoOutput: String = initialVideoOutput(hardwareDecoding = false)
+  @Volatile private var softwareVideoOutput: String = MpvCorePolicy.initialVideoOutput(hardwareDecoding = false)
 
   /** Written under itself; the session's own hwdec is parked in [parkedHwdec] while any is active. */
   private val hwdecHoldReasons = LinkedHashSet<String>()
@@ -431,7 +346,7 @@ class MpvPlayerCore private constructor(
       if (probe.held != null && steadyDemuxerBudget == current) steadyDemuxerBudget = probe.held
       appliedDemuxerBudget = next
       lastDemuxerNarrowAtMs = SystemClock.elapsedRealtime()
-      emitLog("info", "memory", "trim level $level: ${describeBudget(next, probe.streamByteRate)}")
+      emitLog("info", "memory", "trim level $level: ${next.describe(probe.streamByteRate)}")
       launchMpvWrite("demuxer budget") {
         demuxerBudgetWrites(next) { name, value -> writeProperty(name, value) }
       }
@@ -445,7 +360,7 @@ class MpvPlayerCore private constructor(
   private suspend fun probeDemuxer(snapshotHeld: Boolean): DemuxerProbe = try {
     readOperations.run("demuxer cache rate") {
       val streamByteRate = DemuxerBudget.streamByteRate(
-        cachedBytes = forwardCacheBytes(readProperty("demuxer-cache-state")),
+        cachedBytes = DemuxerBudget.forwardCacheBytes(readProperty("demuxer-cache-state")),
         cachedSeconds = readProperty("demuxer-cache-duration")?.toDoubleOrNull() ?: 0.0,
         fileBytes = readProperty("file-size")?.toLongOrNull() ?: 0L,
         fileSeconds = readProperty("duration")?.toDoubleOrNull() ?: 0.0
@@ -482,7 +397,7 @@ class MpvPlayerCore private constructor(
         if (!current.canWiden(next, memory.availMem, memory.threshold, memory.lowMemory)) continue
         appliedDemuxerBudget = next
         val line = "memory recovered (${memory.availMem / (1024 * 1024)}MB free, " +
-          "threshold ${memory.threshold / (1024 * 1024)}MB): ${describeBounds(next)}"
+          "threshold ${memory.threshold / (1024 * 1024)}MB): ${next.describe()}"
         Log.i(TAG, line)
         emitLog("info", "memory", line)
         launchMpvWrite("demuxer budget") {
@@ -495,22 +410,6 @@ class MpvPlayerCore private constructor(
   private fun memoryInfo(): ActivityManager.MemoryInfo? {
     val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return null
     return ActivityManager.MemoryInfo().also { manager.getMemoryInfo(it) }
-  }
-
-  /** mpv has no scalar for forward bytes, only the JSON `demuxer-cache-state`. */
-  private fun forwardCacheBytes(state: String?): Long = FORWARD_CACHE_BYTES.find(state ?: return 0L)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
-
-  private fun describeBounds(budget: DemuxerBudget): String = "demuxer budget -> ${budget.aheadBytes / (1024 * 1024)}MB ahead, " +
-    "${budget.backBytes / (1024 * 1024)}MB back"
-
-  private fun describeBudget(budget: DemuxerBudget, streamByteRate: Long): String {
-    val bounds = describeBounds(budget)
-    if (streamByteRate <= 0L) return "$bounds (stream byte rate unknown)"
-    return bounds + " (%.1fs at %.1f MB/s)".format(
-      Locale.ROOT,
-      budget.aheadBytes.toDouble() / streamByteRate,
-      streamByteRate / 1_000_000.0
-    )
   }
 
   private var frameRateManager: FrameRateManager? = null
@@ -825,7 +724,7 @@ class MpvPlayerCore private constructor(
                 } else {
                   // Set first so every later option wins; only matters once a session falls back to a GL vo.
                   if (TvDetection.isTv(context)) setOption("profile", "fast")
-                  setOption("vo", initialVideoOutput(hardwareDecoding))
+                  setOption("vo", MpvCorePolicy.initialVideoOutput(hardwareDecoding))
                   setOption("gpu-context", "android")
                   setOption("opengl-es", "yes")
                   // Letterbox handling for DV gray: see PlayerSurfaceHost.createOsdSurface.
@@ -837,13 +736,13 @@ class MpvPlayerCore private constructor(
                     setOption("vo-mediacodec-osd-vsync-delay", "1")
                   }
                   // Every later write of the list goes through decoderOptions so none loses the others' keys.
-                  decoderOptions.putAll(initialDecoderEntries(Build.VERSION.SDK_INT))
+                  decoderOptions.putAll(MpvCorePolicy.initialDecoderEntries(Build.VERSION.SDK_INT))
                   setOption("vd-lavc-o", decoderOptions.compose())
                   // mpv's default hwdec-codecs omits mpeg2video, which falls behind in software on Fire TV (#2748).
                   // mpeg4 stays off so Xvid/DivX keep the software path (#2602).
                   setOption("hwdec-codecs", "h264,hevc,mpeg2video,vp8,vp9,av1")
                   if (hardwareDecoding) {
-                    for ((name, value) in DECODER_QUEUE_OPTIONS) setOption(name, value)
+                    for ((name, value) in MpvCorePolicy.DECODER_QUEUE_OPTIONS) setOption(name, value)
                   }
                   // gpu-next's GLES grain fallback renders luma upside-down (Shield Pro), so keep AV1 grain in the decoder.
                   setOption("vd-lavc-film-grain", "cpu")
@@ -859,7 +758,7 @@ class MpvPlayerCore private constructor(
                 setOption("keep-open", "yes")
                 // ytdl_hook would spawn yt-dlp with the access token in argv on a failed open; must be set before init.
                 setOption("ytdl", "no")
-                for (name in UNUSED_BUILTIN_SCRIPT_OPTIONS) setOption(name, "no")
+                for (name in MpvCorePolicy.UNUSED_BUILTIN_SCRIPT_OPTIONS) setOption(name, "no")
               }
               val adopted = synchronized(nativeOwnershipLock) {
                 if (disposing || nativeFailure.get() != null) {
@@ -880,7 +779,7 @@ class MpvPlayerCore private constructor(
           if (demuxerBudget != null) {
             appliedDemuxerBudget = demuxerBudget
             steadyDemuxerBudget = demuxerBudget
-            emitLog("info", "memory", "${describeBounds(demuxerBudget)} (heap class ${heapClassMB}MB)")
+            emitLog("info", "memory", "${demuxerBudget.describe()} (heap class ${heapClassMB}MB)")
           }
           if (displayFpsOverride != null) {
             publishedDisplayFpsOverride = displayFpsOverride
@@ -1309,7 +1208,7 @@ class MpvPlayerCore private constructor(
     pendingDvProfile = profile
     val mode = dvRouting().conversionMode
     val needs = GpuVoPolicy.needsDvReshaping(profile, mode, nativeP5Decoder = false, softwareDecode = true)
-    val output = if (needs) "gpu-next" else initialVideoOutput(hardwareDecoding = false)
+    val output = if (needs) "gpu-next" else MpvCorePolicy.initialVideoOutput(hardwareDecoding = false)
     if (output == softwareVideoOutput) return
     val decision = "profile=$profile mode=$mode path=software decode, vo=$output"
     Log.i(TAG, "DV routing: $decision")
@@ -1325,7 +1224,7 @@ class MpvPlayerCore private constructor(
     val hardwareHigh10 = MediaCodecQuery.hardwareAvcHigh10
     val hardwareAv1 = MediaCodecQuery.hardwareAv1
     PlayerDebugLog.d(TAG) { "Decode routing: codec=$codec profile=$codecProfile hardwareHigh10=$hardwareHigh10 hardwareAv1=$hardwareAv1" }
-    val needs = needsSoftwareDecode(codec, codecProfile, hardwareHigh10, hardwareAv1)
+    val needs = MpvCorePolicy.needsSoftwareDecode(codec, codecProfile, hardwareHigh10, hardwareAv1)
     if (holdHwdec(p, GpuVoPolicy.REASON_CODEC_SW_DECODE, needs) && needs) {
       Log.i(TAG, "$codec profile=$codecProfile without hardware support: native software decode on the GL vo")
     }
@@ -1396,7 +1295,7 @@ class MpvPlayerCore private constructor(
       wanted
     }
     if (transition) {
-      val replaced = cheapRenderReplacements { p.getString(it) }
+      val replaced = MpvCorePolicy.cheapRenderReplacements { p.getString(it) }
       for (option in replaced.keys) writeProperty(option, GpuVoPolicy.CHEAP_RENDER_OPTIONS.getValue(option))
       synchronized(cheapRenderRestore) { cheapRenderRestore.putAll(replaced) }
       Log.i(TAG, "Cheap render tier (no GL_EXT_texture_norm16): ${replaced.keys.joinToString(",")}")
@@ -1480,7 +1379,7 @@ class MpvPlayerCore private constructor(
 
   private fun refreshHdrToneMapRequirement() {
     synchronized(hdrToneMapLock) {
-      val needsToneMap = needsToneMapping(
+      val needsToneMap = MpvCorePolicy.needsToneMapping(
         gamma = videoGamma,
         displayHdrSupported = displayHdrSupported,
         conversionMode = hdrSdrConversionMode,
@@ -2108,7 +2007,7 @@ class MpvPlayerCore private constructor(
       return
     }
     hdrSurfaceDecided = true
-    val wants = wantsHdrSurface(transfer)
+    val wants = MpvCorePolicy.wantsHdrSurface(transfer)
     val displayHdr = wants && displayHdrSupported
     // Independent of the GL surface outcome: on the MediaCodec plane the
     // decoder's dataspace carries HDR to the display without a PQ GL surface.
