@@ -95,6 +95,9 @@ class FocusableWrapper extends StatefulWidget {
   /// Keep enabled unless an equivalent child semantic action remains.
   final bool includeFocusSemantics;
 
+  /// Wears the focus look with a D-pad though focus rests elsewhere: the control OK presses from there.
+  final bool lit;
+
   const FocusableWrapper({
     super.key,
     required this.child,
@@ -132,6 +135,7 @@ class FocusableWrapper extends StatefulWidget {
     this.focusInset = EdgeInsets.zero,
     this.descendantsAreFocusable = true,
     this.includeFocusSemantics = true,
+    this.lit = false,
   });
 
   @override
@@ -252,6 +256,7 @@ class _FocusableWrapperState extends State<FocusableWrapper> with SingleTickerPr
     if (widget.railEntry != oldWidget.railEntry) {
       DpadReveal.entersRail[_focusNode] = widget.railEntry;
     }
+    if (widget.lit != oldWidget.lit) _syncChrome();
   }
 
   @override
@@ -265,7 +270,7 @@ class _FocusableWrapperState extends State<FocusableWrapper> with SingleTickerPr
   }
 
   // A wrapper that cannot take focus itself isn't a control (a player's tile once it fills the window).
-  bool get _showFocus => _primary && _keyboardMode && widget.canRequestFocus;
+  bool get _showFocus => (_primary || widget.lit) && _keyboardMode && widget.canRequestFocus;
 
   void _syncChrome() {
     if (_showFocus) {

@@ -235,16 +235,28 @@ class _IconBtn extends StatelessWidget {
 }
 
 class _SkipButton extends StatelessWidget {
-  const _SkipButton({super.key, required this.segment, required this.position, required this.duration, required this.compact, required this.onTap});
+  const _SkipButton({
+    super.key,
+    required this.segment,
+    required this.position,
+    required this.duration,
+    required this.compact,
+    required this.onTap,
+    this.lit = false,
+  });
   final Segment segment;
   final ValueListenable<Duration> position;
   final ValueListenable<Duration> duration;
   final bool compact;
   final VoidCallback onTap;
 
+  /// Focus rests on the picture, where OK presses this button: it wears the ring as if focused.
+  final bool lit;
+
   @override
   Widget build(BuildContext context) => Pressable(
     onTap: onTap,
+    lit: lit,
     builder: (context, hovered, pressed) => AnimatedScale(
       scale: pressed ? .95 : (hovered ? 1.03 : 1),
       duration: const Duration(milliseconds: 140),
