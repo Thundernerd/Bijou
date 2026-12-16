@@ -5,7 +5,6 @@
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:clock/clock.dart';
@@ -28,6 +27,7 @@ import '../player_base.dart';
 import '../video_rect_support.dart';
 import '../vyse_extras.dart';
 import 'tizen_film_plan.dart';
+import 'tv_subtitle_files.dart';
 
 class PlayerTizen extends PlayerBase with VideoRectSupport {
   PlayerTizen() : this._(slot: 0, audioOnly: false);
@@ -162,7 +162,7 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
   var _audio = <avplay.AudioTrack>[];
   var _text = <avplay.TextTrack>[];
   avplay.VideoTrack? _video;
-  final _files = <_SubFile>[];
+  final _files = <TvSubtitleFile>[];
   int _audioIndex = 0;
   String _subId = 'no'; // 'no', 'tv:<index>' or 'file:<n>'
 
@@ -1055,7 +1055,7 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     final media = _media;
     if (media == null) return false;
     final at = currentPosition;
-    final files = List<_SubFile>.of(_files);
+    final files = List<TvSubtitleFile>.of(_files);
     final sub = _subId;
     final sound = _audioIndex < _audio.length ? _audio[_audioIndex] : null;
     _reopening = true;
@@ -1268,34 +1268,8 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     return out.join('\n');
   }
 
-  Future<_SubFile?> _readSubtitleFile(String uri, {String? title, String? language, bool select = false}) async {
-    final already = _files.where((f) => f.uri == uri).firstOrNull;
-    if (already != null) {
-      if (select) _subId = already.id;
-      return already;
-    }
-    try {
-      final parsed = Uri.tryParse(uri);
-      final path = parsed != null && parsed.isScheme('file') ? parsed.toFilePath() : uri;
-      final content = await File(path).readAsString();
-      final cues = SubtitleCues.parse(content);
-      final lower = path.toLowerCase();
-      final file = _SubFile(
-        id: 'file:${_files.length}',
-        uri: uri,
-        title: title ?? '',
-        language: language ?? '',
-        codec: lower.endsWith('.ass') || lower.endsWith('.ssa') ? 'ass' : (lower.endsWith('.vtt') ? 'webvtt' : 'subrip'),
-        cues: cues,
-      );
-      _files.add(file);
-      if (select) _subId = file.id;
-      return file;
-    } catch (e) {
-      appLogger.w('[Tizen] subtitle file not read: $e');
-      return null;
-    }
-  }
+  Future<TvSubtitleFile?> _readSubtitleFile(String uri, {String? title, String? language, bool select = false}) =>
+      readTvSubtitleFile(_files, uri, title: title, language: language, select: select ? (id) => _subId = id : null, tag: '[Tizen]');
 
   @override
   Future<bool> addSubtitleFile(String uri, {String? title, String? language}) async {
@@ -1513,7 +1487,7 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
         _subVisible = value != 'no';
         _showLine();
       case 'video-aspect-override':
-        final forced = _aspectOf(value);
+        final forced = tvAspectOf(value);
         if (forced != _forcedAspect) {
           _forcedAspect = forced;
           await _placePicture();
@@ -1595,16 +1569,6 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     if (disposed || scale <= 0 || scale == _zoom) return;
     _zoom = scale;
     await _placePicture();
-  }
-
-  static double? _aspectOf(String value) {
-    final parts = value.split(':');
-    if (parts.length == 2) {
-      final a = double.tryParse(parts[0]), b = double.tryParse(parts[1]);
-      return a != null && b != null && a > 0 && b > 0 ? a / b : null;
-    }
-    final n = double.tryParse(value);
-    return n != null && n > 0 ? n : null;
   }
 
   /// The TV stretches the whole picture to the rectangle, so bars are made here. A crop can't be part of the
@@ -1726,16 +1690,6 @@ class _TvLine {
   final SubPicture? picture;
   final int from; // film time (source ms)
   final int? until;
-}
-
-class _SubFile {
-  const _SubFile({required this.id, required this.uri, required this.title, required this.language, required this.codec, required this.cues});
-  final String id;
-  final String uri;
-  final String title;
-  final String language;
-  final String codec;
-  final SubtitleCues cues;
 }
 
 class _Converted {
