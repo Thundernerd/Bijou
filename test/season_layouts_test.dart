@@ -5,9 +5,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/data/app_settings.dart';
+import 'package:vyse_tv/data/catalog/episode_source.dart';
 import 'package:vyse_tv/data/catalog/season_layouts.dart';
 import 'package:vyse_tv/data/catalog/tmdb.dart';
-import 'package:vyse_tv/screens/player/player_episodes.dart';
 import 'package:vyse_tv/screens/player/player_page.dart' show PlayerEpisode;
 
 import 'dpad/bed/fake_net.dart';
@@ -74,7 +74,7 @@ void main() {
   });
 
   test('the Seasons group is used by itself; episodes keep their own numbers', () async {
-    final store = EpisodeStore(_show);
+    final store = ShowEpisodes(_show);
     expect([for (final s in await store.seasons) (s.number, s.label, s.episodes)], [(1, 'Season 1', 4), (2, 'Season 2', 4), (3, 'Season 3', 4)]);
     final second = await store.season(2);
     expect([for (final e in second) e.shownNumber], [1, 2, 3, 4]);
@@ -86,7 +86,7 @@ void main() {
   });
 
   test('next and previous go over the break between seasons', () async {
-    final store = EpisodeStore(_show);
+    final store = ShowEpisodes(_show);
     expect((await store.after(const PlayerEpisode(season: 1, number: 4)))?.number, 5);
     expect((await store.before(const PlayerEpisode(season: 1, number: 9)))?.number, 8);
     expect(await store.after(const PlayerEpisode(season: 1, number: 12)), isNull);
@@ -96,7 +96,7 @@ void main() {
 
   test("a show's own pick comes before the setting; TMDB's own split asks for no group", () async {
     SeasonLayouts.pick(_show, SeasonLayouts.own);
-    final store = EpisodeStore(_show);
+    final store = ShowEpisodes(_show);
     expect([for (final s in await store.seasons) s.episodes], [12]);
     expect((await store.season(1)).last.shownNumber, 12);
     expect(SeasonLayouts.label(_show, 1, 5), 'S1:E5');

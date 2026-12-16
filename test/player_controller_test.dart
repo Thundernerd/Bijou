@@ -6,6 +6,7 @@
 import 'package:clock/clock.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:vyse_tv/data/catalog/episode_source.dart';
 import 'package:vyse_tv/data/catalog/tmdb.dart';
 import 'package:vyse_tv/data/discord/discord_status.dart';
 import 'package:vyse_tv/data/playback/intro_db.dart';
@@ -15,7 +16,6 @@ import 'package:vyse_tv/data/sources/sources.dart';
 import 'package:vyse_tv/data/subtitles/subtitles.dart' as sub;
 import 'package:vyse_tv/mpv/mpv.dart' as pz;
 import 'package:vyse_tv/screens/player/player_controller.dart';
-import 'package:vyse_tv/screens/player/player_episodes.dart' show EpisodeInfo;
 import 'package:vyse_tv/screens/player/player_page.dart' show PlayerEpisode;
 
 import 'fake_player.dart';
@@ -255,7 +255,7 @@ void main() {
     // The rules run on the test's own clock: [now] moves only when a test moves it.
     var now = DateTime(2026, 12, 16, 20);
     final src = StreamSource(url: 'https://x/a.m3u8', server: 'A', quality: '1080p', referrer: '', userAgent: '');
-    const next = EpisodeInfo(1, 2, 'Two', '', null, 40, null);
+    const next = Episode(1, 2, 'Two', '', null, 40, null);
 
     void engineTest(String name, Future<void> Function() body) => test(name, () => withClock(Clock(() => now), body));
 

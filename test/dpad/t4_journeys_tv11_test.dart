@@ -22,6 +22,7 @@ import 'package:vyse_tv/data/sources/torrents.dart';
 import 'package:vyse_tv/data/subtitles/subtitle_style.dart';
 import 'package:vyse_tv/dpad/dpad_root.dart';
 import 'package:vyse_tv/mpv/mpv.dart';
+import 'package:vyse_tv/data/catalog/episode_source.dart';
 import 'package:vyse_tv/screens/details/episode_explorer.dart';
 import 'package:vyse_tv/screens/player/player_page.dart';
 import 'package:vyse_tv/widgets/common.dart' show Pressable;
@@ -140,8 +141,8 @@ void main() {
       body: SingleChildScrollView(
         child: EpisodeExplorer.list(
           episodes: Future.value([
-            ExplorerEpisode(1, 'The Arrival', 'One.', null, null, past, 24, 0),
-            ExplorerEpisode(2, 'The Forge', 'Two.', null, null, later, 24, 0, notOut: true),
+            Episode(0, 1, 'The Arrival', 'One.', null, 24, past),
+            Episode(0, 2, 'The Forge', 'Two.', null, 24, later, notOut: true),
           ]),
           onPlay: (e) => played.add(e.number),
         ),

@@ -7,7 +7,7 @@ import '../../data/anime/anilist.dart';
 import '../../data/catalog/tmdb.dart';
 import '../../data/playback/watch_progress.dart';
 import '../../data/profiles/profile_stores.dart';
-import '../player/player_episodes.dart';
+import '../../data/catalog/episode_source.dart';
 import '../player/player_page.dart' show PlayerEpisode;
 
 /// Continue watching's "Up next": a show whose episode was watched to the end stays on the row
@@ -127,7 +127,7 @@ abstract final class UpNext {
 
   /// Each show's episode list, kept for a while: asked again once it has moved on (an episode
   /// marked watched on the card), the season it's in is already here.
-  static final _stores = <String, (EpisodeStore, DateTime)>{};
+  static final _stores = <String, (EpisodeSource, DateTime)>{};
   static const _storeLife = Duration(hours: 6);
 
   /// Changes each time [debugReset] runs, so a question from before it is dropped.
@@ -171,13 +171,13 @@ abstract final class UpNext {
     final key = e.media.key;
     final kept = _stores[key];
     Anime? anime;
-    final EpisodeStore store;
+    final EpisodeSource store;
     if (kept != null && now.difference(kept.$2) < _storeLife) {
       store = kept.$1;
-      if (store is AnimeEpisodeStore) anime = store.anime;
+      if (store is AnimeEpisodes) anime = store.anime;
     } else {
       if (e.media.anime) anime = await AniList.details(e.media.id);
-      store = anime != null ? AnimeEpisodeStore(anime) : EpisodeStore(e.media);
+      store = anime != null ? AnimeEpisodes(anime) : ShowEpisodes(e.media);
       _stores[key] = (store, now);
     }
     final next = await store.after(PlayerEpisode(season: e.season!, number: e.episode!));
@@ -186,7 +186,7 @@ abstract final class UpNext {
       asked: now,
       next: next?.toPlayer(),
       // (an anime's that isn't out yet has a date even when nobody knows it: a week from now)
-      out: next != null && next.upcoming ? next.aired : null,
+      out: next?.due,
       over: next == null && await _over(e.media, anime),
     );
   }

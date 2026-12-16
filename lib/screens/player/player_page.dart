@@ -392,7 +392,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
   void _okOnPicture() {
     if (_openMenu == null && !_locked) {
       final next = _c.upNext;
-      if (next != null) return _goTo(next, next: true);
+      if (next != null) return _goTo(next.toPlayer(), next: true);
       if (_c.segNow != null) return _skipSegment();
     }
     _enterControls();
@@ -1629,21 +1629,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     ]);
   }
 
-  /// The next anime episode, while there is one out.
-  void _animeNext() {
-    final t = widget.anime!, ep = _c.ep;
-    final n = (ep?.number ?? 1) + 1;
-    if (ep == null || (t.episodes != null && n > t.episodes!)) {
-      showToast(context, const Text("That's the latest episode", style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)), icon: Icons.check_rounded);
-      return;
-    }
-    _c.moveTo(PlayerEpisode(season: 0, number: n, name: t.names[n]), finished: true);
-    _switch('Loading E$n', () => _episodes = false);
-    _poke();
-    _c.queue.pressNext();
-    _loadAndPlay();
-  }
-
   void _loadSubtitles(int id, List<sub.SubtitleTrack> tracks) {
     try {
       if (!mounted || id != _c.loadId) return;
@@ -2317,8 +2302,8 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
   /// Switches to episode [e]. [next]: it was asked for with the Next button or the Up next
   /// card, which is when "Autoplay the best source" chooses the source; an episode picked in
   /// the list stays with the source you have.
-  void _goTo(EpisodeInfo e, {bool next = false}) {
-    _c.moveTo(e.toPlayer(), finished: next);
+  void _goTo(PlayerEpisode e, {bool next = false}) {
+    _c.moveTo(e, finished: next);
     _switch('Loading ${SeasonLayouts.label(widget.media, e.season, e.number)}', () => _episodes = false);
     _c.scheduleUpNext();
     _poke();
@@ -2327,12 +2312,10 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
   }
 
   Future<void> _playNext() async {
-    if (widget.anime != null && _c.store == null) return _animeNext();
-    final store = _c.store, ep = _c.ep;
-    if (store == null || ep == null) return;
-    final next = await store.after(ep).catchError((Object _) => null);
+    if (_c.store == null ? widget.anime == null : _c.ep == null) return; // (nothing to step through)
+    final next = await _c.episodeAfter();
     if (!mounted) return;
-    if (next == null || next.upcoming) {
+    if (next == null) {
       showToast(context, const Text("That's the latest episode", style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)), icon: Icons.check_rounded);
     } else {
       _goTo(next, next: true);
@@ -2342,9 +2325,8 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
   /// The episode before this one (Previous episode, P): from a season's first episode, the last
   /// of the season before.
   Future<void> _playPrevious() async {
-    final store = _c.store, ep = _c.ep;
-    if (store == null || ep == null) return;
-    final prev = await store.before(ep).catchError((Object _) => null);
+    if (_c.store == null || _c.ep == null) return;
+    final prev = await _c.episodeBefore();
     if (!mounted) return;
     if (prev == null) {
       showToast(context, const Text("That's the first episode", style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)), icon: Icons.first_page_rounded);
@@ -2413,7 +2395,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                 key: ValueKey('${next.season}/${next.number}'),
                 label: SeasonLayouts.label(widget.media, next.season, next.number),
                 auto: _c.upNextAtEnd,
-                onPlay: () => _goTo(next, next: true),
+                onPlay: () => _goTo(next.toPlayer(), next: true),
               ),
       ),
     );
@@ -3021,7 +3003,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                               child: EpisodesPanel(
                                 store: _c.store!,
                                 current: _c.ep!,
-                                onPick: _goTo,
+                                onPick: (e) => _goTo(e.toPlayer()),
                                 onPrevious: _playPrevious,
                                 onClose: () => setState(() => _episodes = false),
                               ),
@@ -3079,7 +3061,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                             countdown: upNextWait,
                             onPlay: () {
                               final next = _c.upNext;
-                              if (next != null) _goTo(next, next: true);
+                              if (next != null) _goTo(next.toPlayer(), next: true);
                             },
                             onDismiss: () => setState(() {
                               if (_c.upNextAtEnd) {

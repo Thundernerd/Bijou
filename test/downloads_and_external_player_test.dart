@@ -7,6 +7,7 @@ import 'package:vyse_tv/data/app_settings.dart';
 import 'package:vyse_tv/data/catalog/tmdb.dart';
 import 'package:vyse_tv/data/downloads/downloads.dart';
 import 'package:vyse_tv/data/downloads/episode_batch.dart';
+import 'package:vyse_tv/data/catalog/episode_source.dart';
 import 'package:vyse_tv/screens/details/episode_explorer.dart';
 
 void main() {
@@ -97,7 +98,7 @@ void main() {
           body: SingleChildScrollView(
             child: EpisodeExplorer.list(
               episodes: Future.value(const [
-                ExplorerEpisode(1, 'One', 'First ep', null, null, null, 24, 8.0, notOut: false),
+                Episode(0, 1, 'One', 'First ep', null, 24, null, rating: 8.0, notOut: false),
               ]),
               marks: show,
             ),
