@@ -30,10 +30,12 @@ public class TorrserverFlutterPlugin: NSObject, FlutterPlugin {
       }
       let port = args["port"] as? Int ?? 8090
       let dataDir = args["dataDir"] as? String ?? ""
+      // Without an address TorrServer binds every interface, exposing its unauthenticated API.
+      let ip = args["ip"] as? String ?? "127.0.0.1"
 
       DispatchQueue.global(qos: .userInitiated).async {
         let error = dataDir.withCString { dir in
-          "".withCString { ip in
+          ip.withCString { ip in
             TorrserverFlutterPlugin.message(
               TorrServerStart(Int32(port), UnsafeMutablePointer(mutating: dir), UnsafeMutablePointer(mutating: ip)))
           }

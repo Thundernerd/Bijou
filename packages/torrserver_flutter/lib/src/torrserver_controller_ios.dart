@@ -62,6 +62,7 @@ class TorrServerControllerIos implements TorrServerController {
         await _channel.invokeMethod('startServer', {
           'port': selectedPort,
           'dataDir': resolvedDataDir.path,
+          'ip': '127.0.0.1',
         });
       }
     } on PlatformException catch (e) {
