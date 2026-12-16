@@ -608,7 +608,7 @@ class Downloads extends ChangeNotifier {
       final rq = await client.getUrl(Uri.parse(url));
       reqHeaders.forEach(rq.headers.set);
       if (!torrent && !reqHeaders.keys.any((k) => k.toLowerCase() == 'user-agent')) {
-        rq.headers.set(HttpHeaders.userAgentHeader, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36');
+        rq.headers.set(HttpHeaders.userAgentHeader, browserUserAgent);
       }
       rq.headers.removeAll(HttpHeaders.acceptEncodingHeader); // the bytes as they are, so they can be counted
       if (have > 0) rq.headers.set(HttpHeaders.rangeHeader, 'bytes=$have-');

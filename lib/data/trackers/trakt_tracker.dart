@@ -34,7 +34,7 @@ class TraktTracker {
 
   static Future<DeviceCode> deviceCode() async {
     final r = await _post('$_auth/oauth/device/code', {'client_id': TrackerKeys.traktClientId});
-    final j = _json(r);
+    final j = responseJsonOrNull(r);
     if (r.statusCode == 403) throw const TrackerAuthException("Trakt isn't accepting Bijou's app right now");
     if (r.statusCode != 200 || j is! Map || j['device_code'] is! String) throw TrackerRetryException("Trakt didn't give a code (HTTP ${r.statusCode})");
     return DeviceCode(
@@ -63,7 +63,7 @@ class TraktTracker {
       }
       switch (r.statusCode) {
         case 200:
-          final j = _json(r);
+          final j = responseJsonOrNull(r);
           if (j is! Map || j['access_token'] is! String) throw const TrackerRetryException("Trakt's answer didn't make sense. Try again.");
           final t = _token(j, null);
           final name = await _userName(t).catchError((Object _) => '');
@@ -100,7 +100,7 @@ class TraktTracker {
 
   static Future<String> _userName(TrackerToken t) async {
     final r = await _send('GET', '/users/settings', token: t);
-    final j = _json(r);
+    final j = responseJsonOrNull(r);
     final user = j is Map ? j['user'] : null;
     if (user is! Map) return '';
     final name = '${user['name'] ?? ''}';
@@ -119,7 +119,7 @@ class TraktTracker {
     if (target == null) throw const TrackerSkipException('Not matched on Trakt', unmatched: true);
     final r = await _send('POST', '/scrobble/$action', body: {...target, 'progress': double.parse(progress.clamp(0, 100).toStringAsFixed(2))});
     if (r.statusCode == 409) return null;
-    final j = _json(r);
+    final j = responseJsonOrNull(r);
     if (j is Map && j['action'] == 'scrobble') return (j['id'] as num?)?.toInt();
     return null;
   }
@@ -128,7 +128,7 @@ class TraktTracker {
   static Future<void> addHistory(List<MediaRef> refs, DateTime at) async {
     final when = '${at.toUtc().toIso8601String().substring(0, 16)}:00.000Z';
     final r = await _send('POST', '/sync/history', body: await _historyBody(refs, when));
-    if (_onlyNotFound(_json(r), 'added')) throw const TrackerSkipException('Not on Trakt', unmatched: true);
+    if (_onlyNotFound(responseJsonOrNull(r), 'added')) throw const TrackerSkipException('Not on Trakt', unmatched: true);
   }
 
   static Future<void> removeHistory(List<MediaRef> refs) async {
@@ -188,7 +188,7 @@ class TraktTracker {
       };
     }
     final r = await _send('POST', add ? '/sync/watchlist' : '/sync/watchlist/remove', body: body);
-    if (add && _onlyNotFound(_json(r), 'added')) throw const TrackerSkipException('Not on Trakt', unmatched: true);
+    if (add && _onlyNotFound(responseJsonOrNull(r), 'added')) throw const TrackerSkipException('Not on Trakt', unmatched: true);
   }
 
   /// Only plays VyseTV itself recorded go, never ones from other apps or the website.
@@ -300,7 +300,7 @@ class TraktTracker {
         'redirect_uri': TrackerKeys.traktRedirectUri,
         'grant_type': 'refresh_token',
       });
-      final j = _json(r);
+      final j = responseJsonOrNull(r);
       if (r.statusCode == 200 && j is Map && j['access_token'] is String) {
         final next = _token(j, old);
         await TokenStore.write(TrackerId.trakt, next);
@@ -408,7 +408,7 @@ class TraktTracker {
   }
 
   static Future<({String movies, String episodes, List<RemoteTitle> plays})> watchedSince(DateTime since, {String? movies, String? episodes}) async {
-    final a = _json(await _send('GET', '/sync/last_activities'));
+    final a = responseJsonOrNull(await _send('GET', '/sync/last_activities'));
     String last(String type) => a is Map && a[type] is Map ? '${(a[type] as Map)['watched_at'] ?? ''}' : '';
     final m = last('movies'), e = last('episodes');
     final plays = <RemoteTitle>[];
@@ -462,16 +462,8 @@ class TraktTracker {
   }
 
   static List<Map> _rows(http.Response r) {
-    final j = _json(r);
+    final j = responseJsonOrNull(r);
     return j is List ? j.whereType<Map>().toList() : const [];
-  }
-
-  static Object? _json(http.Response r) {
-    try {
-      return json.decode(r.body);
-    } catch (_) {
-      return null;
-    }
   }
 
   static Future<http.Response> _post(String url, Map<String, String> body) async {
@@ -503,7 +495,7 @@ class TraktTracker {
       case 403:
         // an unknown or unapproved app: nothing will work for a while. (A Cloudflare check
         // page is an HTML 403 for this one request: tried again in a few minutes instead.)
-        if (_json(r) == null && r.body.trimLeft().startsWith('<')) {
+        if (responseJsonOrNull(r) == null && r.body.trimLeft().startsWith('<')) {
           throw const TrackerRetryException('Trakt is checking the connection', after: Duration(minutes: 5));
         }
         const why = "Trakt isn't accepting Bijou right now";

@@ -38,7 +38,7 @@ class SimklTracker {
 
   static Future<DeviceCode> deviceCode() async {
     final r = await _form('/oauth2/device', {'client_id': TrackerKeys.simklClientId, 'scope': 'media:read media:write'});
-    final j = _json(r);
+    final j = responseJsonOrNull(r);
     if (r.statusCode != 200 || j is! Map || j['device_code'] is! String) throw TrackerRetryException(_error(j, "Simkl didn't give a code"));
     final code = '${j['user_code']}';
     final complete = '${j['verification_uri_complete'] ?? ''}';
@@ -68,7 +68,7 @@ class SimklTracker {
       } catch (_) {
         continue;
       }
-      final j = _json(r);
+      final j = responseJsonOrNull(r);
       final error = j is Map ? '${j['error'] ?? ''}' : '';
       if (r.statusCode == 200 && j is Map && j['access_token'] is String) {
         // without media:write Simkl silently hands out a read-only token
@@ -106,7 +106,7 @@ class SimklTracker {
 
   static Future<String> _userName(TrackerToken t) async {
     final r = await _send('GET', '/users/settings', token: t);
-    final j = _json(r);
+    final j = responseJsonOrNull(r);
     if (j is! Map) return '';
     final user = j['user'];
     return user is Map ? '${user['name'] ?? ''}' : '';
@@ -127,7 +127,7 @@ class SimklTracker {
   static Future<void> addHistory(List<MediaRef> refs, DateTime at) async {
     final when = '${at.toUtc().toIso8601String().split('.').first}Z';
     final r = await _send('POST', '/sync/history', body: _historyBody(refs, when));
-    if (_notFound(_json(r))) throw const TrackerSkipException('Not on Simkl', unmatched: true);
+    if (_notFound(responseJsonOrNull(r))) throw const TrackerSkipException('Not on Simkl', unmatched: true);
   }
 
   /// A film leaves the Simkl list altogether, which is how Simkl unwatches a film.
@@ -174,7 +174,7 @@ class SimklTracker {
     final r = await _send('POST', '/sync/add-to-list', body: {
       _plural(ref.kind): [{..._item(ref), 'to': 'plantowatch'}],
     });
-    if (_notFound(_json(r))) throw const TrackerSkipException('Not on Simkl', unmatched: true);
+    if (_notFound(responseJsonOrNull(r))) throw const TrackerSkipException('Not on Simkl', unmatched: true);
   }
 
   /// Only while still "plan to watch": the removal also clears its history and rating.
@@ -200,7 +200,7 @@ class SimklTracker {
     final r = await _send('POST', '/sync/watched', body: [
       {..._ids(ref), 'type': ref.kind == MediaKind.show ? 'show' : ref.kind.name},
     ]);
-    final j = _json(r);
+    final j = responseJsonOrNull(r);
     final first = j is List && j.isNotEmpty && j.first is Map ? j.first as Map : null;
     if (first == null || first['result'] == 'not_found') return null;
     final list = first['list'];
@@ -262,7 +262,7 @@ class SimklTracker {
         if (listed.contains(t.status)) watchlist.add(entry(type, i, listed: true) ?? t);
       }
     }
-    final p = _json(await _send('GET', '/sync/playback'));
+    final p = responseJsonOrNull(await _send('GET', '/sync/playback'));
     for (final i in (p is List ? p : const []).whereType<Map>()) {
       final at = asTime(i['paused_at']);
       final progress = (i['progress'] as num?)?.toDouble();
@@ -364,7 +364,7 @@ class SimklTracker {
   }
 
   static Future<String?> _activity() async {
-    final j = _json(await _send('GET', '/sync/activities'));
+    final j = responseJsonOrNull(await _send('GET', '/sync/activities'));
     return j is Map && j['all'] != null ? '${j['all']}' : null;
   }
 
@@ -453,14 +453,6 @@ class SimklTracker {
     );
   }
 
-  static Object? _json(http.Response r) {
-    try {
-      return json.decode(r.body);
-    } catch (_) {
-      return null;
-    }
-  }
-
   static String _error(Object? j, String fallback) =>
       j is Map ? '${j['error_description'] ?? j['message'] ?? j['error'] ?? fallback}' : fallback;
 
@@ -506,7 +498,7 @@ class SimklTracker {
       final rt = old.refresh;
       if (rt == null) throw const TrackerAuthException('Simkl sign-in expired');
       final r = await _form('/oauth2/token', {'grant_type': 'refresh_token', 'client_id': old.clientId, 'refresh_token': rt});
-      final j = _json(r);
+      final j = responseJsonOrNull(r);
       if (r.statusCode == 200 && j is Map && j['access_token'] is String) {
         final t = _token(j);
         final next = TrackerToken(
@@ -566,7 +558,7 @@ class SimklTracker {
     if (left != null) remaining = left;
     final code = r.statusCode;
     if ((code >= 200 && code < 300) || code == 409) return r; // 409: already recorded, which is fine
-    final j = _json(r);
+    final j = responseJsonOrNull(r);
     final error = j is Map ? '${j['error'] ?? ''}'.toLowerCase() : '';
     if (code == 401) {
       if (refreshed || t.refresh == null) throw const TrackerAuthException('Simkl sign-in expired');

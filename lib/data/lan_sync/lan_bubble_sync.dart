@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
-import 'dart:typed_data' show BytesBuilder;
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -10,8 +9,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/logs/app_logger.dart';
 import '../account/account_sync.dart' show SyncSource;
 import '../profiles/profiles.dart' show Profiles;
+import 'lan_http_io.dart';
+import 'lan_pair_pages.dart';
+import 'lan_sync_ledger.dart';
 import 'lan_sync_models.dart';
 import 'udp_broadcast_sockets.dart';
+
+part 'lan_pairing_routes.dart';
 
 typedef LanRouteHandler = Future<void> Function(
   HttpRequest request,
@@ -29,41 +33,6 @@ class LanVerifiedRequest {
   final String deviceId;
   final int tsMs;
   final String nonce;
-}
-
-class _LedgerEntry {
-  const _LedgerEntry({
-    required this.hash,
-    required this.updatedMs,
-    required this.lamport,
-    required this.deviceId,
-    required this.deleted,
-  });
-
-  final int hash;
-  final int updatedMs;
-  final int lamport;
-  final String deviceId;
-  final bool deleted;
-
-  Map<String, Object?> toJson() => {
-    'h': hash,
-    'u': updatedMs,
-    'l': lamport,
-    'dev': deviceId,
-    if (deleted) 'del': true,
-  };
-
-  static _LedgerEntry? fromJson(Object? raw) {
-    if (raw is! Map) return null;
-    return _LedgerEntry(
-      hash: (raw['h'] as num?)?.toInt() ?? 0,
-      updatedMs: (raw['u'] as num?)?.toInt() ?? 0,
-      lamport: (raw['l'] as num?)?.toInt() ?? 0,
-      deviceId: '${raw['dev'] ?? ''}',
-      deleted: raw['del'] == true,
-    );
-  }
 }
 
 /// UDP beacons (plus manual host:port for restricted TV networks), HMAC-signed HTTP deltas, and Lamport counters with tombstones so offline edits converge on rejoin.
@@ -101,9 +70,9 @@ class LanBubbleNode {
   final _customRoutes = <String, LanRouteHandler>{};
   final _seenNonces = <String, int>{};
 
-  final _ledger = <String, Map<String, Map<String, _LedgerEntry>>>{};
+  final LanLedger _ledger = {};
 
-  final _deviceCursors = <String, Map<String, Map<String, Map<String, Object?>>>>{};
+  final LanDeviceCursors _deviceCursors = {};
 
   final _peerWatermarks = <String, int>{};
   final _gossipProbing = <String>{};
@@ -220,26 +189,8 @@ class LanBubbleNode {
     try {
       final raw = p.getString('device.lan.ledger');
       if (raw == null || raw.isEmpty) return;
-      final decoded = json.decode(raw) as Map<String, dynamic>;
       final cutoff = DateTime.now().millisecondsSinceEpoch - _tombstoneTtl.inMilliseconds;
-      for (final prof in decoded.entries) {
-        final byKind = <String, Map<String, _LedgerEntry>>{};
-        if (prof.value is Map) {
-          for (final kind in (prof.value as Map).entries) {
-            final byKey = <String, _LedgerEntry>{};
-            if (kind.value is Map) {
-              for (final item in (kind.value as Map).entries) {
-                final entry = _LedgerEntry.fromJson(item.value);
-                if (entry == null) continue;
-                if (entry.deleted && entry.updatedMs > 0 && entry.updatedMs < cutoff) continue;
-                byKey['${item.key}'] = entry;
-              }
-            }
-            if (byKey.isNotEmpty) byKind['${kind.key}'] = byKey;
-          }
-        }
-        if (byKind.isNotEmpty) _ledger[prof.key] = byKind;
-      }
+      decodeLanLedgerInto(_ledger, raw, tombstoneCutoffMs: cutoff);
     } catch (_) {}
   }
 
@@ -248,24 +199,7 @@ class LanBubbleNode {
     try {
       final raw = p.getString('device.lan.cursors');
       if (raw == null || raw.isEmpty) return;
-      final decoded = json.decode(raw) as Map<String, dynamic>;
-      for (final prof in decoded.entries) {
-        final byMedia = <String, Map<String, Map<String, Object?>>>{};
-        if (prof.value is Map) {
-          for (final media in (prof.value as Map).entries) {
-            final byDev = <String, Map<String, Object?>>{};
-            if (media.value is Map) {
-              for (final dev in (media.value as Map).entries) {
-                if (dev.value is Map) {
-                  byDev['${dev.key}'] = Map<String, Object?>.from(dev.value as Map);
-                }
-              }
-            }
-            if (byDev.isNotEmpty) byMedia['${media.key}'] = byDev;
-          }
-        }
-        if (byMedia.isNotEmpty) _deviceCursors[prof.key] = byMedia;
-      }
+      decodeLanCursorsInto(_deviceCursors, raw);
     } catch (_) {}
   }
 
@@ -280,16 +214,7 @@ class LanBubbleNode {
     final p = _prefs;
     if (p == null) return;
     await p.setInt('device.lan.lamport', _lamport);
-    await p.setString(
-      'device.lan.ledger',
-      json.encode({
-        for (final prof in _ledger.entries)
-          prof.key: {
-            for (final kind in prof.value.entries)
-              kind.key: {for (final e in kind.value.entries) e.key: e.value.toJson()},
-          },
-      }),
-    );
+    await p.setString('device.lan.ledger', encodeLanLedger(_ledger));
     await p.setString('device.lan.cursors', json.encode(_deviceCursors));
   }
 
@@ -964,7 +889,7 @@ class LanBubbleNode {
         final id = identity.value;
         final now = DateTime.now().millisecondsSinceEpoch;
         final pin = activePairPin.value;
-        await _sendJson(req.response, HttpStatus.ok, {
+        await sendLanJson(req.response, HttpStatus.ok, {
           'ok': true,
           'paired': config.value.paired,
           'bubbleId': config.value.bubbleId,
@@ -989,7 +914,7 @@ class LanBubbleNode {
         return;
       }
 
-      final bodyBytes = await _readBodyBytes(req);
+      final bodyBytes = await readLanBodyBytes(req);
       if (req.method == 'POST' && path == '/v1/pair/claim') {
         await _handlePairClaim(req, bodyBytes);
         return;
@@ -1001,7 +926,7 @@ class LanBubbleNode {
 
       final senderId = _verifyIncomingAuth(req, path, bodyBytes);
       if (senderId == null) {
-        await _sendJson(req.response, HttpStatus.unauthorized, {'error': 'Invalid LAN bubble authentication'});
+        await sendLanJson(req.response, HttpStatus.unauthorized, {'error': 'Invalid LAN bubble authentication'});
         return;
       }
 
@@ -1017,342 +942,13 @@ class LanBubbleNode {
         }
       }
 
-      await _sendJson(req.response, HttpStatus.notFound, {'error': 'Not found'});
+      await sendLanJson(req.response, HttpStatus.notFound, {'error': 'Not found'});
     } catch (e, st) {
       appLogger.w('LanBubble request handling error', error: e, stackTrace: st);
       try {
-        await _sendJson(req.response, HttpStatus.internalServerError, {'error': 'Internal error'});
+        await sendLanJson(req.response, HttpStatus.internalServerError, {'error': 'Internal error'});
       } catch (_) {}
     }
-  }
-
-  Future<List<int>> _readBodyBytes(HttpRequest req) async {
-    final builder = BytesBuilder(copy: false);
-    await for (final chunk in req) {
-      builder.add(chunk);
-      if (builder.length > 8 * 1024 * 1024) throw const FormatException('Payload too large');
-    }
-    return builder.takeBytes();
-  }
-
-  Future<void> _handlePairClaim(HttpRequest req, List<int> bodyBytes) async {
-    final cfg = config.value;
-    if (!cfg.enabled || !cfg.paired) {
-      await _sendJson(req.response, HttpStatus.conflict, {'error': 'This device is not in a household bubble'});
-      return;
-    }
-    final session = activePairPin.value;
-    final now = DateTime.now().millisecondsSinceEpoch;
-    if (session == null || session.isExpired(now)) {
-      activePairPin.value = null;
-      await _sendJson(req.response, HttpStatus.forbidden, {
-        'error': 'No active 6-digit pairing code on this device. Open "Show 6-Digit TV Code" first.',
-      });
-      return;
-    }
-    Object? raw;
-    try {
-      raw = json.decode(utf8.decode(bodyBytes));
-    } catch (_) {}
-    if (raw is! Map) {
-      await _sendJson(req.response, HttpStatus.badRequest, {'error': 'Invalid pairing payload'});
-      return;
-    }
-    final pin = '${raw['pin'] ?? ''}'.replaceAll(RegExp(r'\s+'), '');
-    if (!LanSyncCrypto.constantTimeEquals(pin, session.pin)) {
-      final remaining = session.remainingAttempts - 1;
-      if (remaining <= 0) {
-        activePairPin.value = null;
-        _broadcastBeacon();
-        await _sendJson(req.response, HttpStatus.tooManyRequests, {
-          'error': 'Too many wrong attempts. Generate a new 6-digit code.',
-        });
-      } else {
-        activePairPin.value = session.copyWith(remainingAttempts: remaining);
-        await _sendJson(req.response, HttpStatus.forbidden, {
-          'error': 'Wrong 6-digit code ($remaining attempts remaining)',
-        });
-      }
-      return;
-    }
-
-    await _sendJson(req.response, HttpStatus.ok, {
-      'ok': true,
-      'bubbleId': cfg.bubbleId,
-      'deviceName': identity.value.deviceName,
-      'token': session.token.encode(),
-      'peers': _gossipPeersPayload(),
-    });
-    final claimHost = req.connectionInfo?.remoteAddress.address ?? '';
-    final claimPort = (raw['httpPort'] as num?)?.toInt() ?? 0;
-    if (claimHost.isNotEmpty && claimPort > 0 && claimPort <= 65535) {
-      final ep = '$claimHost:$claimPort';
-      _rememberManualEndpoint(ep);
-      unawaited(Future<void>.delayed(const Duration(milliseconds: 500), () => _probeManualEndpoint(ep)));
-    }
-  }
-
-  Future<void> _handlePairOffer(HttpRequest req, List<int> bodyBytes) async {
-    final cfg = config.value;
-    if (!cfg.enabled) {
-      await _sendJson(req.response, HttpStatus.serviceUnavailable, {'error': 'LAN Bubble Sync is disabled'});
-      return;
-    }
-    if (cfg.paired) {
-      await _sendJson(req.response, HttpStatus.conflict, {'error': 'This device already belongs to a bubble'});
-      return;
-    }
-    Object? raw;
-    try {
-      raw = json.decode(utf8.decode(bodyBytes));
-    } catch (_) {}
-    if (raw is! Map) {
-      await _sendJson(req.response, HttpStatus.badRequest, {'error': 'Invalid offer payload'});
-      return;
-    }
-    final senderId = '${raw['senderDeviceId'] ?? ''}'.trim();
-    final senderName = '${raw['senderDeviceName'] ?? 'Bijou Device'}'.trim();
-    final senderPlatform = '${raw['senderPlatform'] ?? 'unknown'}'.trim();
-    final confirmCode = '${raw['confirmCode'] ?? ''}'.trim();
-    final token = LanPairingToken.parse('${raw['token'] ?? ''}');
-    if (senderId.isEmpty || confirmCode.isEmpty || token == null) {
-      await _sendJson(req.response, HttpStatus.badRequest, {'error': 'Invalid bubble invite parameters'});
-      return;
-    }
-    final now = DateTime.now().millisecondsSinceEpoch;
-    final current = pendingPairOffer.value;
-    if (current != null && !current.isExpired(now) && current.senderDeviceId != senderId) {
-      await _sendJson(req.response, HttpStatus.conflict, {'error': 'Another pairing prompt is already open on TV'});
-      return;
-    }
-    final senderHost = req.connectionInfo?.remoteAddress.address ?? '';
-    pendingPairOffer.value = PendingBubbleOffer(
-      senderDeviceId: senderId,
-      senderDeviceName: senderName.isEmpty ? 'Bijou Device' : senderName,
-      senderPlatform: senderPlatform,
-      senderHost: senderHost,
-      confirmCode: confirmCode,
-      token: token,
-      expiresAtMs: now + const Duration(minutes: 3).inMilliseconds,
-    );
-    await _sendJson(req.response, HttpStatus.ok, {'ok': true, 'confirmCode': confirmCode});
-  }
-
-  Future<void> _handleWebPair(HttpRequest req) async {
-    final cfg = config.value;
-    final now = DateTime.now().millisecondsSinceEpoch;
-    final session = activeWebPair.value;
-    if (!cfg.enabled || session == null || session.isExpired(now)) {
-      if (session != null && session.isExpired(now)) activeWebPair.value = null;
-      await _sendHtml(
-        req.response,
-        HttpStatus.notFound,
-        _pairPageHtml(
-          deviceName: identity.value.deviceName,
-          code: '',
-          error: 'No active QR pairing session on this TV. Re-open "Pair via Phone Camera (QR)" on the TV.',
-        ),
-      );
-      return;
-    }
-    if (req.method == 'GET') {
-      final qCode = (req.uri.queryParameters['c'] ?? '').trim();
-      await _sendHtml(
-        req.response,
-        HttpStatus.ok,
-        _pairPageHtml(deviceName: identity.value.deviceName, code: qCode),
-      );
-      return;
-    }
-    if (req.method == 'POST') {
-      final bytes = await _readBodyBytes(req);
-      final rawText = utf8.decode(bytes);
-      String code = '';
-      String tokenText = '';
-      final ct = req.headers.contentType?.mimeType ?? '';
-      if (ct == 'application/json') {
-        try {
-          final j = json.decode(rawText);
-          if (j is Map) {
-            code = '${j['code'] ?? j['c'] ?? ''}'.trim();
-            tokenText = '${j['token'] ?? ''}'.trim();
-          }
-        } catch (_) {}
-      } else {
-        final form = Uri.splitQueryString(rawText);
-        code = (form['c'] ?? form['code'] ?? '').trim();
-        tokenText = (form['token'] ?? '').trim();
-      }
-      final cleanCode = code.replaceAll(RegExp(r'\s+'), '');
-      if (!LanSyncCrypto.constantTimeEquals(cleanCode, session.code)) {
-        final remaining = session.remainingAttempts - 1;
-        activeWebPair.value = remaining <= 0 ? null : session.copyWith(remainingAttempts: remaining);
-        await _sendHtml(
-          req.response,
-          HttpStatus.forbidden,
-          _pairPageHtml(
-            deviceName: identity.value.deviceName,
-            code: '',
-            error: remaining <= 0
-                ? 'Too many incorrect codes. Re-open QR pairing on the TV.'
-                : 'Wrong 6-digit TV code ($remaining tries left).',
-          ),
-        );
-        return;
-      }
-      final parsed = LanPairingToken.parse(tokenText);
-      if (parsed == null) {
-        await _sendHtml(
-          req.response,
-          HttpStatus.badRequest,
-          _pairPageHtml(
-            deviceName: identity.value.deviceName,
-            code: cleanCode,
-            error: 'Paste the full bijou://bubble?... invite link copied from Bijou.',
-          ),
-        );
-        return;
-      }
-      activeWebPair.value = null;
-      await _sendHtml(
-        req.response,
-        HttpStatus.ok,
-        _pairPageHtml(deviceName: identity.value.deviceName, code: '', success: true),
-      );
-      unawaited(joinBubble(parsed));
-      return;
-    }
-    await _sendJson(req.response, HttpStatus.methodNotAllowed, {'error': 'Method not allowed'});
-  }
-
-  Future<void> _handleWebJoin(HttpRequest req) async {
-    final cfg = config.value;
-    final now = DateTime.now().millisecondsSinceEpoch;
-    final session = activePairPin.value;
-    if (!cfg.enabled || !cfg.paired || session == null || session.isExpired(now)) {
-      if (session != null && session.isExpired(now)) activePairPin.value = null;
-      await _sendHtml(
-        req.response,
-        HttpStatus.notFound,
-        _joinPageHtml(
-          deviceName: identity.value.deviceName,
-          bubbleId: cfg.bubbleId,
-          pin: '',
-          inviteUri: '',
-          error: 'No active QR invite is open on ${identity.value.deviceName}. Re-open "Code & QR" in Bijou.',
-        ),
-      );
-      return;
-    }
-    final qCode = (req.uri.queryParameters['c'] ?? '').replaceAll(RegExp(r'\s+'), '');
-    if (!LanSyncCrypto.constantTimeEquals(qCode, session.pin)) {
-      await _sendHtml(
-        req.response,
-        HttpStatus.forbidden,
-        _joinPageHtml(
-          deviceName: identity.value.deviceName,
-          bubbleId: cfg.bubbleId,
-          pin: '',
-          inviteUri: '',
-          error: 'Invalid or expired invite code. Scan the QR code shown inside Bijou again.',
-        ),
-      );
-      return;
-    }
-    await _sendHtml(
-      req.response,
-      HttpStatus.ok,
-      _joinPageHtml(
-        deviceName: identity.value.deviceName,
-        bubbleId: cfg.bubbleId,
-        pin: session.formattedPin,
-        inviteUri: session.token.encode(),
-        endpoint: '${session.token.host ?? ''}:${session.token.port ?? defaultHttpPort}',
-      ),
-    );
-  }
-
-  static String _joinPageHtml({
-    required String deviceName,
-    required String bubbleId,
-    required String pin,
-    required String inviteUri,
-    String endpoint = '',
-    String? error,
-  }) {
-    const esc = HtmlEscape(HtmlEscapeMode.attribute);
-    final safeName = esc.convert(deviceName);
-    final safeBubble = esc.convert(bubbleId);
-    final safePin = esc.convert(pin);
-    final safeUri = esc.convert(inviteUri);
-    final safeEp = esc.convert(endpoint);
-    if (error != null) {
-      return '<!doctype html><html><head><meta charset="utf-8">'
-          '<meta name="viewport" content="width=device-width,initial-scale=1">'
-          '<title>Join $safeName · Bijou</title></head>'
-          '<body style="margin:0;background:#0b0b0e;color:#f4f4f6;font-family:system-ui,-apple-system,sans-serif;padding:24px">'
-          '<div style="max-width:440px;margin:24px auto;background:#15161c;border:1px solid #262833;border-radius:16px;padding:22px">'
-          '<h1 style="margin:0 0 10px;font-size:20px">Bijou Bubble Invite</h1>'
-          '<p style="color:#ff6b6b;font-weight:600;margin:0">${esc.convert(error)}</p>'
-          '</div></body></html>';
-    }
-    return '<!doctype html><html><head><meta charset="utf-8">'
-        '<meta name="viewport" content="width=device-width,initial-scale=1">'
-        '<title>Join $safeName · Bijou</title></head>'
-        '<body style="margin:0;background:#0b0b0e;color:#f4f4f6;font-family:system-ui,-apple-system,sans-serif;padding:24px">'
-        '<div style="max-width:440px;margin:24px auto;background:#15161c;border:1px solid #262833;border-radius:16px;padding:22px">'
-        '<h1 style="margin:0 0 8px;font-size:20px">Join $safeName\'s Bubble</h1>'
-        '<p style="margin:0 0 16px;color:#9ea3b0;font-size:14px">Tap below to open Bijou on this phone and join Household Bubble <b>$safeBubble</b> automatically.</p>'
-        '<a href="$safeUri" style="display:block;text-align:center;text-decoration:none;width:100%;box-sizing:border-box;padding:14px 16px;border-radius:999px;background:#e50914;color:#fff;font-size:16px;font-weight:700;margin-bottom:12px">Open in Bijou &amp; Join</a>'
-        '<button type="button" onclick="copyInvite()" style="width:100%;padding:12px 16px;border-radius:999px;border:1px solid #333746;background:#1e2029;color:#f4f4f6;font-size:14px;font-weight:600;cursor:pointer">Copy Invite Link</button>'
-        '<p id="copied" style="display:none;color:#4ade80;font-size:13px;margin:8px 0 0">Copied! Open Bijou → Profile → LAN Bubble → Paste Link if needed.</p>'
-        '<div style="margin-top:16px;padding-top:14px;border-top:1px solid #262833;font-size:12.5px;color:#9ea3b0">'
-        '<div>6-Digit Code: <b style="color:#fff;letter-spacing:2px">$safePin</b></div>'
-        '<div style="margin-top:4px">Host: <code style="color:#d4d7e0">$safeEp</code></div>'
-        '</div>'
-        '<textarea id="tok" readonly rows="2" style="width:100%;box-sizing:border-box;margin-top:10px;padding:8px;border-radius:8px;border:1px solid #262833;background:#0e0f14;color:#9ea3b0;font-size:11px">$safeUri</textarea>'
-        '</div>'
-        '<script>function copyInvite(){var t=document.getElementById("tok");t.select();if(navigator.clipboard){navigator.clipboard.writeText(t.value).catch(function(){});}document.execCommand("copy");document.getElementById("copied").style.display="block";}</script>'
-        '</body></html>';
-  }
-
-  static Future<void> _sendHtml(HttpResponse res, int status, String html) async {
-    res.statusCode = status;
-    res.headers.contentType = ContentType.html;
-    res.write(html);
-    await res.close();
-  }
-
-  static String _pairPageHtml({
-    required String deviceName,
-    required String code,
-    String? error,
-    bool success = false,
-  }) {
-    const esc = HtmlEscape();
-    final safeName = esc.convert(deviceName);
-    final safeCode = esc.convert(code);
-    final safeErr = error == null ? '' : '<p style="color:#ff6b6b;font-weight:600">${esc.convert(error)}</p>';
-    final body = success
-        ? '<h2 style="color:#4ade80">TV Connected!</h2><p>Your TV has joined the household LAN bubble. You can close this tab.</p>'
-        : '<form method="POST" action="/pair">'
-            '<label style="display:block;font-size:13px;color:#aaa;margin-bottom:6px">TV 6-digit code</label>'
-            '<input name="c" value="$safeCode" inputmode="numeric" required '
-            'style="width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:1px solid #333;background:#111;color:#fff;font-size:18px;letter-spacing:3px;margin-bottom:14px" />'
-            '<label style="display:block;font-size:13px;color:#aaa;margin-bottom:6px">Paste Bijou invite link (copied on this phone)</label>'
-            '<textarea name="token" rows="3" placeholder="bijou://bubble?id=..." required '
-            'style="width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:1px solid #333;background:#111;color:#fff;font-size:14px;margin-bottom:16px"></textarea>'
-            '<button type="submit" '
-            'style="width:100%;padding:14px;border:none;border-radius:999px;background:#e50914;color:#fff;font-size:16px;font-weight:700">Pair $safeName</button>'
-            '</form>';
-    return '<!doctype html><html><head><meta charset="utf-8">'
-        '<meta name="viewport" content="width=device-width,initial-scale=1">'
-        '<title>Pair $safeName · Bijou</title></head>'
-        '<body style="margin:0;background:#0b0b0e;color:#f4f4f6;font-family:system-ui,-apple-system,sans-serif;padding:24px">'
-        '<div style="max-width:440px;margin:24px auto;background:#15161c;border:1px solid #262833;border-radius:16px;padding:22px">'
-        '<h1 style="margin:0 0 8px;font-size:20px">Add $safeName to Bubble</h1>'
-        '<p style="margin:0 0 18px;color:#9ea3b0;font-size:14px">Copy your bubble invite inside Bijou on this phone, paste it below, and tap Pair — no typing on your TV remote.</p>'
-        '$safeErr$body</div></body></html>';
   }
 
   String? _verifyIncomingAuth(HttpRequest req, String path, List<int> bodyBytes) {
@@ -1508,7 +1104,7 @@ class LanBubbleNode {
     };
 
     final id = identity.value;
-    await _sendJson(req.response, HttpStatus.ok, {
+    await sendLanJson(req.response, HttpStatus.ok, {
       'deviceId': id.deviceId,
       'deviceName': id.deviceName,
       'platform': id.platform,
@@ -1619,28 +1215,14 @@ class LanBubbleNode {
     Map<String, dynamic> body, {
     Duration timeout = const Duration(seconds: 6),
   }) async {
-    final cfg = config.value;
-    if (!cfg.paired) throw StateError('Not paired with a LAN bubble');
+    if (!config.value.paired) throw StateError('Not paired with a LAN bubble');
     final bytes = utf8.encode(json.encode(body));
-    final ts = DateTime.now().millisecondsSinceEpoch;
-    final nonce = LanSyncCrypto.randomHex(12);
-    final sig = LanSyncCrypto.signRequest(
-      secretHex: cfg.secretHex,
-      method: 'POST',
-      path: path,
-      tsMs: ts,
-      nonce: nonce,
-      bodyBytes: bytes,
-    );
+    final headers = buildSignedHeaders('POST', path, bodyBytes: bytes);
     final client = HttpClient()..connectionTimeout = timeout;
     try {
       final req = await client.postUrl(Uri.parse('http://${peer.host}:${peer.port}$path')).timeout(timeout);
       req.headers.contentType = ContentType.json;
-      req.headers.set('x-vyse-bubble', cfg.bubbleId);
-      req.headers.set('x-vyse-dev', identity.value.deviceId);
-      req.headers.set('x-vyse-ts', '$ts');
-      req.headers.set('x-vyse-nonce', nonce);
-      req.headers.set('x-vyse-sig', sig);
+      headers.forEach(req.headers.set);
       req.add(bytes);
       final res = await req.close().timeout(timeout);
       final text = await utf8.decoder.bind(res).join().timeout(timeout);
@@ -1708,7 +1290,7 @@ class LanBubbleNode {
         final prev = known[e.key];
         if (prev == null || prev.deleted || prev.hash != h) {
           final ts = src.timeOf?.call(e.value) ?? now;
-          known[e.key] = _LedgerEntry(
+          known[e.key] = LanLedgerEntry(
             hash: h,
             updatedMs: ts,
             lamport: ++_lamport,
@@ -1721,7 +1303,7 @@ class LanBubbleNode {
       for (final key in [...known.keys]) {
         final prev = known[key]!;
         if (!prev.deleted && !local.containsKey(key)) {
-          known[key] = _LedgerEntry(
+          known[key] = LanLedgerEntry(
             hash: 0,
             updatedMs: now,
             lamport: ++_lamport,
@@ -1838,12 +1420,13 @@ class LanBubbleNode {
         final staged = _readStagedProfile(pid);
         final kindMap = staged[r.kind] ??= {};
         final localData = kindMap[r.key];
-        final won = _mergeIntoMap(
+        final won = mergeLanRecord(
           r: r,
           normalizedRemoteMs: normalizedRemoteMs,
           localMeta: localMeta,
           localData: localData,
           mergeFn: _sources[r.kind]?.merge,
+          selfDeviceId: identity.value.deviceId,
           onApply: (nextData, nextMeta) {
             known[r.key] = nextMeta;
             ledgerDirty = true;
@@ -1865,12 +1448,13 @@ class LanBubbleNode {
       final localData = snap[r.key];
       Map<String, dynamic>? toApply;
       var shouldApply = false;
-      _mergeIntoMap(
+      mergeLanRecord(
         r: r,
         normalizedRemoteMs: normalizedRemoteMs,
         localMeta: localMeta,
         localData: localData,
         mergeFn: src.merge,
+        selfDeviceId: identity.value.deviceId,
         onApply: (nextData, nextMeta) {
           known[r.key] = nextMeta;
           ledgerDirty = true;
@@ -1897,155 +1481,6 @@ class LanBubbleNode {
       _scheduleSaveState();
     }
     return counterDiffs;
-  }
-
-  bool _mergeIntoMap({
-    required LanSyncRecord r,
-    required int normalizedRemoteMs,
-    required _LedgerEntry? localMeta,
-    required Map<String, dynamic>? localData,
-    required Map<String, dynamic> Function(Map<String, dynamic> mine, Map<String, dynamic> theirs)? mergeFn,
-    required void Function(Map<String, dynamic>? nextData, _LedgerEntry nextMeta) onApply,
-    required void Function(LanSyncRecord counter) onCounterDiff,
-  }) {
-    if (r.deleted) {
-      if (localData == null && localMeta?.deleted == true) {
-        return false;
-      }
-      if (localMeta == null || _remoteWinsCausal(r, normalizedRemoteMs, localMeta)) {
-        onApply(
-          null,
-          _LedgerEntry(
-            hash: 0,
-            updatedMs: normalizedRemoteMs,
-            lamport: math.max(r.lamport, (localMeta?.lamport ?? 0) + 1),
-            deviceId: r.deviceId,
-            deleted: true,
-          ),
-        );
-        return true;
-      }
-      if (localData != null) {
-        onCounterDiff(
-          LanSyncRecord(
-            profileId: r.profileId,
-            kind: r.kind,
-            key: r.key,
-            data: localData,
-            updatedMs: localMeta.updatedMs,
-            lamport: localMeta.lamport,
-            deviceId: localMeta.deviceId,
-            deleted: false,
-            hash: localMeta.hash,
-          ),
-        );
-      }
-      return false;
-    }
-
-    if (localData == null) {
-      if (localMeta != null && localMeta.deleted && !_remoteWinsCausal(r, normalizedRemoteMs, localMeta)) {
-        // Local deletion tombstone beats stale incoming item: notify sender to delete too.
-        onCounterDiff(
-          LanSyncRecord(
-            profileId: r.profileId,
-            kind: r.kind,
-            key: r.key,
-            data: const {},
-            updatedMs: localMeta.updatedMs,
-            lamport: localMeta.lamport,
-            deviceId: localMeta.deviceId,
-            deleted: true,
-            hash: 0,
-          ),
-        );
-        return false;
-      }
-      onApply(
-        r.data,
-        _LedgerEntry(
-          hash: LanSyncCrypto.canonicalHash(r.data),
-          updatedMs: normalizedRemoteMs,
-          lamport: r.lamport,
-          deviceId: r.deviceId,
-          deleted: false,
-        ),
-      );
-      return true;
-    }
-
-    final localHash = LanSyncCrypto.canonicalHash(localData);
-    if (localHash == r.hash) return false;
-
-    if (mergeFn != null) {
-      final merged = mergeFn(localData, r.data);
-      final mergedHash = LanSyncCrypto.canonicalHash(merged);
-      final mergedLamport = math.max(localMeta?.lamport ?? 0, r.lamport) + (mergedHash != r.hash ? 1 : 0);
-      final mergedMs = math.max(localMeta?.updatedMs ?? 0, normalizedRemoteMs);
-      if (mergedHash != localHash) {
-        onApply(
-          merged,
-          _LedgerEntry(
-            hash: mergedHash,
-            updatedMs: mergedMs,
-            lamport: mergedLamport,
-            deviceId: identity.value.deviceId,
-            deleted: false,
-          ),
-        );
-      }
-      if (mergedHash != r.hash) {
-        onCounterDiff(
-          LanSyncRecord(
-            profileId: r.profileId,
-            kind: r.kind,
-            key: r.key,
-            data: merged,
-            updatedMs: mergedMs,
-            lamport: mergedLamport,
-            deviceId: identity.value.deviceId,
-            deleted: false,
-            hash: mergedHash,
-          ),
-        );
-      }
-      return mergedHash != localHash;
-    }
-
-    if (localMeta == null || _remoteWinsCausal(r, normalizedRemoteMs, localMeta)) {
-      onApply(
-        r.data,
-        _LedgerEntry(
-          hash: LanSyncCrypto.canonicalHash(r.data),
-          updatedMs: normalizedRemoteMs,
-          lamport: r.lamport,
-          deviceId: r.deviceId,
-          deleted: false,
-        ),
-      );
-      return true;
-    }
-
-    onCounterDiff(
-      LanSyncRecord(
-        profileId: r.profileId,
-        kind: r.kind,
-        key: r.key,
-        data: localData,
-        updatedMs: localMeta.updatedMs,
-        lamport: localMeta.lamport,
-        deviceId: localMeta.deviceId,
-        deleted: false,
-        hash: localHash,
-      ),
-    );
-    return false;
-  }
-
-  static bool _remoteWinsCausal(LanSyncRecord r, int normalizedRemoteMs, _LedgerEntry local) {
-    if (r.lamport != local.lamport) return r.lamport > local.lamport;
-    if (normalizedRemoteMs != local.updatedMs) return normalizedRemoteMs > local.updatedMs;
-    return r.deviceId.compareTo(local.deviceId) > 0;
   }
 
   Map<String, Map<String, Map<String, dynamic>>> _readStagedProfile(String profileId) {
@@ -2110,13 +1545,6 @@ class LanBubbleNode {
     _saveTimer?.cancel();
     await _saveStateNow();
     await _stopNetwork();
-  }
-
-  static Future<void> _sendJson(HttpResponse res, int status, Map<String, Object?> data) async {
-    res.statusCode = status;
-    res.headers.contentType = ContentType.json;
-    res.write(json.encode(data));
-    await res.close();
   }
 
   static String? normalizeHostPort(String raw) {

@@ -49,8 +49,6 @@ abstract class OutsidePlayback {
   Future<void> close();
 }
 
-const _browser = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
-
 class DirectPlayback implements OutsidePlayback {
   DirectPlayback({
     required String title,
@@ -107,7 +105,7 @@ class DirectPlayback implements OutsidePlayback {
   Future<ServerStream> open(PlayerEpisode? ep) async {
     final isHls = !isLocal && (hls ?? await _isPlaylist());
     final sent = {
-      if (!isLocal && !headers.keys.any((k) => k.toLowerCase() == 'user-agent')) 'User-Agent': _browser,
+      if (!isLocal && !headers.keys.any((k) => k.toLowerCase() == 'user-agent')) 'User-Agent': browserUserAgent,
       ...headers,
     };
     if (isHls) StreamProxy.instance.useHeaders(url, sent, exact: true);
@@ -143,7 +141,7 @@ class DirectPlayback implements OutsidePlayback {
     if (RegExp(r'\.(mp4|mkv|webm|avi|mov|m4v|ts|mpd|flv|wmv|mp3|m4a|flac)$').hasMatch(path)) return false;
     try {
       final rq = http.Request('GET', Uri.parse(url))
-        ..headers.addAll({'User-Agent': _browser, ...headers, 'Range': 'bytes=0-511'});
+        ..headers.addAll({'User-Agent': browserUserAgent, ...headers, 'Range': 'bytes=0-511'});
       final res = await netClient.send(rq).timeout(const Duration(seconds: 8));
       final type = (res.headers['content-type'] ?? '').toLowerCase();
       final first = await res.stream.first.timeout(const Duration(seconds: 8), onTimeout: () => const <int>[]);

@@ -2,12 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
-import '../net.dart';
+import '../sources/addon_source.dart' show getAddonJson;
 import '../sources/addons.dart';
 import 'tmdb.dart';
 import 'unreleased.dart';
-
-const _ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36';
 
 @immutable
 class AddonVideo {
@@ -179,12 +177,6 @@ abstract final class MetaAddons {
     _shapes.clear();
   }
 
-  static Future<Object?> _get(String url) async {
-    final r = await netClient.get(Uri.parse(url), headers: {'User-Agent': _ua, 'Accept': 'application/json'}).timeout(const Duration(seconds: 20));
-    if (r.statusCode != 200) throw StateError('HTTP ${r.statusCode}');
-    return decodeJsonBytes(r.bodyBytes);
-  }
-
   static Media? media(Object? raw, {String? type, Addon? from}) {
     if (raw is! Map) return null;
     final id = '${raw['id'] ?? raw['imdb_id'] ?? ''}'.trim();
@@ -332,7 +324,7 @@ abstract final class MetaAddons {
   }
 
   static Future<List<Addon>> addonList(Addon a, AddonCatalog c) => _memo('addons|${a.manifestUrl}|${c.type}|${c.id}', () async {
-    final j = await _get('${a.base}/addon_catalog/${segment(c.type)}/${segment(c.id)}.json');
+    final j = await getAddonJson('${a.base}/addon_catalog/${segment(c.type)}/${segment(c.id)}.json');
     final list = j is Map && j['addons'] is List ? j['addons'] as List : const [];
     final seen = <String>{};
     bool adult(Map manifest) => manifest['behaviorHints'] is Map && (manifest['behaviorHints'] as Map)['adult'] == true;

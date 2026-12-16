@@ -9,8 +9,6 @@ import '../net.dart';
 import '../catalog/tmdb.dart';
 import '../catalog/tmdb_key.dart';
 
-const _ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
-
 class SubtitleTrack {
   const SubtitleTrack({
     required this.id,
@@ -166,7 +164,7 @@ Future<List<int>> _download(String url, [Map<String, String> headers = const {}]
 }
 
 Future<List<int>> _get(String url, [Map<String, String> headers = const {}]) async {
-  final r = await netClient.get(Uri.parse(url), headers: {'User-Agent': _ua, ...headers}).timeout(const Duration(seconds: 10));
+  final r = await netClient.get(Uri.parse(url), headers: {'User-Agent': browserUserAgent, ...headers}).timeout(const Duration(seconds: 10));
   if (r.statusCode != 200) throw http.ClientException('HTTP ${r.statusCode}', Uri.parse(url));
   return r.bodyBytes;
 }
@@ -230,7 +228,7 @@ class _Query {
 }
 
 Future<dynamic> _json(String url, {Map<String, String>? headers, int seconds = 6}) async {
-  final r = await netClient.get(Uri.parse(url), headers: {'User-Agent': _ua, 'Accept': 'application/json', ...?headers}).timeout(Duration(seconds: seconds));
+  final r = await netClient.get(Uri.parse(url), headers: {'User-Agent': browserUserAgent, 'Accept': 'application/json', ...?headers}).timeout(Duration(seconds: seconds));
   if (r.statusCode != 200) throw http.ClientException('HTTP ${r.statusCode}', Uri.parse(url));
   return json.decode(r.body);
 }
@@ -416,7 +414,7 @@ String _encPath(String p) => p.split('/').map((s) {
 
 Future<String?> _html(String url, {int seconds = 7}) async {
   try {
-    final r = await netClient.get(Uri.parse(url), headers: {'User-Agent': _ua, 'Accept': 'text/html,*/*;q=0.8'}).timeout(Duration(seconds: seconds));
+    final r = await netClient.get(Uri.parse(url), headers: {'User-Agent': browserUserAgent, 'Accept': 'text/html,*/*;q=0.8'}).timeout(Duration(seconds: seconds));
     return r.statusCode == 200 ? r.body : null;
   } catch (_) {
     return null;
@@ -550,7 +548,7 @@ Future<String> _translateSrt(String srt, String target) => _translated['${srt.ha
 
 Future<String> _google(String text, String target) async {
   final uri = Uri.parse('https://translate.googleapis.com/translate_a/single').replace(queryParameters: {'client': 'gtx', 'sl': 'auto', 'tl': target, 'dt': 't', 'q': text});
-  final r = await netClient.get(uri, headers: {'User-Agent': _ua}).timeout(const Duration(seconds: 8));
+  final r = await netClient.get(uri, headers: {'User-Agent': browserUserAgent}).timeout(const Duration(seconds: 8));
   if (r.statusCode != 200) throw http.ClientException('translate ${r.statusCode}', uri);
   final data = json.decode(r.body) as List;
   return [for (final p in (data.first as List? ?? const [])) if (p is List && p.first is String) p.first as String].join();
