@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import '../../core/layout.dart';
 import '../../core/theme.dart';
 import '../../widgets/common.dart';
-import 'player_menus.dart' show tvMenus;
+import 'menu_kit.dart' show tvMenus;
 import 'tv_menus.dart';
 
 class SyncCue {

@@ -14,7 +14,7 @@ import '../../data/playback/watch_progress.dart';
 import '../../widgets/common.dart';
 import '../../widgets/section_chrome.dart' show NetImage;
 import '../../widgets/watched_marks.dart';
-import 'player_menus.dart';
+import 'menu_kit.dart';
 import 'player_page.dart' show PlayerEpisode;
 import 'tv_menus.dart';
 

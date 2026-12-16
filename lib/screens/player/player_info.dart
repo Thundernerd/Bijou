@@ -8,7 +8,7 @@ import '../../core/theme.dart';
 import '../../data/playback/playback_report.dart';
 import '../../dpad/dpad_traversal.dart' show DpadStart;
 import '../../widgets/common.dart' show Pressable;
-import 'player_menus.dart';
+import 'menu_kit.dart';
 import 'tv_menus.dart';
 
 enum _View { stream, card }

@@ -405,7 +405,7 @@ void main() {
     await _goToTool(t, 'Settings (S)');
     await Bed.ok(t);
     expect(_panelOpen(t), isTrue);
-    final inMenu = await Walker(t, settle: () async {}, isNavbar: (_) => true, ignore: (label) => !label.contains('player_menus.dart')).run(maxPresses: 1500);
+    final inMenu = await Walker(t, settle: () async {}, isNavbar: (_) => true, ignore: (label) => !RegExp(r'(player_menus|menu_kit|subtitles_pane)\.dart').hasMatch(label)).run(maxPresses: 1500);
     debugPrint('menu: walked ${inMenu.places.length} places in ${inMenu.presses} presses, ${inMenu.problems.length} problem(s)');
     for (final p in inMenu.problems) {
       debugPrint('PROBLEM $p', wrapWidth: 2000);

@@ -32,7 +32,7 @@ void main() {
     await t.sendKeyEvent(LogicalKeyboardKey.keyS);
     await Bed.settle(t, rounds: 3);
     expect(FocusManager.instance.primaryFocus?.nearestScope?.debugLabel, 'player menu');
-    final menu = await _walk(t, 'menu', ignore: (label) => !label.contains('player_menus.dart'));
+    final menu = await _walk(t, 'menu', ignore: (label) => !RegExp(r'(player_menus|menu_kit|subtitles_pane)\.dart').hasMatch(label));
     menu.expectClean();
     expect(menu.where('MenuSegments<MenuTab>').length, 6, reason: 'every tab was reached');
     await Bed.closePlayer(t);
