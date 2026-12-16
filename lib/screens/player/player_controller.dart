@@ -28,6 +28,7 @@ import '../../data/subtitles/mkv_subtitle_index.dart';
 import '../../data/subtitles/sound_listener.dart';
 import '../../data/subtitles/subtitles.dart' as sub;
 import '../../mpv/mpv.dart' as pz;
+import 'engine_settings.dart';
 import 'player_episodes.dart';
 import 'source_recovery.dart';
 import 'stream_opener.dart';
@@ -150,6 +151,10 @@ class PlayerController extends ChangeNotifier {
   /// properties and commands; HLS is seeked by the engine; and the menus leave out what only
   /// mpv does (its shaders, its second subtitle).
   late final bool notMpv = media3 || tvPlayer;
+
+  /// The picture, sound and display settings as this engine takes them, and which it offers
+  /// (engine_settings.dart).
+  late final EngineSettings engineSettings = EngineSettings(player);
 
   // ── the video playing ──
 
@@ -692,18 +697,6 @@ class PlayerController extends ChangeNotifier {
     } catch (e) {
       SubLog.line('  removing old tracks failed: $e');
     }
-  }
-
-  /// The picture's brightness (Settings > Playback > Player) on mpv, which draws it itself, on
-  /// the GPU: mostly gamma, so black bars stay black, and a little brightness when dimming.
-  Future<void> mpvBrightness() async {
-    final b = AppSettings.videoBrightness.value.clamp(50, 200);
-    final gamma = ((b - 100) * .5).round().clamp(-50, 50);
-    final bright = b < 100 ? ((b - 100) * .2).round() : 0;
-    try {
-      await player.setProperty('gamma', '$gamma');
-      await player.setProperty('brightness', '$bright');
-    } catch (_) {}
   }
 
   static String secs(Duration d) => '${(d.inMilliseconds / 1000).toStringAsFixed(2)}s';

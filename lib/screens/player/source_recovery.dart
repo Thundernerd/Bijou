@@ -619,7 +619,7 @@ class SourceRecovery implements StreamHost {
     }
     await mpv.setProperty('sub-delay', (_c.subOffset - _c.stream.fileStart).toStringAsFixed(3));
     if (_c.notMpv) return; // the file goes in with the video itself: see load
-    await _c.mpvBrightness();
+    await _c.engineSettings.setBrightness(AppSettings.videoBrightness.value);
     final path = _c.subPath;
     if (path == null) {
       await mpv.command(['change-list', 'sub-files', 'clr', '']);
