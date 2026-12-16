@@ -12,9 +12,7 @@ import 'plugins/plugin_catalogs.dart';
 import 'source_utils.dart' show getTmdbMetadata;
 import 'torrents.dart';
 
-const stremioAddonUserAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36';
-
-const addonJsonHeaders = {'User-Agent': stremioAddonUserAgent, 'Accept': 'application/json'};
+const addonJsonHeaders = {'User-Agent': browserUserAgent, 'Accept': 'application/json'};
 
 Future<Object?> getAddonJson(String url, {http.Client? client}) async {
   final r = await (client ?? netClient).get(Uri.parse(url), headers: addonJsonHeaders).timeout(const Duration(seconds: 20));

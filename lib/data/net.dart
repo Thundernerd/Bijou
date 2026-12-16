@@ -13,9 +13,7 @@ import '../core/platform/platform_detector.dart' show PlatformDetector;
 import 'app_settings.dart';
 
 const browserUserAgent =
-    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
-
-const defaultImageUserAgent = browserUserAgent;
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36';
 
 final _learnedImageReferers = <String, String>{};
 
@@ -30,7 +28,7 @@ Map<String, String>? learnedHotlinkHeaders(String url) {
   if (host == null || host.isEmpty) return null;
   final referer = _learnedImageReferers[host];
   if (referer == null) return null;
-  return {'Referer': referer, 'User-Agent': defaultImageUserAgent};
+  return {'Referer': referer, 'User-Agent': browserUserAgent};
 }
 
 final http.Client netClient = IOClient(

@@ -7,7 +7,6 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../../net.dart';
-import '../source_utils.dart';
 
 const _maxBody = 8 * 1024 * 1024;
 
@@ -60,7 +59,7 @@ Future<Map<String, Object?>> pluginHttpRequest(String url, Map<String, dynamic> 
     if (opts['headers'] is Map)
       for (final e in (opts['headers'] as Map).entries) '${e.key}': '${e.value}',
   };
-  addPluginHeaderDefaults(headers, {'User-Agent': sdkUA});
+  addPluginHeaderDefaults(headers, {'User-Agent': browserUserAgent});
   String? reqReferer;
   for (final e in headers.entries) {
     if (e.key.toLowerCase() == 'referer' && e.value.isNotEmpty) {

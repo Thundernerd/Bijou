@@ -10,7 +10,7 @@ import 'package:http/http.dart' as http;
 import '../core/baked_gradient.dart';
 import '../core/platform/apple_tv.dart';
 import '../data/catalog/genre_mode.dart';
-import '../data/net.dart' show defaultImageUserAgent, learnHotlinkReferer, netClient;
+import '../data/net.dart' show browserUserAgent, learnHotlinkReferer, netClient;
 import '../core/layout.dart';
 import '../core/theme.dart';
 import '../core/tv_theme.dart' show tvLook;
@@ -612,7 +612,7 @@ class VyseImageFileService extends HttpFileService {
         final retryHeaders = <String, String>{
           ...?merged,
           'Referer': ref,
-          if (!hasUa) 'User-Agent': defaultImageUserAgent,
+          if (!hasUa) 'User-Agent': browserUserAgent,
         };
         final retry = await super.get(url, headers: retryHeaders);
         if (retry.statusCode >= 200 && retry.statusCode < 300) {

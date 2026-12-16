@@ -14,7 +14,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vyse_tv/data/app_settings.dart';
 import 'package:vyse_tv/data/catalog/meta_addons.dart';
 import 'package:vyse_tv/data/catalog/tmdb.dart';
-import 'package:vyse_tv/data/net.dart' show defaultImageUserAgent, learnHotlinkReferer;
+import 'package:vyse_tv/data/net.dart' show browserUserAgent, learnHotlinkReferer;
 import 'package:vyse_tv/data/playback/decode_check.dart';
 import 'package:vyse_tv/data/playback/seek_thumbs.dart';
 import 'package:vyse_tv/data/playback/stream_proxy.dart';
@@ -387,7 +387,7 @@ sprite.jpg#xywh=320,0,320,180
       expect(first.statusCode, 200);
       expect(seenHeaders.length, 2);
       expect(seenHeaders[1]['Referer'], 'https://hotlink-test.invalid/');
-      expect(seenHeaders[1]['User-Agent'], defaultImageUserAgent);
+      expect(seenHeaders[1]['User-Agent'], browserUserAgent);
 
       final learned = netImageHeaders('https://hotlink-test.invalid/wp-content/uploads/other.jpg');
       expect(learned?['Referer'], 'https://hotlink-test.invalid/');
