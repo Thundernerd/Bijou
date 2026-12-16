@@ -56,6 +56,23 @@ class FakePlayer with PlayerStreamControllersMixin implements pz.Player {
   @override
   Future<String?> getProperty(String name) async => props[name];
 
+  // the engine's own calls for the picture and the sound, said in [sets] too
+  @override
+  Future<void> setVideoZoom(double scale) async => sets.add('zoom=$scale');
+
+  @override
+  Future<void> setBoxFitMode(int mode) async => sets.add('fit=$mode');
+
+  @override
+  Future<void> setAudioChannelLimit(pz.AudioChannelLimit limit, {required int centerBoostDb, required bool normalize}) async =>
+      sets.add('channels=${limit.name}');
+
+  @override
+  Future<void> setAudioNormalization(bool enabled) async => sets.add('levelling=$enabled');
+
+  @override
+  Future<void> setAudioPassthrough(bool enabled) async => sets.add('passthrough=$enabled');
+
   @override
   Future<void> command(List<String> args) async {}
 

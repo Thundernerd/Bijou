@@ -44,6 +44,7 @@ import '../../dpad/dpad_root.dart' show backBindings;
 import '../../dpad/dpad_traversal.dart';
 import '../../dpad/input_mode_tracker.dart';
 import 'player_chrome.dart';
+import 'engine_settings.dart';
 import 'player_controller.dart';
 import 'player_episodes.dart';
 import 'content_warning_overlay.dart';
@@ -434,8 +435,8 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
   String? _note; // brief line under the spinner after a switch
 
   // ── Player extras: picture, sleep timer, display, other players (More tab) ──
-  late final _effects = pz.PictureEffects(_c.player);
-  late final _display = pz.DisplayMatch(_c.player);
+  /// The picture, sound and display settings as the engine takes them, and which it offers.
+  EngineSettings get _engine => _c.engineSettings;
   int _zoom = 100; // %, this session only
   int _audioDelayMs = 0;
 
@@ -445,8 +446,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
   /// player closes.
   PictureShape _shape = PictureShape.remembered(AppSettings.pictureShape.value);
 
-  /// What the engine was last given, so a size change or a new file writes only what changed.
-  final _shapeSent = <String, String>{};
   Size? _shapeBox; // the picture's box when Stretch was last worked out
 
   /// The phone was turned from the player: it is let go of when the player closes, or shrinks.
@@ -455,7 +454,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
   Timer? _sleepTimer;
   bool _pipOk = false;
   List<pz.ExternalPlayer> _externals = const [];
-  bool _displayTried = false; // refresh-rate matching runs once per video
   bool _panelOverDock = false; // a short window: the panel needs the dock's room
   double _speed = 1;
   double _volume = playersHaveVolume ? 80 : 100; // (on a TV the remote sets the volume)
@@ -514,15 +512,17 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
         _frozen.frame();
         _reportFirstFrame();
       }))
-      ..add(_c.player.streams.fileLoaded.listen((_) => unawaited(_applyShape(fresh: true))))
+      ..add(_c.player.streams.fileLoaded.listen((_) {
+        unawaited(_applyShape(fresh: true));
+        // (Media3 styles its subtitles once a video is open)
+        if (_engine.stylesSubtitlesPerVideo) unawaited(_applySubtitleStyle());
+      }))
       // (the automatic subtitle sync says what it found)
       ..add(_c.sync.news.listen(_syncNews))
       ;
     if (_c.media3) {
       _subs
-        // Media3 styles its subtitles once a video is open, and doesn't say when the picture's
-        // size changes: both are done as each video starts showing
-        ..add(_c.player.streams.fileLoaded.listen((_) => unawaited(_applySubtitleStyle())))
+        // Media3 doesn't say when the picture's size changes: asked as each video starts showing
         ..add(_c.player.streams.playbackRestart.listen((_) => unawaited(_readVideoSize())))
         ..add(_c.player.streams.backendSwitched.listen((_) => _handedToMpv()));
       // Settings > Playback: a video Media3 can't play goes to mpv, or is said not to play
@@ -647,7 +647,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     if (pz.Pip.active.value) unawaited(pz.Pip.exit());
     _sleepTimer?.cancel();
     _tapSkipTimer?.cancel();
-    unawaited(_display.restore());
+    unawaited(_engine.restoreDisplay());
     _scanTimer?.cancel();
     _c.leave(); // (your place saved, the trackers told, a torrent let go)
     _hide?.cancel();
@@ -796,10 +796,10 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
 
   void _pictureBrightnessChanged() {
     if (!mounted) return;
-    if (_c.notMpv) {
-      setState(() {}); // (the dimming over the picture)
+    if (_engine.adjustsBrightness) {
+      unawaited(_engine.setBrightness(_pictureBrightness)); // (the engine draws it itself)
     } else {
-      unawaited(_c.mpvBrightness()); // (mpv draws it itself)
+      setState(() {}); // (the dimming over the picture)
     }
   }
 
@@ -809,26 +809,26 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     AppSettings.videoBrightness.set(b);
     final note = b == 100
         ? 'Brightness: as it comes'
-        : (_c.notMpv && b > 100 ? 'Brighter needs the mpv player (Settings > Playback)' : 'Brightness $b%');
+        : (!_engine.adjustsBrightness && b > 100 ? 'Brighter needs the mpv player (Settings > Playback)' : 'Brightness $b%');
     _switch(note, () {});
   }
 
   void _setAudioDelay(int ms) {
     final clamped = ms.clamp(-5000, 5000);
     setState(() => _audioDelayMs = clamped);
-    unawaited(_c.player.setProperty('audio-delay', (clamped / 1000.0).toStringAsFixed(3)).catchError((Object _) {}));
+    unawaited(_engine.setAudioDelay(clamped));
     final sign = clamped > 0 ? '+' : '';
     _switch(clamped == 0 ? 'Audio sync: 0 ms' : 'Audio sync: $sign$clamped ms', () {});
   }
 
   Future<void> _takeSnapshot() async {
-    if (_c.notMpv) return;
+    if (!_engine.snapshotOffered) return;
     try {
       final dir = Directory('${Directory.systemTemp.path}${Platform.pathSeparator}vyse_snapshots');
       if (!dir.existsSync()) dir.createSync(recursive: true);
       final name = 'vyse_${DateTime.now().millisecondsSinceEpoch}.png';
       final path = '${dir.path}${Platform.pathSeparator}$name';
-      await _c.player.command(['screenshot-to-file', path, 'subtitles']);
+      await _engine.snapshot(path);
       if (!mounted) return;
       showToast(context, Text('Saved snapshot: $name', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)), icon: Icons.camera_alt_rounded);
     } catch (_) {
@@ -877,9 +877,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
   /// mpv draws subtitles itself: full ASS/SSA styling via libass, and on Android's hardware
   /// path its own subtitle plane (Media3 draws its own too). An LG TV's player draws none for a
   /// subtitle file: there the lines come out of the engine as text and the app draws them
-  /// (caption_overlay.dart).
-  late final bool _mpvSubtitles = !_c.tvPlayer;
-
+  /// (caption_overlay.dart; see EngineSettings.engineDrawsSubtitles).
   static List<Listenable> get _subtitleSettings => SubtitleStyle.settings;
 
   void _subtitleStyleChanged() => unawaited(_applySubtitleStyle());
@@ -887,27 +885,11 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
   /// VyseTV's subtitle settings as mpv's style for plain-text subtitles (SRT, VTT). Styled ASS keeps
   /// its own look (mpv's default sub-ass-override=scale only scales it).
   Future<void> _applySubtitleStyle() async {
-    // (drawn by the app from the settings as they stand: caption_overlay.dart listens itself)
-    if (!_mpvSubtitles) return;
-    // font, colours, outline, shadow, box, placement, styled-subtitle policy (Settings > Subtitles)
-    await SubtitleStyle.apply(_c.player);
-    // apply() put sub-pos back to its resting place: let the next frame lift it again if needed
-    _subPos = -1;
+    // font, colours, outline, shadow, box, placement, styled-subtitle policy (Settings > Subtitles);
+    // where the app draws them, from the settings as they stand: caption_overlay.dart listens itself
+    await _engine.applySubtitleStyle();
+    // (it put sub-pos back to its resting place: the next frame places it again if needed)
     if (mounted) setState(() {});
-  }
-
-  /// Where mpv puts the subtitles (`sub-pos`, % of the height). They stay where they are when the
-  /// controls show (they used to lift above them; the user preferred them still).
-  double _subPos = 100;
-
-  void _syncSubPos(double pos) {
-    final p = pos.clamp(40.0, 100.0).roundToDouble();
-    if (p == _subPos) return;
-    _subPos = p;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _subPos != p) return;
-      _c.player.setProperty('sub-pos', p.toStringAsFixed(0)).catchError((Object _) {});
-    });
   }
 
   // ── sound (Audio tab) ──
@@ -925,33 +907,15 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     if (mounted) setState(() {});
   }
 
-  pz.AudioChannelLimit get _channelLimit => switch (AppSettings.audioChannels.value) {
-    'surround51' => pz.AudioChannelLimit.surround51,
-    'stereo' => pz.AudioChannelLimit.stereo,
-    _ => pz.AudioChannelLimit.original,
-  };
-
-  /// Lip-sync, channel limit, levelling, passthrough and HDR output, as the player takes
-  /// them. Its own queue settles the order (levelling and stereo turn passthrough off).
-  Future<void> _applySound() async {
-    // An LG TV's player takes none of these: it decodes or sends the sound on as the TV's own
-    // sound settings say, and has no delay, channel limit or levelling to set.
-    if (_c.tvPlayer) return;
-    Future<void> safe(Future<void> Function() f) async {
-      try {
-        await f();
-      } catch (_) {}
-    }
-
-    await safe(() => _c.player.setProperty('audio-delay', (AppSettings.audioDelayMs.value / 1000).toStringAsFixed(3)));
-    await safe(() => _c.player.setAudioChannelLimit(_channelLimit, centerBoostDb: 0, normalize: true));
-    await safe(() => _c.player.setAudioNormalization(AppSettings.volumeLevelling.value));
+  /// Lip-sync, channel limit, levelling, passthrough and HDR output, as the engine takes them.
+  Future<void> _applySound() => _engine.applySound(
+    delayMs: AppSettings.audioDelayMs.value,
+    channels: AppSettings.audioChannels.value,
+    levelling: AppSettings.volumeLevelling.value,
     // (not once this device has refused the sound untouched: see SourceRecovery._soundDropped)
-    await safe(() => _c.player.setAudioPassthrough(AppSettings.audioPassthrough.value && !_c.recovery.passthroughGivenUp));
-    // (Linux too: its player keeps HDR off until it is asked for, and was never asked. There
-    // "yes" allows it: the picture is only sent as HDR when the desktop and the screen take it.)
-    if (Platform.isWindows || Platform.isLinux) await safe(() => _c.player.setProperty('hdr-enabled', AppSettings.hdrOutput.value ? 'yes' : 'no'));
-  }
+    passthrough: AppSettings.audioPassthrough.value && !_c.recovery.passthroughGivenUp,
+    hdr: AppSettings.hdrOutput.value,
+  );
 
   void _nudgeDelay(int ms) => AppSettings.audioDelayMs.set((AppSettings.audioDelayMs.value + ms).clamp(-5000, 5000));
 
@@ -971,8 +935,8 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
   }
 
   Future<void> _applyPicture() async {
-    if (_c.notMpv) return; // upscaling and ambient lighting are mpv shaders
-    await _effects.apply(
+    // (upscaling and ambient lighting are mpv shaders: nothing to do on another engine)
+    await _engine.applyPicture(
       upscaler: pz.Upscaler.chosen(AppSettings.upscaler.value),
       // (the glow fills black bars: with the picture cropped, stretched or forced to a shape
       // there are none of the picture's own)
@@ -984,11 +948,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
   void _setZoom(int percent) {
     final z = percent.clamp(50, 200);
     setState(() => _zoom = z);
-    // Apple scales its video layer; everywhere else mpv zooms (video-zoom is log2)
-    _c.player.setVideoZoom(z / 100).catchError((Object _) {});
-    if (!Platform.isIOS && !Platform.isMacOS) {
-      _c.player.setProperty('video-zoom', (math.log(z / 100) / math.ln2).toStringAsFixed(4)).catchError((Object _) {});
-    }
+    unawaited(_engine.setZoom(z));
     unawaited(_applyShape()); // (subtitles keep to the screen once the picture runs off it)
   }
 
@@ -1007,32 +967,12 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     unawaited(_applyPicture()); // ambient lighting goes with Fit only
   }
 
-  /// Tells the engine the shape, as upstream's player does: Media3's picture frame first, then
-  /// mpv's properties (which Media3's plugin also takes the forced shape from, and keeps for the
-  /// mpv it may hand the video to). [fresh]: a new file is open, so everything is said again.
+  /// Tells the engine the shape in the picture's box (EngineSettings.applyShape). [fresh]: a new
+  /// file is open, so everything is said again.
   Future<void> _applyShape({bool fresh = false}) async {
-    if (fresh) _shapeSent.clear();
-    final s = _shapeNow;
     final box = (_videoKey.currentContext?.findRenderObject() as RenderBox?)?.size;
     _shapeBox = box;
-    final want = {
-      'fit': '${s.boxFit}',
-      'video-aspect-override': s.aspectOverride(box),
-      'panscan': s.panscan,
-      'sub-ass-force-margins': s.forceMargins(zoomPercent: _zoom) ? 'yes' : 'no',
-    };
-    for (final MapEntry(:key, :value) in want.entries) {
-      if (_shapeSent[key] == value) continue;
-      _shapeSent.remove(key); // (a write that fails is tried again next time)
-      try {
-        if (key == 'fit') {
-          await _c.player.setBoxFitMode(s.boxFit);
-        } else {
-          await _c.player.setProperty(key, value);
-        }
-        _shapeSent[key] = value;
-      } catch (_) {}
-    }
+    await _engine.applyShape(_shapeNow, box: box, zoomPercent: _zoom, fresh: fresh);
   }
 
   /// On a phone: the screen turns the other way and stays there while the player is open, even
@@ -1099,23 +1039,12 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
 
   /// Refresh-rate matching (off by default): once per video, full screen on Windows.
   Future<void> _maybeMatchDisplay() async {
-    if (!AppSettings.matchRefreshRate.value || _displayTried) return;
-    if (Platform.isWindows && !_fullscreen) return;
-    _displayTried = true;
+    if (!AppSettings.matchRefreshRate.value) return;
     final id = _c.loadId;
-    var fps = 0.0;
-    // (Media3 works the rate out from the frames it has shown: ask again for a few seconds)
-    for (var tries = 0; tries < (_c.notMpv ? 6 : 1) && fps <= 0; tries++) {
-      if (tries > 0) await Future<void>.delayed(const Duration(seconds: 1));
-      if (!mounted || id != _c.loadId) return;
-      String? raw;
-      try {
-        raw = await _c.player.getProperty('container-fps');
-      } catch (_) {}
-      fps = double.tryParse(raw ?? '') ?? 0;
-    }
-    if (!mounted || id != _c.loadId || fps <= 0) return;
-    await _display.match(fps: fps, duration: _c.duration.value, width: _c.videoW, height: _c.videoH);
+    await _engine.matchDisplay(
+      fullscreen: _fullscreen,
+      video: () => !mounted || id != _c.loadId ? null : (duration: _c.duration.value, width: _c.videoW, height: _c.videoH),
+    );
   }
 
   void _pipChanged() {
@@ -2035,7 +1964,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
         _seekBurst.cancel();
         _frozen.stop();
         setState(() {
-          _displayTried = false;
+          _engine.newVideo();
           _thumbs?.dispose();
           _thumbs = null;
         });
@@ -2259,10 +2188,10 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     if (mounted) setState(() {});
     // refresh-rate matching only holds while full screen
     if (_fullscreen) {
-      _displayTried = false;
+      _engine.newVideo();
       unawaited(_maybeMatchDisplay());
     } else {
-      unawaited(_display.restore());
+      unawaited(_engine.restoreDisplay());
     }
   }
 
@@ -2581,7 +2510,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     _Tab.subtitles => _c.subOffset == 0 ? _c.subtitle : '${_c.subtitle} · ${_c.subOffset > 0 ? '+' : ''}${_c.subOffset}s',
     _Tab.speed => _speedLabel(_speed),
     _Tab.more => [
-        if (!_c.notMpv && !pz.Upscaler.chosen(AppSettings.upscaler.value).isOff) pz.Upscaler.chosen(AppSettings.upscaler.value).label,
+        if (_engine.shadersOffered && !pz.Upscaler.chosen(AppSettings.upscaler.value).isOff) pz.Upscaler.chosen(AppSettings.upscaler.value).label,
         if (_shape != PictureShape.fit) _shape.label,
         if (_zoom != 100) '$_zoom%',
         if (_c.sleepMinutes != null) 'Sleep',
@@ -2603,11 +2532,9 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     final barH = dockH + (phone ? 96.0 : 124.0);
     // (a TV's menu takes the whole screen: the dock steps aside, as for the episodes)
     _panelOverDock = _panel && (size.height < 520 || tvMenus);
-    if (_mpvSubtitles && size.height > 0) {
-      final rest = SubtitleStyle.basePosition;
-      // bottom subtitles clear the controls while they show; top ones stay put
-      _syncSubPos(rest);
-    }
+    // where the subtitles sit; they stay there when the controls show (they used to lift above
+    // them; the user preferred them still)
+    if (size.height > 0) _engine.placeSubtitles(SubtitleStyle.basePosition);
     // the whole width of a phone held upright; a phone on its side keeps the picture in view
     // (on a TV both are the whole screen, like the menus: tv_menus.dart)
     final syncW = tvMenus || size.width < 640 ? size.width : (phone ? math.min(500.0, size.width * .62) : math.min(540.0, size.width * .5));
@@ -2707,7 +2634,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                 // clears the pixels here so it shows through whatever the page paints below.
                 Positioned.fill(child: pz.VyseVideo(key: _videoKey, player: _c.player)),
                 // (Media3 and a TV's player can't change the picture: dimmer is a shade over it)
-                if (_c.notMpv && _pictureBrightness < 100)
+                if (!_engine.adjustsBrightness && _pictureBrightness < 100)
                   Positioned.fill(child: IgnorePointer(child: ColoredBox(color: Colors.black.withValues(alpha: (100 - _pictureBrightness) / 100)))),
                 if (_c.recovery.veiled) const Positioned.fill(child: ColoredBox(color: Colors.black)),
                 if (!_c.started)
@@ -2774,10 +2701,10 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                     ),
                   ),
                 ),
-                // mpv and Media3 draw their own subtitles (see _mpvSubtitles). An LG TV's player
-                // hands a subtitle file's lines over as text: drawn here, where Settings puts
-                // them, and they stay there when the controls show.
-                if (!_mpvSubtitles)
+                // mpv and Media3 draw their own subtitles (EngineSettings.engineDrawsSubtitles). An
+                // LG TV's player hands a subtitle file's lines over as text: drawn here, where
+                // Settings puts them, and they stay there when the controls show.
+                if (!_engine.engineDrawsSubtitles)
                   Positioned.fill(
                     child: CaptionOverlay(
                       lines: _c.player.subText,
@@ -3221,8 +3148,8 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
             },
           ),
       ],
-      // (none of it on an LG TV: the sound is the TV's own to decode or pass on, see _applySound)
-      sound: _c.tvPlayer ? const [] : [
+      // (none of it on an LG TV: the sound is the TV's own to decode or pass on)
+      sound: !_engine.soundOffered ? const [] : [
         MenuStepper(
           title: 'Audio sync',
           detail: 'Fixes lip-sync · + plays the sound later',
@@ -3236,8 +3163,8 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
           title: 'Channels',
           detail: 'Stereo folds surround down for headphones and TV speakers',
           // (Media3 has no 5.1 limit: it plays that choice as Original)
-          value: _c.media3 && AppSettings.audioChannels.value == 'surround51' ? 'original' : AppSettings.audioChannels.value,
-          options: [const ('original', 'Original'), if (!_c.media3) const ('surround51', '5.1'), const ('stereo', 'Stereo')],
+          value: _engine.channelShown(AppSettings.audioChannels.value),
+          options: _engine.channelOptions,
           onChanged: AppSettings.audioChannels.set,
         ),
         MenuToggle(
@@ -3246,7 +3173,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
           value: AppSettings.volumeLevelling.value,
           onChanged: AppSettings.volumeLevelling.set,
         ),
-        if (!Platform.isIOS)
+        if (_engine.passthroughOffered)
           MenuToggle(
             title: 'Passthrough',
             detail: 'Sends Dolby and DTS, Atmos too, untouched to a TV or receiver that takes them · not with levelling, stereo or other speeds',
@@ -3314,7 +3241,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
           ),
           // (ambient lighting and upscaling are mpv shaders: not offered on a Media3 player or
           // an LG TV's)
-          if (!_c.notMpv)
+          if (_engine.shadersOffered)
             MenuToggle(
               title: 'Ambient lighting',
               detail: 'Fills the black bars with a soft glow of the picture',
@@ -3336,7 +3263,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
             onPlus: () => _setAudioDelay(_audioDelayMs + 50),
             onReset: () => _setAudioDelay(0),
           ),
-          if (!_c.notMpv)
+          if (_engine.snapshotOffered)
             MenuRow(
               title: 'Take snapshot',
               detail: 'Save the current video frame as a PNG image',
@@ -3351,7 +3278,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
             },
           ),
         ]),
-        if (!_c.notMpv)
+        if (_engine.shadersOffered)
           ('UPSCALING', [
             // (on a TV only the ones its graphics chip runs smoothly: see Upscaler.offered)
             for (final u in pz.Upscaler.offered)
@@ -3367,14 +3294,14 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
         ]),
         ('DISPLAY', [
           // (an LG TV says it is Linux; its player and panel do HDR by themselves)
-          if ((Platform.isWindows || Platform.isLinux) && !_c.tvPlayer)
+          if (_engine.hdrOffered)
             MenuToggle(
               title: 'HDR',
               detail: 'Real HDR on an HDR screen · off maps it to SDR',
               value: AppSettings.hdrOutput.value,
               onChanged: AppSettings.hdrOutput.set,
             ),
-          if (Platform.isWindows || Platform.isAndroid)
+          if (_engine.refreshMatchOffered)
             MenuToggle(
               title: 'Match refresh rate',
               detail: Platform.isWindows ? "Switches the screen to the video's frame rate in full screen" : "Switches the screen to the video's frame rate",
@@ -3383,10 +3310,10 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                 AppSettings.matchRefreshRate.set(on);
                 setState(() {});
                 if (on) {
-                  _displayTried = false;
+                  _engine.newVideo();
                   unawaited(_maybeMatchDisplay());
                 } else {
-                  unawaited(_display.restore());
+                  unawaited(_engine.restoreDisplay());
                 }
               },
             ),
