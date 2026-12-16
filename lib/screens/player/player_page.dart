@@ -2712,6 +2712,8 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                             auto: _c.upNextAtEnd,
                             compact: phone,
                             countdown: upNextWait,
+                            // OK on the picture plays it (see _okOnPicture): show the remote where it is.
+                            lit: _picture.onPicture,
                             onPlay: () {
                               final next = _c.upNext;
                               if (next != null) _goTo(next.toPlayer(), next: true);
