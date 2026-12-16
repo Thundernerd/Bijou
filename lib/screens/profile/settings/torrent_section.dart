@@ -1,12 +1,9 @@
 import 'dart:async';
 
 
-import '../../../data/sources/torrents.dart';
-
 import 'package:flutter/material.dart';
 
 import '../../../core/theme.dart';
-import '../../../data/app_settings.dart';
 import '../../../widgets/common.dart';
 import '../../../data/settings_catalogue.dart';
 import 'catalogue_rows.dart';
@@ -20,7 +17,7 @@ class TorrentSection extends StatelessWidget {
   const TorrentSection({super.key});
 
   Future<void> _editTrackers(BuildContext context) async {
-    final c = TextEditingController(text: Torrents.yourTrackers.join('\n'));
+    final c = TextEditingController(text: _C.trackers.value.join('\n'));
     final text = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -47,12 +44,9 @@ class TorrentSection extends StatelessWidget {
     );
     c.dispose();
     if (text == null) return;
-    final list = Torrents.trackersIn(text);
-    AppSettings.torrentTrackers.set(list.join('\n'));
-    final words = text.split(RegExp(r'[\s,]+')).where((w) => w.isNotEmpty).toSet();
-    final bad = words.length - list.length;
+    final (saved: n, leftOut: bad) = _C.trackers.take(text);
     if (!context.mounted) return;
-    final saved = list.isEmpty ? 'No trackers of your own' : '${list.length} ${list.length == 1 ? 'tracker' : 'trackers'} saved';
+    final saved = n == 0 ? 'No trackers of your own' : '$n ${n == 1 ? 'tracker' : 'trackers'} saved';
     showToast(
       context,
       Text(bad > 0 ? '$saved. Left out $bad that ${bad == 1 ? "isn't a tracker" : "aren't trackers"}' : saved, style: const TextStyle(fontSize: 13)),
@@ -71,10 +65,10 @@ class TorrentSection extends StatelessWidget {
       CatalogueRow(_C.torrentUpload),
       CatalogueRow(_C.publicTrackers),
       // (the catalogue's words; typed into a box of its own here)
-      ValueListenableBuilder<String>(
-        valueListenable: AppSettings.torrentTrackers,
-        builder: (context, _, _) {
-          final yours = Torrents.yourTrackers.length;
+      ListenableBuilder(
+        listenable: Listenable.merge(_C.trackers.watched),
+        builder: (context, _) {
+          final yours = _C.trackers.value.length;
           return SettingsRow(
             title: _C.trackers.title,
             subtitle: _C.trackers.subtitle,

@@ -1,7 +1,6 @@
 
 
 import '../../../data/sources/addons.dart';
-import '../../../data/sources/torrents.dart';
 import '../../../data/playback/playback_report.dart';
 import '../../../data/playback/player_engine.dart';
 import '../../player/player_info.dart' show showReportCard;
@@ -86,7 +85,7 @@ class PlaybackTab extends StatelessWidget {
       )),
       SettingsPart('Autoplay order', 'What counts as the best source for the Next episode button', Icons.format_list_numbered_rounded, (context) => const _AutoplayOrder()),
       SettingsPart('Controllers', 'Xbox, PlayStation and other game controllers', Icons.sports_esports_outlined, (context) => const _ControllersSection()),
-      if (Torrents.supported) SettingsPart('Torrents', 'The torrent engine and its limits', Icons.swap_vert_rounded, (context) => const TorrentSection()),
+      if (CatalogueSection.torrents.available) SettingsPart('Torrents', 'The torrent engine and its limits', Icons.swap_vert_rounded, (context) => const TorrentSection()),
       SettingsPart('Network', 'Encrypted DNS', Icons.lan_outlined, (context) => const NetworkSection()),
       if (NavLayout.downloadsHere && DownloadFolder.changeable)
         SettingsPart('Downloads', 'The folder or drive new downloads go in', Icons.download_outlined, (context) => const DownloadsSection()),

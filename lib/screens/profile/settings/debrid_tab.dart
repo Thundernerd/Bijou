@@ -42,8 +42,10 @@ class _DebridTabState extends State<DebridTab> {
     super.dispose();
   }
 
+  static DebridKeyEntry get _entry => SettingsCatalogue.debridKey;
+
   Future<void> _load() async {
-    final p = Debrid.provider;
+    final p = _entry.provider;
     _key.clear();
     _account = null;
     _message = null;
@@ -51,16 +53,16 @@ class _DebridTabState extends State<DebridTab> {
       if (mounted) setState(() {});
       return;
     }
-    final k = await Debrid.keyOf(p) ?? '';
-    if (!mounted || Debrid.provider != p) return;
+    final k = await _entry.keyOf(p);
+    if (!mounted || _entry.provider != p) return;
     setState(() => _key.text = k);
     if (k.isEmpty) return;
-    final user = await Debrid.verify(p, k);
-    if (!mounted || Debrid.provider != p) return;
+    final account = await _entry.accountOf(p, k);
+    if (!mounted || _entry.provider != p) return;
     setState(() {
-      _account = user == null ? null : Debrid.describe(user);
-      _failed = user == null;
-      _message = user == null ? "${p.label} didn't accept the saved key. Paste a new one." : null;
+      _account = account;
+      _failed = account == null;
+      _message = account == null ? '${_entry.savedRefused(p)}.' : null;
     });
   }
 
@@ -70,29 +72,20 @@ class _DebridTabState extends State<DebridTab> {
   }
 
   Future<void> _save() async {
-    final p = Debrid.provider;
-    final k = _key.text.trim();
+    final p = _entry.provider;
     if (p == null || _busy) return;
     setState(() {
       _busy = true;
       _message = null;
     });
-    if (k.isEmpty) {
-      await Debrid.saveKey(p, '');
-      _account = null;
-      _failed = false;
-      _message = 'Key removed.';
+    final r = await _entry.take(_key.text);
+    if (r.problem case final problem?) {
+      _failed = true;
+      _message = '$problem.';
     } else {
-      final user = await Debrid.verify(p, k);
-      if (user == null) {
-        _failed = true;
-        _message = "${p.label} didn't accept that key. Check you copied all of it.";
-      } else {
-        await Debrid.saveKey(p, k);
-        _failed = false;
-        _account = Debrid.describe(user);
-        _message = 'Connected to ${p.label}.';
-      }
+      _failed = false;
+      _account = r.account;
+      _message = r.account == null ? 'Key removed.' : 'Connected to ${p.label}.';
     }
     if (mounted) setState(() => _busy = false);
   }
