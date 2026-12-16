@@ -14,6 +14,14 @@ import 'torrents.dart';
 
 const stremioAddonUserAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36';
 
+const addonJsonHeaders = {'User-Agent': stremioAddonUserAgent, 'Accept': 'application/json'};
+
+Future<Object?> getAddonJson(String url, {http.Client? client}) async {
+  final r = await (client ?? netClient).get(Uri.parse(url), headers: addonJsonHeaders).timeout(const Duration(seconds: 20));
+  if (r.statusCode != 200) throw StateError('HTTP ${r.statusCode}');
+  return decodeJsonBytes(r.bodyBytes);
+}
+
 /// [torrents]: ones only a debrid service set up in the addon could turn into links.
 typedef AddonStreams = ({List<AddonStream> streams, int torrents});
 
@@ -79,19 +87,13 @@ final class StremioSource extends AddonSource {
   final http.Client _client;
   final void Function(AddonHealth)? _health;
 
-  static const _json = {'User-Agent': stremioAddonUserAgent, 'Accept': 'application/json'};
-
   static Future<Map<String, dynamic>> manifest(String url, {http.Client? client}) async {
-    final r = await (client ?? netClient).get(Uri.parse(url), headers: _json).timeout(const Duration(seconds: 20));
+    final r = await (client ?? netClient).get(Uri.parse(url), headers: addonJsonHeaders).timeout(const Duration(seconds: 20));
     if (r.statusCode != 200) throw StateError('HTTP ${r.statusCode}');
     return json.decode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
   }
 
-  Future<Object?> _get(String url) async {
-    final r = await _client.get(Uri.parse(url), headers: _json).timeout(const Duration(seconds: 20));
-    if (r.statusCode != 200) throw StateError('HTTP ${r.statusCode}');
-    return decodeJsonBytes(r.bodyBytes);
-  }
+  Future<Object?> _get(String url) => getAddonJson(url, client: _client);
 
   @override
   Future<AddonStreams?> streams(AddonTarget t, {void Function(List<AddonStream> soFar)? onSome}) async {
@@ -99,7 +101,7 @@ final class StremioSource extends AddonSource {
     final id = t.idFor(a.streamPrefixes);
     if (id == null || !t.typeOk(a.streamTypes)) return null;
     try {
-      final r = await _client.get(Uri.parse('${a.base}/stream/${t.type}/$id.json'), headers: _json).timeout(const Duration(seconds: 30));
+      final r = await _client.get(Uri.parse('${a.base}/stream/${t.type}/$id.json'), headers: addonJsonHeaders).timeout(const Duration(seconds: 30));
       if (r.statusCode != 200) throw StateError('HTTP ${r.statusCode}');
       _health?.call(AddonHealth.ok);
       final j = await decodeJsonBytes(r.bodyBytes);

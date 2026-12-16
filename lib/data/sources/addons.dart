@@ -344,7 +344,7 @@ class Addons {
           if (id == null || !t.typeOk(a.subtitleTypes)) return const <SubtitleTrack>[];
           try {
             final r = await netClient
-                .get(Uri.parse('${a.base}/subtitles/${t.type}/$id${extra.isEmpty ? '' : '/$extra'}.json'), headers: {'User-Agent': stremioAddonUserAgent, 'Accept': 'application/json'})
+                .get(Uri.parse('${a.base}/subtitles/${t.type}/$id${extra.isEmpty ? '' : '/$extra'}.json'), headers: addonJsonHeaders)
                 .timeout(const Duration(seconds: 15));
             if (r.statusCode != 200) return const <SubtitleTrack>[];
             final j = json.decode(utf8.decode(r.bodyBytes));
