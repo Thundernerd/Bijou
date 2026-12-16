@@ -983,6 +983,53 @@ abstract final class PluginRepos {
   }
 }
 
+/// What a plugin repository's addon (addon_source.dart) and its catalogs (plugin_catalogs.dart)
+/// ask of the plugins: their repository's list, kept on the device or read again, and its scripts
+/// run. [DevicePlugins] is this device's, [PluginRepos]; a test hands its own.
+abstract interface class PluginHost {
+  /// See [PluginRepos.local].
+  Future<PluginRepoInfo?> local(String repo);
+
+  /// See [PluginRepos.install].
+  Future<PluginRepoInfo> install(String repo);
+
+  /// See [PluginRepos.remove].
+  Future<void> remove(String repo);
+
+  /// See [PluginRepos.find].
+  Future<List<PluginHit>> find(String repo, Map<String, Object?> query, {void Function(List<PluginHit> soFar)? onSome});
+
+  /// See [PluginRepos.findFor].
+  Future<List<PluginHit>> findFor(String repo, Map<String, Object?> query, {String? only});
+
+  /// See [PluginRepos.ask].
+  Future<Object?> ask(String repo, String plugin, String entry, Map<String, Object?> args);
+}
+
+/// The plugins on this device: [PluginRepos].
+final class DevicePlugins implements PluginHost {
+  const DevicePlugins();
+
+  @override
+  Future<PluginRepoInfo?> local(String repo) => PluginRepos.local(repo);
+
+  @override
+  Future<PluginRepoInfo> install(String repo) => PluginRepos.install(repo);
+
+  @override
+  Future<void> remove(String repo) => PluginRepos.remove(repo);
+
+  @override
+  Future<List<PluginHit>> find(String repo, Map<String, Object?> query, {void Function(List<PluginHit> soFar)? onSome}) =>
+      PluginRepos.find(repo, query, onSome: onSome);
+
+  @override
+  Future<List<PluginHit>> findFor(String repo, Map<String, Object?> query, {String? only}) => PluginRepos.findFor(repo, query, only: only);
+
+  @override
+  Future<Object?> ask(String repo, String plugin, String entry, Map<String, Object?> args) => PluginRepos.ask(repo, plugin, entry, args);
+}
+
 // ── running a plugin ──
 
 /// What the script's global functions are. `getStreams(query)` is the plugin's own entry point.

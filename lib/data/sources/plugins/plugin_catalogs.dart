@@ -62,17 +62,18 @@ abstract final class PluginCatalogs {
     _cursor.clear();
   }
 
-  static Future<PluginEntry?> _plugin(String repoUrl, String id) async {
-    final info = await PluginRepos.local(repoUrl) ?? await PluginRepos.install(repoUrl);
+  static Future<PluginEntry?> _plugin(PluginHost host, String repoUrl, String id) async {
+    final info = await host.local(repoUrl) ?? await host.install(repoUrl);
     return info.plugins.where((p) => p.id == id).firstOrNull;
   }
 
   /// One page of [c], a catalog of the plugin repository [a] (the first, or after [skip] titles),
-  /// as a Stremio addon answers: `{metas: [...]}`, the titles' ids made [a]'s.
-  static Future<Map<String, Object?>> page(Addon a, AddonCatalog c, {String? genre, String? search, int skip = 0}) async {
+  /// as a Stremio addon answers: `{metas: [...]}`, the titles' ids made [a]'s. [host]: whose
+  /// plugins are asked (this device's).
+  static Future<Map<String, Object?>> page(Addon a, AddonCatalog c, {String? genre, String? search, int skip = 0, PluginHost host = const DevicePlugins()}) async {
     final at = c.id.indexOf('/');
     if (at <= 0) return const {'metas': []};
-    final p = await _plugin(a.manifestUrl, c.id.substring(0, at));
+    final p = await _plugin(host, a.manifestUrl, c.id.substring(0, at));
     final pc = p?.catalogs.where((x) => x.id == c.id.substring(at + 1)).firstOrNull;
     if (p == null || pc == null) return const {'metas': []};
     final key = '${a.manifestUrl}|${c.id}|${genre ?? ''}|${search ?? ''}';
@@ -85,7 +86,7 @@ abstract final class PluginCatalogs {
     if (p.vega) {
       final size = _size[key];
       reqPage = skip <= 0 ? 1 : 1 + (size == null || size == 0 ? 1 : (skip / size).round());
-      r = await PluginRepos.ask(a.manifestUrl, p.id, '__vegaCatalog', {'filter': pc.filter ?? '', 'page': reqPage, 'search': ?search, 'genre': ?genre, 'type': pc.kind});
+      r = await host.ask(a.manifestUrl, p.id, '__vegaCatalog', {'filter': pc.filter ?? '', 'page': reqPage, 'search': ?search, 'genre': ?genre, 'type': pc.kind});
     } else {
       String? token;
       if (skip > 0 && _paged.contains(key)) {
@@ -94,7 +95,7 @@ abstract final class PluginCatalogs {
         reqPage = fb?.nextPage ?? 2;
         if (token == null) return const {'metas': []}; // (the last page was the last)
       }
-      r = await PluginRepos.ask(a.manifestUrl, p.id, '__scraperCatalog', {
+      r = await host.ask(a.manifestUrl, p.id, '__scraperCatalog', {
         'catalogId': pc.id,
         'type': pc.type,
         'page': reqPage,
@@ -125,14 +126,14 @@ abstract final class PluginCatalogs {
 
   /// [id]'s details from its plugin, as a Stremio addon answers: `{meta: {...}}`; the meta is
   /// null when the plugin gives none (its page then shows TMDB's, or its catalog's copy).
-  static Future<Map<String, Object?>> meta(Addon a, String type, String id) async {
+  static Future<Map<String, Object?>> meta(Addon a, String type, String id, {PluginHost host = const DevicePlugins()}) async {
     final own = unwrap(a.manifestUrl, id);
     if (own == null) return const {'meta': null};
-    final p = await _plugin(a.manifestUrl, own.plugin);
+    final p = await _plugin(host, a.manifestUrl, own.plugin);
     if (p == null || !p.details) return const {'meta': null};
     final r = p.vega
-        ? await PluginRepos.ask(a.manifestUrl, p.id, '__vegaMeta', {'link': own.own})
-        : await PluginRepos.ask(a.manifestUrl, p.id, '__scraperMeta', {'id': own.own, 'type': type == 'series' ? 'tv' : type});
+        ? await host.ask(a.manifestUrl, p.id, '__vegaMeta', {'link': own.own})
+        : await host.ask(a.manifestUrl, p.id, '__scraperMeta', {'id': own.own, 'type': type == 'series' ? 'tv' : type});
     final m = r is Map ? r['meta'] : null;
     if (m is! Map || m.isEmpty) return const {'meta': null};
     // (its key stays the catalog's)
