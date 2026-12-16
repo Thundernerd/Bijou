@@ -31,7 +31,7 @@ const rawTaps = [
       'The photo viewer: a click beside the photo closes it. With a D-pad, Back closes it and its close button is a focus stop.'),
   Reviewed('lib/screens/details/person_page.dart', 'child: GestureDetector(', 1,
       'The photo itself swallowing clicks so they do not close the viewer. Nothing to press.'),
-  Reviewed('lib/screens/player/player_chrome.dart', 'child: GestureDetector(', 1,
+  Reviewed('lib/screens/player/player_rail.dart', 'child: GestureDetector(', 1,
       'The seek bar: a pointer clicks or drags along it. It is a focus stop of its own (Left and Right seek, further when held).'),
   Reviewed('lib/screens/player/player_episodes.dart', 'child: GestureDetector(', 1,
       'The episode list swallowing clicks on its background so they do not reach the picture behind. Nothing to press.'),
