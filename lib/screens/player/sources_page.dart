@@ -844,8 +844,15 @@ class _SourcesPageState extends State<SourcesPage> {
         padding: pad,
         sliver: SliverList.builder(
           itemCount: list.length,
-          itemBuilder: (context, i) =>
-              SourceRow(stream: list[i], phone: phone, playing: _isPlaying(list[i]), onTap: () => _play(list[i]), onReportBad: () => _toggleBad(list[i])),
+          // (the first row is where the page starts: listed, it takes the remote, so OK plays it straight away)
+          itemBuilder: (context, i) => SourceRow(
+            stream: list[i],
+            phone: phone,
+            playing: _isPlaying(list[i]),
+            onTap: () => _play(list[i]),
+            onReportBad: () => _toggleBad(list[i]),
+            autofocus: i == 0,
+          ),
         ),
       ),
     ];

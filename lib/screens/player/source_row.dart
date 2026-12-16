@@ -42,8 +42,11 @@ class _Opens extends StatelessWidget {
 }
 
 class SourceRow extends StatelessWidget {
-  const SourceRow({super.key, required this.stream, required this.phone, required this.onTap, this.playing = false, this.onReportBad});
+  const SourceRow({super.key, required this.stream, required this.phone, required this.onTap, this.playing = false, this.onReportBad, this.autofocus = false});
   final AddonStream stream;
+
+  /// Where the page starts: the remote is moved here when it lists, unless a key has been pressed since the page opened.
+  final bool autofocus;
   final bool phone;
   final VoidCallback onTap;
   final bool playing;
@@ -77,6 +80,7 @@ class SourceRow extends StatelessWidget {
           onPointerDown: (_) => prepare(),
           child: Pressable(
             onTap: onTap,
+            autofocus: autofocus,
             builder: (context, hovered, pressed) => AnimatedContainer(
               duration: const Duration(milliseconds: 140),
               padding: EdgeInsets.fromLTRB(phone ? 14 : 18, 14, phone ? 14 : 16, 14),
