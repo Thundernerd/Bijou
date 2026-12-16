@@ -31,7 +31,7 @@ import '../downloads/downloads_page.dart';
 import '../home/home_page.dart';
 import '../library/history_page.dart';
 import '../library/my_list_page.dart';
-import '../profile/lan_sync_settings.dart' show showBubbleOfferDialogIfPending;
+import '../profile/lan_bubble_offer.dart' show showBubbleOfferDialogIfPending;
 import 'bottom_bar.dart';
 import 'floating.dart';
 import 'side_rail.dart';

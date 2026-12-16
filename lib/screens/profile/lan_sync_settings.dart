@@ -4,8 +4,6 @@ import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData, KeyDownEvent, LogicalKeyboardKey;
-import 'package:mobile_scanner/mobile_scanner.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../core/platform/apple_tv.dart';
 import '../../core/platform/platform_detector.dart';
@@ -16,137 +14,11 @@ import '../../data/lan_sync/lan_bubble_sync.dart';
 import '../../data/lan_sync/lan_sync_models.dart';
 import '../../dpad/dpad_traversal.dart' show DpadStart;
 import '../../widgets/common.dart';
+import 'lan_bubble_offer.dart';
+import 'lan_sync_qr_dialogs.dart';
 import 'panel_kit.dart';
 
-String? _activeOfferDialogKey;
-
-Future<void> showBubbleOfferDialogIfPending(BuildContext context, LanBubbleNode node) async {
-  final offer = node.pendingPairOffer.value;
-  if (offer == null || offer.isExpired(DateTime.now().millisecondsSinceEpoch)) return;
-  final key = '${offer.senderDeviceId}:${offer.confirmCode}';
-  if (_activeOfferDialogKey == key) return;
-  _activeOfferDialogKey = key;
-  try {
-    await showDialog<void>(
-      context: context,
-      useRootNavigator: true,
-      barrierColor: Colors.black.withValues(alpha: .65),
-      builder: (ctx) => _BubbleOfferDialog(node: node, offer: offer),
-    );
-  } finally {
-    if (_activeOfferDialogKey == key) _activeOfferDialogKey = null;
-  }
-}
-
-class _BubbleOfferDialog extends StatefulWidget {
-  const _BubbleOfferDialog({required this.node, required this.offer});
-  final LanBubbleNode node;
-  final PendingBubbleOffer offer;
-
-  @override
-  State<_BubbleOfferDialog> createState() => _BubbleOfferDialogState();
-}
-
-class _BubbleOfferDialogState extends State<_BubbleOfferDialog> {
-  bool _busy = false;
-  String? _error;
-
-  @override
-  Widget build(BuildContext context) => Dialog(
-    backgroundColor: VyseColors.surface,
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-    insetPadding: const EdgeInsets.all(24),
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 460),
-      child: Padding(
-        padding: const EdgeInsets.all(26),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('Household Bubble Invite', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 10),
-            Text(
-              '${widget.offer.senderDeviceName} (${widget.offer.senderPlatform}) wants to add this device to Bubble ${widget.offer.token.bubbleId}.',
-              style: TextStyle(fontSize: 14, color: VyseColors.textSoft, height: 1.4),
-            ),
-            const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                color: VyseColors.bg,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: VyseColors.stroke),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text('Match code: ', style: TextStyle(color: VyseColors.textDim, fontSize: 13)),
-                  Text(
-                    widget.offer.confirmCode,
-                    style: const TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 3,
-                      fontFeatures: [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (_error != null) ...[
-              const SizedBox(height: 10),
-              Text(_error!, style: const TextStyle(color: Color(0xFFFF6B6B), fontSize: 12.5)),
-            ],
-            const SizedBox(height: 22),
-            Wrap(
-              spacing: 12,
-              runSpacing: 10,
-              children: [
-                DpadStart(
-                  child: PillButton(
-                    label: _busy ? 'Joining…' : 'Join Bubble',
-                    icon: Icons.check_rounded,
-                    primary: true,
-                    onTap: _busy
-                        ? () {}
-                        : () async {
-                            setState(() {
-                              _busy = true;
-                              _error = null;
-                            });
-                            try {
-                              await widget.node.acceptPendingPairOffer();
-                              if (context.mounted) Navigator.of(context).pop();
-                            } catch (e) {
-                              if (mounted) {
-                                setState(() {
-                                  _busy = false;
-                                  _error = '$e';
-                                });
-                              }
-                            }
-                          },
-                  ),
-                ),
-                PillButton(
-                  label: 'Decline',
-                  icon: Icons.close_rounded,
-                  onTap: _busy
-                      ? () {}
-                      : () {
-                          widget.node.declinePendingPairOffer();
-                          Navigator.of(context).pop();
-                        },
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
-}
+export 'lan_bubble_offer.dart' show showBubbleOfferDialogIfPending;
 
 class LanSyncSettingsView extends StatefulWidget {
   const LanSyncSettingsView({super.key, this.node, this.canScanQrOverride});
@@ -234,7 +106,7 @@ class _LanSyncSettingsViewState extends State<LanSyncSettingsView> {
         context: context,
         useRootNavigator: true,
         barrierColor: Colors.black.withValues(alpha: .65),
-        builder: (ctx) => _PinAndQrShareDialog(node: _sync, initialSession: session, onCopyLink: _copyInvite),
+        builder: (ctx) => PinAndQrShareDialog(node: _sync, initialSession: session, onCopyLink: _copyInvite),
       );
       _sync.closePairPinWindow();
     } catch (e) {
@@ -250,7 +122,7 @@ class _LanSyncSettingsViewState extends State<LanSyncSettingsView> {
         context: context,
         useRootNavigator: true,
         barrierColor: Colors.black.withValues(alpha: .65),
-        builder: (ctx) => _TvWebQrDialog(node: _sync, session: session),
+        builder: (ctx) => TvWebQrDialog(node: _sync, session: session),
       );
       _sync.closeWebPairSession();
     } catch (e) {
@@ -273,7 +145,7 @@ class _LanSyncSettingsViewState extends State<LanSyncSettingsView> {
       context: context,
       useRootNavigator: true,
       barrierColor: Colors.black.withValues(alpha: .78),
-      builder: (_) => _QrScannerDialog(node: _sync),
+      builder: (_) => QrScannerDialog(node: _sync),
     );
     if (!mounted || result == null) return;
     setState(() => _feedback = result);
@@ -862,313 +734,6 @@ class _PadDigitButton extends StatelessWidget {
         border: Border.all(color: focused ? VyseColors.accent : VyseColors.stroke),
       ),
       child: Text(label, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-    ),
-  );
-}
-
-class _PinAndQrShareDialog extends StatelessWidget {
-  const _PinAndQrShareDialog({required this.node, required this.initialSession, required this.onCopyLink});
-  final LanBubbleNode node;
-  final LanPairPinSession initialSession;
-  final VoidCallback onCopyLink;
-
-  @override
-  Widget build(BuildContext context) => ValueListenableBuilder<LanPairPinSession?>(
-    valueListenable: node.activePairPin,
-    builder: (ctx, live, _) {
-      final session = live ?? initialSession;
-      return Dialog(
-        backgroundColor: VyseColors.surface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        insetPadding: const EdgeInsets.all(24),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: LayoutBuilder(
-              builder: (_, box) {
-                final wide = box.maxWidth >= 460;
-                final joinHost = session.token.host;
-                final joinUrl = (joinHost != null && joinHost.isNotEmpty)
-                    ? 'http://$joinHost:${session.token.port ?? LanBubbleNode.defaultHttpPort}/join?c=${session.pin}'
-                    : session.token.encode();
-                final qr = Container(
-                  width: 170,
-                  height: 170,
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
-                  child: QrImageView(
-                    data: joinUrl,
-                    errorCorrectionLevel: QrErrorCorrectLevel.M,
-                    padding: EdgeInsets.zero,
-                    backgroundColor: Colors.white,
-                  ),
-                );
-                final info = Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('Pair Another Device', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Scan the QR with your phone camera to join in one tap, or enter this code inside Bijou:',
-                      style: TextStyle(fontSize: 13.5, color: VyseColors.textDim, height: 1.4),
-                    ),
-                    const SizedBox(height: 14),
-                    Text(
-                      session.formattedPin,
-                      style: const TextStyle(
-                        fontSize: 32,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 4,
-                        fontFeatures: [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Host: ${session.token.host ?? 'LAN'}:${session.token.port ?? LanBubbleNode.defaultHttpPort} · ${session.remainingAttempts} tries left',
-                      style: TextStyle(fontSize: 12.5, color: VyseColors.textDim),
-                    ),
-                    const SizedBox(height: 18),
-                    Wrap(
-                      spacing: 10,
-                      runSpacing: 8,
-                      children: [
-                        PillButton(label: 'Copy Link', icon: Icons.copy_rounded, onTap: onCopyLink),
-                        DpadStart(
-                          child: PillButton(
-                            label: 'Done',
-                            icon: Icons.check_rounded,
-                            primary: true,
-                            onTap: () => Navigator.of(ctx).pop(),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                );
-                if (wide) {
-                  return Row(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [qr, const SizedBox(width: 24), Expanded(child: info)],
-                  );
-                }
-                return Column(mainAxisSize: MainAxisSize.min, children: [qr, const SizedBox(height: 18), info]);
-              },
-            ),
-          ),
-        ),
-      );
-    },
-  );
-}
-
-class _TvWebQrDialog extends StatelessWidget {
-  const _TvWebQrDialog({required this.node, required this.session});
-  final LanBubbleNode node;
-  final WebPairSession session;
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([node.config, node.activeWebPair]),
-    builder: (ctx, _) {
-      final paired = node.config.value.paired;
-      return Dialog(
-        backgroundColor: VyseColors.surface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        insetPadding: const EdgeInsets.all(24),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 660),
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: LayoutBuilder(
-              builder: (_, box) {
-                final wide = box.maxWidth >= 460;
-                final qr = Container(
-                  width: 180,
-                  height: 180,
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
-                  child: QrImageView(
-                    data: session.url,
-                    errorCorrectionLevel: QrErrorCorrectLevel.M,
-                    padding: EdgeInsets.zero,
-                    backgroundColor: Colors.white,
-                  ),
-                );
-                final info = Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      paired ? 'Connected!' : 'Scan with Phone Camera',
-                      style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      paired
-                          ? 'This TV has joined your household bubble (${node.config.value.bubbleId}).'
-                          : 'Copy the invite link on your phone, scan this QR with your phone camera, and paste it in the browser — zero typing on TV.',
-                      style: TextStyle(fontSize: 13.5, color: VyseColors.textDim, height: 1.4),
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      session.url,
-                      style: TextStyle(fontSize: 12.5, color: VyseColors.textSoft, fontWeight: FontWeight.w600),
-                    ),
-                    const SizedBox(height: 18),
-                    DpadStart(
-                      child: PillButton(
-                        label: paired ? 'Done' : 'Close',
-                        icon: Icons.check_rounded,
-                        primary: true,
-                        onTap: () => Navigator.of(ctx).pop(),
-                      ),
-                    ),
-                  ],
-                );
-                if (wide) {
-                  return Row(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [qr, const SizedBox(width: 24), Expanded(child: info)],
-                  );
-                }
-                return Column(mainAxisSize: MainAxisSize.min, children: [qr, const SizedBox(height: 18), info]);
-              },
-            ),
-          ),
-        ),
-      );
-    },
-  );
-}
-
-class _QrScannerDialog extends StatefulWidget {
-  const _QrScannerDialog({required this.node});
-  final LanBubbleNode node;
-
-  @override
-  State<_QrScannerDialog> createState() => _QrScannerDialogState();
-}
-
-class _QrScannerDialogState extends State<_QrScannerDialog> {
-  final _controller = MobileScannerController(formats: const [BarcodeFormat.qrCode]);
-  bool _handling = false;
-  bool _torchOn = false;
-  String? _error;
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  Future<void> _onDetect(BarcodeCapture capture) async {
-    if (_handling) return;
-    final raw = capture.barcodes.map((b) => b.rawValue).whereType<String>().firstWhere((s) => s.trim().isNotEmpty, orElse: () => '');
-    if (raw.isEmpty) return;
-    setState(() {
-      _handling = true;
-      _error = null;
-    });
-    try {
-      final msg = await widget.node.pairFromScannedQr(raw);
-      if (!mounted) return;
-      Navigator.of(context).pop(msg);
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _handling = false;
-        _error = '$e';
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => Dialog(
-    backgroundColor: VyseColors.surface,
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-    insetPadding: const EdgeInsets.all(20),
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 460),
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('Scan Bijou QR Code', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 6),
-            Text(
-              'Point your camera at "Code & QR" on a paired PC/phone or "Phone QR" on a TV.',
-              style: TextStyle(fontSize: 13, color: VyseColors.textDim, height: 1.35),
-            ),
-            const SizedBox(height: 14),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(14),
-              child: AspectRatio(
-                aspectRatio: 1.0,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    MobileScanner(
-                      controller: _controller,
-                      onDetect: _onDetect,
-                      errorBuilder: (_, error) => Container(
-                        color: VyseColors.bg,
-                        padding: const EdgeInsets.all(20),
-                        alignment: Alignment.center,
-                        child: Text(
-                          'Camera unavailable (${error.errorCode.name}). Use 6-Digit Code or Paste Link instead.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(color: VyseColors.textDim, fontSize: 13),
-                        ),
-                      ),
-                    ),
-                    if (_handling)
-                      Container(
-                        color: Colors.black.withValues(alpha: .55),
-                        alignment: Alignment.center,
-                        child: const CircularProgressIndicator(),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-            if (_error != null) ...[
-              const SizedBox(height: 10),
-              Text(_error!, style: const TextStyle(color: Color(0xFFFF6B6B), fontSize: 12.5)),
-            ],
-            const SizedBox(height: 14),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                PillButton(
-                  label: _torchOn ? 'Flash Off' : 'Flashlight',
-                  icon: _torchOn ? Icons.flash_off_rounded : Icons.flash_on_rounded,
-                  onTap: () async {
-                    try {
-                      await _controller.toggleTorch();
-                      if (mounted) setState(() => _torchOn = !_torchOn);
-                    } catch (_) {}
-                  },
-                ),
-                const SizedBox(width: 10),
-                DpadStart(
-                  child: PillButton(
-                    label: 'Cancel',
-                    icon: Icons.close_rounded,
-                    primary: true,
-                    onTap: () => Navigator.of(context).pop(),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
     ),
   );
 }

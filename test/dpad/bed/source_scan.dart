@@ -90,7 +90,10 @@ const _phases = <(String, int)>[
   ('lib/screens/profile/plugin_index_page.dart', 8),
   ('lib/screens/profiles/', 8),
   ('lib/screens/profile/lan_sync_settings.dart', 8),
+  ('lib/screens/profile/lan_bubble_offer.dart', 8),
+  ('lib/screens/profile/lan_sync_qr_dialogs.dart', 8),
   ('lib/screens/profile/backup_settings.dart', 8),
+  ('lib/screens/profile/backup_dialogs.dart', 8),
   ('lib/screens/profile/panel_kit.dart', 8),
   ('lib/widgets/trackers/', 8),
 ];
