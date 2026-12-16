@@ -1,16 +1,5 @@
-// Scraper plugins: JavaScript files from a repository you add as an addon (Settings > Addons),
-// each run in a sandboxed JavaScript engine to find the streams for a film or an episode. The
-// app ships none. A repository answers as one addon, next to your Stremio addons
-// (addons.dart).
-//
-// A repository is a `repo.json` (README.md here), a Vega provider manifest (a JSON list), or a
-// scraper list (a manifest.json with a "scrapers" list of CommonJS scrapers). Its
-// scripts are kept in files on each device: the addon itself, synced with your account, holds
-// only the link, so another device downloads them the first time it needs them.
-//
-// What a script can do is only what the bridge below gives it: `http()` to fetch web pages
-// (never this device's own network), `crypto.subtle` (web_crypto.dart) and plain computation.
-// No files, no other apps.
+// A script can do only what the bridge gives it: http() (never this device's own network),
+// crypto.subtle and plain computation.
 
 import 'dart:async';
 import 'dart:collection';
@@ -42,37 +31,26 @@ const _maxScript = 512 * 1024;
 const _maxBody = 8 * 1024 * 1024;
 const _runTimeout = Duration(seconds: 40);
 
-/// What one script may hold in memory: one that runs away is stopped, not the app.
 const _memoryLimit = 96 * 1024 * 1024;
 
-/// The same on a TV, which has little memory and shares it with its player.
 const _tvMemoryLimit = 48 * 1024 * 1024;
 
-/// Engines running at once on a TV, whatever asks for them ([_Engines]).
 const _tvEngines = 2;
 
-/// An Android TV, an Apple TV, an LG or a Samsung TV.
 bool get _onTv => PlatformDetector.isTV() || LinuxTv.isTv;
 
-/// What a script may hold in memory here.
 int get _memoryHere => _onTv ? _tvMemoryLimit : _memoryLimit;
 
-/// Plugins of a repository asked at once: each is an engine of its own, so as many as the device
-/// has cores, 3 to 8; on a TV, which has few cores and little memory, [_tvEngines].
 int get _atOnce => _onTv ? _tvEngines : math.max(3, math.min(8, Platform.numberOfProcessors));
 
-/// On a TV, no more than [_tvEngines] plugin engines at once, whatever asks for them: streams
-/// looked for, a plugin catalog's row or cards on Home, a catalog on Discover, a title's details.
-/// Each is a QuickJS engine of its own with the plugin runtime (some 330 KB of JavaScript) parsed
-/// afresh; one repository's section on Home asked for eleven at once. The rest wait their turn.
-/// Phones and computers start every engine when it is asked for.
+/// On a TV, at most [_tvEngines] QuickJS engines at once: each re-parses ~330 KB of runtime, and
+/// one Home section asked for eleven.
 abstract final class _Engines {
   static var _running = 0;
   static final _waiting = Queue<Completer<void>>();
 
-  /// [start]s an engine once one may start, and gives its answer [limit] from then on (the wait
-  /// for a turn doesn't count). Its place goes to the next one waiting when it has finished, not
-  /// when its answer was given up on: it is still running then.
+  /// The turn passes on when the engine finishes, not when its answer is given up on: it is still
+  /// running then.
   static Future<T> run<T>(Future<T> Function() start, Duration limit) async {
     final tv = _onTv;
     if (tv) await _take();
@@ -94,7 +72,7 @@ abstract final class _Engines {
     }
     final turn = Completer<void>();
     _waiting.add(turn);
-    await turn.future; // (handed on by an engine that finished)
+    await turn.future;
   }
 
   static void _give() {
@@ -106,13 +84,8 @@ abstract final class _Engines {
   }
 }
 
-/// Scripts downloaded at once when a repository is added or updated.
 const _downloadsAtOnce = 8;
 
-// ── repositories ──
-
-/// A list of titles a plugin offers to browse (a Home row, a catalog on Discover, a search), as its
-/// repository says (a scraper list's `catalogs`) or its script does (a Vega provider's catalog module).
 @immutable
 class PluginCatalog {
   const PluginCatalog({
@@ -126,25 +99,18 @@ class PluginCatalog {
     this.genreRequired = false,
   });
 
-  /// Its id in the plugin (a Vega provider's: its place in the provider's list).
   final String id;
   final String name;
 
-  /// What it lists, in the plugin's own word (a scraper list's "tv" means shows), as the plugin is
-  /// asked for it.
   final String type;
 
-  /// A Vega provider's: what its posts are asked for.
   final String? filter;
 
-  /// The choices of its genre filter; [genreRequired]: it lists one genre at a time.
   final List<String> genres;
   final bool genreRequired;
 
-  /// It takes a search ([searchOnly]: it answers only one).
   final bool search, searchOnly;
 
-  /// What it lists in VyseTV's words: movie, series, or the plugin's own word for anything else.
   String get kind => type == 'tv' || type == 'series' || type == 'show' ? 'series' : type;
 
   Map<String, Object?> toJson() => {
@@ -173,7 +139,6 @@ class PluginCatalog {
   }
 }
 
-/// Returns true when [text] declares 18+/NSFW/adult content metadata.
 bool isAdultMetadataText(String text) {
   final low = text.toLowerCase();
   if (low.contains('18+') || low.contains('+18') || low.contains('nsfw')) return true;
@@ -184,11 +149,9 @@ final _adultWordRe = RegExp(
   r'\b(adult|adults|hentai|hanime|xxx|porn|pornhub|eporner|xvideos|xnxx|xhamster|spankbang|missav|javhd|javgg|jav|r18|r-18|erotic|erotica|ecchi|doujin|doujinshi|nhentai|e-hentai|hentaihaven|rule34|uncensored|onlyfans|chaturbate)\b',
 );
 
-/// How a Vega provider's script is put together now (with its catalog module), and a scraper
-/// list's entry kept (with its catalogs): one from before is downloaded again.
+/// Bumping this re-downloads Vega providers and scraper entries kept in an older format.
 const _catalogFormat = 2;
 
-/// A plugin as its repository lists it.
 @immutable
 class PluginEntry {
   const PluginEntry({
@@ -209,30 +172,21 @@ class PluginEntry {
     this.iconUrl = '',
   });
 
-  /// Its own id in the repository (also its script's file name).
   final String id;
   final String name;
 
-  /// Where its script comes from (a Vega provider: its folder of built modules).
   final String url;
   final String version, note;
 
-  /// 'movie' and/or 'tv'.
   final List<String> types;
 
-  /// A Vega provider, run on the Vega runtime (assets/plugins/vega_runtime.js).
   final bool vega;
 
-  /// A scraper from a scraper list, run on the scraper-list adapter (assets/plugins/scraper_runtime.js).
   final bool scraper;
 
-  /// The lists of titles it offers to browse (plugin_catalogs.dart), and whether it gives a
-  /// title's details itself (else they come from TMDB, or the catalog's own copy).
   final List<PluginCatalog> catalogs;
   final bool details;
 
-  /// How its script was put together and its entry kept ([_catalogFormat] for a Vega provider's
-  /// and a scraper list's).
   final int format;
 
 
@@ -241,17 +195,14 @@ class PluginEntry {
 
   bool get isAdult => adult || isAdultMetadataText('$id $name $note $site $url ${types.join(' ')}');
 
-  /// Whether this plugin serves vertical short dramas (`shorts`).
   bool get isShorts =>
       types.contains('shorts') || catalogs.any((c) => c.type == 'shorts' || c.type == 'short');
 
-  /// Whether this plugin exclusively serves `shorts` catalogs rather than films/series.
   bool get isShortsOnly =>
       isShorts &&
       ((catalogs.isNotEmpty && catalogs.every((c) => c.type == 'shorts' || c.type == 'short')) ||
           (!types.contains('movie') && !types.contains('tv') && !types.contains('anime')));
 
-  /// Kept before its catalogs were read (an update downloads it again).
   bool get stale => (vega || scraper) && format < _catalogFormat;
 
   PluginEntry withCatalogs(List<PluginCatalog> catalogs, {required bool details}) => PluginEntry(
@@ -292,7 +243,6 @@ class PluginEntry {
 
   static PluginEntry? fromJson(Object? j) {
     if (j is! Map || j['id'] is! String || j['name'] is! String || j['url'] is! String) return null;
-    // (a reading plugin kept from an older version: never run for streams)
     if (j['novel'] == true || j['comic'] == true || (j['vega'] == true && _isReadingPlugin([j['note']])) || _isReadingPlugin(j['types'])) return null;
     final types = _types(j['types']);
     return PluginEntry(
@@ -333,24 +283,19 @@ List<String> _types(Object? v) {
   return t.isEmpty ? const ['movie', 'tv'] : t;
 }
 
-/// A repository as this device has it.
 @immutable
 class PluginRepoInfo {
   const PluginRepoInfo({required this.url, required this.name, required this.plugins});
 
-  /// The `repo.json` (or Vega `manifest.json`) link.
   final String url;
   final String name;
   final List<PluginEntry> plugins;
 }
 
-/// The repository file is not there any more (HTTP 404 or 410): it was deleted or moved.
 class RepoGone extends FormatException {
   RepoGone(String url) : super('That link is gone (404): the repository file was deleted or moved.', url);
 }
 
-/// A GitHub page link to the file becomes the link to its raw text; a bare repository link
-/// means its `repo.json` on the default branch. Anything else is used as given.
 String normalizeRepoUrl(String input) {
   var u = input.trim();
   final parsed = Uri.tryParse(u);
@@ -365,21 +310,12 @@ String normalizeRepoUrl(String input) {
   return u;
 }
 
-/// Whether [j] (a JSON file just read) is a plugin repository: a `repo.json` with a "plugins"
-/// list, a scraper list (a "scrapers" list), or a Vega manifest.
 bool isPluginRepo(Object? j) =>
     (j is Map && (j['plugins'] is List || j['scrapers'] is List)) ||
     (j is List && j.isNotEmpty && _isVegaManifest(j));
 
 bool _isVegaManifest(List<Object?> l) => l.every((p) => p is Map && p['value'] is String);
 
-// ── scraper lists ──
-// A manifest.json with a "scrapers" list: each scraper a CommonJS script (its `filename`, next to
-// the manifest) whose getStreams(tmdbId, mediaType, season, episode) answers [{name, title, url,
-// quality, size, headers}]. VyseTV runs it inside the scraper-list adapter
-// (assets/plugins/scraper_runtime.js, after the Vega runtime: fetch, axios, cheerio, crypto-js).
-
-/// The text that starts a scraper-list plugin's script.
 const scraperMarker = '// @scraper ';
 
 ({String name, List<PluginEntry> plugins}) _parseScraperList(Map<Object?, Object?> j, String manifestUrl) {
@@ -387,7 +323,6 @@ const scraperMarker = '// @scraper ';
   final out = <PluginEntry>[];
   final seen = <String>{};
   for (final p in j['scrapers'] as List) {
-    // (one its maker turned off is left out, as in the apps it was made for)
     if (p is! Map || p['filename'] is! String || p['enabled'] == false) continue;
     if (_isReadingPlugin(p['supportedTypes']) || _isReadingPlugin(p['types'])) continue;
     final url = base.resolve(p['filename'] as String);
@@ -414,8 +349,6 @@ const scraperMarker = '// @scraper ';
   return (name: '${j['name'] ?? ''}'.trim(), plugins: out);
 }
 
-/// A scraper list entry's `catalogs`, written Stremio's way (`extra`: search, genre with its
-/// options) or the paged way (`supportsPagination`). 40 at most.
 List<PluginCatalog> _scraperCatalogs(Object? v) {
   final out = <PluginCatalog>[];
   final seen = <String>{};
@@ -442,27 +375,16 @@ List<PluginCatalog> _scraperCatalogs(Object? v) {
   return out;
 }
 
-/// A scraper's [code] as a plugin script: run in a function of its own by the scraper-list adapter,
-/// which answers VyseTV's getStreams(query) with it.
 String composeScraperPlugin(String id, String version, String code) =>
     '$scraperMarker$id\n// @scraper-version $version\n'
     '__scrapers.load(${jsonEncode(id)}, function (module, exports, require) {\n$code\n});\n'
     'var getStreams = __scrapers.getStreams;\n';
 
-// ── Vega providers ──
-// A Vega repository's manifest.json is a list of providers, each built into
-// dist/<value>/{posts,meta,stream,episodes}.js next to it. VyseTV puts those modules together
-// into one script that assets/plugins/vega_runtime.js (axios, cheerio, an adapter) runs: it
-// searches the provider's site for the title, opens the page and resolves the stream.
-
-/// Providers that are not about films and shows, or hand out torrents or live channels: left out.
 const _vegaSkip = {'torrentio', 'youtube', 'durbinLive', 'liveTgTv'};
 
-/// The text that starts a Vega plugin's script.
 const vegaMarker = '// @vega-provider ';
 
 ({String name, List<PluginEntry> plugins}) _parseVegaManifest(List<Object?> list, String manifestUrl) {
-  // the repository's folder: the manifest's link without its query and its file name
   final clean = manifestUrl.split(RegExp(r'[?#]')).first;
   final base = clean.substring(0, clean.lastIndexOf('/'));
   final out = <PluginEntry>[];
@@ -492,15 +414,11 @@ const vegaMarker = '// @vega-provider ';
   return (name: 'Vega providers', plugins: out);
 }
 
-/// The script of the Vega provider whose built modules are at [distUrl] (`…/dist/<value>`):
-/// posts, meta and stream are needed; episodes and catalog (its lists to browse) are optional.
-/// [fetch] downloads one file.
 Future<String> composeVegaPlugin(String distUrl, String version, Future<String> Function(String url) fetch) async {
   final value = distUrl.substring(distUrl.lastIndexOf('/') + 1);
   final base = distUrl.substring(0, distUrl.length - '/dist/$value'.length);
   final b = StringBuffer('$vegaMarker$value\n// @vega-version $version\n__vega.source(${jsonEncode(base)}, ${jsonEncode(value)});\n');
   const modules = ['posts', 'meta', 'stream', 'episodes', 'catalog'];
-  // (all at once; episodes and catalog may be missing)
   final codes = await Future.wait([
     for (final m in modules)
       fetch('$distUrl/$m.js').then<String?>((c) => c, onError: (Object e) {
@@ -514,8 +432,6 @@ Future<String> composeVegaPlugin(String distUrl, String version, Future<String> 
   return b.toString();
 }
 
-/// A repository file: `{"name": "…", "plugins": [{"id","name","url","version","note","types"}]}`
-/// (each `url` may be relative to the file), or a Vega manifest.
 ({String name, List<PluginEntry> plugins}) parseRepoFile(String text, String repoUrl) {
   final Object? j;
   try {
@@ -528,8 +444,8 @@ Future<String> composeVegaPlugin(String distUrl, String version, Future<String> 
     throw const FormatException('Not a supported plugin list.');
   }
   if (j is Map && j['plugins'] is! List && j['scrapers'] is List) return _parseScraperList(j, repoUrl);
-  // a "plugins" list written as a scraper list (each entry a `filename`, no `url`), as
-  // WizardOfXerox's VyseTV-Extensions writes its All Scrapers bundle: read as the scraper list it is
+  // a "plugins" list in scraper-list form (WizardOfXerox's VyseTV-Extensions bundle): read as the
+  // scraper list it is
   if (j is Map && j['plugins'] is List) {
     final entries = (j['plugins'] as List).whereType<Map<Object?, Object?>>();
     if (entries.isNotEmpty && entries.every((p) => p['url'] is! String && p['filename'] is String)) {
@@ -568,8 +484,7 @@ Future<String> composeVegaPlugin(String distUrl, String version, Future<String> 
   return (name: '${j['name'] ?? ''}'.trim(), plugins: out);
 }
 
-/// What the plugins said on their runs (their console.log lines, errors, timeouts), newest last:
-/// a TV's Android log can't be read, so Settings > Addons shows it.
+/// Kept in-app because a TV's Android log can't be read: Settings > Addons shows it.
 abstract final class PluginLog {
   static final lines = ValueNotifier<List<String>>(const []);
   static const _max = 300;
@@ -592,31 +507,25 @@ abstract final class PluginLog {
   static void clear() => lines.value = const [];
 }
 
-/// The plugins of one repository looking for one title: what they found so far, and all of it.
 class _Run {
   final at = DateTime.now();
   final hits = ValueNotifier<List<PluginHit>>(const []);
   late final Future<List<PluginHit>> done;
 }
 
-/// A stream a plugin found.
 @immutable
 class PluginHit {
   const PluginHit(this.plugin, this.stream, [this.index = 0]);
   final PluginEntry plugin;
   final FoundStream stream;
 
-  /// Its place among what its plugin found (from 0).
   final int index;
 }
 
-/// The repositories on this device: their lists and scripts, in files of their own.
 abstract final class PluginRepos {
-  /// Where a test keeps them (the app: its support folder).
   @visibleForTesting
   static Directory? debugDir;
 
-  /// Forgets what was read (a test's next repository starts afresh).
   @visibleForTesting
   static void debugReset() {
     _info.clear();
@@ -631,8 +540,6 @@ abstract final class PluginRepos {
   static final _scripts = <String, String>{};
   static final _busy = <String, Future<PluginRepoInfo>>{};
 
-  /// Repositories read for [findFor] that aren't installed here: their lists,
-  /// kept in memory only (never added to your addons, nothing saved).
   static final _listed = <String, Future<PluginRepoInfo>>{};
 
   static Future<Directory> _dir(String url) async {
@@ -640,7 +547,7 @@ abstract final class PluginRepos {
     return Directory('${root.path}${Platform.pathSeparator}${repoKey(url)}');
   }
 
-  /// A short, stable id for a repository's link (not `hashCode`, which differs from run to run).
+  /// Stable across runs, unlike `hashCode`.
   static String repoKey(String url) {
     var h = 0x811c9dc5;
     for (final c in utf8.encode(url)) {
@@ -649,7 +556,6 @@ abstract final class PluginRepos {
     return h.toRadixString(36);
   }
 
-  /// What this device has of the repository at [url]; null when nothing (not downloaded here yet).
   static Future<PluginRepoInfo?> local(String url) async {
     if (_info.containsKey(url)) return _info[url];
     PluginRepoInfo? info;
@@ -665,16 +571,12 @@ abstract final class PluginRepos {
     return _info[url] = info;
   }
 
-  /// What an update does with a repository's plugins: the ones still at the same version are kept
-  /// as they are, the new and changed ones are downloaded, the ones it no longer lists are dropped.
   @visibleForTesting
   static ({List<String> keep, List<String> fetch, List<String> drop}) planUpdate(List<PluginEntry> installed, List<PluginEntry> listed) {
     final have = {for (final p in installed) p.id: p};
     final keep = <String>[], fetch = <String>[];
     for (final e in listed) {
       final h = have[e.id];
-      // (a plugin with no version can't be told from its update: it is always downloaded again; nor
-      // can one whose script was put together an older way)
       if (h != null && e.version.isNotEmpty && h.version == e.version && h.url == e.url && h.format == e.format) {
         keep.add(e.id);
       } else {
@@ -685,12 +587,8 @@ abstract final class PluginRepos {
     return (keep: keep, fetch: fetch, drop: [for (final p in installed) if (!listedIds.contains(p.id)) p.id]);
   }
 
-  /// A repository's scripts being downloaded: how many of how many (Settings shows it).
   static final installing = ValueNotifier<({String url, int done, int total})?>(null);
 
-  /// Reads the repository at [url] ([text]: its file, when already read) and keeps its plugins on
-  /// this device: only the new ones and those whose version changed are downloaded. Throws a
-  /// message fit to show.
   static Future<PluginRepoInfo> install(String url, {String? text}) => _busy[url] ??= () async {
     try {
       return await _install(url, text);
@@ -721,8 +619,6 @@ abstract final class PluginRepos {
     File file(PluginEntry e) => File('${dir.path}${Platform.pathSeparator}${e.id}.js');
     final entries = parsed.plugins;
     final had = {for (final p in old?.plugins ?? const <PluginEntry>[]) p.id: p};
-    // the ones still at the same version are kept (a Vega provider with the catalogs read when it
-    // came down)
     final got = <PluginEntry?>[
       for (final e in entries)
         if (plan.keep.contains(e.id) && file(e).existsSync())
@@ -745,7 +641,6 @@ abstract final class PluginRepos {
             got[i] = e.vega ? await _describeVega(e, code) : e;
           }
         } catch (_) {
-          // a script that can't be downloaded now keeps the copy this device has
           if (file(e).existsSync()) got[i] = old?.plugins.where((p) => p.id == e.id).firstOrNull ?? e;
         }
         installing.value = (url: url, done: ++done, total: todo.length);
@@ -778,7 +673,6 @@ abstract final class PluginRepos {
     return info;
   }
 
-  /// Takes the repository's scripts off this device.
   static Future<void> remove(String url) async {
     _info.remove(url);
     _scripts.removeWhere((k, _) => k.startsWith('$url#'));
@@ -789,8 +683,6 @@ abstract final class PluginRepos {
     } catch (_) {}
   }
 
-  /// A plugin's script: from memory, else its file. [fetch]: one this device doesn't have is
-  /// downloaded and kept in memory only (see [findFor]).
   static Future<String?> _script(String url, PluginEntry p, {bool fetch = false}) async {
     final key = '$url#${p.id}';
     if (_scripts[key] case final s?) return s;
@@ -807,14 +699,10 @@ abstract final class PluginRepos {
     }
   }
 
-  /// Plugin [id] of the repository at [url] asked [entry] ([args]: a page of one of its catalogs, a
-  /// title's details): its answer. The repository is downloaded first when this device doesn't
-  /// have it (an addon synced from another device). Throws when it fails.
   static Future<Object?> ask(String url, String id, String entry, Map<String, Object?> args) async {
     var info = await local(url) ?? await install(url);
     var p = info.plugins.where((x) => x.id == id).firstOrNull;
     if (p == null) {
-      // (the repository may have it since the copy here was read)
       info = await install(url);
       p = info.plugins.where((x) => x.id == id).firstOrNull;
     }
@@ -825,8 +713,6 @@ abstract final class PluginRepos {
     return callPlugin(code, entry, args, name: plugin.name);
   }
 
-  /// A Vega provider's lists to browse, read from its catalog module ([code]: its script) in an
-  /// engine of its own, without the runtime (its catalog module is plain data).
   static Future<PluginEntry> _describeVega(PluginEntry e, String code) async {
     try {
       final r = await callPlugin('$_describeStub\n$code', '__vyseDescribe', const {}, name: e.name, bare: true);
@@ -849,11 +735,10 @@ abstract final class PluginRepos {
         if (r['search'] == true) PluginCatalog(id: 'search', name: 'Search', type: 'movie', search: true, searchOnly: true),
       ], details: r['meta'] == true);
     } catch (_) {
-      return e; // (it still finds streams)
+      return e;
     }
   }
 
-  /// A plugin's script, from where its repository says.
   static Future<String> _readSourceText(String url) =>
       fetchText(url, timeout: const Duration(seconds: 20));
 
@@ -863,8 +748,6 @@ abstract final class PluginRepos {
       ? composeScraperPlugin(e.id, e.version, await _readSourceText(e.url))
       : await _readSourceText(e.url);
 
-  /// The repository at [url] as its file lists it today, read once and kept in memory: one that
-  /// isn't installed here, or whose copy here lacks a plugin.
   static Future<PluginRepoInfo> _listing(String url) {
     final f = _listed[url] ??= () async {
       final uri = Uri.tryParse(url);
@@ -873,33 +756,19 @@ abstract final class PluginRepos {
       final parsed = parseRepoFile(await fetchText(url, timeout: const Duration(seconds: 20)), url);
       return PluginRepoInfo(url: url, name: parsed.name.isEmpty ? uri.host : parsed.name, plugins: parsed.plugins);
     }();
-    // (one that couldn't be read is read again next time)
     unawaited(f.then<void>((_) {}, onError: (Object _) {
       if (_listed[url] == f) _listed.remove(url);
     }));
     return f;
   }
 
-  /// What each plugin found for a title, kept a few minutes (the sources screen opened again,
-  /// the next episode's source looked for).
   static final _found = <String, _Run>{};
 
-  /// How many times in a row each plugin failed (an error, no answer in time): one that keeps
-  /// failing (its site is gone) is asked after the rest.
   static final _failures = <String, int>{};
 
-  /// Every plugin of the repository at [url] asked for [query] (the plugin contract's query:
-  /// README.md), [_atOnce] at a time; what they found, in the repository's order. [onSome] hears
-  /// what has been found so far each time a plugin finds something, so a slow one holds nothing
-  /// up. Downloads the repository first when this device doesn't have it (an addon synced from
-  /// another device).
   static Future<List<PluginHit>> find(String url, Map<String, Object?> query, {void Function(List<PluginHit> soFar)? onSome}) =>
       _cached('$url|${jsonEncode(query)}', (soFar) => _find(url, query, soFar), onSome);
 
-  /// The plugin [only] of the repository at [url] asked for [query]
-  /// on this device; or, with [except], the repository's other plugins, a few at a time until one
-  /// finds something. The repository needn't be one of your addons: its list and the scripts
-  /// asked for are fetched and kept in memory, never installed.
   static Future<List<PluginHit>> findFor(String url, Map<String, Object?> query, {String? only, String? except}) => _cached(
     '$url|${only ?? ''}|${except ?? ''}|${jsonEncode(query)}',
     (soFar) => _find(url, query, soFar, only: only, except: except, borrow: true, untilFound: except != null),
@@ -914,7 +783,6 @@ abstract final class PluginRepos {
     } else {
       run = _found[key] = _Run();
       run.done = start(run.hits);
-      // (nothing found, or it failed: asked again next time)
       unawaited(run.done.then((l) {
         if (l.isEmpty && _found[key] == run) _found.remove(key);
       }, onError: (Object _) {
@@ -932,8 +800,6 @@ abstract final class PluginRepos {
     }
   }
 
-  /// [borrow]: a repository (or a plugin) this device doesn't have is read and run from memory
-  /// rather than installed. [untilFound]: no more plugins are started once one has found something.
   static Future<List<PluginHit>> _find(
     String url,
     Map<String, Object?> query,
@@ -972,7 +838,7 @@ abstract final class PluginRepos {
           found[i] = [for (final (n, s) in (await runPlugin(code, query, name: p.name)).indexed) PluginHit(p, s, n)];
           _failures.remove('$url#${p.id}');
         } catch (_) {
-          _failures['$url#${p.id}'] = fails(i) + 1; // (what went wrong is in the plugin log)
+          _failures['$url#${p.id}'] = fails(i) + 1;
         }
         if (found[i].isNotEmpty) soFar.value = [for (final l in found) ...l];
       }
@@ -983,30 +849,20 @@ abstract final class PluginRepos {
   }
 }
 
-/// What a plugin repository's addon (addon_source.dart) and its catalogs (plugin_catalogs.dart)
-/// ask of the plugins: their repository's list, kept on the device or read again, and its scripts
-/// run. [DevicePlugins] is this device's, [PluginRepos]; a test hands its own.
 abstract interface class PluginHost {
-  /// See [PluginRepos.local].
   Future<PluginRepoInfo?> local(String repo);
 
-  /// See [PluginRepos.install].
   Future<PluginRepoInfo> install(String repo);
 
-  /// See [PluginRepos.remove].
   Future<void> remove(String repo);
 
-  /// See [PluginRepos.find].
   Future<List<PluginHit>> find(String repo, Map<String, Object?> query, {void Function(List<PluginHit> soFar)? onSome});
 
-  /// See [PluginRepos.findFor].
   Future<List<PluginHit>> findFor(String repo, Map<String, Object?> query, {String? only});
 
-  /// See [PluginRepos.ask].
   Future<Object?> ask(String repo, String plugin, String entry, Map<String, Object?> args);
 }
 
-/// The plugins on this device: [PluginRepos].
 final class DevicePlugins implements PluginHost {
   const DevicePlugins();
 
@@ -1030,9 +886,6 @@ final class DevicePlugins implements PluginHost {
   Future<Object?> ask(String repo, String plugin, String entry, Map<String, Object?> args) => PluginRepos.ask(repo, plugin, entry, args);
 }
 
-// ── running a plugin ──
-
-/// What the script's global functions are. `getStreams(query)` is the plugin's own entry point.
 const _prelude = r'''
 var __cb = {}, __n = 0;
 function http(url, opts) {
@@ -1181,21 +1034,15 @@ console.log = console.info = console.warn = console.error = function () {
 };
 ''';
 
-/// The engine a test runs plugins in instead ([code], its query: {streams, log, error?}), where
-/// the real one's library isn't there.
 @visibleForTesting
 Future<Map<String, Object?>> Function(String code, Map<String, Object?> query)? debugPluginEngine;
 
-/// The same for a plugin's other functions ([callPlugin]: [entry], its [args]): {value, log, error?}.
 @visibleForTesting
 Future<Map<String, Object?>> Function(String code, String entry, Map<String, Object?> args)? debugPluginCall;
 
-/// [_describeStub], for the engine's tests.
 @visibleForTesting
 String get vegaDescribeStub => _describeStub;
 
-/// What reads a Vega provider's lists to browse at install: its modules kept, not run, and the
-/// catalog module (plain data: `exports.catalog`, `exports.genres`) run alone.
 const _describeStub = r'''
 var __vegaMods = {};
 var __vega = { source: function () {}, module: function (n, f) { __vegaMods[n] = f; } };
@@ -1215,17 +1062,14 @@ function __vyseDescribe() {
 ''';
 
 JavascriptRuntime _newRuntime(int memoryLimit) {
-  // a script that never ends is stopped by the engine after 20 s; one that eats memory, at the
-  // limit, where the engine's library can set one
   if (Platform.isAndroid || Platform.isLinux || Platform.isWindows) {
     return QuickJsRuntime2(timeout: 20000, memoryLimit: _canLimitMemory ? memoryLimit : null);
   }
   return getJavascriptRuntime(xhr: false);
 }
 
-/// Whether this build's QuickJS library can cap a script's memory. flutter_js asks for the
-/// function only when a limit is set, and its Windows library (0.8.7) has none: asking would fail
-/// every plugin. (Read after the Linux library is loaded its own way: see _loadQuickJsDeepBound.)
+/// flutter_js's Windows QuickJS (0.8.7) has no memory-limit function: asking for it would fail
+/// every plugin.
 final bool _canLimitMemory = () {
   try {
     final lib = Platform.isWindows
@@ -1241,30 +1085,21 @@ final bool _canLimitMemory = () {
   }
 }();
 
-/// Whether plugins run with a memory limit here (for tests).
 @visibleForTesting
 bool get pluginMemoryLimited => _canLimitMemory;
 
 bool _deepBound = false;
 
-/// The QuickJS library as Linux is asked for it. On a desktop its name is enough. On an LG TV
-/// (which says it is Linux) it is the one built for the TV (packages/vyse_webos/webos), in lib/
-/// beside the app's program, and it is named by its whole path: nothing promises that a TV
-/// looks in that folder for a library asked for by name alone. On a Samsung TV likewise, in its
-/// package's lib/ (built by tool/tizen/native.sh; [TizenTv.library] finds it).
+/// On LG/Samsung TVs the TV build is loaded by its whole path from the app's lib/: nothing promises
+/// the TV searches there by name.
 String get _quickJsLibrary => WebOS.isTv
     ? '${File(Platform.resolvedExecutable).parent.path}/lib/libquickjs_c_bridge_plugin.so'
     : (TizenTv.isTv ? (TizenTv.library('libquickjs_c_bridge_plugin.so') ?? 'libquickjs_c_bridge_plugin.so') : 'libquickjs_c_bridge_plugin.so');
 
-/// Linux: loads the QuickJS library so that it uses its own functions before anyone else's.
-///
-/// mpv's bundled libmujs exports `js_malloc` too, with another meaning. Once mpv has loaded it,
-/// QuickJS's calls to its own `js_malloc` land in mujs and the app crashes the first time a plugin
-/// runs. With RTLD_DEEPBIND the library looks in itself first. It is loaded under the same name
-/// flutter_js asks for later, so it gets this already-loaded copy.
-///
-/// An LG TV has no mpv to clash with, but the same call is what finds the library there: opened
-/// here by its whole path, it is the copy flutter_js gets when it asks by name.
+/// mpv's bundled libmujs also exports `js_malloc`; without RTLD_DEEPBIND QuickJS's calls land in
+/// mujs and crash.
+/// Loaded under the name flutter_js asks for, so it gets this already-loaded copy (also how an LG
+/// TV finds it).
 void _loadQuickJsDeepBound() {
   if (_deepBound || !Platform.isLinux) return;
   _deepBound = true;
@@ -1278,16 +1113,12 @@ void _loadQuickJsDeepBound() {
 
 String? _vegaRuntimeJs, _scraperRuntimeJs;
 
-/// assets/plugins/vega_runtime.js: what a Vega provider runs on (see tool/vega_runtime).
 Future<String> _vegaRuntime() async => _vegaRuntimeJs ??= await rootBundle.loadString('assets/plugins/vega_runtime.js');
 
-/// assets/plugins/scraper_runtime.js: what a scraper from a scraper list runs on, after the Vega
-/// runtime (see tool/vega_runtime).
 Future<String> _scraperRuntime() async => _scraperRuntimeJs ??= await rootBundle.loadString('assets/plugins/scraper_runtime.js');
 
 String? _helpersJs;
 
-/// assets/plugins/helpers.js: the title-matching functions every plugin can call.
 Future<String> _helpers() async {
   if (_helpersJs != null) return _helpersJs!;
   try {
@@ -1297,16 +1128,13 @@ Future<String> _helpers() async {
   }
 }
 
-/// Runs a plugin's `getStreams(query)` and returns what it found. Throws when it failed (said in
-/// the plugin log, with its own lines).
 Future<List<FoundStream>> runPlugin(String code, Map<String, Object?> query, {String name = ''}) async {
   final Map<String, Object?> res;
   final engine = debugPluginEngine;
   if (engine != null) {
     res = await engine(code, query);
   } else {
-    // a script stuck in a loop would hold up whatever thread runs it until the engine stops it:
-    // it runs in an isolate of its own, never the screen's
+    // its own isolate: a script stuck in a loop would hold up whatever thread runs it
     _loadQuickJsDeepBound();
     final helpers = await _helpers();
     final script = await _withRuntime(code);
@@ -1334,17 +1162,12 @@ Future<List<FoundStream>> runPlugin(String code, Map<String, Object?> query, {St
   return streams;
 }
 
-/// [code] after the runtime its kind runs on (a Vega provider's or a scraper list's).
 Future<String> _withRuntime(String code) async {
   if (code.startsWith(vegaMarker)) return '${await _vegaRuntime()}\n$code';
   if (code.startsWith(scraperMarker)) return '${await _vegaRuntime()}\n${await _scraperRuntime()}\n$code';
   return code;
 }
 
-/// Runs another of a plugin's functions than getStreams ([entry], by its global name: a catalog
-/// page, a title's details) with [args], and returns its answer (plain JSON). Throws when it
-/// failed (said in the plugin log, with its own lines). [bare]: without the runtime and the
-/// helpers (a Vega provider's catalog module read at install).
 Future<Object?> callPlugin(
   String code,
   String entry,
@@ -1381,8 +1204,6 @@ Future<Object?> callPlugin(
   return res['value'];
 }
 
-/// [_execute] for tests that have the real engine: runs [code] (after [helpers]) and returns
-/// {streams, log, error?}; with [entry], that function's answer: {value, log, error?}.
 @visibleForTesting
 Future<Map<String, Object?>> executeScriptForTest(
   String code,
@@ -1394,10 +1215,6 @@ Future<Map<String, Object?>> executeScriptForTest(
   return _execute(code, query, helpers, entry: entry);
 }
 
-/// Runs the script in a fresh engine. Returns {streams, log, error?}: what it answered, the lines
-/// it logged (kept even when it fails or runs out of time), and the reason when it failed. With
-/// [entry], that function is asked instead of getStreams: {value, log, error?}.
-/// [memoryLimit]: what the script may hold.
 Future<Map<String, Object?>> _execute(
   String code,
   Map<String, Object?> query,
@@ -1435,13 +1252,11 @@ Future<Map<String, Object?>> _execute(
           res = {'status': 0, 'error': '$e', 'text': '', 'headers': <String, String>{}, 'url': '${a['url']}'};
         }
         if (closed) return;
-        // (the reply is an object literal: JSON is valid JavaScript)
         rt.evaluate('__reply($id, ${jsonEncode(res)})');
         rt.executePendingJob();
       }());
       return null;
     });
-    // crypto.subtle (the prelude's WebCrypto): done here, answered like http
     rt.onMessage('subtle', (a) {
       final id = a is Map ? a['id'] : null;
       if (id is! int) return null;
@@ -1492,8 +1307,6 @@ Future<Map<String, Object?>> _execute(
   }
 }
 
-/// A plugin's answer as streams: `[{url, type?, quality?, server?, label?, audio?, headers?, subtitles?}]`.
-/// Anything that isn't an http(s) link is left out.
 @visibleForTesting
 List<FoundStream> parseStreams(Object? v) {
   if (v is! List) return const [];
@@ -1561,10 +1374,6 @@ List<FoundStream> parseStreams(Object? v) {
   return out;
 }
 
-// ── the script's network: web only, never this device's own network ──
-
-/// Whether [a] is an address on this device or its local network, which a script may not reach
-/// (the torrent engine, routers, other apps).
 @visibleForTesting
 bool isPrivateAddress(InternetAddress a) {
   if (a.isLoopback || a.isLinkLocal || a.isMulticast) return true;
@@ -1592,8 +1401,6 @@ Future<void> _checkHost(Uri u) async {
   if (addrs.isEmpty || addrs.any(isPrivateAddress)) throw StateError("this device's network is off limits");
 }
 
-/// Whether [u] plainly points at this device or its network: by its name, or an address
-/// written in it (no lookup).
 bool _plainlyLocal(Uri u) {
   final host = u.host.toLowerCase();
   if (host.isEmpty || host == 'localhost' || host.endsWith('.local') || host.endsWith('.localhost') || host.endsWith('.internal')) return true;
@@ -1601,8 +1408,6 @@ bool _plainlyLocal(Uri u) {
   return literal != null && isPrivateAddress(literal);
 }
 
-/// Fills in [defaults] that [headers] lacks, matching names whatever their case (a plugin's own
-/// "user-agent" is kept, not doubled by a "User-Agent").
 @visibleForTesting
 void addPluginHeaderDefaults(Map<String, String> headers, Map<String, String> defaults) {
   final have = {for (final k in headers.keys) k.toLowerCase()};
@@ -1646,7 +1451,7 @@ Future<Map<String, Object?>> _request(String url, Map<String, dynamic> opts) asy
   final binary = opts['binary'] == true;
   final timeout = Duration(milliseconds: ((opts['timeout'] as num?)?.toInt() ?? 15000).clamp(1000, 30000));
   http.Response? res;
-  // redirects are followed here, so each one is checked
+  // redirects are followed here, so each hop is checked
   for (var hop = 0; hop < 6; hop++) {
     await _checkHost(u);
     final rq = http.Request(hop == 0 ? method : 'GET', u)

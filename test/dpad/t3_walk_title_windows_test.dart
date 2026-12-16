@@ -1,4 +1,3 @@
-// T3 for the path to a title, on a Windows size: each page walked with arrows only.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/data/anime/anilist.dart';

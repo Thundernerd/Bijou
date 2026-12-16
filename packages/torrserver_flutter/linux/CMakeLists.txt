@@ -24,7 +24,6 @@ target_include_directories(${PLUGIN_NAME} INTERFACE
 target_link_libraries(${PLUGIN_NAME} PRIVATE flutter)
 target_link_libraries(${PLUGIN_NAME} PRIVATE PkgConfig::GTK)
 
-# --- TorrServer Native Binary Setup for Linux ---
 set(TORRSERVER_VERSION "0.0.8")
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|arm64")
   set(TORRSERVER_ARCH "arm64")
@@ -36,7 +35,6 @@ set(TORRSERVER_ARCHIVE_NAME "torrserver-linux-${TORRSERVER_ARCH}.tar.gz")
 set(TORRSERVER_BIN_NAME "torrserver-linux-${TORRSERVER_ARCH}")
 set(TORRSERVER_DEST_NAME "torrserver")
 set(LOCAL_BIN_DIR "$ENV{TORRSERVER_FLUTTER_LOCAL_BINARIES}")
-# VyseTV: archives kept inside the package (binaries/) are used before any download
 if(NOT LOCAL_BIN_DIR)
   set(LOCAL_BIN_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../binaries")
 endif()
@@ -67,7 +65,6 @@ elseif(NOT EXISTS "${TORRSERVER_CACHED_BIN}")
   )
   list(GET DOWNLOAD_STATUS 0 STATUS_CODE)
   if(STATUS_CODE EQUAL 0)
-    # Verify SHA-256 checksum against release checksums.txt if available
     file(DOWNLOAD "https://github.com/aymanisthedude26-png/torrserver_flutter/releases/download/v${TORRSERVER_VERSION}/checksums.txt"
       "${TORRSERVER_CACHE_DIR}/checksums.txt"
       STATUS CHECKSUM_STATUS
@@ -99,9 +96,7 @@ elseif(NOT EXISTS "${TORRSERVER_CACHED_BIN}")
   endif()
 endif()
 
-# VyseTV: nothing local and nothing from the package's own release: take the
-# official TorrServer build, the same file the app would otherwise fetch the
-# first time a torrent is played (BinaryLocator in lib/src/binary_locator.dart).
+# Same file BinaryLocator would fetch on first use.
 if(NOT EXISTS "${TORRSERVER_CACHED_BIN}")
   set(TORRSERVER_UPSTREAM_URL
     "https://github.com/YouROK/TorrServer/releases/latest/download/TorrServer-linux-${TORRSERVER_ARCH}")
@@ -126,10 +121,7 @@ if(EXISTS "${TORRSERVER_CACHED_BIN}")
   )
 endif()
 
-# List of absolute paths to libraries that should be bundled with the plugin.
-# VyseTV: the engine is only listed when it is there. A missing file here fails
-# the whole app's install step; without it the app still builds and fetches the
-# engine on first use.
+# Only list the engine if present: a missing file fails the whole app's install step.
 set(TORRSERVER_BUNDLED "$<TARGET_FILE:${PLUGIN_NAME}>")
 if(EXISTS "${TORRSERVER_CACHED_BIN}")
   list(APPEND TORRSERVER_BUNDLED "${TORRSERVER_CACHED_BIN}")

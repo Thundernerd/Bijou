@@ -5,9 +5,6 @@ import '../../core/theme.dart';
 import '../../data/phone_edit/phone_session.dart';
 import '../../dpad/dpad_traversal.dart' show DpadStart;
 
-/// Settings → Edit on your phone (on a TV): a QR code for the phone's camera, the same code to
-/// type for a phone that can't scan, and how it's going. Changes from the phone apply while this
-/// is open; closing it (Close, or Back) ends the session for the phone too.
 Future<void> showPhoneEditDialog(BuildContext context) => showDialog<void>(
   context: context,
   useRootNavigator: true,
@@ -88,9 +85,8 @@ class _PhoneEditDialogState extends State<_PhoneEditDialog> {
                       const SizedBox(height: 18),
                       _Status(link: link, lastChange: _session.lastChange.value),
                       const SizedBox(height: 20),
-                      // The way out first, then what to do (on the right, where the remote is
-                      // when a code ends: the kit puts the ring on what takes the place of the
-                      // control it was on, and here that is New code).
+                      // New code last, on the right: when a code ends, the ring moves to the control that replaced
+                      // the focused one, which here is New code.
                       Row(
                         mainAxisAlignment: MainAxisAlignment.end,
                         children: [
@@ -125,7 +121,6 @@ class _PhoneEditDialogState extends State<_PhoneEditDialog> {
   );
 }
 
-/// The QR code on white, the way phone cameras read best; a spinner while the code is made.
 class _QrBox extends StatelessWidget {
   const _QrBox({required this.url, required this.busy});
   final String? url;

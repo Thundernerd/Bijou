@@ -32,14 +32,11 @@ class AppearanceTab extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
             SettingsSection(title: 'Look', children: [
-              // VyseTV's own (navy, the theme glowing behind) or Solid (the theme colours everything)
               CatalogueRow(_C.themeStyle),
-              // light or dark (a TV is always dark)
               if (_C.themeMode.available) CatalogueRow(_C.themeMode),
               CatalogueRow(_C.uiScale, scroll: true), // six options don't fit a phone's width
               if (_C.smoothMotion.available) CatalogueRow(_C.smoothMotion),
             ]),
-            // the catalogue's Look (SettingsCatalogue.themeId), drawn as cards
             Padding(
               padding: const EdgeInsets.only(bottom: 34),
               child: ValueListenableBuilder(
@@ -91,7 +88,6 @@ class AppearanceTab extends StatelessWidget {
   );
 }
 
-/// Settings > Appearance > Home: where titles that are not out yet show (data/catalog/unreleased.dart).
 class _UnreleasedSection extends StatelessWidget {
   const _UnreleasedSection();
 
@@ -99,8 +95,6 @@ class _UnreleasedSection extends StatelessWidget {
   Widget build(BuildContext context) => SettingsSection(title: 'Not out yet', children: [CatalogueRow(_C.unreleased, scroll: true)]);
 }
 
-/// Settings > Appearance: how Home lays out its rows (screens/home/home_look.dart). Home follows
-/// at once.
 class _HomeLookSection extends StatelessWidget {
   const _HomeLookSection();
 
@@ -113,7 +107,6 @@ class _HomeLookSection extends StatelessWidget {
       CatalogueRow(_C.homeCardSize, scroll: true),
       CatalogueRow(_C.homeHero),
       CatalogueRow(_C.homeCategories),
-      // (each shows once there is something of its kind with rows on Home)
       if (Addons.list.value.any((a) => a.catalogs.isNotEmpty && a.source.homeRows == AppSettings.homeAddonRows)) CatalogueRow(_C.homeAddonRows),
       if (Addons.list.value.any((a) => a.catalogs.isNotEmpty && a.source.homeRows == AppSettings.homePluginRows)) CatalogueRow(_C.homePluginRows),
       CatalogueRow(_C.homeLogos, inline: true),
@@ -122,9 +115,6 @@ class _HomeLookSection extends StatelessWidget {
   );
 }
 
-/// Settings → Appearance: the navbar's sections in your order, each with a switch. Drag a row by
-/// its handle or use the arrows; the rail and the phone's bar follow at once (the shell listens
-/// to [NavLayout.changes]). Profile and settings aren't in the list: they can't be hidden.
 class _Navigation extends StatelessWidget {
   const _Navigation();
 
@@ -148,7 +138,6 @@ class _Navigation extends StatelessWidget {
             'Drag a row or use the arrows to move it; switch one off to hide it. '
             'Bijou opens on the first one showing, and Back returns to it. Profile and settings are always there.',
         children: [
-          // a phone's bar: every section sliding sideways, or the first few and More
           if (_C.phoneNav.available) CatalogueRow(_C.phoneNav),
           ReorderableListView.builder(
             shrinkWrap: true,
@@ -211,10 +200,8 @@ class _NavRow extends StatelessWidget {
   final int count;
   final bool on;
 
-  /// The first one showing: where the app opens and where Back ends up.
   final bool first;
 
-  /// The only one showing: its switch stays on.
   final bool locked;
   final ValueChanged<int> onMove;
 
@@ -309,7 +296,7 @@ class _ThemeCard extends StatelessWidget {
           color: selected ? (theme.id == 'vyse' && AppSettings.solidStyle ? Theme.of(context).colorScheme.primary : theme.swatch) : VyseColors.ink.withValues(alpha: hovered ? .2 : .06),
           width: selected ? 1.5 : 1,
         ),
-        // (the TV look: nothing blurred to draw at rest)
+        // the TV look: nothing blurred to draw at rest
         boxShadow: selected && !tvLook ? [BoxShadow(color: theme.swatch.withValues(alpha: .25), blurRadius: 24, spreadRadius: -6)] : null,
       ),
       child: Row(

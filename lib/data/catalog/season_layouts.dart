@@ -1,14 +1,4 @@
-// VyseTV addition (not in upstream).
-//
-// How a show's episodes are split into seasons. TMDB has its own split, and for many shows
-// others beside it, which it calls episode groups: The Apothecary Diaries is one season of 60 on
-// TMDB itself, with a "Seasons" group of 24, 24 and 12 and a "Cours" group. Settings >
-// Appearance > Title pages takes a show's Seasons group where it has one; the menu over its
-// episode list picks any, for that show.
-//
-// A layout only changes what is shown. An episode goes by TMDB's own season and number
-// everywhere else (watch progress, trackers, what addons are asked), so changing the layout
-// moves no progress: [SeasonLayouts.shown] says what to call it.
+// A layout only changes what is shown: an episode goes by TMDB's own season and number everywhere else.
 
 import 'dart:async';
 import 'dart:convert';
@@ -18,19 +8,16 @@ import 'package:flutter/foundation.dart';
 import '../app_settings.dart';
 import 'tmdb.dart';
 
-/// One of the splits TMDB offers for a show.
 typedef SeasonGroup = ({String id, String name, int type, int groups, int episodes});
 
-/// A season and an episode's number in it.
 typedef EpisodeSpot = (int season, int episode);
 
-/// A show's episodes split as one of its [SeasonGroup]s has them.
 class SeasonLayout {
   SeasonLayout._(this.id, this.name, this.seasons, this._episodes, this.complete) {
     for (final s in seasons) {
       for (final (i, e) in _episodes[s.number]!.indexed) {
         final own = ownSpot(e);
-        if (_shown.containsKey(own)) continue; // (listed twice: the first place counts)
+        if (_shown.containsKey(own)) continue;
         _shown[own] = (s.number, i + 1);
         order.add(own);
       }
@@ -41,18 +28,14 @@ class SeasonLayout {
   final String name;
   final List<Season> seasons;
 
-  /// Whether the group itself had a place for every episode.
   final bool complete;
   final Map<int, List<Map<String, dynamic>>> _episodes;
   final _shown = <EpisodeSpot, EpisodeSpot>{};
 
-  /// Every episode by TMDB's own numbers, in this layout's order.
   final order = <EpisodeSpot>[];
 
-  /// The episodes of this layout's season [number], as TMDB describes them (with its own numbers).
   List<Map<String, dynamic>> episodes(int number) => _episodes[number] ?? const [];
 
-  /// Where this layout has TMDB's episode [own]; null when it doesn't.
   EpisodeSpot? shown(EpisodeSpot own) => _shown[own];
 
   static EpisodeSpot ownSpot(Map<String, dynamic> e) => ((e['season_number'] as num?)?.toInt() ?? 0, (e['episode_number'] as num?)?.toInt() ?? 0);
@@ -60,9 +43,6 @@ class SeasonLayout {
   static final _numbered = RegExp(r'^season\s*0*(\d+)\b', caseSensitive: false);
   static final _specials = RegExp(r'\b(specials?|ovas?|oads?|extras?)\b', caseSensitive: false);
 
-  /// The layout of the group [j] (TMDB's answer for it). [all]: the show's own regular episodes,
-  /// so none goes missing when the group has no place for it: ones that carry straight on from
-  /// the group's last go in its last season, others in a season of their own.
   static SeasonLayout? build(Map<String, dynamic> j, {List<Map<String, dynamic>> all = const []}) {
     int at(Map m) => (m['order'] as num?)?.toInt() ?? 0;
     final groups = [for (final g in (j['groups'] as List? ?? const []).whereType<Map<String, dynamic>>()) g]..sort((a, b) => at(a) - at(b));
@@ -71,7 +51,6 @@ class SeasonLayout {
       final name = '${g['name'] ?? ''}'.trim();
       final episodes = [for (final e in (g['episodes'] as List? ?? const []).whereType<Map<String, dynamic>>()) if (e['episode_number'] is num) e]
         ..sort((a, b) => at(a) - at(b));
-      // (specials are left out, as they are of TMDB's own seasons)
       if (episodes.isEmpty || (_specials.hasMatch(name) && episodes.every((e) => ownSpot(e).$1 == 0))) continue;
       parts.add((name: name, episodes: episodes));
     }
@@ -100,7 +79,6 @@ class SeasonLayout {
   }
 
   static SeasonLayout _of(Map<String, dynamic> j, List<({String name, List<Map<String, dynamic>> episodes})> parts, {required bool complete}) {
-    // "Season 3" is season 3; names that don't all say a number of their own are counted
     final said = [for (final p in parts) int.tryParse(_numbered.firstMatch(p.name)?.group(1) ?? '')];
     final usable = said.every((n) => n != null && n > 0) && said.toSet().length == said.length;
     final seasons = <Season>[];
@@ -115,7 +93,6 @@ class SeasonLayout {
   }
 }
 
-/// What TMDB said of a show: the splits it offers, and the size of its own seasons.
 class _Show {
   _Show(Map<String, dynamic> j)
     : groups = [
@@ -141,19 +118,15 @@ abstract final class SeasonLayouts {
   static final _shows = <int, Future<_Show>>{};
   static final _layouts = <String, Future<SeasonLayout?>>{};
 
-  /// The layout each show has now, and the choice it was worked out for.
   static final _now = <int, (String, SeasonLayout?)>{};
   static final _groups = <int, List<SeasonGroup>>{};
   static final _asking = <(int, String)>{};
   static final _arrived = ValueNotifier<int>(0);
 
-  /// Tells when what [shown] says may have changed.
   static final Listenable changed = Listenable.merge([_arrived, AppSettings.preferSeasonGroups, AppSettings.seasonLayouts]);
 
-  /// The choice for a show that is TMDB's own split.
   static const own = '';
 
-  /// Whether [m] has TMDB's seasons (an anime from AniList or an addon's title has its own).
   static bool _ours(Media m) => m.isTv && !m.anime && !m.isAddon;
 
   static Map<String, dynamic> get _picked {
@@ -165,20 +138,15 @@ abstract final class SeasonLayouts {
     }
   }
 
-  /// What was picked for the show [id]: a group's id, [own], or null for what Settings says.
   static String? picked(int id) => _picked['$id'] as String?;
 
-  /// Picks the split for [m]: one of [groups], or [own].
   static void pick(Media m, String group) => AppSettings.seasonLayouts.set(json.encode({..._picked, '${m.id}': group}));
 
-  /// What [m]'s split goes by now: it changes when another is picked, here or in Settings.
   static String choice(Media m) => _choice(m.id);
   static String _choice(int id) => picked(id) ?? (AppSettings.preferSeasonGroups.value ? '*' : own);
 
-  /// The splits TMDB offers for [m], once its page or episodes have been opened.
   static List<SeasonGroup> groups(Media m) => _ours(m) ? _groups[m.id] ?? const [] : const [];
 
-  /// Keeps what a show's details ([j], asked with its episode_groups) say, so it isn't asked twice.
   static void keep(int id, Map<String, dynamic> j) {
     if (!j.containsKey('episode_groups')) return;
     final s = _Show(j);
@@ -191,11 +159,10 @@ abstract final class SeasonLayouts {
     _groups[id] = s.groups;
     return s;
   }, onError: (Object e, StackTrace t) {
-    _shows.remove(id)?.ignore(); // (asked again next time)
+    _shows.remove(id)?.ignore();
     Error.throwWithStackTrace(e, t);
   });
 
-  /// The split [m]'s episodes are shown in; null for TMDB's own (also when it can't be had).
   static Future<SeasonLayout?> of(Media m) async {
     if (!_ours(m)) return null;
     final id = m.id, choice = _choice(id);
@@ -210,7 +177,7 @@ abstract final class SeasonLayouts {
       } else {
         for (final g in seasonGroups(show.groups)) {
           final l = await _layout(id, show, g.id);
-          if (l == null || !l.complete) continue; // (out of date, or something else by that name)
+          if (l == null || !l.complete) continue;
           layout = l;
           break;
         }
@@ -223,8 +190,7 @@ abstract final class SeasonLayouts {
     return layout;
   }
 
-  /// The groups that are a show's seasons, the likeliest first. Only ones called just that
-  /// ("Seasons", "TV Seasons"): "Netflix Seasons" and "Seasons + OVAs" are something else.
+  /// Only groups called just that ("Seasons", "TV Seasons"): "Netflix Seasons" and "Seasons + OVAs" are something else.
   @visibleForTesting
   static List<SeasonGroup> seasonGroups(List<SeasonGroup> groups) {
     const beside = {'tv', 'by', 'order', 'original', 'official', 'production', 'broadcast', 'aired', 'the'};
@@ -240,7 +206,6 @@ abstract final class SeasonLayouts {
   static Future<SeasonLayout?> _layout(int id, _Show show, String group) => _layouts['$id/$group'] ??= () async {
     try {
       final j = await Tmdb.get('/tv/episode_group/$group');
-      // a season of TMDB's with more episodes than the group has of it: the rest are asked for
       final has = <int, Set<int>>{};
       for (final g in (j['groups'] as List? ?? const []).whereType<Map>()) {
         for (final e in (g['episodes'] as List? ?? const []).whereType<Map<String, dynamic>>()) {
@@ -256,19 +221,16 @@ abstract final class SeasonLayouts {
             if (e['episode_number'] is num) {...e, 'season_number': short[i]},
       ]);
     } catch (_) {
-      _layouts.remove('$id/$group')?.ignore(); // (asked again next time)
+      _layouts.remove('$id/$group')?.ignore();
       rethrow;
     }
   }();
 
-  /// [details] with its seasons as [m]'s layout has them.
   static Future<MediaDetails> apply(Media m, MediaDetails details) async {
     final l = await of(m);
     return l == null ? details : details.withSeasons(l.seasons);
   }
 
-  /// The layout [m] is known to have right now. Asks for it when it isn't known yet, and tells
-  /// [changed] when it is.
   static SeasonLayout? _known(Media m) {
     if (!_ours(m)) return null;
     final choice = _choice(m.id);
@@ -280,17 +242,14 @@ abstract final class SeasonLayouts {
     return null;
   }
 
-  /// What to call TMDB's episode [season] x [episode] of [m] on screen.
   static EpisodeSpot shown(Media m, int season, int episode) => _known(m)?.shown((season, episode)) ?? (season, episode);
 
-  /// "S2:E5" for an episode of [m], as its layout numbers it.
   static String label(Media m, int? season, int episode, {String gap = ':'}) {
     if (season == null) return episodeLabel(season, episode, gap: gap);
     final (s, e) = shown(m, season, episode);
     return episodeLabel(s, e, gap: gap);
   }
 
-  /// "S02E05" for an episode of [m], as its layout numbers it ("E05" for a run with no seasons).
   static String code(Media m, int season, int episode) {
     final (s, e) = shown(m, season, episode);
     return '${s == 0 ? '' : 'S${s.toString().padLeft(2, '0')}'}E${e.toString().padLeft(2, '0')}';

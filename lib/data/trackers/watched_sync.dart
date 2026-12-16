@@ -9,33 +9,19 @@ import 'simkl_tracker.dart';
 import 'tracker.dart';
 import 'trakt_tracker.dart';
 
-/// What you watch on Trakt and Simkl (with another app, or marked on their sites) comes into
-/// VyseTV: films and episodes watched there are ticked here, and History and Continue watching
-/// follow. It looks at app start and when the app comes back, at most every 15 minutes for
-/// Trakt and every 2 hours for Simkl (whose daily allowance is small), and only asks for more
-/// when the service says something was watched since the last look.
-///
-/// What comes in is never sent anywhere: not back to that service, not to the other one. It
-/// reaches your other devices through Vyse Sync like anything else in History, and they don't
-/// send it on either. Watched is a union: something already watched here is left as it is, and
-/// something marked unwatched here after the watch there stays unwatched
-/// ([WatchProgress.withWatched]).
+/// What comes in is never sent anywhere (not back to that service, not to the other one).
 class WatchedSync {
   static const _traktEvery = Duration(minutes: 15);
   static const _simklEvery = Duration(hours: 2);
 
-  /// How far back the first look goes. Older watches come in with Import.
   static const firstLook = Duration(days: 30);
 
-  /// Titles new to VyseTV at most per look, newest first.
   static const newTitles = 100;
 
   static bool _busy = false;
 
   static String _k(TrackerId id, String what) => 'trackers.${id.name}.watched.$what';
 
-  /// Looks at the services [on] says to (signed in, and "Scrobble what I watch" on), each when
-  /// it's due ([force]: now). Returns how many titles changed.
   static Future<int> pull({required bool Function(TrackerId id) on, TrackerId? only, bool force = false}) async {
     if (_busy) return 0;
     _busy = true;
@@ -52,7 +38,6 @@ class WatchedSync {
           n += id == TrackerId.trakt ? await _trakt(p) : await _simkl(p);
           await p.setInt(_k(id, 'at'), DateTime.now().millisecondsSinceEpoch);
         } catch (_) {
-          // offline, signed out or busy: the next look tries again from the same place
         }
       }
       return n;
@@ -86,7 +71,6 @@ class WatchedSync {
     return n;
   }
 
-  /// Starts over (a service disconnected: another account may be connected next).
   static Future<void> forget(TrackerId id) async {
     final p = await SharedPreferences.getInstance();
     for (final what in const ['at', 'since', 'movies', 'episodes', 'cursor']) {
@@ -94,8 +78,6 @@ class WatchedSync {
     }
   }
 
-  /// Puts [watched] (one per film or episode watched there) into History. Returns how many
-  /// titles changed.
   static Future<int> apply(List<RemoteTitle> watched) async {
     if (watched.isEmpty) return 0;
     await LibraryImport.resolveIds(watched);

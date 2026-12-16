@@ -58,9 +58,7 @@ extern "C" {
 
 #define ERROR_STRING_BUFFER_LENGTH 256
 
-// Output format corresponding to AudioFormat.ENCODING_PCM_16BIT.
 static const AVSampleFormat OUTPUT_FORMAT_PCM_16BIT = AV_SAMPLE_FMT_S16;
-// Output format corresponding to AudioFormat.ENCODING_PCM_FLOAT.
 static const AVSampleFormat OUTPUT_FORMAT_PCM_FLOAT = AV_SAMPLE_FMT_FLT;
 
 // LINT.IfChange
@@ -85,16 +83,8 @@ static void releaseResampleState(ResampleState* state);
 
 static jmethodID growOutputBufferMethod;
 
-/**
- * Returns the AVCodec with the specified name, or NULL if it is not available.
- */
 static const AVCodec* getCodecByName(JNIEnv* env, jstring codecName);
 
-/**
- * Allocates and opens a new AVCodecContext for the specified codec, passing the
- * provided extraData as initialization data for the decoder if it is non-NULL.
- * Returns the created context.
- */
 static AVCodecContext* createContext(
     JNIEnv* env, const AVCodec* codec, jbyteArray extraData, jboolean outputFloat, jint rawSampleRate,
     jint rawChannelCount);
@@ -109,28 +99,14 @@ struct GrowOutputBufferCallback {
 };
 }  // namespace
 
-/**
- * Decodes the packet into the output buffer, returning the number of bytes
- * written, or a negative AUDIO_DECODER_ERROR constant value in the case of an
- * error.
- */
 static int decodePacket(
     AVCodecContext* context, AVPacket* packet, uint8_t* outputBuffer, int outputSize,
     GrowOutputBufferCallback growBuffer);
 
-/**
- * Transforms ffmpeg AVERROR into a negative AUDIO_DECODER_ERROR constant value.
- */
 static int transformError(int errorNumber);
 
-/**
- * Outputs a log message describing the avcodec error number.
- */
 static void logError(const char* functionName, int errorNumber);
 
-/**
- * Releases the specified context.
- */
 static void releaseContext(AVCodecContext* context);
 
 JNIEXPORT jint JNI_OnLoad(JavaVM* vm, void* reserved) {
@@ -253,8 +229,7 @@ AUDIO_DECODER_FUNC(jlong, ffmpegReset, jlong jContext, jbyteArray extraData) {
   AVCodecID codecId = context->codec_id;
   if (codecId == AV_CODEC_ID_TRUEHD) {
     jboolean outputFloat = (jboolean)(context->request_sample_fmt == OUTPUT_FORMAT_PCM_FLOAT);
-    // Release and recreate the context if the codec is TrueHD.
-    // TODO: Figure out why flushing doesn't work for this codec.
+    // Flushing doesn't work for TrueHD, so recreate the context.
     releaseContext(context);
     const AVCodec* codec = avcodec_find_decoder(codecId);
     if (!codec) {

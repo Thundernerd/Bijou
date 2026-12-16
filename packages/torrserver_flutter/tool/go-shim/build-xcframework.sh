@@ -1,7 +1,6 @@
 #!/bin/bash
 set -e
 
-# Build script for TorrServerKit.xcframework for iOS using gomobile
 OUTPUT_DIR="${OUTPUT_DIR:-../../dist}"
 mkdir -p "${OUTPUT_DIR}"
 

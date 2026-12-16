@@ -24,37 +24,32 @@
 #include <gdk/gdkwayland.h>
 #endif
 
-// ── the Flutter texture: uploads the newest finished frame when Flutter draws ──
-
 G_DECLARE_FINAL_TYPE(VyseMpvTexture, vyse_mpv_texture, VYSE, MPV_TEXTURE, FlTextureGL)
 
 struct _VyseMpvTexture {
   FlTextureGL parent_instance;
 
   GMutex lock;
-  // Newest frame from the render thread (under lock).
+  // Written by the render thread, under lock.
   uint8_t* pending;
   size_t pending_capacity;
   uint32_t pending_width;
   uint32_t pending_height;
   gboolean has_pending;
 
-  // The frame on screen (Flutter's raster thread only). Tightly packed RGBA,
-  // top row first.
+  // Flutter's raster thread only. Tightly packed RGBA, top row first.
   uint8_t* front;
   size_t front_capacity;
   uint32_t front_width;
   uint32_t front_height;
-  // What this object last put into the GL texture.
   uint32_t uploaded_width;
   uint32_t uploaded_height;
 };
 
 G_DEFINE_TYPE(VyseMpvTexture, vyse_mpv_texture, fl_texture_gl_get_type())
 
-// The GL texture Flutter samples. It lives in Flutter's own context, which is
-// only ever current inside populate(), so it cannot be deleted from anywhere
-// else; one name is kept for the life of the app and reused by every player.
+// Lives in Flutter's context, which is only current inside populate(), so it is never
+// deleted; one name is reused by every player for the life of the app.
 static GLuint g_flutter_texture = 0;
 
 static gboolean vyse_mpv_texture_populate(FlTextureGL* texture, uint32_t* target, uint32_t* name, uint32_t* width,
@@ -149,17 +144,12 @@ static void vyse_mpv_texture_publish(VyseMpvTexture* self, uint8_t** data, size_
   g_mutex_unlock(&self->lock);
 }
 
-// ── EGL ──
-
-// Flutter on Linux draws with EGL (OpenGL ES) on X11 and on Wayland.
 static void* vyse_get_proc_address(void* ctx, const char* name) {
   (void)ctx;
   return reinterpret_cast<void*>(eglGetProcAddress(name));
 }
 
-// The EGL display of this session: the same one the Flutter engine uses (EGL
-// hands back the same display for the same native display). The engine
-// initialised it long ago and owns it, so it is never terminated here.
+// The same display the Flutter engine uses and owns, so it is never terminated here.
 static EGLDisplay vyse_session_egl_display(GtkWidget* view) {
   GdkDisplay* display = view != nullptr ? gtk_widget_get_display(view) : gdk_display_get_default();
   if (display == nullptr) return EGL_NO_DISPLAY;
@@ -181,9 +171,8 @@ static EGLDisplay vyse_session_egl_display(GtkWidget* view) {
 
 namespace vyse {
 
-// mpv renders at most this many pixels; Flutter scales the texture the rest of
-// the way. Every frame is read back and uploaded again, which is cheap at
-// 1440p and not at 4K. VYSE_X11_FULL_RES lifts the cap.
+// Every frame is read back and re-uploaded: cheap at 1440p, not at 4K. Flutter scales the
+// rest of the way; VYSE_X11_FULL_RES lifts the cap.
 static const double kMaxPixels = 2560.0 * 1440.0;
 
 TextureFallback::~TextureFallback() { Stop(); }
@@ -332,7 +321,6 @@ void TextureFallback::OnMpvUpdate(void* ctx) {
   self->wake_cv_.notify_all();
 }
 
-// Main thread: tells Flutter there is a new frame to draw.
 gboolean TextureFallback::NotifyIdle(gpointer data) {
   auto* self = static_cast<TextureFallback*>(data);
   {
@@ -379,8 +367,7 @@ void TextureFallback::RenderThread(mpv_handle* mpv) {
     if (context == EGL_NO_CONTEXT) error = "The GPU driver would not create an OpenGL ES context for video";
   }
 
-  // Surfaceless, like the engine's own contexts: mpv only ever draws into a
-  // framebuffer object here.
+  // Surfaceless: mpv only draws into a framebuffer object here.
   if (error.empty() && !eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, context)) {
     error = "The video OpenGL ES context could not be made current";
   }

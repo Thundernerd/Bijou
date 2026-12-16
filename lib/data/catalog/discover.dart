@@ -16,12 +16,6 @@ enum SortBy {
   popular('Popular'),
   topRated('Top rated'),
 
-  /// What just got something new, the most watched first: shows with an episode out in the
-  /// last week, films that reached streaming or disc in the last six weeks (when a cinema
-  /// recording gives way to a proper copy). A viewer, 2026-12-12: "Newest tends to show new
-  /// content overwhelmingly with content yet to be released but Updated would be for updates
-  /// to the shows new episodes or movies quality. You could have it between Top Rated and
-  /// Newest." TMDB can't order by those dates, only keep to a stretch of them ([updatedDays]).
   updated('Updated'),
   newest('Newest'),
   mostVoted('Most voted'),
@@ -32,8 +26,7 @@ enum SortBy {
   final String label;
 }
 
-/// One genre across both TMDB catalogues (movie and TV use different ids, and TV lumps some
-/// together, e.g. "Sci-Fi & Fantasy").
+/// One genre across both TMDB catalogues, which use different ids (and TV lumps some together, e.g. "Sci-Fi & Fantasy").
 class DiscoverGenre {
   const DiscoverGenre(this.name, {this.movie, this.tv, this.aliases = const []});
   final String name;
@@ -121,10 +114,8 @@ class DiscoverQuery {
   final MediaType type;
   final SortBy sort;
 
-  /// Genres a title has any of (OR). One genre picked is the plain "this genre".
   final Set<String> genres;
 
-  /// Genres a title must have every one of (AND), and none of (NOT).
   final Set<String> genresAnd;
   final Set<String> genresNot;
   final int? yearFrom;
@@ -133,12 +124,10 @@ class DiscoverQuery {
   final double minRating;
   final double maxRating;
 
-  /// null = pick a sensible floor for the sort (see [_autoVotes]).
   final int? minVotes;
   final String? language;
   final Set<int> providers;
 
-  /// Page identity for studio / network pages: not user filters, so [cleared] keeps them.
   final Set<int> companies;
   final Set<int> networks;
 
@@ -175,7 +164,6 @@ class DiscoverQuery {
         networks: networks,
       );
 
-  /// Everything except type, sort and the page's studio / network.
   DiscoverQuery cleared() => DiscoverQuery(type: type, sort: sort, companies: companies, networks: networks);
 
   bool get hasRating => minRating > 0 || maxRating < 10;
@@ -186,16 +174,13 @@ class DiscoverQuery {
 
   GenreMode genreMode(String name) => genreModeIn(_genreSets, name);
 
-  /// [name] set to [mode] (off: it no longer narrows anything).
   DiscoverQuery withGenre(String name, GenreMode mode) {
     final s = withGenreMode(_genreSets, name, mode);
     return copyWith(genres: s.or, genresAnd: s.and, genresNot: s.not);
   }
 
-  /// A tap on [name]'s chip: off, any of, must have, not, off again.
   DiscoverQuery cycleGenre(String name) => withGenre(name, genreMode(name).next);
 
-  /// Without the genres [type] can't filter by (TV Shows has no Horror).
   DiscoverQuery availableGenresOnly() {
     bool ok(String g) => switch (DiscoverGenre.byName(g)) {
           final d? => genreAvailable(d),
@@ -204,7 +189,6 @@ class DiscoverQuery {
     return copyWith(genres: genres.where(ok).toSet(), genresAnd: genresAnd.where(ok).toSet(), genresNot: genresNot.where(ok).toSet());
   }
 
-  /// The genres in words: "Action or Comedy, with Drama, without Horror".
   String get genreSummary {
     final s = [
       if (genres.isNotEmpty) genres.join(' or '),
@@ -225,15 +209,12 @@ class DiscoverQuery {
       (language != null ? 1 : 0) +
       providers.length;
 
-  /// Genres the current type can actually filter by.
   bool genreAvailable(DiscoverGenre g) => switch (type) {
         MediaType.all => true,
         MediaType.movie => g.movie != null,
         MediaType.tv => g.tv != null,
       };
 
-  /// Which catalogues to query. A side drops out if a must-have genre doesn't exist there, or
-  /// none of the any-ofs does (Horror has no TV id, so "Horror" under All shows films only).
   List<bool> get sides => [
         for (final tv in [false, true])
           if ((tv ? type != MediaType.movie : type != MediaType.tv) &&
@@ -247,17 +228,12 @@ class DiscoverQuery {
 
   static Set<int> _ids(Set<String> genres, bool tv) => {for (final g in genres) ?DiscoverGenre.byName(g)?.idFor(tv: tv)};
 
-  /// The nots on one side, less any genre wanted there too: TV's Action & Adventure is one
-  /// genre, so asking for Action and not Adventure keeps it.
+  /// TV's Action & Adventure is one genre, so asking for Action and not Adventure keeps it.
   Set<int> _notIds(bool tv) => _ids(genresNot, tv).difference({..._ids(genresAnd, tv), ..._ids(genres, tv)});
 
-  /// The most any-of genres beside must-haves asked of TMDB a request each (see [genreAsks]).
   static const maxGenreAsks = 6;
 
-  /// What one side asks of TMDB's `with_genres`, a request for each (their pages merged), and
-  /// whether the any-ofs are checked here on what comes back ([genresMatchOn]). TMDB reads ","
-  /// as AND and "|" as OR but can't group the two, so any-ofs beside must-haves are a request
-  /// each, with the must-haves; past [maxGenreAsks] of them only the must-haves are asked.
+  /// TMDB reads "," as AND and "|" as OR but can't group them, so each any-of beside must-haves is its own request.
   ({List<String?> asks, bool check}) genreAsks({required bool tv}) {
     final and = _ids(genresAnd, tv);
     var or = _ids(genres, tv);
@@ -270,7 +246,6 @@ class DiscoverQuery {
     return (asks: [for (final o in or) all({...and, o})], check: false);
   }
 
-  /// Whether a title on one side, with TMDB's [genreIds], passes the genres.
   bool genresMatchOn(Iterable<int> genreIds, {required bool tv}) =>
       genresMatch(genreIds.toSet(), or: _ids(genres, tv), and: _ids(genresAnd, tv), not: _notIds(tv));
 
@@ -281,13 +256,10 @@ class DiscoverQuery {
         SortBy.popular || SortBy.mostVoted || SortBy.updated => 0,
       };
 
-  /// TMDB's TV genres for what is on all year round: Kids, News, Reality, Soap, Talk.
   static const alwaysOnTv = {10762, 10763, 10764, 10766, 10767};
 
-  /// How far back "Updated" looks: a show's newest episode, a film's arrival at home.
   static const updatedDays = (tv: 7, movie: 45);
 
-  /// One request to TMDB's discover for a side: its [ask] of [genreAsks].
   Map<String, String> params({required bool tv, required int page, int ask = 0}) {
     final dateKey = tv ? 'first_air_date' : 'primary_release_date';
     final now = DateTime.now();
@@ -300,10 +272,7 @@ class DiscoverQuery {
     final updated = sort == SortBy.updated;
     final without = {
       ..._notIds(tv),
-      // Updated, shows: what is on all year round (talk shows, the news, soaps, reality and
-      // game shows, children's programmes) has a new episode every week and would be all there
-      // is to see (asked of TMDB on 2026-12-12: the first page was The Daily Show, Coronation
-      // Street, Running Man, Doraemon...). Left out unless that genre is asked for.
+      // Always-on TV (talk, news, soaps, reality, kids) has a new episode every week and would swamp Updated: left out unless asked for.
       if (updated && tv) ...alwaysOnTv.difference({..._ids(genres, tv), ..._ids(genresAnd, tv)}),
     };
     String daysAgo(int days) {
@@ -324,9 +293,7 @@ class DiscoverQuery {
       },
       if (yearFrom != null) '$dateKey.gte': '$yearFrom-01-01',
       '$dateKey.lte': ?lte,
-      // Updated: a show with an episode in the last week; a film out at home (digital or disc,
-      // TMDB's release types 4 and 5) in the last six weeks, and first shown within two years
-      // (an old film's new disc is not what "updated" is asked for)
+      // Films: out at home (TMDB release types 4 and 5) in the window, and first shown within two years.
       if (updated && tv) ...{'air_date.gte': daysAgo(updatedDays.tv), 'air_date.lte': today},
       if (updated && !tv) ...{
         'with_release_type': '4|5',
@@ -346,7 +313,6 @@ class DiscoverQuery {
     };
   }
 
-  /// Ordering for merging a movie page with a TV page.
   int compare(Media a, Media b) => switch (sort) {
         SortBy.popular || SortBy.updated => b.popularity.compareTo(a.popularity),
         SortBy.topRated => b.rating.compareTo(a.rating),
@@ -394,7 +360,6 @@ Future<DiscoverResult> fetchDiscover(DiscoverQuery q, int page, {String search =
     return _fetchDiscoverSearch(q, needle, page);
   }
 
-  // a request for each side, and on a side for each way its genres are asked (genreAsks)
   final check = {for (final tv in sides) tv: q.genreAsks(tv: tv).check};
   final asks = [
     for (final tv in sides)
@@ -424,16 +389,14 @@ Future<DiscoverResult> fetchDiscover(DiscoverQuery q, int page, {String search =
       if (seen.add(media.key)) items.add(media);
     }
     var count = (r.json['total_results'] as num?)?.toInt() ?? 0;
-    // (checked here: about as many of the rest pass as of this page)
+    // Genres filtered here: estimate the total from this page's pass rate.
     if (check[r.tv]! && results.isNotEmpty) count = count * kept ~/ results.length;
-    // (a side asked several ways counts its biggest answer: the titles in two are not known)
+    // A side asked several ways counts its biggest answer: the overlap is unknown.
     totals[r.tv] = math.max(totals[r.tv] ?? 0, count);
     pages = math.max(pages, (r.json['total_pages'] as num?)?.toInt() ?? 0);
   }
   final total = totals.values.fold(0, (a, b) => a + b);
   if (responses.length > 1) items.sort(q.compare);
-  // (titles not out yet: left out as Settings > Appearance > Unreleased titles says, unless
-  // Upcoming is what was asked for)
   return (items: q.upcoming ? items : Unreleased.browsing(items), total: total, pages: pages);
 }
 
@@ -481,8 +444,6 @@ Future<DiscoverResult> _fetchDiscoverSearch(DiscoverQuery q, String needle, int 
   return (items: q.upcoming ? items : Unreleased.browsing(items), total: total, pages: pages);
 }
 
-/// Holds the live query and the accumulated, de-duplicated results with infinite paging: from
-/// TMDB, or from one of your metadata addons' catalogs ([catalog]).
 class DiscoverController extends ChangeNotifier {
   DiscoverController(this._query, [this._catalog, this._genre]) {
     _load(reset: true);
@@ -491,17 +452,15 @@ class DiscoverController extends ChangeNotifier {
   DiscoverQuery _query;
   DiscoverQuery get query => _query;
 
-  /// The addon catalog on show (null: TMDB, by [query]) and its genre picked (null: all of it).
   CatalogRef? _catalog;
   String? _genre;
   String _search = '';
   CatalogRef? get catalog => _catalog;
   String? get genre => _genre;
   String get search => _search;
-  int _skip = 0; // titles the catalog has given so far: where its next page starts
+  int _skip = 0;
   bool _more = false;
 
-  /// Shows [c] (null: TMDB again), at [genre].
   void browse(CatalogRef? c, {String? genre}) {
     if (c == _catalog && genre == _genre) return;
     _catalog = c;
@@ -510,7 +469,6 @@ class DiscoverController extends ChangeNotifier {
     _load(reset: true);
   }
 
-  /// Sets the tab-local search query, resetting paging and refetching.
   void setSearch(String value, {bool debounce = false}) {
     final trimmed = value.trim();
     if (trimmed == _search) return;
@@ -531,7 +489,6 @@ class DiscoverController extends ChangeNotifier {
   int _pages = 1;
   int _token = 0;
 
-  /// Bumped whenever a fresh result set lands, so cards re-run their entrance.
   int generation = 0;
   bool loading = false;
   bool reloading = false;
@@ -570,7 +527,6 @@ class DiscoverController extends ChangeNotifier {
     final page = reset ? 1 : _page + 1;
     final c = _catalog;
     if (c != null) {
-      // an addon's catalog: a page at a time, for as long as each brings something new
       try {
         final skip = reset ? 0 : _skip;
         final needle = _search.toLowerCase();
@@ -594,7 +550,7 @@ class DiscoverController extends ChangeNotifier {
         }
         _skip = skip + got.length;
         _more = c.catalog.skip && added > 0;
-        total = 0; // a catalog doesn't say how many it has
+        total = 0;
         _page = page;
       } catch (e) {
         if (token != _token) return;

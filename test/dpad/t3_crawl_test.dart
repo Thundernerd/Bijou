@@ -1,14 +1,5 @@
-// T3 as one crawl of the whole app (phase 10). The walks of the earlier phases each open pages
-// somebody listed; this one lists nothing. On every section it walks the page (R1 to R4), then
-// presses OK on one control of every kind the walk found. Whatever that opens (a page, a box,
-// a sheet, a menu) is walked as well, the first time that kind of thing opens, and closed with
-// Back, after which focus must be on the control that opened it (R6).
-//
-// Not pressed: controls that start something playing. A player opened in one test leaves
-// lookups behind that the next test's player waits on for ever (see the plan's notes), and
-// every player has walks and journeys of its own (phases 5 to 7, and 9 for a room's).
-//
-// What it prints is the map of the app as a D-pad finds it: section, control, what opened.
+// Controls that start playback are not pressed: a player opened in one test leaves lookups the next
+// test's player waits on forever.
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -21,10 +12,8 @@ import 'harness.dart';
 
 const _sections = ['home', 'discover', 'search', 'movies', 'tv', 'top', 'list', 'history', 'anime', 'downloads'];
 
-/// What a kind of control is: its label without its words and the row it is in.
 String _kind(String label) => label.replaceAll(RegExp(r" '[^']*'"), '').replaceAll(RegExp(r' under "[^"]*"'), '');
 
-/// Why OK is not pressed on a control, if it is not.
 String? _notPressed(String label) {
   if (RegExp(r'_RailItem|_RailProfile|_BottomItem').hasMatch(label)) return 'the navbar (each section is crawled by itself)';
   if (label.contains('WindowBar')) return 'the window’s own buttons';
@@ -34,10 +23,8 @@ String? _notPressed(String label) {
   return null;
 }
 
-/// Kinds of things already walked in this run (a title's page opens from every section).
 final _walked = <String>{};
 
-/// What focus is in: its route, and the scope inside it.
 (Route<dynamic>?, FocusScopeNode?) _where() {
   final node = FocusManager.instance.primaryFocus;
   final context = node?.context;
@@ -45,16 +32,12 @@ final _walked = <String>{};
   return (ModalRoute.of(context), node is FocusScopeNode ? node : node.nearestScope);
 }
 
-/// The app's own widget classes (not Flutter's), read once from the source.
 final Set<String> _appClasses = {
   for (final root in const ['lib/screens', 'lib/widgets'])
     for (final f in Directory(root).listSync(recursive: true).whereType<File>().where((f) => f.path.endsWith('.dart')))
       for (final m in RegExp(r'^class (\w+)', multiLine: true).allMatches(f.readAsStringSync())) m.group(1)!,
 };
 
-/// A name for what opened: the outermost of the app's own widgets around focus inside its
-/// route, preferring one named like a page, a sheet, a box or a menu. A menu that opens in place
-/// sits inside its page, so it is named by the nearest of those instead (what it hangs from).
 String _name() {
   final node = FocusManager.instance.primaryFocus;
   final context = node?.context;
@@ -73,7 +56,6 @@ String _name() {
     }
     return true;
   });
-  // a Material dialog or menu round the app's own content
   if (named == null && outer == null) {
     context.visitAncestorElements((e) {
       if (e.widget is Navigator) return false;
@@ -82,7 +64,6 @@ String _name() {
       return true;
     });
   }
-  // else the kind of route it is (a sheet or a box built by a function, not a class)
   return named ?? outer ?? ModalRoute.of(context)?.runtimeType.toString().split('<').first ?? describeStop(FocusManager.instance.primaryFocus!).$2;
 }
 
@@ -122,7 +103,6 @@ Future<void> _crawl(WidgetTester t, String section, List<String> problems, List<
   }
   map.add('$section: walked ${walk.places.length} places in ${walk.presses} presses${walk.finished ? '' : ' (not to the end)'}');
 
-  // one control of every kind
   final kinds = <String, Place>{};
   for (final p in walk.places.values) {
     final why = _notPressed(p.label);
@@ -170,7 +150,7 @@ Future<void> _crawl(WidgetTester t, String section, List<String> problems, List<
       map.add('$section:   could not be given focus: ${place.label}');
       continue;
     }
-    if (node.context?.findAncestorWidgetOfExactType<EditableText>() != null) continue; // a text box: OK is the text's
+    if (node.context?.findAncestorWidgetOfExactType<EditableText>() != null) continue;
     final from = describeStop(node).$2;
     final (routeWas, scopeWas) = _where();
     final sectionNav = Bed.sectionNavigator(t); // (noted now: a page over the whole window hides it)
@@ -187,12 +167,9 @@ Future<void> _crawl(WidgetTester t, String section, List<String> problems, List<
       continue;
     }
     final what = _name();
-    final inside = FocusManager.instance.primaryFocus; // where Back is pressed from, as a person would
+    final inside = FocusManager.instance.primaryFocus;
     final page = !identical(routeNow, routeWas) && routeNow?.navigator != null && identical(routeNow!.navigator, sectionNav);
     if (_walked.add(what)) {
-      // a page in the section has the navbar beside it; anything over the window or over the
-      // page (a box, a sheet, a menu) is left with Back, so R3 does not apply to it; a menu that
-      // opens in place is walked for its own items (the page under it can still take focus)
       final menu = inside == null ? null : Dpad.menuOf(inside);
       final sub = await Walker(t, settle: () => Bed.settle(t, rounds: 1), isNavbar: page ? null : (_) => true, within: menu).run(maxPresses: 1500);
       map.add('$section:   OK on $from: opened $what, walked ${sub.places.length} places${sub.finished ? '' : ' (not to the end)'}, ${sub.problems.length} problem(s)');
@@ -203,8 +180,6 @@ Future<void> _crawl(WidgetTester t, String section, List<String> problems, List<
       map.add('$section:   OK on $from: opened $what (walked before)');
     }
 
-    // out again with Back, from inside what opened (the walk may have left it for the navbar or
-    // a bar beside it), as many as it takes (the walk may have opened a menu inside it)
     if (inside != null && (inside.context?.mounted ?? false) && inside.canRequestFocus) {
       inside.requestFocus();
       await Bed.settle(t, rounds: 2);
@@ -224,7 +199,6 @@ Future<void> _crawl(WidgetTester t, String section, List<String> problems, List<
       return;
     }
     if (!identical(scopeNow, scopeWas)) {
-      // the page's own box closed by itself only on Back (a menu over the page): once more
       await t.sendKeyEvent(LogicalKeyboardKey.escape);
       await Bed.settle(t, rounds: 3);
     }

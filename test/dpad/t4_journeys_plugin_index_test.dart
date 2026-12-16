@@ -1,6 +1,3 @@
-// Settings > Addons > Find plugins: the community's plugin repositories, from the index VyseTV's
-// server builds every day, to search and install with one press, by mouse or remote.
-
 import 'dart:convert';
 import 'dart:io';
 
@@ -67,7 +64,6 @@ void main() {
     route = Bed.http.route;
     Bed.http.route = (method, uri) => switch (uri.host) {
       'index.test' => serverUp ? FakeReply(200, utf8.encode(_doc), type: 'application/json') : const FakeReply(503, []),
-      // the repositories themselves: a scraper list each, with one scraper
       'repos.test' when uri.path.endsWith('manifest.json') => FakeReply(
         200,
         utf8.encode(jsonEncode({
@@ -95,7 +91,6 @@ void main() {
     } catch (_) {}
   });
 
-  /// Settings > Addons > Browse plugins, with a remote, and the index in.
   Future<void> open(WidgetTester t) async {
     await openSettings(t, 'Addons');
     await Bed.settle(t, rounds: 2);
@@ -107,7 +102,6 @@ void main() {
     expect(find.byType(PluginIndexPage), findsOneWidget);
   }
 
-  /// Whether [a]'s card comes before [b]'s, reading the grid row by row.
   bool before(String a, String b) {
     final x = t0.getTopLeft(find.text(a)), y = t0.getTopLeft(find.text(b));
     return x.dy < y.dy || (x.dy == y.dy && x.dx < y.dx);
@@ -183,7 +177,7 @@ void main() {
 
   testWidgets("the server down: this device's copy; with no copy, a note and Try again", (t) async {
     t0 = t;
-    await open(t); // (a copy is kept on the device now)
+    await open(t);
     await Bed.back(t);
     PluginIndex.debugReset();
     serverUp = false;

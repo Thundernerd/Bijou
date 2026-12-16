@@ -28,9 +28,7 @@ using GetPropertyCallback = std::function<void(int error, const std::string& val
 static constexpr char kSetPropertyFailedCode[] = "SET_PROPERTY_FAILED";
 static constexpr char kSetPropertyNotInitializedCode[] = "NOT_INITIALIZED";
 static constexpr size_t kSetPropertyErrorDescriptionLimit = 160;
-// end-file `cause` for an audio device the recovery below gave up on. Dart
-// (PlayerError.audioOutputFailed) and Android
-// (MpvEndFileDiagnostics.CAUSE_AUDIO_OUTPUT_FAILED) carry the same tag.
+// Must match Dart's PlayerError.audioOutputFailed and Android's CAUSE_AUDIO_OUTPUT_FAILED.
 static constexpr char kAudioOutputFailedCause[] = "audio-output-failed";
 
 inline bool SetPropertyStatusSucceeded(int status) { return status >= 0; }
@@ -143,12 +141,8 @@ class AsyncRequestRegistry {
   std::mutex mutex_;
 };
 
-// Every libmpv async submission follows the same shape: register the callback,
-// hand the request to mpv, and roll back when the submission fails. A negative
-// result means the request never reached mpv, so nothing will ever complete it
-// and the callback has to be taken back and failed inline. The uninitialized
-// handle guard stays with the callers: they own the lifecycle flags and the
-// error code they report when the handle is gone.
+// A negative result means mpv never got the request, so the callback is taken back and failed
+// inline.
 inline void SubmitCommandAsync(
     mpv_handle* mpv, AsyncRequestRegistry& requests, const std::vector<std::string>& args, CommandCallback callback) {
   std::vector<const char*> c_args;
@@ -159,7 +153,6 @@ inline void SubmitCommandAsync(
   c_args.push_back(nullptr);
 
   const uint64_t request_id = callback ? requests.RegisterCommand(std::move(callback)) : 0;
-  // mpv_command_async returns immediately.
   const int result = mpv_command_async(mpv, request_id, c_args.data());
   if (result < 0) {
     auto pending = requests.TakeCommand(request_id);
@@ -167,9 +160,6 @@ inline void SubmitCommandAsync(
   }
 }
 
-// The playlist entry a `loadfile` created, read from the command's result map.
-// mpv reports it as `playlist_entry_id`; other commands return no map, so a
-// caller gets false for them and answers with no id.
 inline bool PlaylistEntryIdFromCommandResult(const mpv_node* result, int64_t* playlist_entry_id) {
   if (!result || !playlist_entry_id || result->format != MPV_FORMAT_NODE_MAP) return false;
   const mpv_node_list* map = result->u.list;
@@ -217,10 +207,6 @@ inline void SubmitGetPropertyAsync(
   }
 }
 
-// Completes a COMMAND_REPLY / SET_PROPERTY_REPLY / GET_PROPERTY_REPLY against
-// the pending-request registry. `sanitize` converts mpv's payload (not
-// guaranteed to be valid UTF-8) into the string handed to the callback.
-// Returns true when the event was a reply event and has been fully handled.
 template <typename Sanitizer>
 inline bool DispatchReplyEvent(AsyncRequestRegistry& requests, const mpv_event* event, const Sanitizer& sanitize) {
   switch (event->event_id) {
@@ -262,9 +248,7 @@ inline bool DispatchReplyEvent(AsyncRequestRegistry& requests, const mpv_event* 
   }
 }
 
-// Copies a PROPERTY_CHANGE payload into a node the platform marshallers can
-// convert. mpv owns the storage, so the node only borrows it for the lifetime
-// of the event.
+// mpv owns the storage; the node only borrows it for the event's lifetime.
 inline mpv_node ExtractPropertyNode(const mpv_event_property* prop) {
   mpv_node node{};
   node.format = prop ? prop->format : MPV_FORMAT_NONE;
@@ -297,29 +281,9 @@ inline mpv_node ExtractPropertyNode(const mpv_event_property* prop) {
   return node;
 }
 
-// mpv_wait_event hands a client its queued events first, then its property
-// changes, and only then the lines waiting in its separate log buffer
-// (player/client.c). A consumer that lags the core by a few milliseconds
-// therefore dequeues a failed open's END_FILE ahead of the
-// `[ffmpeg] http: HTTP error 404` and `[stream] Failed to open ...` lines mpv
-// logged before posting it, and Dart, which classifies the failure from the
-// lines it has seen when the end-file arrives, shows the generic error
-// instead of the one those lines name (#2513).
-//
-// Every line logged before the END_FILE was posted is already in that buffer
-// when the END_FILE is dequeued, so draining to MPV_EVENT_NONE reaches all of
-// them. From an error END_FILE to the end of that drain the runner sends log
-// lines at once and holds every other outgoing message, the end-file first,
-// then releases the held messages in order. Events are still handled natively
-// in mpv's order and command replies still complete as they are dequeued;
-// only what reaches the event channel moves.
-//
-// A line the next entry logs after the END_FILE can be pulled ahead too. That
-// is reachable in ordinary audio playback, not only an HLS variant walk:
-// gapless playback arms the following track with `loadfile append` and
-// prefetch, so when that track fails fast in the same drain its error line can
-// reach Dart ahead of the previous track's end-file. Only diagnostic text is
-// affected; failure handling keys on the end-file's source.
+// mpv_wait_event returns queued events before buffered log lines, so an error END_FILE could reach
+// Dart ahead of the lines explaining it (#2513). After one, drain to MPV_EVENT_NONE sending log
+// lines at once and holding everything else.
 inline bool IsErrorEndFile(const mpv_event* event) {
   if (!event || event->event_id != MPV_EVENT_END_FILE || !event->data) return false;
   return static_cast<const mpv_event_end_file*>(event->data)->reason == MPV_END_FILE_REASON_ERROR;
@@ -329,26 +293,14 @@ inline bool IsErrorEndFile(const mpv_event* event) {
 // player/client.c mpv_request_log_messages).
 static constexpr int kMpvVerboseLogBufferLines = 10000;
 
-// The most events a hold waits through after the error END_FILE that began
-// it: a full verbose log buffer plus the one notice mpv adds when it
-// overflowed. A full buffer drops its oldest line for each new one
-// (common/msg.c:474-477), and the next read then returns a fatal "overflow"
-// notice ahead of the lines themselves (msg.c:1097-1106), so the newest
-// lines - the ones that explain the failure - arrive as event 10001. A core
-// that keeps producing events at least as fast as they are drained would
-// otherwise hold back every other event for as long as it does.
+// A full verbose buffer plus mpv's overflow notice; bounds how long a hold can last.
 static constexpr int kErrorEndFileDrainLimit = kMpvVerboseLogBufferLines + 1;
 
-// The hold described above, over one platform's outgoing message type. Begin,
-// CountDequeued, Hold and Release belong to the thread that drains mpv's
-// events. A log line never reads the hold, so one may be sent from any thread.
+// Begin/CountDequeued/Hold/Release belong to the drain thread; a log line may be sent from any
+// thread.
 template <typename Message>
 class ErrorEndFileHold {
  public:
-  // An error END_FILE was dequeued: what the drain sends from here on,
-  // starting with that end-file, waits for Release. True when this began a
-  // hold; another error END_FILE inside the same hold joins it, counts as an
-  // event dequeued after the first, and does not restart the count.
   bool Begin() {
     if (holding_) return false;
     holding_ = true;
@@ -356,17 +308,12 @@ class ErrorEndFileHold {
     return true;
   }
 
-  // One more event was dequeued after the END_FILE that began the hold; true
-  // once kErrorEndFileDrainLimit of them have been, when the caller is to
-  // Release it.
   bool CountDequeued() { return holding_ && ++dequeued_ >= kErrorEndFileDrainLimit; }
 
   bool ShouldHold(bool is_log_message) const { return !is_log_message && holding_; }
 
   void Hold(Message message) { held_.push_back(std::move(message)); }
 
-  // The drain is over: ends the hold and hands back what it kept, in the
-  // order it was sent.
   std::vector<Message> Release() {
     holding_ = false;
     std::vector<Message> released;
@@ -380,10 +327,7 @@ class ErrorEndFileHold {
   std::vector<Message> held_;
 };
 
-// mpv node payloads are untrusted input: a property can nest arbitrarily
-// deeply, carry a list as long as mpv claims, and hold strings that are
-// neither length-bounded nor valid UTF-8. Every runner walks the same trees
-// into its own Flutter value type, so the walk and its bounds live here once.
+// mpv node payloads are untrusted: depth, length and UTF-8 are all bounded.
 static constexpr size_t kMaxNodeDepth = 32;
 static constexpr int kMaxNodeEntries = 16384;
 
@@ -392,9 +336,6 @@ struct NodeConversionBudget {
   size_t remaining_bytes = 16 * 1024 * 1024;
 };
 
-// Measures an mpv string without ever reading past the remaining byte budget,
-// and charges it to that budget. Returns false for a missing string or one
-// that would exceed what is left, which is how the walk rejects a payload.
 inline bool ClaimNodeString(const char* input, NodeConversionBudget* budget, size_t* length) {
   if (!input || !budget || !length) return false;
   const size_t measured = strnlen(input, budget->remaining_bytes + 1);
@@ -404,15 +345,7 @@ inline bool ClaimNodeString(const char* input, NodeConversionBudget* budget, siz
   return true;
 }
 
-// `Builder` adapts the walk to a platform value type and keeps that platform's
-// UTF-8 sanitizer out of this header. It supplies the types `Value`,
-// `ListBuilder` and `MapBuilder`, the leaves `Null`, `Boolean`, `Int`,
-// `Double` and `String(data, length)`, and the containers `NewList`/`Append`/
-// `FinishList` plus `NewMap`/`Insert`/`FinishMap`. A value passed to
-// `Append`/`Insert` belongs to the builder from then on, and `AbandonMap`
-// releases a partially built map whose key was rejected. The boolean leaf is
-// deliberately not named `Bool`: X11's `Xlib.h`, reached through `epoxy/egl.h`
-// on Linux, defines `Bool` as a macro and would rewrite the declaration.
+// The boolean leaf is not named `Bool`: X11's Xlib.h (via epoxy/egl.h) defines it as a macro.
 template <typename Builder>
 typename Builder::Value ConvertNode(const mpv_node* node, size_t depth, NodeConversionBudget* budget) {
   if (!node || !budget || depth >= kMaxNodeDepth || budget->remaining_entries == 0) {
@@ -521,40 +454,28 @@ inline bool ParseEnabledFlag(const std::string& value) { return value == "yes" |
 
 inline const char* TargetColorspaceHint(bool hdr_enabled) { return hdr_enabled ? "auto" : "no"; }
 
-// Startup options shared by every desktop mpv core. Must run between
-// mpv_create() and mpv_initialize(); platform-specific options (vo, hwdec,
-// wid, HDR/tone-mapping, log level) stay with the caller.
+// Must run between mpv_create() and mpv_initialize().
 inline void ApplyCommonStartupOptions(mpv_handle* mpv, bool audio_only) {
   if (audio_only) {
-    // Sound-only core: no VO, no video decode. vid=no keeps embedded cover art
-    // from ever becoming a video track, and force-window/audio-display make
-    // sure mpv never opens a video output for it either.
+    // vid=no keeps embedded cover art from becoming a video track.
     mpv_set_option_string(mpv, "vid", "no");
     mpv_set_option_string(mpv, "force-window", "no");
     mpv_set_option_string(mpv, "audio-display", "no");
     mpv_set_option_string(mpv, "gapless-audio", "weak");
   }
   mpv_set_option_string(mpv, "keep-open", "yes");
-  // When the audio device becomes unavailable (sleep, device unplug), fall
-  // back to the null audio output instead of permanently dropping the audio
-  // track. Recovery is handled by the platform event loop.
+  // Otherwise mpv drops the audio track for good when the device goes away.
   mpv_set_option_string(mpv, "audio-fallback-to-null", "yes");
   mpv_set_option_string(mpv, "idle", "yes");
   mpv_set_option_string(mpv, "input-default-bindings", "no");
   mpv_set_option_string(mpv, "input-vo-keyboard", "no");
   mpv_set_option_string(mpv, "osc", "no");
-  // Every URL upstream opens is a media-server stream or a local file, never a
-  // site mpv's bundled ytdl_hook could resolve. Loading it costs an on_load
-  // hook per open and, on a failed open, spawns yt-dlp with the full stream
-  // URL — access token included — in its argv, where other processes can read
-  // it. mpv gates loading the builtin script on this option at mpv_initialize
-  // time, so it has to be set here rather than from Dart.
+  // ytdl off: on a failed open it spawns yt-dlp with the tokenized URL in argv. Must be set before
+  // mpv_initialize.
   mpv_set_option_string(mpv, "ytdl", "no");
 }
 
-// kGiveUp is not a reload: the null-fallback budget is spent, the AO is still
-// null and nothing is in flight, so the runner is to end playback. Returned
-// once per outage episode; `attempt` then carries the number of reloads made.
+// kGiveUp is not a reload: the runner ends playback. Returned once per outage episode.
 enum class AudioReloadReason { kNone, kResume, kNullFallback, kGiveUp };
 
 struct AudioReloadAction {
@@ -566,13 +487,8 @@ struct AudioReloadAction {
 
 enum class AudioOutputTransition { kNone, kFellBackToNull, kRecovered };
 
-// The null-fallback budget is per outage *episode*, not per null transition.
-// Every ao-reload takes current-ao through unavailable and, when the device is
-// still gone, straight back to "null", and a device that is flapping shows a
-// real AO for a moment in between; neither is the outage ending. An episode
-// starts when the AO falls back to null and ends either with the give-up or
-// once audio has been back for a whole stable window, so a flap inside it
-// continues the same budget and backoff instead of refilling them.
+// The budget is per outage episode, not per null transition, so a flapping device doesn't refill
+// it.
 class AudioRecoveryState {
  public:
   using Clock = std::chrono::steady_clock;
@@ -586,12 +502,10 @@ class AudioRecoveryState {
       resume_attempts_left_ = 0;
       reload_pending_ = false;
       pending_request_generation_ = 0;
-      // The give-up ended this file; the next one gets its own episode.
       gave_up_ = false;
       return;
     }
-    // The budget itself survives the file boundary: a skip mid-outage is the
-    // same outage, so it resumes rather than refills.
+    // A skip mid-outage resumes the same budget.
     if (!was_loaded && current_ao_is_null_) ArmNullRecoveryLocked(now);
   }
 
@@ -613,8 +527,6 @@ class AudioRecoveryState {
       if (file_loaded_) ArmNullRecoveryLocked(now);
       return AudioOutputTransition::kFellBackToNull;
     }
-    // Only the time is recorded; whether this was the outage ending is decided
-    // by how long it lasts, at the next fall back to null.
     last_recovered_at_ = now;
     recovered_in_episode_ = true;
     return AudioOutputTransition::kRecovered;
@@ -629,7 +541,6 @@ class AudioRecoveryState {
     }
     null_attempts_left_ = kNullRetryBudget;
     null_backoff_ = NullFirstDelay();
-    // A new device is a new episode, whatever became of the last one.
     episode_active_ = true;
     recovered_in_episode_ = false;
     gave_up_ = false;
@@ -665,11 +576,8 @@ class AudioRecoveryState {
       pending_request_generation_ = ++next_request_generation_;
       return {AudioReloadReason::kNullFallback, attempt, null_attempts_left_ == 0, pending_request_generation_};
     }
-    // The last reload has completed and the AO is still null. Its reply only
-    // says the old AO was torn down; the replacement comes up afterwards and
-    // current-ao reports it later still. So the last reload gets the same
-    // backoff every earlier one had to show a real AO before the episode's
-    // outcome is handed over, exactly once.
+    // The last reload's reply precedes the replacement AO, so wait the same backoff before
+    // reporting the outcome once.
     if (now < null_next_attempt_) return {};
     gave_up_ = true;
     episode_active_ = false;
@@ -700,17 +608,10 @@ class AudioRecoveryState {
   static std::chrono::milliseconds NullFirstDelay() { return std::chrono::milliseconds(500); }
   static std::chrono::milliseconds NullBackoffCap() { return std::chrono::milliseconds(8000); }
   static std::chrono::milliseconds DeviceListDebounce() { return std::chrono::milliseconds(250); }
-  // How long audio has to stay on a real AO before a later fall back to null
-  // counts as a new outage rather than the same one flapping.
   static std::chrono::seconds StableAudioWindow() { return std::chrono::seconds(10); }
 
-  // A reload is owed while the budget lasts, and the give-up once it is spent;
-  // both only while the AO is actually null, so a reload that has just brought
-  // a real AO back is not followed by another, nor by the give-up.
   bool NullWorkOwedLocked() const { return file_loaded_ && current_ao_is_null_ && episode_active_ && !gave_up_; }
 
-  // The AO is null and the file is loaded: continue the episode in progress
-  // with what is left of its budget, or start one.
   void ArmNullRecoveryLocked(Clock::time_point now) {
     const bool same_outage =
         episode_active_ && (!recovered_in_episode_ || now - last_recovered_at_ < StableAudioWindow());
@@ -736,41 +637,27 @@ class AudioRecoveryState {
   int null_attempts_left_ = 0;
   Clock::time_point null_next_attempt_{};
   std::chrono::milliseconds null_backoff_{0};
-  // An outage episode has a budget granted and has not yet given up. Retired
-  // lazily: a fall back to null after a whole stable window on a real AO
-  // starts a new one in its place.
   bool episode_active_ = false;
   bool recovered_in_episode_ = false;
   Clock::time_point last_recovered_at_{};
-  // The give-up has been handed to the runner; cleared when the file it ended
-  // is gone or a new device shows up.
   bool gave_up_ = false;
   mutable std::mutex mutex_;
 };
 
 struct AudioRecoveryNotice {
-  // What to log, or nullptr when the property changed nothing of interest.
   const char* message = nullptr;
-  // True when the state machine now has a reload queued, which platforms that
-  // drive recovery from a timer rather than an event-loop tick must wake for.
+  // Timer-driven platforms must wake for this.
   bool scheduled_work = false;
 };
 
-// Feeds the audio-related properties of a PROPERTY_CHANGE event into the
-// recovery state machine, leaving the caller only the platform reporting.
-// `now` is injectable for the same reason SetFileLoaded's is: the schedule
-// the state machine derives from it is what the contract test asserts.
 inline AudioRecoveryNotice ObserveAudioRecoveryProperty(
     AudioRecoveryState& state, const mpv_event* event, const mpv_event_property* prop,
     AudioRecoveryState::Clock::time_point now = AudioRecoveryState::Clock::now()) {
   if (!event || !prop || !prop->name || event->reply_userdata != 0) return {};
 
   if (std::strcmp(prop->name, "current-ao") == 0) {
-    // Unavailable (MPV_FORMAT_NONE) is not an AO: the core has no AO at all
-    // for the duration of an ao-reload - uninit, then re-init - and reports
-    // exactly this in between. It says nothing about the outage either way,
-    // and reading it as a recovery is what refilled the budget on every
-    // reload and kept the watchdog going forever.
+    // Unavailable happens mid ao-reload; treating it as recovery refilled the budget on every
+    // reload.
     if (prop->format != MPV_FORMAT_STRING || !prop->data) return {};
     const char* current_ao = *static_cast<char**>(prop->data);
     const bool is_null = current_ao && std::strcmp(current_ao, "null") == 0;

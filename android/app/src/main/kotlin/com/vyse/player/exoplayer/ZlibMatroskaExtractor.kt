@@ -16,29 +16,9 @@ import java.util.zip.DataFormatException
 import java.util.zip.Inflater
 
 /**
- * Extends AssMatroskaExtractor to add support for MKV quirks media3 rejects:
- *
- * ContentCompAlgo 0 (zlib) — media3 only supports ContentCompAlgo 3 (header
- * stripping). This subclass intercepts the compression algorithm during track
- * header parsing:
- * - Tells the parent it's header stripping (algo 3) to avoid the ParserException
- * - Skips ContentCompSettings for zlib tracks (not applicable)
- * - For text subtitle tracks, inflates the block payload *before* the parent
- *   parses it (see below). For every other zlib track, wraps TrackOutputs with
- *   ZlibInflatingTrackOutput to decompress per-sample data.
- *
- * Text subtitle tracks (SRT/ASS/SSA/VTT) cannot be inflated at the TrackOutput
- * level: MatroskaExtractor rewrites their samples in-place before any TrackOutput
- * runs — it prepends a plaintext timecode prefix ("Dialogue: 0:00:00:00,…,") to
- * the still-compressed payload and truncates the sample at the first NUL byte,
- * which deflate streams routinely contain (#2023). AssTrackOutput additionally
- * feeds that same internal buffer straight to libass. So for zlib text tracks the
- * frame payload is inflated at the block level, before the parent's sample
- * assembly, and the TrackOutput wrapper is left inactive.
- *
- * LOAS/LATM AAC as A_MS/ACM — media3 sets audio/x-unknown for non-PCM ACM
- * tracks (silent playback). Detected tracks are wrapped with LatmTrackOutput,
- * which unwraps LOAS frames to raw AAC for direct-playing Matroska files.
+ * Adds MKV quirks media3 rejects: ContentCompAlgo 0 (zlib; media3 only does header stripping) and
+ * LOAS/LATM AAC as A_MS/ACM. Zlib text subtitles are inflated at block level, because MatroskaExtractor
+ * rewrites them in place (timecode prefix, NUL truncation, #2023) before any TrackOutput runs.
  */
 class ZlibMatroskaExtractor(
   subtitleParserFactory: SubtitleParser.Factory,
@@ -48,7 +28,6 @@ class ZlibMatroskaExtractor(
   companion object {
     private const val TAG = "ZlibMkvExtractor"
 
-    // Matroska EBML element IDs
     private const val ID_SEGMENT = 0x18538067
     private const val ID_TRACK_ENTRY = 0xAE
     private const val ID_CONTENT_COMPRESSION_ALGORITHM = 0x4254
@@ -57,14 +36,9 @@ class ZlibMatroskaExtractor(
     private const val ID_SIMPLE_BLOCK = 0xA3
     private const val ID_BLOCK = 0xA1
 
-    /**
-     * Codec IDs whose samples MatroskaExtractor rewrites in-place (timecode prefix
-     * plus NUL truncation) before any TrackOutput runs — the authority is the
-     * prefix list in MatroskaExtractor.writeSampleData.
-     */
+    /** The authority is the prefix list in MatroskaExtractor.writeSampleData. */
     private val TEXT_SUBTITLE_CODEC_IDS = setOf("S_TEXT/UTF8", "S_TEXT/ASS", "S_TEXT/SSA", "S_TEXT/WEBVTT")
 
-    /** Subtitle blocks are tiny; anything above this passes through untouched. */
     private const val MAX_TEXT_BLOCK_BYTES = 16 * 1024 * 1024
   }
 
@@ -72,7 +46,6 @@ class ZlibMatroskaExtractor(
   private var latmOutput: LatmExtractorOutputWrapper? = null
   private var currentTrackUsesZlib = false
 
-  /** Track numbers whose blocks are inflated before the parent parses them. */
   private val zlibTextTrackNumbers = mutableSetOf<Int>()
   private val blockInflater = Inflater()
   private var blockBuf = ByteArray(0)
@@ -81,17 +54,13 @@ class ZlibMatroskaExtractor(
   override fun startMasterElement(id: Int, contentPosition: Long, contentSize: Long) {
     super.startMasterElement(id, contentPosition, contentSize)
 
-    // ContentCompAlgo DEFAULTS to 0 (zlib), so mkvmerge omits the element for
-    // zlib tracks entirely — the mere presence of ContentCompression means zlib
-    // until an explicit ContentCompAlgo says otherwise. media3 ignores an empty
-    // ContentCompression and would silently emit compressed samples.
+    // ContentCompAlgo defaults to 0 (zlib), so mkvmerge omits it: ContentCompression alone means zlib.
     if (id == ID_CONTENT_COMPRESSION) {
       currentTrackUsesZlib = true
       Log.i(TAG, "Track has ContentCompression, assuming ContentCompAlgo 0 (zlib) until told otherwise")
     }
 
-    // After super installs AssSubtitleExtractorOutput, wrap it with our zlib +
-    // LATM layers (zlib outermost so inflation runs before LATM parsing).
+    // zlib outermost so inflation runs before LATM parsing.
     if (id == ID_SEGMENT && zlibOutput == null) {
       val currentOutput = matroskaExtractorOutputField.get(this) as ExtractorOutput
       val latmWrapper = LatmExtractorOutputWrapper(currentOutput)
@@ -108,12 +77,9 @@ class ZlibMatroskaExtractor(
       if (value == 0L) {
         currentTrackUsesZlib = true
         Log.i(TAG, "Track uses explicit ContentCompAlgo 0 (zlib), will inflate samples")
-        // Tell parent it's header stripping (algo 3) to avoid ParserException
         super.integerElement(id, 3)
         return
       }
-      // Explicit non-zlib algorithm: header stripping (3) is handled by the
-      // parent; anything else makes the parent throw, matching stock behavior.
       currentTrackUsesZlib = false
     }
     super.integerElement(id, value)
@@ -121,8 +87,7 @@ class ZlibMatroskaExtractor(
 
   override fun binaryElement(id: Int, contentSize: Int, input: ExtractorInput) {
     if (id == ID_CONTENT_COMPRESSION_SETTINGS && currentTrackUsesZlib) {
-      // Skip ContentCompSettings for zlib tracks — parent would store these as
-      // sampleStrippedBytes and prepend them to every sample, corrupting output.
+      // The parent would prepend ContentCompSettings to every sample as stripped header bytes.
       input.skipFully(contentSize)
       return
     }
@@ -140,8 +105,7 @@ class ZlibMatroskaExtractor(
   override fun endMasterElement(id: Int) {
     var zlibTextTrackNumber: Int? = null
     if (id == ID_TRACK_ENTRY) {
-      // Must inspect before super — the track output is created inside super's
-      // endMasterElement, and the current track is cleared afterwards.
+      // Must inspect before super: the track output is created inside it and the current track cleared after.
       val track = getCurrentTrack(id)
       if (isLoasAcmTrack(track.codecId, track.codecPrivate)) {
         Log.i(TAG, "Track ${track.number} is LOAS/LATM AAC, unwrapping to raw AAC")
@@ -158,9 +122,6 @@ class ZlibMatroskaExtractor(
     if (id == ID_TRACK_ENTRY && wasZlib) {
       currentTrackUsesZlib = false
       if (zlibTextTrackNumber != null) {
-        // Text subtitle samples are rewritten inside the parent before any
-        // TrackOutput runs, so the TrackOutput wrapper stays inactive and the
-        // block payload is inflated in binaryElement instead.
         zlibTextTrackNumbers.add(zlibTextTrackNumber)
         Log.i(TAG, "Track $zlibTextTrackNumber is a zlib text subtitle track, inflating at block level")
       } else {
@@ -176,11 +137,7 @@ class ZlibMatroskaExtractor(
     super.seek(position, timeUs)
   }
 
-  /**
-   * Peeks the EBML varint at the block start — the block's track number — without
-   * consuming input. Returns null for malformed varints or truncated input; the
-   * parent then produces the canonical failure for the untouched stream.
-   */
+  /** Null on malformed input; the parent then produces the canonical failure for the untouched stream. */
   private fun peekBlockTrackNumber(input: ExtractorInput): Int? {
     try {
       input.peekFully(peekBuf, 0, 1)
@@ -202,11 +159,6 @@ class ZlibMatroskaExtractor(
     }
   }
 
-  /**
-   * Buffers one text-subtitle block, inflates its frame payload, and hands the
-   * parent a block whose payload is plaintext. A block that cannot be rewritten
-   * (laced, corrupt, or over-bound) passes through byte-identical.
-   */
   private fun inflateTextBlock(id: Int, contentSize: Int, input: ExtractorInput) {
     val basePosition = input.position
     if (blockBuf.size < contentSize) blockBuf = ByteArray(maxOf(contentSize, blockBuf.size * 2))
@@ -234,11 +186,6 @@ class ZlibMatroskaExtractor(
     }
   }
 
-  /**
-   * ExtractorOutput wrapper that wraps all TrackOutputs with ZlibInflatingTrackOutput.
-   * Tracks are created inactive; activateLast() enables inflation for the most recently
-   * created track (called when we know a track uses zlib compression).
-   */
   private class ZlibExtractorOutputWrapper(
     private val delegate: ExtractorOutput
   ) : ExtractorOutput {
@@ -267,16 +214,9 @@ class ZlibMatroskaExtractor(
   }
 }
 
-/** Smallest well-formed unlaced block: 1-byte varint + 2-byte timecode + flags + 1 payload byte. */
+/** 1-byte varint + 2-byte timecode + flags + 1 payload byte. */
 internal const val MIN_BLOCK_BYTES = 5
 
-/**
- * Rewrites one unlaced Matroska block whose frame payload is zlib-compressed:
- * returns the unchanged block header followed by the inflated payload, or null
- * when the block must pass through unchanged — lacing (never produced for text
- * subtitle tracks), a truncated or corrupt deflate stream, or an inflated size
- * beyond the bounds shared with [ZlibInflatingTrackOutput]'s hardening.
- */
 internal fun rewriteZlibTextBlock(data: ByteArray, limit: Int, inflater: Inflater): ByteArray? {
   if (limit < MIN_BLOCK_BYTES) return null
   val first = data[0].toInt() and 0xFF

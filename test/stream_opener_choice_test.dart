@@ -1,11 +1,3 @@
-// Which quality a stream starts on, for each engine (lib/screens/player/stream_opener.dart,
-// VariantChoice): pure rules, as tables.
-//  - mpv never gets a master with several qualities: it plays one, from the master narrowed to
-//    it (1080p when nothing says, else what Settings > Playback > Preferred quality asks for);
-//  - Media3 and a TV's player take the whole master on "Best there is", and choose as they play;
-//  - Media3 handing a video to mpv goes on as mpv would, keeping a size you chose;
-//  - a source with its own files per quality plays one of them, as it is;
-//  - an .mpd goes through the relay on mpv only.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/data/playback/stream_proxy.dart';
 import 'package:vyse_tv/data/sources/sources.dart';

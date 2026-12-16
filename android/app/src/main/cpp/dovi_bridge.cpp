@@ -48,10 +48,7 @@ extern "C" JNIEXPORT jint JNICALL Java_com_vyse_player_exoplayer_DoviBridge_nati
     return CONVERT_FAILED;
   }
 
-  // Copy to native heap so libdovi never touches JVM heap memory.
-  // Do not use GetPrimitiveArrayCritical here: it can block concurrent GC
-  // compaction during sustained playback. A thread-local scratch buffer avoids
-  // per-frame heap churn while keeping libdovi away from JVM heap memory.
+  // Not GetPrimitiveArrayCritical: it can block concurrent GC compaction during sustained playback.
   thread_local std::vector<uint8_t> scratch;
   try {
     scratch.resize(static_cast<size_t>(payload_length));
@@ -64,9 +61,7 @@ extern "C" JNIEXPORT jint JNICALL Java_com_vyse_player_exoplayer_DoviBridge_nati
     return CONVERT_FAILED;
   }
 
-  // The input is a complete (possibly escaped) HEVC UNSPEC62 NAL. Parsing it as
-  // a raw RPU after a framed-parser error can reinterpret malformed/truncated
-  // NAL bytes as valid metadata.
+  // No raw-RPU fallback after a NAL parse error: it can read malformed bytes as valid metadata.
   const auto rpu_len = static_cast<size_t>(payload_length);
   using RpuPtr = std::unique_ptr<DoviRpuOpaque, decltype(&dovi_rpu_free)>;
   RpuPtr rpu(dovi_parse_unspec62_nalu(scratch.data(), rpu_len), dovi_rpu_free);
@@ -89,7 +84,6 @@ extern "C" JNIEXPORT jint JNICALL Java_com_vyse_player_exoplayer_DoviBridge_nati
     return CONVERT_FAILED;
   }
 
-  // Write back as UNSPEC62 NAL
   using DoviDataPtr = std::unique_ptr<const DoviData, decltype(&dovi_data_free)>;
   DoviDataPtr out(dovi_write_unspec62_nalu(rpu.get()), dovi_data_free);
   if (out == nullptr || out->data == nullptr || out->len == 0) {

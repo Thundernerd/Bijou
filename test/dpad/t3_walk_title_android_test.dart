@@ -1,4 +1,3 @@
-// T3 for the path to a title, at a TV's size and on a phone: each page walked with arrows only.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/data/anime/anilist.dart';
@@ -33,9 +32,8 @@ void main() {
     testWidgets(page.key, (t) async {
       await Bed.pumpShell(t);
       await Bed.push(t, page.value());
-      // At 960 wide the sources page's own header row is 19 px too wide (sources_page.dart
-      // line 471), with or without a key pressed. A layout matter for the TV-size pass
-      // (phase 11), listed in the plan; one such overflow is expected here and no more.
+      // At 960 wide the sources page's header row overflows by 19 px; exactly one such overflow is
+      // expected.
       final sourcesOnTv = page.key.startsWith('the sources') && OnScreens.current == Screens.tv;
       (await _walk(t)).expectClean(knownOverflows: sourcesOnTv ? 1 : 0);
     }, variant: screen);

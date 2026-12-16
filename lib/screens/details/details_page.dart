@@ -44,8 +44,6 @@ import '../../data/trackers/tracker_hub.dart';
 
 part 'anime_details_page.dart';
 
-/// Title details: dimmed backdrop, info up top (a big centred poster on phones), then tabs for
-/// seasons, cast, trailers, more like this and details. Renders instantly from the [Media] we already have.
 class DetailsPage extends ConsumerStatefulWidget {
   const DetailsPage({super.key, required this.media, this.heroTag});
   final Media media;
@@ -55,17 +53,12 @@ class DetailsPage extends ConsumerStatefulWidget {
   ConsumerState<DetailsPage> createState() => _DetailsPageState();
 }
 
-/// What is fetched for the page (its details, a film's franchise) is in details_providers.dart;
-/// what the page keeps for itself while it is open (the tab showing, the scroll, the size
-/// measured) stays here.
 class _DetailsPageState extends ConsumerState<DetailsPage> {
   final _scroll = ScrollController();
 
-  /// Which section tab is open below the header (null = the first one).
   String? _section;
 
-  /// Height of header + tabs + open section, measured after layout. On wide screens the gap above
-  /// is sized so that block sits on the bottom edge of the first screen.
+  /// On wide screens the gap above is sized so this block sits on the first screen's bottom edge.
   double? _blockH;
 
   @override
@@ -91,20 +84,16 @@ class _DetailsPageState extends ConsumerState<DetailsPage> {
     final inset = Layout.inset(context);
     final right = phone ? 16.0 : 40.0;
     final details = ref.watch(detailsProvider(widget.media));
-    // (fetched again, for a retry or another split of the seasons: what was there stays until
-    // the new one is in; an error shows no details, only the error)
+    // On a refetch the old value stays until the new one is in; an error shows only the error.
     final d = details.hasError ? null : details.value;
     final current = d?.media ?? widget.media;
-    // (Settings > Appearance > Complete franchise; a collection's own page lists its films
-    // already. Watched here, not in _sections: that runs in a LayoutBuilder, as the page is laid
-    // out, after build.)
+    // Watched here, not in _sections, which runs in a LayoutBuilder after build.
     final franchise = d != null && AppSettings.franchise.value && d.parts.isEmpty && !d.media.isTv ? ref.watch(franchiseProvider(widget.media)).value : null;
 
     return Focus(
       autofocus: true,
       onKeyEvent: _onKey,
       child: Listener(
-        // Mouse "back" side button.
         onPointerDown: (e) {
           if (e.buttons & kBackMouseButton != 0) _back();
         },
@@ -137,7 +126,6 @@ class _DetailsPageState extends ConsumerState<DetailsPage> {
                           ..._sections(context, d, franchise),
                       ],
                     );
-                    // Room left on the first screen once the back link and the block are placed.
                     final free = MediaQuery.sizeOf(context).height - top - bottom - 48 - (_blockH ?? 0);
                     return ListView(
                       controller: _scroll,
@@ -180,7 +168,6 @@ class _DetailsPageState extends ConsumerState<DetailsPage> {
 
   List<Widget> _sections(BuildContext context, MediaDetails d, Franchise? franchise) {
     final ff = Layout.of(context);
-    // (the TV look: TV Material 3's cards, with their titles under them, 20 dp apart)
     final tv = tvLook;
     final gap = tv ? tvRowGap : 14.0;
     final posterW = tv ? 124.0 : switch (ff) {
@@ -195,7 +182,6 @@ class _DetailsPageState extends ConsumerState<DetailsPage> {
     String count(int n, String one) => '$n ${n == 1 ? one : '${one}s'}';
 
     final tabs = <(String, Widget)>[
-      // a collection (TMDB Collections and the like): its films, each opening a page of its own
       if (d.parts.isNotEmpty)
         (
           'Films',
@@ -214,7 +200,6 @@ class _DetailsPageState extends ConsumerState<DetailsPage> {
           'Episodes',
           Padding(
             padding: EdgeInsets.fromLTRB(inset, 6, right, 34),
-            // (a new list for another split of the episodes)
             child: EpisodeExplorer(key: ValueKey(d.seasons), source: ref.watch(episodesProvider(d.media)), seasons: [for (final s in d.seasons) if (s.episodes > 0) s]),
           ),
         ),
@@ -243,8 +228,6 @@ class _DetailsPageState extends ConsumerState<DetailsPage> {
             itemBuilder: (_, v, _) => _VideoCard(video: v),
           ),
         ),
-      // every film of its series, numbered in release order, this one marked (beside More like
-      // this, which stays as it was)
       if (franchise != null)
         (
           'Franchise',
@@ -296,9 +279,7 @@ class _DetailsPageState extends ConsumerState<DetailsPage> {
           decoration: tv ? null : BoxDecoration(border: Border(bottom: BorderSide(color: VyseColors.ink.withValues(alpha: .08)))),
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
-            // the tabs: one row to a D-pad, entered on the tab that is showing
-            // (each tab keyed by its name: one that comes in later, as Franchise does, takes no
-            // other's place, nor its focus)
+            // Each tab keyed by name, so one arriving later (Franchise) takes no other's place or focus.
             child: DpadRail(child: Row(children: [
               for (final (i, t) in tabs.indexed)
                 _SectionTab(key: ValueKey(t.$1), label: t.$1, selected: i == sel, onTap: () => setState(() => _section = t.$1)),
@@ -307,7 +288,6 @@ class _DetailsPageState extends ConsumerState<DetailsPage> {
         ),
       ),
       SizedBox(height: tv ? 12 : 22),
-      // (lean: the section just changes, with no cross-fade of two of them)
       if (Lean.on)
         KeyedSubtree(key: ValueKey(tabs[sel].$1), child: tabs[sel].$2)
       else
@@ -321,16 +301,13 @@ class _DetailsPageState extends ConsumerState<DetailsPage> {
   }
 }
 
-/// Underlined text tab for the sections under the header.
 class _SectionTab extends StatelessWidget {
   const _SectionTab({super.key, required this.label, required this.selected, required this.onTap});
   final String label;
   final bool selected;
   final VoidCallback onTap;
 
-  // the TV look: TV Material 3's pill tabs, picked as focus reaches them (the sections are
-  // already loaded, so passing over one costs little); phone and PC: M3's primary tabs
-  // VyseTV's own look (Settings > Appearance > Style); Material 3's, or the TV look's, in _m3
+  // On TV, tabs are picked as focus reaches them; the sections are already loaded, so it costs little.
   @override
   Widget build(BuildContext context) => classicLook ? _vyse(context) : _m3(context);
 
@@ -340,8 +317,8 @@ class _SectionTab extends StatelessWidget {
 
   Widget _vyse(BuildContext context) => Pressable(
     onTap: onTap,
-    railEntry: selected, // where a D-pad comes into the row of tabs
-    // the ring round the word, evenly: not round the gap to the next tab or the line under it
+    railEntry: selected,
+    // The ring round the word evenly, not round the gap to the next tab or the line under it.
     focusInset: const EdgeInsets.fromLTRB(-10, -6, 18, 8),
     builder: (context, hovered, _) => Padding(
       padding: const EdgeInsets.only(right: 28),
@@ -369,7 +346,6 @@ class _SectionTab extends StatelessWidget {
   );
 }
 
-/// Reports its child's size after each layout that changes it.
 class _MeasureSize extends SingleChildRenderObjectWidget {
   const _MeasureSize({required this.onChange, required super.child});
   final ValueChanged<Size> onChange;
@@ -396,8 +372,6 @@ class _RenderMeasureSize extends RenderProxyBox {
   }
 }
 
-// ───────────────────────── Backdrop ─────────────────────────
-
 class _Backdrop extends StatelessWidget {
   const _Backdrop({required this.media, required this.scroll});
   final Media media;
@@ -413,15 +387,13 @@ class _Backdrop extends StatelessWidget {
     return Stack(
       fit: StackFit.expand,
       children: [
-        // The even dim over the picture is painted with it (its colour filter), not as one more
-        // see-through layer over the whole screen: the same pixels, one layer less to blend.
-        // (ScrollVeil: lean, the same goes for the darkening as the page scrolls.)
+        // Dimmed through the picture's colour filter rather than one more full-screen layer to blend.
         if (url != null)
           ScrollVeil(
             scroll: scroll,
             base: .58,
             builder: (context, dim) => TweenAnimationBuilder<double>(
-            // (lean: no zoom of the whole screen; at 1 the picture is drawn with no layer of its own)
+            // At 1 the picture is drawn with no layer of its own.
             tween: Tween(begin: Lean.on ? 1.0 : 1.06, end: 1.0),
             duration: Lean.on ? Duration.zero : const Duration(milliseconds: 1600),
             curve: Curves.easeOutCubic,
@@ -436,8 +408,7 @@ class _Backdrop extends StatelessWidget {
               fadeInDuration: Lean.on ? Duration.zero : const Duration(milliseconds: 500),
               color: dim,
               colorBlendMode: BlendMode.srcOver,
-              // The home hero already cached the w1280 copy: show it while the big one loads
-              // (decoded as wide as the screen, as the hero has it).
+              // The home hero already cached the w1280 copy: show it while the big one loads.
               placeholder: (_, _) => placeholderUrl == null
                   ? ColoredBox(color: bg)
                   : Image(
@@ -463,12 +434,8 @@ class _Backdrop extends StatelessWidget {
             ),
           ),
           ),
-        // Over the dimmed picture: a heavier left side behind the text and a melt into the page at
-        // the bottom, each laid only as far as it reaches (Scrim).
         Scrim.left(alphas: [.75, .2, 0], stops: [0, .45, .8]),
         Scrim.bottom(alphas: [1, .6, 0], stops: [0, .3, .65]),
-        // Darken further as the page scrolls so rows stay legible. (Lean: the picture's own
-        // veil deepens instead, see ScrollVeil.)
         if (!Lean.on)
           IgnorePointer(
           child: ListenableBuilder(
@@ -484,8 +451,6 @@ class _Backdrop extends StatelessWidget {
   }
 }
 
-// ───────────────────────── Header ─────────────────────────
-
 class _Header extends StatelessWidget {
   const _Header({required this.media, required this.details, required this.heroTag});
   final Media media;
@@ -500,7 +465,6 @@ class _Header extends StatelessWidget {
     switch (ff) {
       case FormFactor.desktop:
       case FormFactor.tablet:
-        // The backdrop is the art here: leave it room and keep the text in one calm column.
         return Align(
           alignment: Alignment.centerLeft,
           child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 680), child: info),
@@ -595,7 +559,6 @@ class _TitleBlock extends StatelessWidget {
           maxLines: 3,
           overflow: TextOverflow.ellipsis,
           textAlign: centered ? TextAlign.center : TextAlign.start,
-          // (the TV look: TV M3's display type, and no blurred shadow to draw)
           style: tvLook
               ? const TextStyle(fontSize: 36, height: 1.1, fontWeight: FontWeight.w700, letterSpacing: -.5)
               : TextStyle(
@@ -614,7 +577,6 @@ class _TitleBlock extends StatelessWidget {
         child: _MetaLine(media: media, details: details, centered: centered),
       ),
       const SizedBox(height: 12),
-      // Genres arrive with the details call; let them ease in rather than pop.
       AnimatedSize(
         duration: const Duration(milliseconds: 300),
         curve: Curves.easeOutCubic,
@@ -664,7 +626,7 @@ class _MetaLine extends StatelessWidget {
           parts[i],
         ],
         const SizedBox(width: 2),
-        // (an addon title with no rating, a collection say: no "0.0")
+        // An addon title with no rating: no "0.0".
         if (!media.isAddon || media.rating > 0)
         ValueListenableBuilder<bool>(
           valueListenable: AppSettings.hideSpoilers,
@@ -710,8 +672,6 @@ class _GenreChip extends StatelessWidget {
 
   bool get isTv => media.isTv;
 
-  /// A title from a metadata addon: the first of your catalogs of its kind that lists this genre
-  /// (null: none does, and the chip is only a label).
   CatalogRef? get _catalog {
     final kind = media.addonType;
     final all = [
@@ -732,7 +692,6 @@ class _GenreChip extends StatelessWidget {
     );
   }
 
-  // VyseTV's own look (Settings > Appearance > Style); Material 3's, or the TV look's, in _m3
   @override
   Widget build(BuildContext context) => classicLook ? _vyse(context) : _m3(context);
 
@@ -740,7 +699,6 @@ class _GenreChip extends StatelessWidget {
     if (media.isAddon) {
       final r = _catalog;
       if (r == null) {
-        // (a genre with no catalog of its own to open: a label, not a control)
         return Container(
           padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
           decoration: BoxDecoration(borderRadius: BorderRadius.circular(8), border: Border.all(color: VyseColors.ink.withValues(alpha: .16))),
@@ -830,7 +788,7 @@ class _Body extends StatelessWidget {
               builder: (context, hide, _) => Text(
                 hide ? 'Overview hidden by Spoiler Guard.' : (media.overview.isEmpty ? 'No overview yet.' : media.overview),
                 textAlign: align,
-                // (a TV: four lines, so the buttons and the tabs stay on the first screen)
+                // Four lines on TV so the buttons and tabs stay on the first screen.
                 maxLines: tvLook ? 4 : null,
                 overflow: tvLook ? TextOverflow.ellipsis : null,
                 style: tvLook
@@ -851,8 +809,6 @@ class _Body extends StatelessWidget {
   }
 }
 
-// ───────────────────────── Actions ─────────────────────────
-
 class _Actions extends ConsumerWidget {
   const _Actions({required this.media, required this.details, this.centered = false});
   final Media media;
@@ -861,7 +817,6 @@ class _Actions extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // "Mark all watched" marks the real seasons (not specials), or an addon's run with no seasons
     final real = [for (final s in details?.seasons ?? const <Season>[]) if (s.number > 0 && s.episodes > 0) s];
     final marked = real.isNotEmpty || !media.isAddon ? real : [for (final s in details?.seasons ?? const <Season>[]) if (s.episodes > 0) s];
     final store = ref.watch(episodesProvider(media));
@@ -874,8 +829,6 @@ class _Actions extends ConsumerWidget {
           listenable: Listenable.merge([WatchProgress.entries, UpNext.answered, SeasonLayouts.changed]),
           builder: (context, _) {
             final films = details?.parts ?? const <Media>[];
-            // carrying on (from any of your devices): the film or the episode you left; an episode
-            // watched to the end gives way to the one after it, once that one is out
             final saved = films.isEmpty ? WatchProgress.find(media) : null;
             PlayerEpisode? at;
             var resume = false;
@@ -893,12 +846,10 @@ class _Actions extends ConsumerWidget {
               label: '${resume ? 'Resume' : 'Play'}$which',
               primary: true,
               onTap: () async {
-                // a collection: its first film not watched to the end
                 if (films.isNotEmpty) {
                   unawaited(openPlayer(context, films.where((p) => !(WatchProgress.find(p)?.finished ?? false)).firstOrNull ?? films.first));
                   return;
                 }
-                // Shows otherwise start at the first episode (EpisodeSource.first).
                 final episode = media.isTv ? at ?? await store.first : null;
                 if (!context.mounted) return;
                 unawaited(openPlayer(
@@ -912,8 +863,6 @@ class _Actions extends ConsumerWidget {
           },
         ),
         _SaveButton(media: media),
-        // a show's episodes are marked in its episode list (or all at once here), a collection's
-        // films on their own pages
         if (!media.isTv && (details?.parts.isEmpty ?? true)) WatchedButton(media: media, runtime: details?.runtime),
         if (media.isTv && !media.anime && marked.isNotEmpty)
           SeriesWatchedButton(
@@ -921,21 +870,16 @@ class _Actions extends ConsumerWidget {
             seasons: marked,
             episodes: (n) async => [for (final e in await store.season(n)) if (!e.upcoming) e.toMark()],
           ),
-        // a random episode out so far, from the same seasons (no specials)
         if (media.isTv && !media.anime && marked.isNotEmpty) _RandomEpisode(media: media, seasons: marked, store: store),
       ],
     );
   }
 }
 
-/// "Random episode" beside a show's Play: any episode out so far, every one with the same
-/// chance, played as its own Play in the episode list plays it. For a show where any episode
-/// will do.
 class _RandomEpisode extends StatefulWidget {
   const _RandomEpisode({required this.media, required this.seasons, required this.store});
   final Media media;
 
-  /// The seasons to pick from (a TMDB show's specials left out).
   final List<Season> seasons;
   final EpisodeSource store;
 
@@ -952,7 +896,7 @@ class _RandomEpisodeState extends State<_RandomEpisode> {
     final media = widget.media;
     (Season, Episode)? pick;
     try {
-      // out: aired by today (a TMDB episode with no date has not aired; an addon's often has none)
+      // A TMDB episode with no date hasn't aired; an addon's often has none.
       pick = await randomEpisode<Episode>(widget.seasons, widget.store.season, (e) => !e.upcoming && (e.aired != null || media.isAddon));
     } catch (_) {}
     _busy = false;
@@ -965,8 +909,7 @@ class _RandomEpisodeState extends State<_RandomEpisode> {
     unawaited(openPlayer(context, media, episode: e.toPlayer()));
   }
 
-  // (round: a pill more would put the buttons on two lines on a TV, and Down from Play would no
-  // longer reach the tabs)
+  // Round: another pill would wrap the buttons on a TV, and Down from Play would no longer reach the tabs.
   @override
   Widget build(BuildContext context) => _RoundAction(icon: Icons.shuffle_rounded, tooltip: 'Random episode', onTap: _pick);
 }
@@ -984,7 +927,6 @@ class _RoundAction extends StatelessWidget {
   final String tooltip;
   final VoidCallback onTap;
 
-  // VyseTV's own look (Settings > Appearance > Style); Material 3's, or the TV look's, in _m3
   @override
   Widget build(BuildContext context) => classicLook ? _vyse(context) : _m3(context);
 
@@ -1019,11 +961,8 @@ class _Pill extends StatelessWidget {
   final String label;
   final VoidCallback onTap;
 
-  /// The page's main button (Play): with a D-pad the page starts on it, not on Back.
   final bool primary;
 
-  // filled for Play, outlined (TV) or tonal (phone and PC) beside it
-  // VyseTV's own look (Settings > Appearance > Style); Material 3's, or the TV look's, in _m3
   @override
   Widget build(BuildContext context) => classicLook ? _vyse(context) : _m3(context);
 
@@ -1035,7 +974,6 @@ class _Pill extends StatelessWidget {
 
   Widget _vyse(BuildContext context) => Pressable(
     onTap: onTap,
-    // with a D-pad the page starts on its main button (Play), not on Back
     autofocus: primary,
     builder: (context, hovered, pressed) {
       final fg = primary ? VyseColors.onPill : VyseColors.text;
@@ -1068,12 +1006,10 @@ class _Pill extends StatelessWidget {
   );
 }
 
-/// Heart that fills with a little pop when saved.
 class _SaveButton extends StatelessWidget {
   const _SaveButton({required this.media});
   final Media media;
 
-  // VyseTV's own look (Settings > Appearance > Style); Material 3's, or the TV look's, in _m3
   @override
   Widget build(BuildContext context) => classicLook ? _vyse(context) : _m3(context);
 
@@ -1142,7 +1078,6 @@ class _BackButton extends StatelessWidget {
   const _BackButton({required this.onTap});
   final VoidCallback onTap;
 
-  // VyseTV's own look (Settings > Appearance > Style); Material 3's, or the TV look's, in _m3
   @override
   Widget build(BuildContext context) => classicLook ? _vyse(context) : _m3(context);
 
@@ -1178,8 +1113,6 @@ class _BackButton extends StatelessWidget {
   );
 }
 
-// ───────────────────────── Facts panel ─────────────────────────
-
 class _FactsPanel extends StatelessWidget {
   const _FactsPanel({required this.media, required this.details});
   final Media media;
@@ -1196,7 +1129,6 @@ class _FactsPanel extends StatelessWidget {
       if (media.isTv) ('Episodes', d.episodeCount?.toString()),
       (media.isTv ? 'Created by' : 'Director', join(d.directors)),
       if (!media.isTv) ('Writers', join(d.writers)),
-      // an addon title's cast: names only (there are no pages of theirs to open)
       if (media.isAddon) ('Starring', join([for (final c in d.cast.take(6)) c.name])),
     ];
     final studios = media.isTv ? d.networks : d.studios;
@@ -1210,7 +1142,6 @@ class _FactsPanel extends StatelessWidget {
     return [
       for (final (k, v) in text)
         if (v != null && v.isNotEmpty) (k, plain(v)),
-      // Studios / networks are links into their own pages.
       if (studios.isNotEmpty)
         (
           media.isTv ? 'Network' : 'Studio',
@@ -1294,11 +1225,6 @@ class _StudioLink extends StatelessWidget {
   );
 }
 
-// ───────────────────────── Rows ─────────────────────────
-
-/// A film in the Franchise row: its number in release order in the corner, its year (or that it
-/// isn't out yet, or is a crossover) under it, and "Viewing" on the film whose page this is, or a
-/// tick on one you have watched.
 class _FranchiseCard extends StatelessWidget {
   const _FranchiseCard({required this.media, required this.number, required this.viewing, required this.crossover, required this.heroTag});
   final Media media;
@@ -1344,7 +1270,6 @@ class _CastTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => tvLook
-      // (the TV look: TV M3's card, the portrait in a frame with the name and the role under it)
       ? TvCard(
           onTap: () => _openPerson(context),
           aspectRatio: 2 / 3,
@@ -1373,7 +1298,6 @@ class _CastTile extends StatelessWidget {
           scale: pressed ? .95 : (hovered ? 1.03 : 1),
           duration: const Duration(milliseconds: 220),
           curve: Curves.easeOutCubic,
-          // a remote's ring goes round the portrait, not the whole slot with the name under it
           child: FocusRingTarget(
            child: AnimatedContainer(
             duration: const Duration(milliseconds: 180),
@@ -1393,7 +1317,7 @@ class _CastTile extends StatelessWidget {
                       imageUrl: member.photo!,
                       fit: BoxFit.cover,
                       alignment: Alignment.topCenter,
-                      // (as wide as the tile is tall: a square photo, covering it, is drawn so)
+                      // Square: as wide as the tile is tall.
                       memCacheWidth: NetImage.note(member.photo!, decodeWidth(context, 140)),
                       fadeInDuration: const Duration(milliseconds: 250),
                       placeholder: (_, _) => const SizedBox(),
@@ -1532,7 +1456,6 @@ class _CastSkeleton extends StatelessWidget {
         children: [
           const SkeletonBox(width: 60, height: 14, radius: 4),
           const SizedBox(height: 16),
-          // eight faces, cut off where the screen ends (a phone fits three)
           ClipRect(
             child: OverflowBox(
               alignment: Alignment.centerLeft,

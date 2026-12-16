@@ -1,18 +1,7 @@
-// Choosing a torrent's file by hand.
-//
-// Normally the file is found for you: an addon names it, or its name says which episode it is
-// (torrent_file_pick.dart). A magnet link pasted into Search comes with nothing to go by, so its
-// files are listed and you pick. The same question is put whether the torrent plays peer to peer
-// or through a debrid service.
-
-/// One file of a torrent, for a list to choose from.
 typedef TorrentFileChoice = ({String name, int size});
 
-/// Shown a torrent's files; answers the place in the list of the one to play, or null to call
-/// it off.
 typedef AskTorrentFile = Future<int?> Function(List<TorrentFileChoice> files);
 
-/// The list was closed without a file being picked.
 class TorrentFileNotChosen implements Exception {
   const TorrentFileNotChosen();
   @override
@@ -27,9 +16,6 @@ bool _ends(String path, List<String> exts) {
   return exts.any(p.endsWith);
 }
 
-/// The files of a torrent worth offering, in the order to list them: its videos by name (so
-/// episodes run in order), else its audio, else everything. A small file called "sample" goes
-/// last.
 List<T> offeredTorrentFiles<T>(List<T> files, {required String Function(T) pathOf, required int Function(T) sizeOf}) {
   var list = [for (final f in files) if (_ends(pathOf(f), _video)) f];
   if (list.isEmpty) list = [for (final f in files) if (_ends(pathOf(f), _audio)) f];
@@ -43,7 +29,6 @@ List<T> offeredTorrentFiles<T>(List<T> files, {required String Function(T) pathO
   return list;
 }
 
-/// Names compared so that "Episode 2" comes before "Episode 10".
 int _natural(String a, String b) {
   final pa = RegExp(r'\d+|\D+').allMatches(a).map((m) => m[0]!).toList();
   final pb = RegExp(r'\d+|\D+').allMatches(b).map((m) => m[0]!).toList();
@@ -56,8 +41,6 @@ int _natural(String a, String b) {
   return pa.length.compareTo(pb.length);
 }
 
-/// Puts [files] to [ask] and gives back the one picked. Throws [TorrentFileNotChosen] when the
-/// list is closed.
 Future<T> chooseTorrentFile<T>(
   List<T> files, {
   required String Function(T) pathOf,
@@ -71,19 +54,15 @@ Future<T> chooseTorrentFile<T>(
   return list[i];
 }
 
-/// What a magnet link says about itself.
 class MagnetLink {
   const MagnetLink({required this.uri, required this.hash, this.name, this.trackers = const []});
 
-  /// The link as it was given.
   final String uri;
 
-  /// The torrent's info hash, 40 hex characters, lower case.
   final String hash;
   final String? name;
   final List<String> trackers;
 
-  /// Reads a magnet link (or a bare info hash). Null when [text] is neither.
   static MagnetLink? parse(String text) {
     final t = text.trim();
     if (RegExp(r'^[0-9a-fA-F]{40}$').hasMatch(t)) {
@@ -119,7 +98,6 @@ class MagnetLink {
     );
   }
 
-  /// Older magnet links write the hash in base 32.
   static String? _base32ToHex(String s) {
     const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
     var bits = 0, value = 0;

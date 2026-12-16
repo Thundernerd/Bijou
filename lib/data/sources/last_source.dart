@@ -1,8 +1,4 @@
-// The addon or plugin each title was last played from. Picking up a title again from
-// Continue watching plays it from there, when its addon still has it; when it doesn't, the
-// Sources page says so and you pick another.
-//
-// Kept on this device only (a stream's link can carry an addon's or a debrid service's key).
+// Kept on this device only: a stream's link can carry an addon's or a debrid service's key.
 
 import 'dart:convert';
 
@@ -29,7 +25,6 @@ class LastSource {
   final String addonId;
   final String addonName;
 
-  /// The episode it played (none for a film).
   final int? season;
   final int? episode;
   final String? infoHash;
@@ -41,10 +36,9 @@ class LastSource {
   final String? url;
   final String? quality;
 
-  /// What the Sources page says it was: "Torrentio · 4K".
   String get label => [addonName, if (quality != null && quality != 'SD') quality].join(' · ');
 
-  static const _most = 300; // titles remembered; the oldest go first
+  static const _most = 300;
 
   static String _key(Media m) => '${m.anime ? 'anime' : (m.isTv ? 'tv' : 'movie')}:${m.addonId ?? ''}:${m.id}';
 
@@ -57,7 +51,6 @@ class LastSource {
     }
   }
 
-  /// [s] played [m] ([season] and [episode] for a show's episode).
   static void remember(Media m, AddonStream s, {int? season, int? episode}) {
     final all = _all()..remove(_key(m));
     all[_key(m)] = {
@@ -80,7 +73,6 @@ class LastSource {
     AppSettings.lastSources.set(json.encode(all));
   }
 
-  /// Where [m] was last played from, if it was.
   static LastSource? of(Media m) {
     final j = _all()[_key(m)];
     if (j is! Map) return null;
@@ -100,12 +92,8 @@ class LastSource {
     );
   }
 
-  /// Whether [a] is the addon (or plugin repository) it played from.
   bool from(Addon a) => a.id == addonId;
 
-  /// The same source among [streams] (its addon's answer): for the same episode, the very same
-  /// stream; for another one (the next episode), the same release (bingeGroup), else the same
-  /// quality. Null when it's not there.
   AddonStream? find(List<AddonStream> streams, {int? season, int? episode, AddonTarget? target}) {
     final epTarget = target ?? (season != null && episode != null ? AddonTarget(type: 'series', season: season, episode: episode) : null);
     final l = [
@@ -123,7 +111,7 @@ class LastSource {
 
     if (same) {
       return l.where(exact).firstOrNull ??
-          // (an addon that words its lines anew each time: the same release and quality)
+          // (an addon that rewords its titles each time: match on release and quality)
           (bingeGroup == null ? null : l.where((s) => s.bingeGroup == bingeGroup && s.quality == quality).firstOrNull);
     }
     return (bingeGroup == null ? null : l.where((s) => s.bingeGroup == bingeGroup).firstOrNull) ??

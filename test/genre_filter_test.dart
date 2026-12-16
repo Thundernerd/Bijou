@@ -1,10 +1,5 @@
-// Genres picked three ways (any of, must have, not) on Discover, Search's Mix genres and the
-// Anime tab: what TMDB and AniList are asked for each, and what is checked here.
-//
-// TMDB reads "," in with_genres as AND and "|" as OR, and doesn't group the two ("16,27|53"
-// answers as "16,27"). AniList's genre_in is AND (all of them) and it has no any-of. Both
-// checked against the live services on 2026-12-04. With VYSE_LIVE_GENRES=1 they are asked again:
-//   $env:VYSE_LIVE_GENRES=1; flutter test test/genre_filter_test.dart
+// TMDB's with_genres reads "," as AND and "|" as OR, without grouping; AniList's genre_in is AND
+// only. VYSE_LIVE_GENRES=1 re-checks against the live services.
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -24,7 +19,6 @@ Map<String, dynamic> _page(List<Map<String, dynamic>> media, {int total = 0, boo
       'media': media,
     };
 
-// (records compare their sets and lists by identity: these turn them into lists to compare)
 List<List<String>> _g(Set<String> or, Set<String> and, Set<String> not) => [[...or], [...and], [...not]];
 List<Object> _asks(({List<String?> asks, bool check}) a) => [a.asks, a.check];
 List<Object> _plan(({List<Set<String>> pages, bool check}) p) => [for (final s in p.pages) [...s]..sort(), p.check];
@@ -72,7 +66,6 @@ void main() {
       const not = DiscoverQuery(genresNot: {'Horror', 'Thriller'});
       expect(withGenres(not), isNull);
       expect(without(not), '27,53');
-      // one any-of beside must-haves is a must-have too
       expect(withGenres(const DiscoverQuery(genres: {'Comedy'}, genresAnd: {'Drama'})), '18,35');
     });
 
@@ -174,7 +167,6 @@ void main() {
       expect([for (final a in r.items) a.id], [2, 1, 3]);
       expect(r.total, 90);
       expect(r.hasMore, isTrue);
-      // trending (not in the card): a title from each page in turn
       const t = AnimeQuery(genres: {'Sports', 'Horror'});
       expect([for (final a in t.merge([[Anime.fromJson(_anime(1, [])), Anime.fromJson(_anime(4, []))], [Anime.fromJson(_anime(2, []))]])) a.id], [1, 2, 4]);
     });

@@ -1,16 +1,8 @@
-# Project-level configuration.
 cmake_minimum_required(VERSION 3.19)
 project(vyse_tv LANGUAGES CXX)
 
-# ── Player (libmpv, Vulkan loader, simdutf) ── copied from upstream's windows/CMakeLists.txt
-# libmpv comes from our unified build repository
-# (https://github.com/edde746/mpv-build), which publishes per-commit,
-# content-addressed dev packages in the classic mpv-dev shape:
-# libmpv-2.dll, libmpv.dll.a and include/mpv/*.h at the archive root.
-# The asset name and checksum per arch are read from mpv-build.lock.json,
-# the single pin shared with Android and Linux (moved by
-# scripts/set_native_revision.sh). string(JSON ... GET) fails the configure
-# when the windows group is missing, as the lock schema requires.
+# libmpv from edde746/mpv-build, pinned in mpv-build.lock.json (shared with Android and Linux; moved
+# by scripts/set_native_revision.sh).
 set(MPV_LOCK_FILE "${CMAKE_CURRENT_SOURCE_DIR}/../mpv-build.lock.json")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${MPV_LOCK_FILE}")
 file(READ "${MPV_LOCK_FILE}" MPV_LOCK)
@@ -23,9 +15,6 @@ string(JSON MPV_ASSET_BASE GET "${MPV_LOCK}" artifacts windows assetBase)
 string(JSON MPV_ASSET GET "${MPV_LOCK}" artifacts windows assets "${MPV_ARCH}" asset)
 string(JSON MPV_SHA256 GET "${MPV_LOCK}" artifacts windows assets "${MPV_ARCH}" checksum)
 
-# Plain zips extract with CMake's built-in libarchive on every host arch, so
-# both arches share the FetchContent path (the old mpv-dev 7z needed a
-# 7-Zip binary on ARM64, whose libarchive lacks LZMA2).
 include(FetchContent)
 FetchContent_Declare(
   mpv_dev
@@ -38,15 +27,8 @@ FetchContent_MakeAvailable(mpv_dev)
 set(MPV_INCLUDE_DIR "${mpv_dev_SOURCE_DIR}/include")
 set(MPV_LIB_DIR "${mpv_dev_SOURCE_DIR}")
 
-# The winbuild toolchain dynamically links the Khronos Vulkan loader (since
-# 2026-08, and true of our pinned build), so libmpv-2.dll hard-imports
-# vulkan-1.dll. On x64
-# the GPU driver normally installs the loader into System32, but
-# Windows-on-ARM Adreno drivers (and driverless x64 machines such as VMs)
-# do not ship it, which made the process fail before WinMain (#2110).
-# Bundle the LunarG-built loader next to the executable; without a Vulkan
-# ICD, gpu-api=auto falls back to D3D11 exactly as the old static loader
-# did.
+# libmpv-2.dll imports vulkan-1.dll, which Windows-on-ARM and driverless machines lack (#2110):
+# bundle the loader. Without an ICD, gpu-api=auto falls back to D3D11.
 set(VULKAN_RT_VERSION "1.4.357.0")
 if(CMAKE_SYSTEM_PROCESSOR STREQUAL "ARM64")
   set(VULKAN_RT_SLUG "warm")
@@ -89,9 +71,6 @@ if(NOT EXISTS "${VULKAN_RT_DIR}/vulkan-1.dll" OR NOT EXISTS "${VULKAN_RT_DIR}/Vu
   file(REMOVE "${VULKAN_RT_ZIP}")
 endif()
 
-# Fetch simdutf for SIMD-accelerated UTF-8 validation.
-# mpv strings are not guaranteed to be valid UTF-8; invalid bytes sent through
-# Flutter's StandardMessageCodec cause FormatException crashes.
 include(FetchContent)
 FetchContent_Declare(
   simdutf
@@ -100,17 +79,11 @@ FetchContent_Declare(
   DOWNLOAD_EXTRACT_TIMESTAMP TRUE
 )
 FetchContent_MakeAvailable(simdutf)
-# ── end player ──
 
-# The name of the executable created for the application. Change this to change
-# the on-disk name of your application.
 set(BINARY_NAME "vyse_tv")
 
-# Explicitly opt in to modern CMake behaviors to avoid warnings with recent
-# versions of CMake.
 cmake_policy(VERSION 3.19...3.25)
 
-# Define build configuration option.
 get_property(IS_MULTICONFIG GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
 if(IS_MULTICONFIG)
   set(CMAKE_CONFIGURATION_TYPES "Debug;Profile;Release"
@@ -123,20 +96,14 @@ else()
       "Debug" "Profile" "Release")
   endif()
 endif()
-# Define settings for the Profile build mode.
 set(CMAKE_EXE_LINKER_FLAGS_PROFILE "${CMAKE_EXE_LINKER_FLAGS_RELEASE}")
 set(CMAKE_SHARED_LINKER_FLAGS_PROFILE "${CMAKE_SHARED_LINKER_FLAGS_RELEASE}")
 set(CMAKE_C_FLAGS_PROFILE "${CMAKE_C_FLAGS_RELEASE}")
 set(CMAKE_CXX_FLAGS_PROFILE "${CMAKE_CXX_FLAGS_RELEASE}")
 
-# Use Unicode for all projects.
 add_definitions(-DUNICODE -D_UNICODE)
 
-# Compilation settings that should be applied to most targets.
-#
-# Be cautious about adding new options here, as plugins use this function by
-# default. In most cases, you should add new options to specific targets instead
-# of modifying this function.
+# Plugins use this function too: prefer per-target options.
 function(APPLY_STANDARD_SETTINGS TARGET)
   target_compile_features(${TARGET} PUBLIC cxx_std_17)
   target_compile_options(${TARGET} PRIVATE /W4 /WX /wd"4100")
@@ -145,11 +112,9 @@ function(APPLY_STANDARD_SETTINGS TARGET)
   target_compile_definitions(${TARGET} PRIVATE "$<$<CONFIG:Debug>:_DEBUG>")
 endfunction()
 
-# Flutter library and tool build rules.
 set(FLUTTER_MANAGED_DIR "${CMAKE_CURRENT_SOURCE_DIR}/flutter")
 add_subdirectory(${FLUTTER_MANAGED_DIR})
 
-# Application build; see runner/CMakeLists.txt.
 add_subdirectory("runner")
 
 
@@ -158,10 +123,6 @@ add_subdirectory("runner")
 include(flutter/generated_plugins.cmake)
 
 
-# === Installation ===
-# Support files are copied into place next to the executable, so that it can
-# run in place. This is done instead of making a separate bundle (as on Linux)
-# so that building and running from within Visual Studio will work.
 set(BUILD_BUNDLE_DIR "$<TARGET_FILE_DIR:${BINARY_NAME}>")
 # Make the "install" step default, as it's required to run.
 set(CMAKE_VS_INCLUDE_INSTALL_TO_DEFAULT_BUILD 1)
@@ -193,7 +154,6 @@ if(PLUGIN_BUNDLED_LIBRARIES)
     COMPONENT Runtime)
 endif()
 
-# Copy the native assets provided by the build.dart from all packages.
 set(NATIVE_ASSETS_DIR "${PROJECT_BUILD_DIR}native_assets/windows/")
 install(DIRECTORY "${NATIVE_ASSETS_DIR}"
    DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
@@ -208,14 +168,12 @@ install(CODE "
 install(DIRECTORY "${PROJECT_BUILD_DIR}/${FLUTTER_ASSET_DIR_NAME}"
   DESTINATION "${INSTALL_BUNDLE_DATA_DIR}" COMPONENT Runtime)
 
-# Install the AOT library on non-Debug builds only.
 install(FILES "${AOT_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"
   CONFIGURATIONS Profile;Release
   COMPONENT Runtime)
 
-# ── Player: libmpv + Vulkan loader next to the exe ──
-# Always re-copied: every libmpv pin has the same size and archive timestamp, so
-# file(INSTALL) would otherwise keep a stale DLL (same idea as the app.so check).
+# Always re-copied: every libmpv pin has the same size and timestamp, so file(INSTALL) would keep a
+# stale DLL.
 install(CODE "
   file(REMOVE \"${INSTALL_BUNDLE_LIB_DIR}/libmpv-2.dll\")
   " COMPONENT Runtime)

@@ -4,11 +4,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 
-/**
- * Native mirror of upstream's getAndroidTvDetection() (in its activity): any TV signal counts,
- * except that FEATURE_AUTOMOTIVE vetoes the verdict outright. Kept in sync with
- * the Dart-facing detection so native gating matches PlatformDetector.isTV().
- */
+// Keep in sync with PlatformDetector.isTV() on the Dart side.
 object TvDetection {
   fun isTv(context: Context): Boolean {
     val pm = context.packageManager

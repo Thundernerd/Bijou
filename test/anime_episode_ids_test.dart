@@ -1,6 +1,3 @@
-// What the sources are asked for an anime from AniList (Addons.target): Kitsu's id and number,
-// IMDb's id with TheTVDB's season and episode, TMDB's with its own, and for torrents the show's
-// name with both ways of counting. The databases and addons are made up; nothing is fetched.
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -11,13 +8,10 @@ import 'package:vyse_tv/data/sources/source_queue.dart';
 
 import 'dpad/bed/fake_net.dart';
 
-/// The third cour of a show: AniList counts it from 1. TheTVDB has it as season 3 from episode
-/// 13, TMDB as one long season from 50.
 const _cour = Anime(id: 501, romaji: 'Kami no Suisei 3', english: 'Paper Comets Season 3 Part 2', format: 'TV', episodes: 10);
 const _film = Anime(id: 502, romaji: 'Kami no Suisei Movie', english: 'Paper Comets the Movie', format: 'MOVIE', episodes: 1);
 const _unknown = Anime(id: 503, romaji: 'Shiranai', english: 'Nobody Knows It', format: 'TV', episodes: 12);
 
-/// Only Kitsu knows it.
 const _kitsuOnly = Anime(id: 504, romaji: 'Kitsu dake', english: 'Kitsu Alone', format: 'TV', episodes: 12);
 
 String _day(int n) => DateTime.utc(2019, 4, 29).add(Duration(days: 7 * (n - 1))).toIso8601String().substring(0, 10);
@@ -111,9 +105,9 @@ void main() {
     }
     expect(asked(), [
       'series/kitsu:4242:1.json',
-      'series/tt7700000:3:13.json', // the show's IMDb id, as TMDB has it
+      'series/tt7700000:3:13.json',
       'series/tmdb:77:1:50.json',
-      'series/kitsu:4242:1.json', // Kitsu first: it counts as AniList does
+      'series/kitsu:4242:1.json',
     ]);
   });
 

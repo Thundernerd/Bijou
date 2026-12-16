@@ -1,15 +1,10 @@
-// Timings the automatic sync found by listening, remembered on this device: per video (the
-// title, episode, server and the stream's length, as a release is) and subtitle file. A video
-// opened again with the same file is in time at once, and is still checked as it plays. Also
-// how a better-fitting file the sync found is handed its timing before it is switched to.
-
 import 'dart:convert';
 
 import '../app_settings.dart';
 import 'auto_sync.dart';
 
 abstract final class SyncMemory {
-  static const _most = 300; // the oldest go first
+  static const _most = 300;
 
   static Map<String, dynamic> _all() {
     try {
@@ -20,7 +15,6 @@ abstract final class SyncMemory {
     }
   }
 
-  /// The timing remembered for [key], and what it was found by.
   static ({SyncMap map, String by})? recall(String key) {
     final j = _all()[key];
     if (j is! Map) return null;
@@ -34,7 +28,6 @@ abstract final class SyncMemory {
     }
   }
 
-  /// A timing you undid, or asked to be found again: never recalled.
   static void forget(String key) {
     final all = _all();
     if (all.remove(key) != null) AppSettings.subtitleSyncMemory.set(json.encode(all));

@@ -10,8 +10,6 @@ import '../../../data/settings_catalogue.dart';
 import '../../../widgets/common.dart';
 import 'settings_kit.dart';
 
-/// Settings → Addons → TMDB key, above Your addons: your own key from themoviedb.org, used for
-/// everything VyseTV asks TMDB instead of VyseTV's. TMDB checks it; it is kept in the keychain.
 class TmdbKeySection extends StatelessWidget {
   const TmdbKeySection({super.key});
 
@@ -54,8 +52,6 @@ class TmdbKeySection extends StatelessWidget {
   );
 }
 
-/// The box a TMDB key is pasted into. "Check and save" asks TMDB: a key TMDB doesn't take stays
-/// in the box with the reason under it, and nothing is saved.
 class _TmdbKeyDialog extends StatefulWidget {
   const _TmdbKeyDialog();
 

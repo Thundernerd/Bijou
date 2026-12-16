@@ -1,10 +1,6 @@
-// What a Samsung TV is given for a film file (lib/mpv/player/platform/tizen_film_plan.dart):
-// which picture, which sound and how, which subtitle tracks the TV converter reads, and what is
-// said about it. Plain rules, tested on a PC; nothing here says anything about a TV.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/mpv/player/platform/tizen_film_plan.dart';
 
-/// A probe as the converter answers it (vtc.h), for a film of [streams].
 ProbedFilm film(List<Map<String, Object?>> streams, {String format = 'matroska,webm'}) => ProbedFilm.fromJson({
   'ok': true,
   'format': format,
@@ -141,10 +137,8 @@ void main() {
       ]);
       final p = FilmPlans.decide(f).plan!;
       expect((p.audio!.index, p.audioToAc3), (5, false), reason: 'not the commentary, not the stereo one, not the French');
-      // (none like it: the DTS-HD is converted)
       final g = film([video('hevc'), audio('dts', ch: 6, isDefault: true), audio('ac3', ch: 2)]);
       expect(FilmPlans.decide(g).plan!.audioToAc3, isTrue);
-      // (asked for by hand: converted, as asked)
       expect(FilmPlans.decide(f, audioStream: 1).plan!.audio!.index, 1);
     });
 

@@ -7,13 +7,12 @@ class MainFlutterWindow: NSWindow {
   private var gamepads: Gamepads?
 
   override func awakeFromNib() {
-    // Full screen is for watching: the menu bar and the title bar hide there, also on a Mac
-    // set to keep its menu bar in full screen. This is that system setting, for VyseTV only.
+    // Hide the menu bar in full screen even on a Mac set to keep it there (VyseTV only).
     UserDefaults.standard.set(false, forKey: "AppleMenuBarVisibleInFullscreen")
 
     let flutterViewController = FlutterViewController()
-    // The player: the video is a layer *behind* Flutter's. The window stays
-    // opaque (cheaper for WindowServer); Flutter is clear so the video shows.
+    // The video is a layer behind Flutter's: the window stays opaque (cheaper for
+    // WindowServer) and Flutter is clear so the video shows through.
     self.isOpaque = true
     self.backgroundColor = NSColor.black
     flutterViewController.backgroundColor = NSColor.clear
@@ -22,12 +21,9 @@ class MainFlutterWindow: NSWindow {
     self.contentViewController = flutterViewController
     self.setFrame(windowFrame, display: true)
 
-    // The mpv player (Runner/MpvPlayer): video + PiP, and an audio-only
-    // core (subtitle sync).
     MpvPlayerPlugin.register(with: flutterViewController.registrar(forPlugin: "MpvPlayerPlugin"))
     MpvAudioPlayerPlugin.register(with: flutterViewController.registrar(forPlugin: "MpvAudioListenerPlugin"))
 
-    // Game controllers (lib/dpad/gamepad.dart), read once the app turns them on
     gamepads = Gamepads(messenger: flutterViewController.registrar(forPlugin: "VyseGamepads").messenger, window: self)
 
     RegisterGeneratedPlugins(registry: flutterViewController)
@@ -36,11 +32,6 @@ class MainFlutterWindow: NSWindow {
   }
 }
 
-/// Game controllers for lib/dpad/gamepad.dart, on the vyse/gamepad channel. Apple's GameController
-/// reads every kind the Mac knows (Xbox, PlayStation, Switch Pro and the made-for-Mac ones), each
-/// with the same named buttons where an Xbox controller has them. Only while Settings has
-/// controllers on, and only for this window while it is the one in front: when it stops being
-/// that, the app lets go of everything held.
 final class Gamepads {
   private let channel: FlutterMethodChannel
   private weak var window: NSWindow?
@@ -74,7 +65,6 @@ final class Gamepads {
           self.reportConnected()
         },
         center.addObserver(forName: .GCControllerDidDisconnect, object: nil, queue: .main) { [weak self] _ in
-          // (whatever the gone controller held must not stay held)
           self?.letGo()
           self?.reportConnected()
         },
@@ -132,8 +122,6 @@ final class Gamepads {
     channel.invokeMethod("button", arguments: ["name": name, "down": down])
   }
 
-  // the stick once it has moved a little from where it was last sent (its y goes up, as the
-  // app's does)
   private func stick(_ x: Float, _ y: Float) {
     guard on, inFront, abs(x - stickX) > 0.02 || abs(y - stickY) > 0.02 else { return }
     stickX = x
@@ -153,10 +141,7 @@ final class Gamepads {
   }
 }
 
-// The window's delegate is the window_manager plugin's object, and it leaves one question
-// unanswered: what full screen should hide. This answers it the way upstream's own window does:
-// the menu bar, the title bar and the Dock all stay out of the way until the pointer goes to
-// the edge.
+// window_manager owns the window delegate, so the full-screen presentation options go here.
 extension WindowManager {
   @objc public func window(
     _ window: NSWindow,

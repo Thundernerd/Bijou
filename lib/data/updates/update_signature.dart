@@ -1,19 +1,11 @@
-// Updates are only trusted when signed.
-//
-// The file that says "there is a new version, and this is where to get it" sits on the account
-// server. If that server were ever taken over, whoever did could point every installed copy at
-// a build of their own. So the file is signed with a key that is not on the server (it stays on
-// the PC that makes releases), and the app checks the signature against the public half below
-// before it believes a word of it. A checksum from the same server would prove nothing.
-//
-// ECDSA on the P-256 curve with SHA-256, the signature in DER (what `openssl dgst -sha256 -sign`
-// writes).
+// Signed with a key kept off the account server, so a hijacked server can't push its own build.
+// ECDSA P-256 / SHA-256, signature in DER (what `openssl dgst -sha256 -sign` writes).
 
 import 'dart:typed_data';
 
 import 'package:pointycastle/export.dart' as pc;
 
-/// The public half of the release key: an uncompressed P-256 point, in hex.
+/// Uncompressed P-256 point, in hex.
 const updatePublicKey =
     '04c85301c6ac627fbd343df95b4272ef602cd185d4a7e3db6d7a853a77d028df650600eba24b7541537a602b09f70ad10b7716b5b95221f0e9b3269442ef989206';
 
@@ -21,7 +13,6 @@ Uint8List _hex(String s) => Uint8List.fromList([for (var i = 0; i + 1 < s.length
 
 BigInt _int(List<int> bytes) => bytes.fold(BigInt.zero, (v, b) => (v << 8) | BigInt.from(b));
 
-/// The two numbers of a DER signature: SEQUENCE { INTEGER r, INTEGER s }. Null when it isn't one.
 (BigInt, BigInt)? _der(Uint8List sig) {
   var i = 0;
   int? length() {
@@ -54,7 +45,6 @@ BigInt _int(List<int> bytes) => bytes.fold(BigInt.zero, (v, b) => (v << 8) | Big
   return (r, s);
 }
 
-/// Whether [signature] (DER) is the release key's signature of exactly [message].
 bool updateSignatureIsValid(Uint8List message, Uint8List signature, {String publicKey = updatePublicKey}) {
   try {
     final rs = _der(signature);
@@ -69,8 +59,7 @@ bool updateSignatureIsValid(Uint8List message, Uint8List signature, {String publ
   }
 }
 
-/// "1.2.10" against "1.2.9": above 0 when [a] is the newer. Anything after a "+" or "-" (a build
-/// number, "beta") is left out; a missing part counts as 0.
+/// Anything after a "+" or "-" is ignored; a missing part counts as 0.
 int compareVersions(String a, String b) {
   List<int> parts(String v) => [for (final p in v.trim().split(RegExp(r'[+\-]')).first.split('.')) int.tryParse(p.trim()) ?? 0];
   final x = parts(a), y = parts(b);

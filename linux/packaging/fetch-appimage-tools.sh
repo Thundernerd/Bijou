@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-#
-# fetch-appimage-tools.sh — Download the pinned appimagetool and AppImage
-# runtime for one architecture, verifying both before either can run.
-#
 # Usage: fetch-appimage-tools.sh <x64|arm64> <dest-dir>
 #
 # Writes <dest-dir>/appimagetool and <dest-dir>/runtime, which build-appimage.sh

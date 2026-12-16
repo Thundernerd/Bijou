@@ -1,13 +1,10 @@
 #ifndef SDK_26100_H_
 #define SDK_26100_H_
 
-// Win11 24H2 (SDK 10.0.26100.0) struct shims for HDR APIs.
-// These types may not be present in older Windows SDK versions.
-// Based on Kodi's SDK_26100.h (xbmc/platform/win32/SDK_26100.h).
+// Win11 24H2 SDK struct shims for the HDR APIs, from Kodi's SDK_26100.h.
 
 #include <Windows.h>
 
-// Only define these if the SDK doesn't already have them (SDK < 10.0.26100.0).
 #ifndef NTDDI_WIN11_GE
 
 enum {
@@ -57,10 +54,7 @@ typedef struct _DISPLAYCONFIG_SET_HDR_STATE {
 
 #endif  // NTDDI_WIN11_GE
 
-// DisplayConfig virtual-refresh-rate awareness flags for Dynamic Refresh Rate
-// (Win11 22H2+, SDK 10.0.22621.0+). Guarded individually because, unlike the
-// 24H2 structs above, older SDKs (10.0.19041.0) lack them while 22621 has
-// them without NTDDI_WIN11_GE.
+// Guarded individually: SDK 19041 lacks these, while 22621 has them without NTDDI_WIN11_GE.
 #ifndef QDC_VIRTUAL_REFRESH_RATE_AWARE
 #define QDC_VIRTUAL_REFRESH_RATE_AWARE 0x00000040
 #endif

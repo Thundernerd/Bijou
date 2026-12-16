@@ -1,6 +1,3 @@
-// The playback report (Stream info, and the card a tester photographs) for a video played by
-// an LG TV's own player: what the TV said, in the report's plain words, and nothing it did not
-// say. It says nothing about a TV: the facts here are made up in the shape the TV sends them.
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/core/platform/webos.dart';
@@ -71,11 +68,9 @@ void main() {
     expect(hdr({'hdrType': 'dolby_vision'}), 'Dolby Vision');
     expect(hdr({'hdrType': 'HDR10+'}), 'HDR10+');
     expect(hdr({'hdrType': 'TechniColor'}), 'TechniColor');
-    // the type not said, but the stream's own transfer function is
     expect(hdr({'transfer': 16}), 'HDR10');
     expect(hdr({'transfer': 18}), 'HLG');
     expect(hdr({'transfer': 1}), 'SDR');
-    // neither said: no line at all
     expect(hdr({}), '');
     expect(fact(begun().withTv({'videoWidth': 1920, 'videoHeight': 1080}).stream, 'Video', 'On screen'), isNull);
   });

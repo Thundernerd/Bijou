@@ -1,28 +1,9 @@
 #!/usr/bin/env bash
-# Sets a Linux machine up to build VyseTV for LG webOS. Run once; safe to run again.
-#
+# Sets a Linux machine (Ubuntu 22.04/24.04/26.04, or WSL2) up to build VyseTV for LG webOS; safe to
+# re-run.
 #     tool/webos/setup.sh [--accept-lg-ndk-license]
-#
-# Where: Ubuntu 22.04, 24.04 or 26.04, the only hosts LG's Flutter SDK supports. On Windows
-# that is WSL2 (an Ubuntu from the Store) or a container; on a Mac a container or a VM.
-#
-# What it puts in place, all of it LG's own or what LG's guide asks for
-# (github.com/lg-flutter-webos/flutter-webos, doc/getting-started.md), the way LG's own
-# container recipe does it (github.com/lg-flutter-webos/devcontainer):
-#
-#   1. the packages a Flutter Linux build needs (apt, asks for your password)
-#   2. LG's Flutter tool, `flutter-webos`, at the commit VyseTV was written against. It brings
-#      its own Flutter (3.38.10): the project's pinned one is never touched.
-#   3. Node.js 22 and LG's webOS CLI (the `ares-*` commands), which make the .ipk. It goes in
-#      a folder of its own and replaces no Node you have.
-#   4. LG's webOS NDK: the compiler and the TV's own libraries (a 341 MB download).
-#
-# The NDK comes under LG's "LG SDK License Agreement". Its installer shows the agreement and
-# asks; this script lets it ask. Only with --accept-lg-ndk-license does it answer for you, and
-# passing that is you accepting LG's terms, nobody else.
-#
-# Everything lives under ~/.cache/vysetv-webos (VYSE_WEBOS_HOME to change it); nothing but
-# the apt packages needs root.
+# Passing --accept-lg-ndk-license is you accepting LG's NDK licence terms. Everything lives under
+# ~/.cache/vysetv-webos (VYSE_WEBOS_HOME); only the apt packages need root.
 
 set -euo pipefail
 
@@ -39,7 +20,6 @@ HOME_DIR="${VYSE_WEBOS_HOME:-$HOME/.cache/vysetv-webos}"
 SDK="$HOME_DIR/flutter-webos"
 NODE_DIR="$HOME_DIR/node"
 
-# LG's tool, at the commit its source was read at for this port.
 SDK_URL="https://github.com/lg-flutter-webos/flutter-webos.git"
 SDK_REF="950398131830e9bd5dc91e588c3db8f5c42322be"
 
@@ -57,11 +37,8 @@ NDK_DIR="$HOME_DIR/ndk/$NDK_VERSION"
 
 say() { printf '\n== %s\n' "$*"; }
 
-# The NDK's settings file: one you named, the one this script installs, or one put where
-# LG's guide puts it.
 ndk_env() {
   if [ -n "${WEBOS_FLUTTER_NDK_ENV:-}" ] && [ -f "$WEBOS_FLUTTER_NDK_ENV" ]; then echo "$WEBOS_FLUTTER_NDK_ENV"; return; fi
-  # (a folder that is not there is no fault here)
   { find "$NDK_DIR" /usr/local/starfish-sdk-x86_64 -maxdepth 1 -name 'environment-setup-*' 2>/dev/null || true; } | head -n 1
 }
 
@@ -79,9 +56,7 @@ sudo apt-get update
 sudo apt-get install -y --no-install-recommends \
   curl wget unzip xz-utils cmake make pkg-config file git git-lfs ninja-build clang binutils python3 ca-certificates \
   libgtk-3-0 libgtk-3-dev liblzma-dev libglu1-mesa patchelf dpkg
-# (to try the older-webOS package's start without a TV; the build goes on without it)
 sudo apt-get install -y --no-install-recommends qemu-user-static >/dev/null 2>&1 || true
-# (the C++ library's headers, by whichever name this Ubuntu has them: LG's recipe names one)
 for p in libstdc++-12-dev libstdc++-10-dev; do
   if sudo apt-get install -y --no-install-recommends "$p" >/dev/null 2>&1; then break; fi
 done
@@ -107,7 +82,6 @@ export PATH="$NODE_DIR/bin:$PATH"
 if ! command -v ares-package >/dev/null 2>&1; then
   npm install --global --prefix "$NODE_DIR" "$ARES_CLI"
 fi
-# (asked for real: a CLI that will not run on this Node says so here, not at the end of a build)
 ares -V
 ares-package --version
 
@@ -150,7 +124,6 @@ else
 fi
 
 say "5. the engine LG built for the TV, and a look at the whole"
-# (LG's tool reads the NDK's settings itself, from the file named here)
 export PATH="$SDK/bin:$NODE_DIR/bin:$PATH"
 export WEBOS_FLUTTER_NDK_ENV="$NDK_ENV"
 flutter-webos precache

@@ -7,10 +7,6 @@ import 'package:flutter/widgets.dart' show KeyEventResult, VoidCallback;
 
 import 'dpad_navigator.dart';
 
-/// Tracks the timer and physical key state for a D-pad SELECT long press.
-///
-/// Focus loss, context-menu dispatch, and transferred/touch gesture suppression
-/// stay with the caller because their behavior differs between widgets.
 class DpadSelectLongPressController {
   static const defaultDuration = Duration(milliseconds: 500);
 

@@ -1,6 +1,3 @@
-// The pages of phase 6 (Anime, Downloads), each opened ready to be walked or
-// photographed. Shared by the Windows and the Android files. The bed must have content
-// (Bed.withContent): AniList answers and Downloads holds three downloads.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/widgets/common.dart';
 
@@ -8,7 +5,6 @@ import '../harness.dart';
 
 typedef Opener = Future<void> Function(WidgetTester t);
 
-/// Gives focus to a control and presses OK on it, as a D-pad user would have.
 Future<void> pressOn(WidgetTester t, Finder control) async {
   await Bed.dpadMode(t);
   await Bed.focus(t, control);

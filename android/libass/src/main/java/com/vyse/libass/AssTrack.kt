@@ -33,7 +33,6 @@ class AssTrack(private val ass: Long, private val lock: ReentrantLock) {
   var released = false
     private set
 
-  /** Runs [block] with the native handle under the shared libass lock; no-op once released. */
   private inline fun withNative(block: (Long) -> Unit) {
     lock.withLock {
       if (!released && nativeAssTrack != 0L) block(nativeAssTrack)

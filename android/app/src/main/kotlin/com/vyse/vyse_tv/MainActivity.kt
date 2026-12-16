@@ -50,11 +50,7 @@ import androidx.core.content.FileProvider
 import java.io.File
 import kotlin.math.abs
 
-/**
- * Hosts the player (android/app/src/main/kotlin/com/vyse/player, copied
- * from upstream's activity): the video lives in a SurfaceView
- * *below* Flutter, so Flutter must render through a transparent TextureView.
- */
+// The video lives in a SurfaceView below Flutter, so Flutter must render through a transparent TextureView.
 class MainActivity : FlutterActivity() {
   private val pipChannelName = "vyse/pip"
 
@@ -62,14 +58,12 @@ class MainActivity : FlutterActivity() {
   private var flutterSurfaceReconnectPending = false
   private var activityStarted = false
 
-  // Upstream's "open in another player" (vyse/external_player)
   private val externalPlayerChannel = ExternalPlayerChannel(this)
 
   private var autoPipReady = false
   private var autoPipWidth = 16
   private var autoPipHeight = 9
 
-  // Voice search (lib/widgets/voice_search.dart): the answer waiting for Android's "Speak now"
   private var pendingVoice: MethodChannel.Result? = null
   private var pendingFile: MethodChannel.Result? = null
 
@@ -79,12 +73,10 @@ class MainActivity : FlutterActivity() {
       .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
       .apply { if (!prompt.isNullOrBlank()) putExtra(RecognizerIntent.EXTRA_PROMPT, prompt) }
 
-  // Whether a text box in the app has focus (lib/dpad/tv_text_input.dart says so, on TVs)
   private var nativeTextInputFocused = false
   private var imeLeakRestartBudget = 0
   private var lastImeLeakRestartUptime = 0L
 
-  // Incoming deep links (`vysetv://bubble?...` from QR codes or share links)
   private var deepLinkChannel: MethodChannel? = null
   private var pendingDeepLink: String? = null
 
@@ -113,16 +105,9 @@ class MainActivity : FlutterActivity() {
     }
   }
 
-  // ── How Flutter draws, chosen before it starts (upstream's activity) ──
-  //
-  // Flutter draws with Impeller on Android. On TV boxes its raster cost is far higher than
-  // Skia's: upstream runs Skia below Android 12, on Fire TVs, on 32-bit TV chips (the low-memory,
-  // low-throughput class, which many TCL and Hisense TVs are), on NVIDIA and Huawei, and on
-  // anything without Vulkan 1.1 (FlutterRendererPolicy.kt, copied with the player and never used
-  // until now). Testers found VyseTV slow on TVs where their other apps ran smoothly. And Dart's
-  // heap otherwise grows to half of all memory, which gets apps killed on 2 GB boxes: there it
-  // is capped (the manifest's OldGenHeapSize keeps Flutter from putting its default back).
-  @Suppress("DEPRECATION") // (as in upstream: the per-device choice has no other way in yet)
+  // Impeller's raster cost on TV boxes is far higher than Skia's, and Dart's default heap (half of memory) gets apps
+  // killed on 2 GB boxes; the manifest's OldGenHeapSize stops Flutter restoring its default.
+  @Suppress("DEPRECATION")
   override fun getFlutterShellArgs(): FlutterShellArgs {
     val args = super.getFlutterShellArgs()
     val automatic = FlutterRendererPolicy.select(
@@ -134,7 +119,6 @@ class MainActivity : FlutterActivity() {
       supportsVulkan11 = packageManager.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_VERSION, 0x401000),
       is64Bit = Process.is64Bit()
     )
-    // VyseTV: a TV's owner can pick one in Settings > Appearance > Interface (RendererChoice)
     val renderer = if (TvDetection.isTv(this)) RendererChoice.resolve(this, automatic) else automatic
     rendererInUse = renderer
     rendererAutomatic = automatic
@@ -145,8 +129,6 @@ class MainActivity : FlutterActivity() {
     return args
   }
 
-  // What getFlutterShellArgs chose, for the app (vyse/device getPerformanceSignals): the frame
-  // timing readout and the Renderer row in Settings show it
   private var rendererInUse: FlutterRenderer? = null
   private var rendererAutomatic: FlutterRenderer? = null
 
@@ -157,27 +139,15 @@ class MainActivity : FlutterActivity() {
     return activityManager to info
   }
 
-  /** A 32-bit process, the system's low-memory flag, or about 2.2 GB of memory or less. */
   private fun isLowRamClass(): Boolean {
     val (activityManager, info) = memoryInfo()
     return !Process.is64Bit() || activityManager.isLowRamDevice || info.totalMem <= LOW_MEM_THRESHOLD_BYTES
   }
 
-  /** Flutter's own default, half of all memory (the manifest's meta-data turns it off). */
   private fun defaultOldGenHeapSizeMegabytes(): Int = (memoryInfo().second.totalMem / 1e6 / 2).toInt()
 
-  // ── The TV's on-screen keyboard (from upstream's activity) ──
-  //
-  // Android TV's low-memory setting (config_preventImeStartupUnlessTextEditor: Chromecast with
-  // Google TV, TCL and Philips Google TVs) answers every keyboard start whose focused view does
-  // not say it is a text editor by unbinding the keyboard. FlutterView never says so, so the
-  // keyboard is drawn but the app holds no typing session: the letters go nowhere, and the
-  // remote's arrows, meant for the keyboard's keys, fall through to the app, where they moved
-  // focus about behind the keyboard (a tester could not type into the sign-in box).
-  //
-  // This 1-by-1 view inside FlutterView holds Android's focus in its place, says it is a text
-  // editor while a text box in the app has focus, and hands the keyboard Flutter's own
-  // connection. Keys are unaffected: FlutterView.dispatchKeyEvent runs before its focused child.
+  // With config_preventImeStartupUnlessTextEditor (Chromecast with Google TV, TCL, Philips) Android unbinds a keyboard
+  // whose focused view isn't a text editor, and FlutterView never says it is. This 1x1 view stands in for it.
   private inner class TextEditorProxyView(context: Context, private val flutterView: View) : View(context) {
     init {
       isFocusable = true
@@ -209,10 +179,8 @@ class MainActivity : FlutterActivity() {
     return insets.systemWindowInsetBottom > 0
   }
 
-  // A keyboard that is up owns the arrows: a healthy one takes them before the app does. One
-  // arriving here means its typing session is not bound to this app, so bind it again and eat
-  // the press, so focus cannot wander behind the keyboard. A few tries at most, a second apart,
-  // so keys always flow again on a device that cannot be mended.
+  // An arrow reaching here while the keyboard is up means its session is unbound: rebind and eat it.
+  // Budgeted so keys still flow on a device that can't be mended.
   private fun consumeLeakedImeNavigationKey(event: KeyEvent): Boolean {
     if (!nativeTextInputFocused || imeLeakRestartBudget <= 0) return false
     when (event.keyCode) {
@@ -237,29 +205,16 @@ class MainActivity : FlutterActivity() {
     return true
   }
 
-  // (reaching the activity means the keyboard already passed on this key)
   override fun dispatchKeyEvent(event: KeyEvent): Boolean {
     if (consumeLeakedImeNavigationKey(event)) return true
     return super.dispatchKeyEvent(event)
   }
 
-  // ── Game controllers (lib/dpad/gamepad.dart) ──
-  //
-  // Android sends a controller's buttons, and on most its D-pad, as keys, which reach the app as
-  // they are. Its sticks and triggers, and the D-pad of a controller that reports it as a hat,
-  // come as motion. Of that Android itself makes arrows of the left stick and the hat, with no
-  // dead zone to speak of (a stick resting near the edge flickers, a push across the diagonal
-  // presses two arrows), and drops the triggers. While the app's controller setting is on, the
-  // motion goes to the app instead, which reads it as on every other platform. Not while a
-  // keyboard is up: its keys are moved between with the D-pad, so the motion stays Android's.
+  // Android turns the left stick and hat into arrows with no dead zone and drops the triggers, so while the setting is on
+  // the motion goes to the app. Not while a keyboard is up: it needs the D-pad.
   private var gamepadChannel: MethodChannel? = null
 
-  // ── VyseTV: the screen's highest refresh rate, on a phone or tablet ──
-  // Most phones hold an app to 60 Hz unless it asks for more. With Settings > Appearance >
-  // Smooth motion on (the default), the window asks for the fastest rate the screen has at its
-  // current resolution (90 or 120 Hz), through preferredRefreshRate: preferredDisplayModeId
-  // stays the player's (FrameRateManager, matching a video's frame rate), and wins while set.
-  // Never on a TV: a mode change there renegotiates HDMI (a black screen for a second or two).
+  // preferredRefreshRate, not preferredDisplayModeId, which stays the player's. Never on a TV: a mode change renegotiates HDMI.
   private var highRefresh = true
 
   private fun applyRefreshRate() {
@@ -287,7 +242,6 @@ class MainActivity : FlutterActivity() {
   private var gamepadRt = false
   private var gamepadStickX = 0f
   private var gamepadStickY = 0f
-  // the last motion went to Android (a keyboard was up), and what the app held was let go
   private var gamepadPassedOn = false
   private var gamepadWatching = false
 
@@ -319,7 +273,6 @@ class MainActivity : FlutterActivity() {
       if (hatX != 0) button(if (hatX < 0) "left" else "right", true)
       gamepadHatX = hatX
     }
-    // (a hat's -1 is up)
     val hatY = hat(event.getAxisValue(MotionEvent.AXIS_HAT_Y))
     if (hatY != gamepadHatY) {
       if (gamepadHatY != 0) button(if (gamepadHatY < 0) "up" else "down", false)
@@ -327,8 +280,7 @@ class MainActivity : FlutterActivity() {
       gamepadHatY = hatY
     }
 
-    // A trigger goes down past half way and comes up under a quarter, so one held near the
-    // middle cannot flicker. Some controllers call theirs brake and gas.
+    // Hysteresis so a trigger held mid-way can't flicker. Some controllers report triggers as brake and gas.
     val lt = maxOf(event.getAxisValue(MotionEvent.AXIS_LTRIGGER), event.getAxisValue(MotionEvent.AXIS_BRAKE))
     if (!gamepadLt && lt > 0.5f || gamepadLt && lt < 0.25f) {
       gamepadLt = !gamepadLt
@@ -340,8 +292,7 @@ class MainActivity : FlutterActivity() {
       button("rt", gamepadRt)
     }
 
-    // the left stick, once it has moved a little from where it was last sent (Android's y grows
-    // downwards; the app's goes up)
+    // Android's y grows downwards; the app's goes up.
     val x = event.getAxisValue(MotionEvent.AXIS_X)
     val y = -event.getAxisValue(MotionEvent.AXIS_Y)
     if (abs(x - gamepadStickX) > 0.02f || abs(y - gamepadStickY) > 0.02f) {
@@ -351,7 +302,6 @@ class MainActivity : FlutterActivity() {
     }
   }
 
-  /** Forgets what the motion held; [channel] given, the app lets go of it too. */
   private fun letGoOfGamepad(channel: MethodChannel?) {
     gamepadHatX = 0
     gamepadHatY = 0
@@ -362,8 +312,7 @@ class MainActivity : FlutterActivity() {
     channel?.invokeMethod("reset", null)
   }
 
-  // A controller coming or going: its name for Settings, and what a gone one held is let go
-  // (no motion comes from a controller that has gone, to say its stick is back in the middle).
+  // A removed controller sends no final motion, so release what it held.
   private val gamepadDevices = object : InputManager.InputDeviceListener {
     override fun onInputDeviceAdded(deviceId: Int) = reportGamepads()
 
@@ -382,7 +331,6 @@ class MainActivity : FlutterActivity() {
     if (on) input.registerInputDeviceListener(gamepadDevices, null) else input.unregisterInputDeviceListener(gamepadDevices)
   }
 
-  /** The first controller connected (sticks as well as buttons: not a remote), by name. */
   private fun reportGamepads() {
     val channel = gamepadChannel ?: return
     if (!gamepadOn) return
@@ -392,13 +340,9 @@ class MainActivity : FlutterActivity() {
     channel.invokeMethod("connected", pad?.name)
   }
 
-  // ── Player: video under a transparent Flutter ──
-
-  // Keep Flutter in the normal View hierarchy so the player's video/subtitle
-  // SurfaceViews stay the only native composition layers.
+  // Keeps the player's SurfaceViews the only native composition layers.
   override fun getRenderMode(): RenderMode = RenderMode.texture
 
-  // Transparent so the video below shows through wherever Flutter paints nothing.
   override fun getTransparencyMode(): TransparencyMode = TransparencyMode.transparent
 
   override fun onFlutterTextureViewCreated(flutterTextureView: FlutterTextureView) {
@@ -408,8 +352,7 @@ class MainActivity : FlutterActivity() {
       DeferredSurfaceTextureListener(
         delegate = original,
         onSurfaceAvailable = ::tryReconnectFlutterSurface,
-        // A resize must rebuild the surface at the new size, or an idle screen
-        // stays squeezed into the old buffer after a rotation.
+        // Otherwise an idle screen stays squeezed into the old buffer after a rotation.
         onResize = { swapFlutterSurface(flutterTextureView) }
       ) { surface ->
         flutterTextureView.isAvailable && flutterTextureView.surfaceTexture === surface
@@ -419,7 +362,6 @@ class MainActivity : FlutterActivity() {
   override fun onStop() {
     activityStarted = false
     if (TvDetection.isTv(this)) flutterSurfaceReconnectPending = true
-    // (a controller's motion goes to the app in front)
     watchGamepads(false)
     letGoOfGamepad(gamepadChannel)
     super.onStop()
@@ -464,12 +406,9 @@ class MainActivity : FlutterActivity() {
     super.configureFlutterEngine(flutterEngine)
     flutterEngine.plugins.add(MpvPlayerPlugin())
     flutterEngine.plugins.add(ExoPlayerPlugin())
-    // VyseTV: the listener plays nothing out loud: it decodes a video's sound for subtitle sync
     flutterEngine.plugins.add(MpvAudioListenerPlugin())
     externalPlayerChannel.attach(flutterEngine.dartExecutor.binaryMessenger)
 
-    // VyseTV: game controllers (see dispatchGenericMotionEvent). The app says whether its
-    // setting has them on, at its start and whenever that changes.
     gamepadChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "vyse/gamepad").also { channel ->
       channel.setMethodCallHandler { call, result ->
         if (call.method != "enable") {
@@ -484,7 +423,6 @@ class MainActivity : FlutterActivity() {
       }
     }
 
-    // VyseTV: Settings > Appearance > Smooth motion (lib/core/platform/smooth_motion.dart)
     MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "vyse/display").setMethodCallHandler { call, result ->
       if (call.method != "highRefresh") {
         result.notImplemented()
@@ -495,17 +433,11 @@ class MainActivity : FlutterActivity() {
       result.success(null)
     }
 
-    // Upstream's device signals: lib/core/platform/device_performance.dart picks the lighter
-    // visual tier from them on a weak box (no focus glow, instant focus animations, smaller caches)
     MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "vyse/device").setMethodCallHandler { call, result ->
-      // VyseTV: what this TV can do with HDR and Dolby Vision, for the report card
-      // (lib/data/playback/playback_report.dart)
       if (call.method == "getPlaybackCapabilities") {
         result.success(runCatching { DoviBridge.capabilities(this) }.getOrDefault(emptyMap<String, Any?>()))
         return@setMethodCallHandler
       }
-      // VyseTV: whether this device's decoders take each quality of a stream, as its playlist
-      // describes them (lib/data/playback/decode_check.dart): "yes", "level", "no" or "unknown"
       if (call.method == "videoDecodable") {
         val asked = (call.argument<List<Map<String, Any?>>>("variants") ?: emptyList())
         val app = applicationContext
@@ -533,8 +465,6 @@ class MainActivity : FlutterActivity() {
         }.start()
         return@setMethodCallHandler
       }
-      // VyseTV: start again (another profile was picked: its data is put in place as the app
-      // starts, lib/data/profiles/profiles.dart)
       if (call.method == "restartApp") {
         val pm = packageManager
         val launch = pm.getLaunchIntentForPackage(packageName) ?: pm.getLeanbackLaunchIntentForPackage(packageName)
@@ -550,7 +480,7 @@ class MainActivity : FlutterActivity() {
         }, 250)
         return@setMethodCallHandler
       }
-      // VyseTV: the app drew its first frames, so a renderer picked by hand stays (RendererChoice)
+      // Only confirmed after first frames, so a broken manual renderer choice reverts.
       if (call.method == "rendererStarted") {
         RendererChoice.confirm(this)
         result.success(null)
@@ -563,19 +493,15 @@ class MainActivity : FlutterActivity() {
       val (activityManager, info) = memoryInfo()
       result.success(
         mapOf(
-          // the process's own bitness: cheap TV boxes often run a 32-bit system
           "is64Bit" to Process.is64Bit(),
           "isLowRamDevice" to activityManager.isLowRamDevice,
           "totalMemBytes" to info.totalMem,
-          // VyseTV: the renderer this start uses, and what the automatic choice is here
           "renderer" to rendererInUse?.diagnosticName,
           "rendererAutomatic" to rendererAutomatic?.diagnosticName
         )
       )
     }
 
-    // VyseTV: voice search. One press of a search box's microphone listens at once, with
-    // whatever this device has for it (on Android TV and Google TV, Google's own voice screen).
     MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "vyse/voice").setMethodCallHandler { call, result ->
       if (call.method != "listen") {
         result.notImplemented()
@@ -586,7 +512,6 @@ class MainActivity : FlutterActivity() {
         result.error("UNAVAILABLE", "Nothing on this device listens for speech.", null)
         return@setMethodCallHandler
       }
-      // a second press while one is listening answers the first with nothing
       pendingVoice?.success(null)
       pendingVoice = result
       try {
@@ -598,10 +523,7 @@ class MainActivity : FlutterActivity() {
       }
     }
 
-    // VyseTV: a subtitle file of your own, for the player. Android's document picker (phones and
-    // tablets; many TVs have none, and then the app asks for a path instead); what is picked is
-    // copied into the app's cache under its own name and that path is answered, so no storage
-    // permission is needed and the name's language ("Film.en.srt") still counts.
+    // Copied into cache under its own name: no storage permission needed, and the name's language ("Film.en.srt") still counts.
     MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "vyse/files").setMethodCallHandler { call, result ->
       if (call.method != "pickSubtitle") {
         result.notImplemented()
@@ -625,7 +547,6 @@ class MainActivity : FlutterActivity() {
       }
     }
 
-    // VyseTV: deep links (`vysetv://bubble?...` scanned with phone camera or tapped in browser)
     deepLinkChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "vyse/deep_link").also { ch ->
       ch.setMethodCallHandler { call, result ->
         if (call.method == "getInitialLink") {
@@ -638,7 +559,6 @@ class MainActivity : FlutterActivity() {
       }
     }
 
-    // VyseTV: whether a text box has focus, for the TV keyboard's stand-in view above
     MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "vyse/text_input").setMethodCallHandler { call, result ->
       if (call.method != "setNativeTextInputFocused") {
         result.notImplemented()
@@ -650,8 +570,6 @@ class MainActivity : FlutterActivity() {
       result.success(null)
     }
 
-    // VyseTV: the updater hands a downloaded, checked APK to Android's own installer
-    // (lib/data/updates/updater.dart). Android asks the person before anything is installed.
     MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "vyse/update").setMethodCallHandler { call, result ->
       if (call.method != "install") {
         result.notImplemented()
@@ -744,7 +662,7 @@ class MainActivity : FlutterActivity() {
         answer.success(null)
         return
       }
-      // (copied off the main thread: a file on a cloud drive downloads as it is read)
+      // Off the main thread: a cloud-drive file downloads as it is read.
       Thread {
         val copied = runCatching { copyPicked(uri) }
         runOnUiThread {
@@ -761,14 +679,12 @@ class MainActivity : FlutterActivity() {
     }
   }
 
-  /** A picked document, copied into cache/picked under its own name: its path. */
   private fun copyPicked(uri: android.net.Uri): String {
     val unnamed = "subtitle.srt"
     var name = unnamed
     contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
       if (c.moveToFirst()) c.getString(0)?.takeIf { it.isNotBlank() }?.let { name = it }
     }
-    // (a name is all it keeps: no folders, nothing that leaves the folder)
     name = name.replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001f]"), "_").trim('.', ' ').ifEmpty { unnamed }
     val dir = File(cacheDir, "picked").apply { mkdirs() }
     dir.listFiles()?.forEach { it.delete() }
@@ -798,8 +714,6 @@ class MainActivity : FlutterActivity() {
     super.onDestroy()
   }
 
-  // ── Picture-in-picture ──
-
   override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
     super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
     flutterEngine?.let { engine ->
@@ -810,7 +724,7 @@ class MainActivity : FlutterActivity() {
 
   override fun onUserLeaveHint() {
     super.onUserLeaveHint()
-    // Auto PiP for API 26-30 (API 31+ uses setAutoEnterEnabled)
+    // API 31+ uses setAutoEnterEnabled instead.
     if (isPipSupportedDevice() &&
       Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
       Build.VERSION.SDK_INT < Build.VERSION_CODES.S &&
@@ -858,14 +772,10 @@ class MainActivity : FlutterActivity() {
     return builder.build()
   }
 
-  /** Decodes stretches of a video's sound to a file (ao=pcm) for subtitle sync by ear. */
   class MpvAudioListenerPlugin : MpvPlayerPlugin(channelBase = "vyse/mpv_audio_listener", audioOnly = true)
 
   companion object {
-    /**
-     * Whether the app's controller setting is on (lib/dpad/gamepad.dart says so once, at its
-     * start). Kept outside the screen, so that a new one starts with it.
-     */
+    // Static so a recreated activity keeps it: Dart sends it only once at startup.
     private var gamepadOn = false
 
     private const val TAG = "VyseMainActivity"
@@ -874,10 +784,9 @@ class MainActivity : FlutterActivity() {
     private const val FILE_REQUEST = 7302
     private const val MAX_PICKED_BYTES = 20L shl 20
 
-    // about 2.2 GB: above what 2 GB boxes report, below 3 GB ones (upstream's line)
+    // ~2.2 GB: above what 2 GB boxes report, below 3 GB ones.
     private const val LOW_MEM_THRESHOLD_BYTES = 2252L shl 20
 
-    // repairs of a keyboard left without a typing session (see consumeLeakedImeNavigationKey)
     private const val IME_LEAK_RESTART_BUDGET = 2
     private const val IME_LEAK_RESTART_MIN_INTERVAL_MS = 1000L
   }

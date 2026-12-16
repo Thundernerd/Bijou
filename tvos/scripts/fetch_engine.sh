@@ -1,17 +1,7 @@
 #!/usr/bin/env bash
-# Download the prebuilt flutter-tvos engine tarball from GitHub Releases,
-# extract it into a shared cache, and write tvos/Flutter/Generated.xcconfig
-# so Xcode picks it up via FLUTTER_LOCAL_ENGINE.
-#
-# Reads the engine version and reviewed SHA-256 from tvos/engine.version and
-# tvos/engine.sha256. Re-runs are cheap —
-#
-# Usage:
-#   tvos/scripts/fetch_engine.sh
-#
-# Env overrides:
-#   FLUTTER_TVOS_ENGINE_CACHE — root dir for cached engines (default: ~/.cache/flutter-tvos-engine)
-#   FLUTTER_TVOS_RELEASES_URL — base URL for release tarballs (default: github.com/edde746/flutter-tvos)
+# Fetches the flutter-tvos engine pinned in tvos/engine.version (checked against tvos/engine.sha256)
+# and writes tvos/Flutter/Generated.xcconfig. Env: FLUTTER_TVOS_ENGINE_CACHE,
+# FLUTTER_TVOS_RELEASES_URL.
 
 set -euo pipefail
 
@@ -69,7 +59,6 @@ else
   echo "[fetch_engine] using verified cached engine at $ENGINE_DIR"
 fi
 
-# Locate a host Flutter SDK for flutter CLI invocation during the build.
 if [[ -n "${FLUTTER_ROOT:-}" ]]; then
   FLUTTER_ROOT_RESOLVED="$FLUTTER_ROOT"
 elif command -v flutter >/dev/null 2>&1; then
@@ -79,7 +68,6 @@ else
   exit 1
 fi
 
-# Read version name/number from pubspec so Generated.xcconfig matches the app.
 PUBSPEC="${REPO_ROOT}/pubspec.yaml"
 PUB_NAME=""
 PUB_NUMBER=""
@@ -95,8 +83,6 @@ fi
 PUB_NAME="${PUB_NAME:-1.0.0}"
 PUB_NUMBER="${PUB_NUMBER:-1}"
 
-# The tvOS deployment target is the project's, 15.0.
-# Write Generated.xcconfig so Xcode (and the Run Script phase) see the engine.
 GEN_XC="${TVOS_DIR}/Flutter/Generated.xcconfig"
 mkdir -p "$(dirname "$GEN_XC")"
 cat > "$GEN_XC" <<EOF

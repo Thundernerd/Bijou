@@ -19,13 +19,7 @@ class FrameRateManager(
     private const val DISPLAY_SETTLE_MS = 2000L
     private const val WATCHDOG_MARGIN_MS = 3000L
 
-    // How long to let the HDR-exit commit land before restoring the refresh
-    // rate. Restoring while the display is still signaling HDR folds the
-    // HDR-exit and the mode change into one HDMI renegotiation, which some
-    // sink chains take 8-30 s to complete (#2172); sequenced, the HDR
-    // infoframe clear is free and the SDR mode switch takes ~1 s. The
-    // player's surface teardown commits the HDR exit within ~50 ms of
-    // dispose, so 400 ms covers it with margin even on a busy main thread.
+    // Restoring the rate while still signaling HDR folds both into one HDMI renegotiation that some sinks take 8-30 s on (#2172).
     private const val HDR_EXIT_SETTLE_MS = 400L
   }
 
@@ -38,28 +32,13 @@ class FrameRateManager(
   private var watchdogRunnable: Runnable? = null
   private var pendingCompletion: ((switched: Boolean) -> Unit)? = null
 
-  // Owns the deferred HDR-exit restore. Deliberately NOT the shared player
-  // [handler]: core dispose clears that one wholesale, and the restore must
-  // survive player disposal or the display stays at the content rate.
+  // Not the shared [handler]: core dispose clears that, and the restore must survive player disposal.
   private val restoreHandler = Handler(android.os.Looper.getMainLooper())
   private var pendingRestoreRunnable: Runnable? = null
 
   private fun getDisplayManager(): DisplayManager = activity.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
 
-  // Request a display mode switch for the video's frame rate and/or, with
-  // [matchResolution], its native resolution. Invokes [onComplete] once, either:
-  // - immediately with `switched=false` when no switch is needed (no usable
-  //   fps/resolution target, no matching mode, or already matching); or
-  // - after our display reports the requested mode (other display changes are
-  //   ignored) + [DISPLAY_SETTLE_MS] + the caller's [extraDelayMs], with
-  //   `switched=true`; or
-  // - via a watchdog if that event never arrives, so the caller doesn't hang.
-  //
-  // fps <= 0 with [matchResolution] requests a resolution-only switch that
-  // keeps the refresh rate as close to the current one as possible.
-  //
-  // The caller is responsible for pausing playback before calling and resuming
-  // it after [onComplete] fires.
+  // The caller pauses playback before calling and resumes after [onComplete] fires.
   fun setVideoFrameRate(
     fps: Float,
     videoDurationMs: Long,
@@ -69,8 +48,6 @@ class FrameRateManager(
     matchResolution: Boolean = false,
     onComplete: (switched: Boolean) -> Unit
   ) {
-    // A new session's switch must not be clobbered by a still-pending
-    // deferred restore from the previous session's teardown.
     cancelPendingRestore()
     currentVideoFps = fps
     currentVideoWidth = videoWidth
@@ -96,24 +73,17 @@ class FrameRateManager(
     }
   }
 
-  // [hdrActive]: the session was outputting HDR. The restore is then deferred
-  // by [HDR_EXIT_SETTLE_MS] so the caller's surface teardown can commit the
-  // HDR exit first — see [HDR_EXIT_SETTLE_MS] for why stacking them is slow.
   fun clearVideoFrameRate(hdrActive: Boolean = false) {
     PlayerDebugLog.d(TAG) { "clearVideoFrameRate(hdrActive=$hdrActive)" }
     currentVideoFps = 0f
-    // Resolve any pending setVideoFrameRate future as "not switched" so
-    // the Dart caller's await doesn't hang on player dispose.
     firePendingCompletion("clear", switched = false)
     cancelPendingRestore()
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
-    // Nothing to restore when no preferred mode was ever applied.
     if ((activity.window?.attributes?.preferredDisplayModeId ?: 0) == 0) return
     if (hdrActive) {
       val restore = Runnable {
         pendingRestoreRunnable = null
-        // PlayerDebugLog, not [log]: this fires after core dispose, when the
-        // Flutter-channel logger is already gone.
+        // PlayerDebugLog, not [log]: the Flutter-channel logger is gone after core dispose.
         PlayerDebugLog.d(TAG) { "restoring default display mode after HDR exit" }
         restorePreferredDisplayMode()
       }
@@ -125,13 +95,9 @@ class FrameRateManager(
   }
 
   private fun restorePreferredDisplayMode() {
-    // preferredDisplayModeId persists on the window; restore the default.
     val window = activity.window ?: return
     val attrs = window.attributes ?: return
-    // PlayerDebugLog, not [log]: reached after core dispose, when the Flutter-channel
-    // logger is gone. The window attribute is what this restores; the
-    // display lands on its default mode asynchronously, so the second line
-    // names the mode still active at the point of the request.
+    // PlayerDebugLog, not [log]: the Flutter-channel logger is gone after core dispose.
     PlayerDebugLog.d(TAG) {
       "restorePreferredDisplayMode: preferredDisplayModeId=${attrs.preferredDisplayModeId} -> 0, " +
         "before currentMode=${currentModeDescription()}"
@@ -146,11 +112,7 @@ class FrameRateManager(
     pendingRestoreRunnable = null
   }
 
-  // Release pending callbacks/listener without restoring the display mode.
-  // Used by player-core dispose paths so a backend handoff (e.g. ExoPlayer→MPV
-  // audio fallback) doesn't clobber the just-applied refresh-rate switch —
-  // window-scoped preferredDisplayModeId persists across the SurfaceView swap,
-  // letting MPV inherit the rate without a second HDMI renegotiation.
+  // Doesn't restore the mode, so a backend handoff (ExoPlayer -> mpv) inherits the rate without a second HDMI renegotiation.
   fun releasePending() {
     PlayerDebugLog.d(TAG) { "releasePending" }
     currentVideoFps = 0f
@@ -183,7 +145,6 @@ class FrameRateManager(
     extraDelayMs: Long,
     onComplete: (switched: Boolean) -> Unit
   ) {
-    // Resolve any previous pending op before starting a new one.
     firePendingCompletion("superseded", switched = false)
     pendingCompletion = onComplete
 
@@ -191,20 +152,13 @@ class FrameRateManager(
       override fun onDisplayAdded(displayId: Int) = Unit
       override fun onDisplayRemoved(displayId: Int) = Unit
       override fun onDisplayChanged(displayId: Int) {
-        // onDisplayChanged fires for any property of any logical display:
-        // the previous title's deferred HDR-exit restore, the TV's own HDR
-        // entry, a display state change, rotation, a secondary display. Only
-        // our display landing on the requested mode starts the settle clock;
-        // everything else keeps the listener armed.
+        // Fires for any change on any display (HDR entry, deferred restores, ...); only our requested mode counts.
         if (displayId != (currentDisplay()?.displayId ?: Display.DEFAULT_DISPLAY)) return
         if (!currentMatchesRequest(fps, targetModeId, startModeId)) {
           log("ignoring unrelated display change, currentMode=${currentModeDescription()}")
           return
         }
-        // Unregister now so a chatty display (several events during HDMI
-        // renegotiation) doesn't queue multiple settle callbacks, and let the
-        // settle own the completion instead of a watchdog that would fire
-        // first after a late event.
+        // Unregister now so a chatty display doesn't queue multiple settle callbacks.
         getDisplayManager().unregisterDisplayListener(this)
         displayListener = null
         cancelPendingCallbacks()
@@ -218,20 +172,13 @@ class FrameRateManager(
     }
     getDisplayManager().registerDisplayListener(displayListener, handler)
 
-    // Watchdog: if the TV never signals a display change (silently ignoring
-    // the mode request), still complete after a bounded wait so the caller
-    // doesn't hang.
+    // Some TVs silently ignore the mode request and never signal a change.
     val watchdog = Runnable { firePendingCompletion("watchdog", switched = currentMatchesRequest(fps, targetModeId, startModeId)) }
     watchdogRunnable = watchdog
     handler.postDelayed(watchdog, DISPLAY_SETTLE_MS + extraDelayMs + WATCHDOG_MARGIN_MS)
   }
 
-  // Whether the display left the mode the request started from and landed on
-  // the requested one: the exact target, or — for a rate request — any mode
-  // whose refresh presents [fps] (a TV may pick a different-but-equivalent
-  // mode). The start mode is never a match even when its rate is a multiple
-  // of [fps]: the request exists because a better mode was selected over it.
-  // A resolution-only request (fps <= 0) only counts the exact target.
+  // A TV may land on an equivalent mode rather than the exact target. The start mode never counts: a better one was selected over it.
   private fun currentMatchesRequest(fps: Float, targetModeId: Int, startModeId: Int): Boolean {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return false
     val current = currentDisplayMode() ?: return false
@@ -246,12 +193,6 @@ class FrameRateManager(
     "unavailable"
   }
 
-  /**
-   * The display's current mode and every mode it exposes, for the session
-   * log. [setDisplayMode] logs the same list, but only when the user matches
-   * frame rates; a report from a user who does not still needs to show what
-   * the panel offered (#2255).
-   */
   fun describeDisplay(): String {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return "modes unavailable"
     val display = currentDisplay() ?: return "display unavailable"
@@ -310,9 +251,6 @@ class FrameRateManager(
       currentMatchResolution
     )
     if (selection == null) {
-      // A panel that exposes no clean multiple of the content rate (a 60/50/30
-      // Hz-only set for 23.976 fps) is the usual reason; name it so a report
-      // separates "never asked" from "nothing to ask for".
       val cleanMultiple = supportedModes.any { DisplayModeSelector.matchRefreshRate(it.refreshRate, fps) != null }
       val lowestRate = supportedModes.minOfOrNull { it.refreshRate }
       log(
@@ -333,12 +271,7 @@ class FrameRateManager(
     }
     val window = activity.window
     if (modeToUse.modeId == currentMode.modeId) {
-      // Nothing to switch, but the choice still has to be pinned: without an
-      // app request the platform's own policy (idle timer, brightness zones,
-      // thermal) is free to leave this mode mid-playback, and on a panel
-      // whose modes switch seamlessly it does — 120 Hz for 23.976 fps came
-      // and went on a Pixel 7 Pro, dragging the vo's release grid along
-      // (#2361). clearVideoFrameRate restores the default, as after a switch.
+      // Pin it anyway: otherwise platform policy may leave this mode mid-playback on seamless panels (#2361).
       if (window != null && window.attributes.preferredDisplayModeId != modeToUse.modeId) {
         log("current mode already matches ${fps}fps (${selection.reason}), pinning it")
         window.attributes = window.attributes.apply { preferredDisplayModeId = modeToUse.modeId }

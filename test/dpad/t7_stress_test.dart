@@ -1,6 +1,3 @@
-// T7: holding keys down. An arrow held for 200 repeats moves steadily, never leaves focus on
-// nothing, never ends out of view, and never throws (R1, R9). Back pressed fast does one thing
-// per press (R5).
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,15 +8,12 @@ import 'package:vyse_tv/screens/home/home_page.dart';
 import 'bed/walker.dart';
 import 'harness.dart';
 
-/// Holds [key] down for [repeats] repeats at a keyboard's pace (about 30 a second), checking
-/// after every one that focus is on a control. Returns how many different controls it visited.
 Future<int> _hold(WidgetTester t, LogicalKeyboardKey key, {int repeats = 200}) async {
   final seen = <String>{};
   void look(String when) {
     final node = FocusManager.instance.primaryFocus;
     expect(node != null && Dpad.isStop(node), isTrue, reason: 'focus on nothing $when (on ${node?.debugLabel})');
     expect(t.takeException(), isNull, reason: 'threw $when');
-    // by what it is and where it sits (posters carry no words to tell them apart by)
     seen.add(describeStop(node!).$1);
   }
 
@@ -105,7 +99,6 @@ void main() {
       expect(t.takeException(), isNull);
     }
     await Bed.settle(t, rounds: 5);
-    // page, navbar, Home: three presses did something, the other seven nothing
     expect(find.byType(DetailsPage), findsNothing);
     expect(find.byType(HomePage), findsOneWidget);
     expect(Bed.focused(), contains("_RailItem in SideRail 'Home'"));

@@ -35,11 +35,7 @@ import 'player_page.dart';
 import '../profile/profile_page.dart';
 import '../../core/interface_scale.dart' show InterfaceScale;
 
-/// Before a film or an episode plays, its sources from your Stremio addons,
-/// to pick one. Each source reads as its addon wrote it (the way Stremio shows them),
-/// with badges from your badge template under it. Anime come through here too (Addons.target says by which ids).
-/// [again]: the source it was last played from (picking it up from Continue watching), played
-/// again as soon as its addon answers with it; when it doesn't, the page says so.
+/// [again]: the source it was last played from (Continue watching), played again once its addon answers with it.
 Future<void> openSources(BuildContext context, Media media, {PlayerEpisode? episode, int? runtime, AnimeTarget? anime, LastSource? again}) =>
     Navigator.of(context, rootNavigator: true).push(_fade(SourcesPage(media: media, episode: episode, runtime: runtime, anime: anime, again: again), name: SourcesPage.route));
 
@@ -53,8 +49,6 @@ PageRouteBuilder<void> _fade(Widget page, {String? name}) => PageRouteBuilder(
     child: child,
   ),
 );
-
-// ── filters ──
 
 enum _Sort {
   addon('Addon order'),
@@ -94,7 +88,6 @@ String _bucket(AddonStream s) => s.bucket;
 const _qualities = ['4K', '1080p', '720p', 'SD'];
 const _sourceTypes = ['Remux', 'BluRay', 'WEB-DL', 'WEBRip', 'HDTV', 'DVD', 'Cam'];
 
-/// One addon's answer.
 class _Result {
   bool loading = true;
   bool covered = true;
@@ -103,12 +96,11 @@ class _Result {
   int torrents = 0;
 }
 
-/// What the header says about the title.
 class _Info {
   const _Info({required this.title, required this.show, this.episode, this.overview = '', this.art, this.meta = const []});
-  final String title; // the film's, or the episode's name
-  final String show; // the show, for episodes
-  final String? episode; // "Season 2 · Episode 13"
+  final String title;
+  final String show;
+  final String? episode;
   final String overview;
   final String? art;
   final List<String> meta;
@@ -118,23 +110,20 @@ class SourcesPage extends StatefulWidget {
   const SourcesPage({super.key, required this.media, this.episode, this.runtime, this.anime, this.overlay = false, this.playing, this.onPick, this.onClose, this.again});
   final Media media;
 
-  /// The source it was last played from: played again when its addon has it (see [openSources]).
   final LastSource? again;
 
   final PlayerEpisode? episode;
   final int? runtime;
   final AnimeTarget? anime;
 
-  /// Inside the player, over the video still playing ("Choose another source"): see-through, no
-  /// art; a pick hands the stream to the player ([onPick]) and Back closes it ([onClose]).
+  /// Inside the player, over the video still playing: see-through, no art.
   final bool overlay;
 
-  /// The stream playing now, marked in the list.
   final AddonStream? playing;
   final ValueChanged<AddonPick>? onPick;
   final VoidCallback? onClose;
 
-  /// Its route's name: a player minimized from a source picked here takes this page with it.
+  /// A player minimized from a source picked here takes this page with it.
   static const route = 'sources';
 
   @override
@@ -161,8 +150,7 @@ class _SourcesPageState extends State<SourcesPage> {
   late final Future<_Info> _info = _loadInfo();
   late final Future<String?> _logo = widget.anime != null ? Future.value() : HomeFeed.instance.logo(widget.media);
 
-  // what's shown
-  String? _addon; // manifest url, or null for all
+  String? _addon;
   _Sort _sort = _Sort.addon;
   String? _quality;
   String? _language;
@@ -191,7 +179,7 @@ class _SourcesPageState extends State<SourcesPage> {
   @override
   void dispose() {
     Badges.list.removeListener(_badgesChanged);
-    unawaited(Torrents.forgetPrepared()); // torrents hovered here but never played
+    unawaited(Torrents.forgetPrepared());
     super.dispose();
   }
 
@@ -199,10 +187,7 @@ class _SourcesPageState extends State<SourcesPage> {
     if (mounted) setState(() {});
   }
 
-  /// Something was picked here.
   bool _picked = false;
-
-  // ── the source it was played from last time ──
 
   bool _againDone = false;
 
@@ -210,7 +195,6 @@ class _SourcesPageState extends State<SourcesPage> {
     if (mounted) showToast(context, Text(text, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)), icon: icon);
   });
 
-  /// Its addon gone from your addons: said at once.
   void _lookForAgain() {
     final a = widget.again;
     if (a == null || _addons.any(a.from)) return;
@@ -218,8 +202,6 @@ class _SourcesPageState extends State<SourcesPage> {
     _say("${a.addonName} isn't one of your addons anymore, so pick another source", Icons.info_outline_rounded);
   }
 
-  /// [addon] answered ([failed]: it didn't): the source from last time plays, or the page says
-  /// it isn't there.
   void _answered(Addon addon, {bool failed = false}) {
     final a = widget.again;
     if (a == null || _againDone || _picked || !a.from(addon) || !mounted) return;
@@ -237,8 +219,7 @@ class _SourcesPageState extends State<SourcesPage> {
   Future<void> _ask() async {
     final AddonTarget t;
     try {
-      // (the badge template too, a few seconds at most: rows listed before it is in jump when
-      // their badges arrive)
+      // (the badge template too, a few seconds at most: rows listed before it is in jump when their badges arrive)
       final badges = Badges.ready.timeout(const Duration(seconds: 3), onTimeout: () {});
       t = await Addons.target(_m, season: _ep?.season, episode: _ep?.number, anime: widget.anime?.anime);
       await badges;
@@ -254,8 +235,7 @@ class _SourcesPageState extends State<SourcesPage> {
       return;
     }
     if (!mounted) return;
-    // Streams the title's own details carry (Stremio's `streams` on a video): listed first, as
-    // that addon's own. An addon that isn't one of your stream addons joins the list for them.
+    // Stremio's `streams` on a video, listed first as that addon's own.
     final from = t.inlineFrom;
     final inline = from == null ? const <AddonStream>[] : [for (final s in t.inline) ?AddonStream.parse(from, s)];
     setState(() {
@@ -278,21 +258,20 @@ class _SourcesPageState extends State<SourcesPage> {
       final r = _results[a.manifestUrl]!;
       if (!r.covered || !a.streams) {
         r.loading = false;
-        continue; // (doesn't apply to this category, or only here for its own details streams)
+        continue;
       }
       final own = a.manifestUrl == from?.manifestUrl ? inline : const <AddonStream>[];
       unawaited(
         Addons.streams(
           a,
           t,
-          // a plugin repository's streams as each plugin finds them (it is still looking)
           onSome: (l) {
             if (!mounted) return;
             setState(() => r.streams = [...own, ...l]);
           },
         ).then(
           (got) {
-            // torrents among them: start the engine now, so peers are warm by the time one is picked
+            // start the engine now, so peers are warm by the time one is picked
             if (got != null && got.streams.any((s) => s.torrent)) Torrents.warmUp();
             if (!mounted) return;
             setState(() {
@@ -356,8 +335,6 @@ class _SourcesPageState extends State<SourcesPage> {
     );
   }
 
-  // ── the list ──
-
   List<AddonStream> get _everything => [for (final a in _addons) ..._results[a.manifestUrl]!.streams];
 
   Iterable<AddonStream> get _fromAddon sync* {
@@ -374,10 +351,8 @@ class _SourcesPageState extends State<SourcesPage> {
       (_size == null || _size!.has(s)) &&
       (_kind == null || _kind!.has(s));
 
-  /// The list's order, by [_key]: a stream on the list keeps its place as more come in (addons and
-  /// plugins answer one after another), so the one about to be picked never moves, nor does the
-  /// row a remote's ring is on; later ones go below, in the chosen order among themselves. Another
-  /// sort, filter or addon tab puts the whole list in that order afresh.
+  /// Streams keep their place as more come in, so the row about to be picked (or under the remote's
+  /// ring) never moves; a new sort, filter or tab reorders the whole list.
   List<String> _order = const [];
   Object? _orderFor;
 
@@ -448,13 +423,11 @@ class _SourcesPageState extends State<SourcesPage> {
     unawaited(HapticFeedback.selectionClick());
     if (s.notice) return _showNotice(s);
     if (!s.playable) return _openLink(s.external!);
-    // P2P off: ask first, and start nothing unless allowed
     // with debrid on, torrents come from the service: nothing peer to peer to agree to
     final p2p = s.torrent && !Debrid.active;
     if (p2p && !await allowP2p(context)) return;
     if (!mounted) return;
     _picked = true;
-    // the ones below it line up behind it, should it not play
     final pick = SourceQueue.pickFrom(_shown, s, t);
     if (widget.overlay) return widget.onPick?.call(pick);
     Navigator.of(context).push(_fade(PlayerPage(media: _m, episode: _ep, runtime: widget.runtime, anime: widget.anime, pick: pick)));
@@ -473,10 +446,7 @@ class _SourcesPageState extends State<SourcesPage> {
     );
   }
 
-  /// A source that is a link: a Stremio link opens its page in VyseTV, anything else (a web page,
-  /// a YouTube video) where it lives. On a TV a page is a QR code to open on a phone: an LG's or
-  /// a Samsung's browser opens and shuts again, an Apple TV has none, and many Android TVs have
-  /// none either (YouTube still goes to its app on an Android TV).
+  /// On a TV a page is a QR code to open on a phone: TV browsers open and shut again, or don't exist.
   Future<void> _openLink(String link) async {
     if (await openStremioLink(context, link)) return;
     final tv = PlatformDetector.isTV() || LinuxTv.isTv || AppleTv.isTv;
@@ -491,7 +461,6 @@ class _SourcesPageState extends State<SourcesPage> {
     showToast(context, const Text("Couldn't open the link", style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)), icon: Icons.error_outline_rounded);
   }
 
-  /// A message an addon lists among its sources (AddonStream.notice), in full.
   Future<void> _showNotice(AddonStream s) => showDialog<void>(
     context: context,
     builder: (ctx) => AlertDialog(
@@ -508,7 +477,6 @@ class _SourcesPageState extends State<SourcesPage> {
     ),
   );
 
-  /// Back: closes the overlay (the video keeps playing), or leaves the page.
   void _close() => widget.overlay ? widget.onClose?.call() : Navigator.of(context).maybePop();
 
   bool _isPlaying(AddonStream s) {
@@ -530,14 +498,12 @@ class _SourcesPageState extends State<SourcesPage> {
       return KeyEventResult.ignored;
     },
     child: Material(
-      // over the player: dimmed and blurred, the video still moving underneath
       color: widget.overlay ? Colors.transparent : VyseDark.bg,
       child: _Backdrop(
         on: widget.overlay,
         child: FutureBuilder<_Info>(
           future: _info,
           builder: (context, snap) {
-            // until the details arrive: what's already known, the episode line included
             final ep = _ep;
             final info =
                 snap.data ??
@@ -553,8 +519,6 @@ class _SourcesPageState extends State<SourcesPage> {
       ),
     ),
   );
-
-  // ── phone: the art and title on top, then the list ──
 
   Widget _phone(_Info info) {
     final top = MediaQuery.paddingOf(context).top;
@@ -602,19 +566,16 @@ class _SourcesPageState extends State<SourcesPage> {
     );
   }
 
-  // ── desktop: the list on the left; the title over its art on the right ──
-
   Widget _desktop(_Info info) {
     final size = MediaQuery.sizeOf(context);
     final top = Layout.windowChrome(context) + 26;
     final inset = Layout.inset(context);
     final listW = math.min(720.0, size.width * .52);
     final list = _shown;
-    // "Play best" is what autoplay would pick: your autoplay order when you've set one
+    // "Play best" is what autoplay would pick
     final best = SourceQueue.bestOf(list);
     return Stack(
       children: [
-        // the art fills the right of the window and fades into the page behind the list
         Positioned(
           top: 0,
           bottom: 0,
@@ -677,9 +638,8 @@ class _SourcesPageState extends State<SourcesPage> {
                 ),
               ),
               const Spacer(),
-              // the title, over its art
               SizedBox(
-                // (what is left beside the list: a TV's 960 points have less than 30% after its insets)
+                // (a TV's 960 points have less than 30% left beside the list after its insets)
                 width: math.max(0.0, math.min(math.min(420.0, size.width * .3), size.width - 2 * inset - listW - 24)),
                 child: Padding(
                   padding: EdgeInsets.only(top: size.height * .16),
@@ -697,7 +657,6 @@ class _SourcesPageState extends State<SourcesPage> {
                         ),
                       ],
                       const SizedBox(height: 24),
-                      // (two lines when the column is narrow, as on a TV)
                       Wrap(
                         spacing: 10,
                         runSpacing: 10,
@@ -715,8 +674,6 @@ class _SourcesPageState extends State<SourcesPage> {
       ],
     );
   }
-
-  // ── tabs and filters ──
 
   Widget _controls({required bool phone}) {
     if (_addons.isEmpty) return const SizedBox.shrink();
@@ -764,9 +721,7 @@ class _SourcesPageState extends State<SourcesPage> {
         options: [for (final z in _Size.values) (z, z.label, count(z.has))],
         onPick: (z) => setState(() => _size = z),
       ),
-      // These two come with the streams (a language named, torrents and links both): at the end, with
-      // their room kept while there is nothing to pick, so the bar never grows and pushes the list
-      // down as streams come in. (A phone's bar is one row that scrolls: nothing to keep there.)
+      // Their room is kept while there is nothing to pick, so the bar never grows and pushes the list down.
       if (langList.isNotEmpty || !phone)
         _Kept(
           shown: langList.isNotEmpty,
@@ -794,10 +749,8 @@ class _SourcesPageState extends State<SourcesPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // which addon: the app's own underlined tabs
         SizedBox(
           height: 34,
-          // the tabs: one row to a D-pad, entered on the tab that is showing
           child: DpadRail(child: ListView(
             scrollDirection: Axis.horizontal,
             children: [
@@ -895,10 +848,6 @@ class _SourcesPageState extends State<SourcesPage> {
   }
 }
 
-// ───────────────────────── pieces ─────────────────────────
-
-/// A filter that is there only once the streams give it something to pick: until then its room is
-/// kept, blank, and nothing can land on it.
 class _Kept extends StatelessWidget {
   const _Kept({required this.shown, required this.child});
   final bool shown;
@@ -914,7 +863,6 @@ class _Kept extends StatelessWidget {
   );
 }
 
-/// Over the player: the video, blurred and dimmed, behind the list.
 class _Backdrop extends StatelessWidget {
   const _Backdrop({required this.on, required this.child});
   final bool on;
@@ -926,9 +874,8 @@ class _Backdrop extends StatelessWidget {
       : Stack(
           children: [
             Positioned.fill(
-              // Lean (a TV): dimmed only. The video is on a surface of its own behind the
-              // interface, where a blur can't reach it, so this one blurred nothing and still
-              // cost an off-screen copy of the screen for every frame.
+              // Dimmed only: the video is on its own surface a blur can't reach, and the blur cost an off-screen
+              // copy of the screen every frame.
               child: Lean.on
                   ? const ColoredBox(color: Color(0xB8121212))
                   : ClipRect(
@@ -943,10 +890,8 @@ class _Backdrop extends StatelessWidget {
         );
 }
 
-/// The art as the two masks and the fade leave it, without them (lean, core/lean.dart): at half
-/// strength, melting into the page on the left and at the bottom. Over a page of one colour, a
-/// picture faded and masked away is that picture under veils of the page's colour, and those
-/// are plain draws where each mask is an off-screen copy of two thirds of the screen.
+/// Without masks (core/lean.dart): veils of the page's colour are plain draws where each mask is an
+/// off-screen copy of two thirds of the screen.
 class _LeanArt extends StatelessWidget {
   const _LeanArt({required this.url});
   final String? url;
@@ -1001,8 +946,7 @@ class _Art extends StatelessWidget {
         );
 }
 
-/// The decode width of a backdrop (16:9 at the widest) covering a box of [c]: as wide as it is
-/// drawn, which in a box taller than 16:9 is wider than the box.
+/// In a box taller than 16:9 the backdrop is drawn wider than the box.
 int? _wideDecode(BuildContext context, BoxConstraints c) =>
     NetImage.decodeWidthFor(context, math.max(c.maxWidth, c.maxHeight.isFinite ? c.maxHeight * 16 / 9 : 0), most: 3840);
 
@@ -1026,7 +970,6 @@ class _Back extends StatelessWidget {
   );
 }
 
-/// The title as its logo (or its name), the episode, and a line of facts.
 class _Heading extends StatelessWidget {
   const _Heading({required this.info, required this.logo, required this.compact});
   final _Info info;
@@ -1098,7 +1041,7 @@ class _Tab extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Pressable(
     onTap: onTap,
-    railEntry: selected, // where a D-pad comes into the row of tabs
+    railEntry: selected,
     builder: (context, hovered, _) => Padding(
       padding: const EdgeInsets.only(right: 26),
       child: Column(
@@ -1144,7 +1087,6 @@ class _Tab extends StatelessWidget {
   );
 }
 
-/// A filter as a small button that opens its choices; it reads as the choice once one is made.
 class _Dropdown<T> extends StatelessWidget {
   const _Dropdown({
     required this.label,
@@ -1255,10 +1197,6 @@ class _ClearButton extends StatelessWidget {
   );
 }
 
-/// One source: its addon's logo, the description as the addon wrote it, and the template's badges
-/// underneath.
-/// Where a source that is a link goes: VyseTV (a Stremio link), YouTube, the browser (on a TV, a
-/// phone), or nowhere: a message from the addon.
 class _Opens extends StatelessWidget {
   const _Opens({required this.link, this.notice = false});
   final String link;
@@ -1291,7 +1229,7 @@ class _SourceRow extends StatelessWidget {
   final AddonStream stream;
   final bool phone;
   final VoidCallback onTap;
-  final bool playing; // the one on screen now (in the player's overlay)
+  final bool playing;
   final VoidCallback? onReportBad;
 
   static Widget get _now => Text(
@@ -1413,7 +1351,6 @@ class _SourceRow extends StatelessWidget {
 
 }
 
-/// Marks a stream as wrong title or broken file so it moves down and is skipped in autoplay.
 class _FlagBad extends StatelessWidget {
   const _FlagBad({required this.bad, required this.onTap});
   final bool bad;
@@ -1431,7 +1368,6 @@ class _FlagBad extends StatelessWidget {
   );
 }
 
-/// Copies a torrent source's magnet link, for opening it in another app.
 class _CopyMagnet extends StatelessWidget {
   const _CopyMagnet({required this.stream});
   final AddonStream stream;
@@ -1451,7 +1387,6 @@ class _CopyMagnet extends StatelessWidget {
   );
 }
 
-/// The addon's own logo (its first letter when it has none), named in a tooltip.
 class AddonLogo extends StatelessWidget {
   const AddonLogo({super.key, required this.addon, required this.size});
   final Addon addon;
@@ -1489,7 +1424,6 @@ class AddonLogo extends StatelessWidget {
   }
 }
 
-/// The badges, as their images at one height (or as text tags, for badges without one).
 class BadgeRow extends StatelessWidget {
   const BadgeRow({super.key, required this.badges, this.height = 19});
   final List<SourceBadge> badges;
@@ -1522,7 +1456,6 @@ class _BadgeView extends StatelessWidget {
         color: b.tag != null && (b.tag! >> 24) > 0 ? Color(b.tag!) : const Color(0x1AFFFFFF),
         border: b.border != null && (b.border! >> 24) > 0 ? Border.all(color: Color(b.border!)) : null,
       ),
-      // (as wide as its words: a tag in a row of badges doesn't take the row)
       child: Center(
         widthFactor: 1,
         child: Text(
@@ -1629,7 +1562,6 @@ class _Note extends StatelessWidget {
   );
 }
 
-/// A row-shaped placeholder that breathes while addons answer.
 class _Skeleton extends StatefulWidget {
   const _Skeleton();
 

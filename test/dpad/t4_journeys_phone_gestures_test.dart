@@ -1,6 +1,3 @@
-// A phone's player, by touch: a double tap on either side of the picture skips back or forward
-// (each tap on that side after it skips again), and holding the picture plays at 2x until it is
-// let go.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/data/sources/source_utils.dart';
@@ -29,9 +26,8 @@ void main() {
     Bed.http.route = route;
   });
 
-  var mark = 0; // what the player asked of mpv before the test's own taps
+  var mark = 0;
 
-  /// Opens a film playing at 100 s, the controls gone again.
   Future<void> playing(WidgetTester t) async {
     Bed.videoCalls.clear();
     await Bed.openPlayer(t);
@@ -40,17 +36,15 @@ void main() {
     await Bed.videoProperty(t, 'paused-for-cache', false);
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 260)));
     await Bed.videoProperty(t, 'time-pos', 100.0);
-    await t.pump(const Duration(seconds: 5)); // (the controls hide)
+    await t.pump(const Duration(seconds: 5));
     mark = Bed.videoCalls.length;
   }
 
-  /// Where mpv was asked to seek to, in order.
   List<double> seeks() => [
     for (final c in Bed.videoCalls.skip(mark))
       if (c.startsWith('command') && c.contains('[seek, ')) double.parse(RegExp(r'\[seek, ([\d.]+)').firstMatch(c)![1]!),
   ];
 
-  /// The speeds mpv was given, in order.
   List<String> speeds() => [for (final c in Bed.videoCalls.skip(mark)) if (c.contains('name: speed,')) RegExp(r'value: ([\d.]+)').firstMatch(c)![1]!];
 
   Future<void> tap(WidgetTester t, double x) async {
@@ -61,7 +55,7 @@ void main() {
 
   Future<void> leave(WidgetTester t) async {
     await Bed.closePlayer(t);
-    t.takeException(); // (Continue watching hears the progress saved as the player closes)
+    t.takeException();
   }
 
   testWidgets('a double tap on the right skips forward, each tap after it skips again, and the controls stay hidden', (t) async {
@@ -75,7 +69,7 @@ void main() {
     expect(seeks(), [110.0], reason: 'a tap while the seek before is still on its way only moves the target');
     expect(find.text('+20s'), findsOneWidget);
     expect(find.byTooltip('Lock').hitTestable(), findsNothing, reason: 'the controls stay as they were: hidden');
-    await Bed.videoEvent(t, 'playback-restart'); // (mpv showed its first frame at 110 s)
+    await Bed.videoEvent(t, 'playback-restart');
     await t.pump(const Duration(seconds: 1));
     expect(seeks(), [110.0, 120.0], reason: 'once the taps pause, mpv gets where they ended');
     expect(find.text('+20s'), findsNothing, reason: 'the note goes once the taps stop');
@@ -132,7 +126,7 @@ void main() {
     await Bed.videoProperty(t, 'paused-for-cache', true);
     await t.pump(const Duration(seconds: 12));
     await Bed.videoProperty(t, 'paused-for-cache', false);
-    await t.pump(const Duration(seconds: 12)); // (nothing in the cache past the spot)
+    await t.pump(const Duration(seconds: 12));
     expect(seeks(), [110.0]);
     expect(Bed.videoCalls.where((c) => c.contains('loadfile')).length, opens);
     await leave(t);

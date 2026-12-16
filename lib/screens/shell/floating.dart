@@ -8,36 +8,24 @@ import '../../core/nav.dart' show rootNavigatorKey;
 import '../../dpad/dpad_traversal.dart';
 import '../player/player_page.dart' show MiniPlayer, MiniSession;
 
-/// What stays over every page while you use the app: the minimized player ([MiniPlayer]). One
-/// layer in the app navigator's overlay. Pages come and go underneath it (an overlay keeps what
-/// isn't a page on top), so it follows you everywhere, and it can be dragged to wherever it's
-/// out of the way.
-///
-/// With a D-pad: it never takes focus by itself, and arrows on a page never wander into it.
-/// There is one way in, the navbar's "Mini player" entry, which is there while it is up; Left
-/// or Back goes back to the navbar.
+/// The minimized player, floating over every page. It never takes focus by itself: a D-pad only
+/// reaches it through the navbar's "Mini player" entry.
 class FloatingLayer {
   static OverlayEntry? _entry;
 
-  /// Fires when a floating window comes or goes.
   static final Listenable changes = MiniPlayer.session;
 
-  /// Whether anything floats right now.
   static bool get showing => MiniPlayer.session.value != null;
 
-  /// The floating windows' own focus region.
   static final region = DpadRegionNode(
     debugLabel: 'floating',
     onExit: (d) => d == TraversalDirection.left && (onLeave?.call() ?? false),
   );
 
-  /// Where focus goes when it leaves the floating windows (the shell: back to the navbar).
   static bool Function()? onLeave;
 
-  /// The one way in. False when nothing floats.
   static bool enter() => showing && Dpad.enter(region);
 
-  /// Puts the layer up (the shell does, once it's on screen).
   static void attach() {
     if (_entry != null) return;
     final overlay = rootNavigatorKey.currentState?.overlay;
@@ -59,8 +47,6 @@ class _Floating extends StatefulWidget {
 }
 
 class _FloatingState extends State<_Floating> {
-  // Where it sits, as an alignment within the space it can move in: it keeps its corner when
-  // the window is resized or the screen turns. The video starts top right.
   static Alignment _playerAt = const Alignment(1, -.86);
 
   ValueNotifier<MiniSession?> get _all => MiniPlayer.session;
@@ -97,7 +83,6 @@ class _FloatingState extends State<_Floating> {
     final mq = MediaQuery.of(context);
     final phone = mq.size.width < 640;
     final edge = phone ? 8.0 : 20.0;
-    // clear of the window's own bar and the screen's edges, and above the keyboard while typing
     final margin = EdgeInsets.fromLTRB(
       mq.padding.left + edge,
       Layout.windowChrome(context) + edge,
@@ -128,14 +113,12 @@ class _FloatingState extends State<_Floating> {
           borderRadius: BorderRadius.circular(12),
           border: Border.all(color: VyseColors.ink.withValues(alpha: .14)),
         ),
-        // No fades or blurs from here down to the video: it is a hole cut through to mpv's
-        // surface behind the window, and those would paint over it (see VyseVideo). Built
-        // afresh every time this layer builds, so the video reports where it has moved to.
+        // No fades or blurs from here down to the video: it is a hole cut through to mpv's surface
+        // behind the window (see VyseVideo). Rebuilt every time so the video reports where it moved to.
         child: ClipRRect(borderRadius: BorderRadius.circular(12), child: session.view(mini: true)),
       ),
     );
 
-    // Only the window itself takes taps: everywhere else goes through to the page underneath.
     return DpadRegion(
       node: FloatingLayer.region,
       child: Stack(children: [place(_playerAt, player)]),

@@ -1,6 +1,3 @@
-// The player's Episodes with a remote, from an episode in the middle of a season (a tester on a
-// Hisense TV, 1.0.7: "the episodes menu can't go to previous episodes"). Up goes back through
-// the season to its first episode, and on a computer the list has the earlier ones too.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/core/platform/platform_detector.dart';
@@ -10,7 +7,6 @@ import 'package:vyse_tv/widgets/common.dart';
 
 import 'harness.dart';
 
-/// The words of the control the ring is on.
 String _focused() {
   final c = FocusManager.instance.primaryFocus?.context;
   if (c == null) return '';
@@ -29,7 +25,7 @@ String _focused() {
 String _key() => FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<Pressable>()?.tooltip ?? '';
 
 Future<void> _openEpisodes(WidgetTester t) async {
-  await Bed.down(t); // the controls come up
+  await Bed.down(t);
   for (var i = 0; i < 12 && _key() != 'Episodes (E)'; i++) {
     await Bed.right(t);
   }

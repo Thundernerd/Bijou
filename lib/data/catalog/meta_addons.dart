@@ -9,8 +9,6 @@ import 'unreleased.dart';
 
 const _ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36';
 
-/// One episode (a video) of a title from a metadata addon, from its details' `videos`. In a
-/// collection, one of its films.
 @immutable
 class AddonVideo {
   const AddonVideo({
@@ -29,36 +27,28 @@ class AddonVideo {
     this.inline = const [],
   });
 
-  /// The id the stream addons are asked for it by (`tt0944947:1:1`, `kitsu:7442:1`).
   final String id;
 
-  /// Its season (0: a run with no seasons, numbered straight through) and number.
   final int season;
   final int episode;
   final String name;
   final String overview;
 
-  /// Its still (a full address, or a TMDB picture path), and a poster when it is a film.
   final String? thumbnail;
   final String? poster;
   final DateTime? released;
   final int? runtime;
 
-  /// Where IMDb counts it, when the addon says (Kitsu does).
   final int? imdbSeason;
   final int? imdbEpisode;
 
-  /// TMDB's id for it, when the addon says (TMDB Collections does for each film).
   final int? tmdbId;
 
-  /// Streams the addon put in the video itself (Stremio's `streams` on a video).
   final List<Map<String, dynamic>> inline;
 
   bool get upcoming => released != null && released!.isAfter(DateTime.now());
 }
 
-/// A title's details as a metadata addon gives them: what its details page, its episodes and its
-/// sources go by.
 class AddonMeta {
   AddonMeta({
     required this.media,
@@ -72,24 +62,18 @@ class AddonMeta {
     this.parts = const [],
   });
 
-  /// The title as the details say (its kind, pictures, and TMDB's id when the addon gave one).
   final Media media;
   final MediaDetails details;
 
-  /// Every episode, by season and then number.
   final List<AddonVideo> videos;
 
-  /// What the stream addons are asked for it as (the details' own type).
   final String type;
   final Addon from;
   final String? logo;
   final String? imdb;
 
-  /// The one video a film-like title plays (`behaviorHints.defaultVideoId`).
   final String? defaultVideo;
 
-  /// A collection (a set of films, as TMDB Collections lists them): each of its films as a
-  /// title of its own, opened, played and kept on its own. Empty for anything else.
   final List<Media> parts;
 
   bool get collection => parts.isNotEmpty;
@@ -98,7 +82,6 @@ class AddonMeta {
   AddonVideo? video(int? season, int? episode) => videos.where((v) => v.season == season && v.episode == episode).firstOrNull;
 }
 
-/// One of your metadata addons' catalogs, with the addon it belongs to.
 @immutable
 class CatalogRef {
   const CatalogRef(this.addon, this.catalog);
@@ -107,7 +90,6 @@ class CatalogRef {
 
   String get key => '${addon.manifestUrl}|${catalog.type}|${catalog.id}';
 
-  /// "Popular · Movies": the catalog's name and what it lists.
   String get title => MetaAddons.catalogTitle(catalog);
 
   @override
@@ -117,12 +99,9 @@ class CatalogRef {
   int get hashCode => key.hashCode;
 }
 
-/// What a Stremio link asks for (`stremio:///detail/movie/tt…`, the same after Stremio Web's
-/// `#`): a title's page, a search, or a catalog.
 sealed class StremioLink {
   const StremioLink();
 
-  /// The link's request, or null when it isn't one VyseTV knows.
   static StremioLink? parse(String link) {
     final uri = Uri.tryParse(link.trim());
     if (uri == null) return null;
@@ -151,7 +130,6 @@ sealed class StremioLink {
   }
 }
 
-/// A title's page: [type] and [id] as the addons know them.
 class StremioDetail extends StremioLink {
   const StremioDetail(this.type, this.id);
   final String type;
@@ -163,7 +141,6 @@ class StremioSearch extends StremioLink {
   final String query;
 }
 
-/// A catalog: the addon's manifest address, what it lists and its id, at [genre].
 class StremioDiscover extends StremioLink {
   const StremioDiscover(this.manifestUrl, this.type, this.catalogId, {this.genre});
   final String manifestUrl;
@@ -172,24 +149,14 @@ class StremioDiscover extends StremioLink {
   final String? genre;
 }
 
-/// Stremio metadata addons (lib/data/sources/addons.dart keeps the list): their catalogs (Home
-/// rows, Discover, search), the details of their titles, collections of films, the lists of
-/// addons some offer, and matching titles to TMDB.
-///
-/// The protocol: https://github.com/Stremio/stremio-addon-sdk/tree/master/docs/api
+/// Protocol: https://github.com/Stremio/stremio-addon-sdk/tree/master/docs/api
 abstract final class MetaAddons {
-  // What catalogs and details said about titles, kept for this run: their logo art, their IMDb
-  // id, and which addon listed them (asked first for their details).
   static final _logos = <String, String>{};
   static final _imdb = <String, String>{};
   static final _origin = <String, String>{};
 
-  /// The shape of a catalog's pictures (`posterShape`: poster, square or landscape), as its
-  /// first page said.
   static final _shapes = <String, String>{};
 
-  /// Every answer, shared while it is on its way and kept for the run; a failed one is
-  /// forgotten so the next call asks again.
   static final _cache = <String, Future<Object?>>{};
 
   static Future<T> _memo<T>(String key, Future<T> Function() fetch) {
@@ -218,10 +185,6 @@ abstract final class MetaAddons {
     return decodeJsonBytes(r.bodyBytes);
   }
 
-  // ── titles ──
-
-  /// A title from a catalog or a details answer, as the app shows titles ([Media]), or null
-  /// when it has no id or name. [type]: the catalog's, for an item that doesn't say its own.
   static Media? media(Object? raw, {String? type, Addon? from}) {
     if (raw is! Map) return null;
     final id = '${raw['id'] ?? raw['imdb_id'] ?? ''}'.trim();
@@ -252,15 +215,11 @@ abstract final class MetaAddons {
     return m;
   }
 
-  /// A Stremio title made from a link or an id alone ([StremioDetail]): its page fills in the
-  /// rest from the addons.
   static Media bare(String type, String id) =>
       Media(id: _tmdbOf(id, const {}) ?? Media.addonNumber(id), title: '', isTv: _seriesLike(type), addonId: id, addonType: type);
 
   static bool _seriesLike(String type) => type == 'series' || type == 'anime' || type == 'channel' || type == 'shorts' || type == 'short';
 
-  /// More than one video, and they are the title's own (`tt0944947:1:1` under `tt0944947`), not
-  /// other titles (a collection's films).
   static bool _episodic(String id, List videos) {
     final ids = [for (final v in videos) if (v is Map) '${v['id'] ?? ''}'];
     return ids.length > 1 && ids.any((v) => v.startsWith(id));
@@ -274,7 +233,6 @@ abstract final class MetaAddons {
 
   static String? _http(Object? v) => v is String && v.startsWith('http') && !isPlaceholderArt(v) ? v : null;
 
-  /// A picture: a full address, or a TMDB picture path (`/abc.jpg`, which [Media] draws from TMDB).
   static String? _picture(Object? v) =>
       v is String && (v.startsWith('http') || (v.startsWith('/') && v.length > 1)) && !isPlaceholderArt(v) ? v : null;
 
@@ -284,14 +242,11 @@ abstract final class MetaAddons {
     _ => null,
   };
 
-  /// TMDB's id for an addon title, when the addon gives it: a `tmdb:` id, Cinemeta's
-  /// `moviedb_id`, or `tmdb_id` / `tmdbId`.
   static int? _tmdbOf(String id, Map raw) {
     if (id.startsWith('tmdb:')) return _positive(id.substring(5).split(':').first);
     return _positive(raw['moviedb_id']) ?? _positive(raw['tmdb_id']) ?? _positive(raw['tmdbId']);
   }
 
-  /// Minutes from "57 min", "1h 42min" or a plain number.
   static int? minutes(Object? v) {
     if (v is num) return v > 0 ? v.toInt() : null;
     final s = '${v ?? ''}'.toLowerCase();
@@ -302,23 +257,17 @@ abstract final class MetaAddons {
     return n != null && n > 0 ? n : null;
   }
 
-  // ── catalogs ──
-
-  /// Every catalog of your metadata addons that are on, in your order.
-  /// Your catalogs to browse: those of your metadata addons you have not turned off.
   static List<CatalogRef> get catalogs => [
     for (final a in Addons.catalogAddons)
       for (final c in a.catalogs)
         if (a.catalogOn(c)) CatalogRef(a, c),
   ];
 
-  /// Every catalog of your metadata addons, those turned off too (a link to one still opens it).
   static List<CatalogRef> get allCatalogs => [
     for (final a in Addons.catalogAddons)
       for (final c in a.catalogs) CatalogRef(a, c),
   ];
 
-  /// "Popular · Movies": a catalog's name and what it lists (left out when the name says it).
   static String catalogTitle(AddonCatalog c) {
     final kind = typeLabel(c.type);
     final n = c.name.toLowerCase();
@@ -326,7 +275,6 @@ abstract final class MetaAddons {
     return '${c.name} · $kind';
   }
 
-  /// What a catalog of [type] lists, for headings: Movies, Series, Anime, Channels…
   static String typeLabel(String type) => switch (type) {
     'movie' => 'Movies',
     'series' => 'Series',
@@ -339,15 +287,11 @@ abstract final class MetaAddons {
     _ => '${type[0].toUpperCase()}${type.substring(1)}',
   };
 
-  /// The shape of [r]'s pictures: 'poster' (2:3), 'square' or 'landscape' (16:9), as its first
-  /// page said ('poster' until it has).
   static String shapeOf(CatalogRef r) => _shapes[r.key] ?? 'poster';
 
-  /// An id or a type as a path segment: escaped, but with its colons left as they are
-  /// (`tt0944947:1:1`), the way Stremio asks addons for them.
+  /// Escaped, but with colons left as they are (`tt0944947:1:1`), the way Stremio asks addons.
   static String segment(String s) => Uri.encodeComponent(s).replaceAll('%3A', ':');
 
-  /// The address of one page of [c]: a genre, a search, how many to skip.
   static String catalogUrl(Addon a, AddonCatalog c, {String? genre, String? search, int skip = 0}) {
     final extra = [
       if (genre != null) 'genre=${Uri.encodeComponent(genre)}',
@@ -357,11 +301,9 @@ abstract final class MetaAddons {
     return '${a.base}/catalog/${segment(c.type)}/${segment(c.id)}${extra.isEmpty ? '' : '/$extra'}.json';
   }
 
-  /// One page of titles from [c] (the first, or after [skip] of them).
   static Future<List<Media>> page(Addon a, AddonCatalog c, {String? genre, String? search, int skip = 0}) {
     final url = catalogUrl(a, c, genre: genre, search: search, skip: skip);
     return _memo(url, () async {
-      // (a plugin repository's: its plugin asked, answering the same way)
       final j = await a.source.catalogPage(c, genre: genre, search: search, skip: skip);
       final metas = j is Map && j['metas'] is List ? j['metas'] as List : const [];
       final shape = [for (final x in metas) if (x is Map && x['posterShape'] is String) x['posterShape'] as String].firstOrNull;
@@ -374,19 +316,14 @@ abstract final class MetaAddons {
     });
   }
 
-  /// Whether any catalog that is on takes a search.
   static bool get searchable => catalogs.any((r) => r.catalog.search);
 
-  /// Every catalog that is on and takes a search, asked for [q] together: each title with the
-  /// kind of catalog that found it (movie, series, anime…). Titles in more than one come once (in
-  /// the first to list them); an addon that fails is left out.
   static Future<List<(String, Media)>> search(String q) async {
     final refs = [for (final r in catalogs) if (r.catalog.search) r];
     final lists = await Future.wait([
       for (final r in refs) page(r.addon, r.catalog, search: q.trim()).catchError((Object _) => <Media>[]),
     ]);
     final seen = <String>{};
-    // (titles not out yet left out when Settings > Appearance > Unreleased titles says so)
     return [
       for (final (i, l) in lists.indexed)
         for (final m in Unreleased.searching(l))
@@ -394,10 +331,6 @@ abstract final class MetaAddons {
     ];
   }
 
-  // ── addon lists (Stremio's addon_catalog) ──
-
-  /// The addons one of [a]'s lists ([c], from its `addonCatalogs`) offers, each as it would
-  /// install.
   static Future<List<Addon>> addonList(Addon a, AddonCatalog c) => _memo('addons|${a.manifestUrl}|${c.type}|${c.id}', () async {
     final j = await _get('${a.base}/addon_catalog/${segment(c.type)}/${segment(c.id)}.json');
     final list = j is Map && j['addons'] is List ? j['addons'] as List : const [];
@@ -410,9 +343,6 @@ abstract final class MetaAddons {
     ];
   });
 
-  // ── details ──
-
-  /// The addons that are on and give the details of [m]: the one that listed it first.
   static List<Addon> _metaSources(Media m) {
     final type = m.addonType ?? (m.isTv ? 'series' : 'movie');
     final id = m.addonId!;
@@ -422,9 +352,6 @@ abstract final class MetaAddons {
     return all;
   }
 
-  /// [m]'s details from the first addon that has them (the one it came from first). When none
-  /// of your addons has them (a catalog-only addon, like a list): TMDB's, while TMDB is on and
-  /// knows the title; else what its catalog said. Its page shows and it plays either way.
   static Future<AddonMeta> meta(Media m) => _memo('meta|${m.key}', () async {
     final type = m.addonType ?? (m.isTv ? 'series' : 'movie');
     Object? failure;
@@ -451,10 +378,8 @@ abstract final class MetaAddons {
     return _parse({'id': m.addonId, 'type': m.addonType, 'name': m.title}, m, from);
   });
 
-  /// The details page's [MediaDetails], from [m]'s addon details.
   static Future<MediaDetails> details(Media m) async => (await meta(m)).details;
 
-  /// Its logo art: as its catalog or details gave it (nothing is asked for it here).
   static Future<String?> logo(Media m) async {
     final known = _logos[m.key];
     if (known != null) return known;
@@ -471,14 +396,12 @@ abstract final class MetaAddons {
     final own = media(raw, type: base.addonType, from: from);
     final kind = '${raw['type'] ?? base.addonType ?? 'movie'}';
     final videos = _videos(raw['videos']);
-    // A collection: its videos are other titles (TMDB Collections lists each film by its own
-    // IMDb id), not its own episodes. A series, an anime or a channel is never one.
+    // A collection's videos are other titles (TMDB Collections lists each film by its own IMDb id), not episodes.
     final id = base.addonId!;
     final hints = raw['behaviorHints'] is Map ? raw['behaviorHints'] as Map : const {};
     final parted = !_seriesLike(kind) && hints['defaultVideoId'] == null && videos.length > 1 && videos.every((v) => !v.id.startsWith(id));
     final parts = parted ? [for (final v in videos) _part(v)] : const <Media>[];
     final tv = !parted && (_seriesLike(kind) || videos.length > 1);
-    // the catalog's copy fills what the details leave out; the key (its id) stays the catalog's
     final m = Media(
       id: (own?.id ?? 0) > 0 ? own!.id : base.id,
       title: (own?.title.isNotEmpty ?? false) ? own!.title : base.title,
@@ -510,7 +433,6 @@ abstract final class MetaAddons {
     for (final v in parted ? const <AddonVideo>[] : videos) {
       (seasonsOf[v.season] ??= []).add(v);
     }
-    // specials stay out when there are real seasons, as on TMDB's pages
     final numbers = seasonsOf.keys.where((n) => n > 0 || seasonsOf.length == 1).toList()..sort();
     final seasons = [
       for (final n in numbers)
@@ -566,8 +488,6 @@ abstract final class MetaAddons {
     );
   }
 
-  /// A collection's film as a title of its own: its own ids (an IMDb id, TMDB's when the addon
-  /// says), name, year and pictures.
   static Media _part(AddonVideo v) {
     final tt = v.id.startsWith('tt') ? v.id.split(':').first : null;
     final tmdb = v.tmdbId ?? (v.id.startsWith('tmdb:') ? _positive(v.id.substring(5).split(':').first) : null);
@@ -588,10 +508,7 @@ abstract final class MetaAddons {
     return m;
   }
 
-  /// The episodes in a details answer, by season and number. A run with no seasons (a channel's
-  /// videos) is season 0, numbered from the oldest.
   static List<AddonVideo> _videos(Object? raw) {
-    // (a collection's film with no IMDb id goes by TMDB's, when the addon gives it)
     String idOf(Map v) {
       final id = '${v['id'] ?? ''}'.trim();
       final tmdb = _positive(v['tmdbId'] ?? v['tmdb_id']);
@@ -632,8 +549,6 @@ abstract final class MetaAddons {
     return out;
   }
 
-  /// [m]'s details from TMDB, when none of your addons has them: the addon title as TMDB knows it
-  /// (its key stays), with a show's episodes from TMDB's seasons. Null when TMDB doesn't know it.
   static Future<AddonMeta?> _fromTmdb(Media m) async {
     final twin = await match(m);
     if (twin == null) return null;
@@ -714,11 +629,6 @@ abstract final class MetaAddons {
     );
   }
 
-  // ── playing ──
-
-  /// What the stream and subtitle addons are asked for [m] (an episode when given): its own ids
-  /// (the episode's video id), and IMDb's and TMDB's where they are known; with the streams its
-  /// addon put in the video itself.
   static Future<AddonTarget> target(Media m, {int? season, int? episode}) async {
     AddonMeta? x;
     try {
@@ -740,7 +650,6 @@ abstract final class MetaAddons {
     ];
     final episodeOf = season != null || episode != null;
     final v = episodeOf ? refs.where((r) => r.season == (season ?? 0) && r.episode == episode).firstOrNull : null;
-    // a film: the video it plays (the one the details name, or its only one)
     final film = episodeOf || x == null || x.collection
         ? null
         : (x.videos.where((v) => v.id == x!.defaultVideo).firstOrNull ?? (x.videos.length == 1 ? x.videos.single : null));
@@ -773,15 +682,12 @@ abstract final class MetaAddons {
     );
   }
 
-  /// Whether [m] originated from an anime/hentai catalog addon (so anime-only extensions match).
   static bool isAnimeOrigin(Media m) {
     if (m.addonType == 'anime') return true;
     final url = _origin[m.key] ?? '';
     return url.isNotEmpty && (Addons.isAdultRepo(url) || Addons.isAnimeIdentifier(url));
   }
 
-  /// [m] matched to TMDB: by the TMDB id its addon gave, else by its IMDb id, else by its name
-  /// and year on TMDB. Null when it can't be. [x]: what its details said, when there are any.
   @visibleForTesting
   static Future<Media?> match(Media m, [AddonMeta? x]) async {
     if (m.tmdbKnown) return m;
@@ -825,14 +731,10 @@ abstract final class MetaAddons {
       final pick = tv ? (show ?? movie) : (movie ?? show);
       if (pick != null) return as(pick['id'] as int, identical(pick, show));
     }
-    // no id TMDB knows: its name (and year) on TMDB, taken only when the name is the same
     final found = await _byName(base.title, base.year, kind: m.addonType, tv: tv);
     return found == null ? null : as(found.$1, found.$2);
   }
 
-  /// TMDB's title of this [title] (and [year], give or take one), searched as a film or a show
-  /// as its addon calls it ([kind]; either, for kinds TMDB has no word for). Null unless the
-  /// name is the same, letter for letter (case, spaces and marks aside).
   static Future<(int, bool)?> _byName(String title, String? year, {String? kind, required bool tv}) async {
     String norm(String s) => s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]', unicode: true), '');
     final want = norm(title);
@@ -856,9 +758,6 @@ abstract final class MetaAddons {
     return null;
   }
 
-  /// Where TMDB counts the episode [season] x [episode] of [m] (an addon title): the numbers
-  /// used for subtitles. Kitsu says where IMDb (and so TMDB) counts each episode;
-  /// other addons count them as IMDb does.
   static Future<(int?, int?)> tmdbEpisode(Media m, int? season, int? episode) async {
     if (!m.isAddon || episode == null) return (season, episode);
     try {
@@ -868,8 +767,6 @@ abstract final class MetaAddons {
     return (season, episode);
   }
 
-  /// The film of collection [m] to play: the first not watched to the end (the first, once all
-  /// are). Null when [m] isn't a collection.
   static Future<Media?> partToPlay(Media m, bool Function(Media part) watched) async {
     if (!m.isAddon) return null;
     final AddonMeta x;

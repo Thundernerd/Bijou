@@ -24,21 +24,15 @@ import '../../widgets/watched_marks.dart';
 import 'up_next.dart';
 import '../../core/interface_scale.dart' show InterfaceScale;
 
-/// "Continue watching": what's half watched, newest first, and shows whose episode was watched to
-/// the end, with the next one when it's out ("Up next"). Hidden when there's nothing.
 class ContinueWatchingRow extends StatefulWidget {
   const ContinueWatchingRow({super.key, this.posterWidth, this.scale = 1, this.logos = true, this.names = false});
 
-  /// Poster cards this wide instead of wide ones (Settings > Appearance > Home: Posters).
   final double? posterWidth;
 
-  /// The wide cards' size, times their usual one.
   final double scale;
 
-  /// The wide cards show the title's logo art; false: its name.
   final bool logos;
 
-  /// Poster cards have the title's name under them.
   final bool names;
 
   @override
@@ -48,14 +42,12 @@ class ContinueWatchingRow extends StatefulWidget {
 class _ContinueWatchingRowState extends State<ContinueWatchingRow> {
   final _scroll = ScrollController();
 
-  /// The episode each Up next card showed last: a card whose episode was just marked watched
-  /// keeps its place (and the ring) while the one after it is found.
+  /// A card whose episode was just marked watched keeps its place (and the ring) while the next one is found.
   final _shown = <String, PlayerEpisode>{};
 
   @override
   void initState() {
     super.initState();
-    // shows watched to the end: the episode after, asked for where it isn't known yet
     WatchProgress.entries.addListener(_lookUp);
     _lookUp();
   }
@@ -105,10 +97,9 @@ class _ContinueWatchingRowState extends State<ContinueWatchingRow> {
     final phone = Layout.isPhone(context);
     final tv = tvLook;
     final poster = widget.posterWidth;
-    // (a TV writes the title under every card: no name of its own under a poster)
+    // A TV writes the title under every card, so no name of its own under a poster.
     final named = poster != null && widget.names && !tv;
     final w = poster ?? (phone ? 256.0 : (tv ? 260.0 : 336.0)) * widget.scale;
-    // a TV: the TV look's card, the title and where you are written under the picture
     final h = (poster != null ? poster * 1.5 + (named ? CardName.height : 0) : w * 9 / 16) + (tv ? TvCard.textHeight(context, subtitle: true) : 0);
     final room = tv ? tvRowRoom(h) : 4.0;
     return DpadRevealBlock(
@@ -160,25 +151,17 @@ String _left(Duration d) {
   return rest == 0 ? '${m ~/ 60} h left' : '${m ~/ 60} h $rest min left';
 }
 
-/// Backdrop and logo; a ring-shaped play button that shows how far in you are, and a glowing
-/// line along the bottom. Hover offers to mark it watched or drop it from the row; a long press,
-/// a right click or holding OK offers the same in a menu. With [next] (Up next), it is that
-/// episode's card: played from the start, and the one marked watched.
 class _ResumeCard extends StatefulWidget {
   const _ResumeCard({required this.entry, required this.phone, this.next, this.poster = false, this.logo = true, this.named = false});
   final WatchEntry entry;
   final bool phone;
 
-  /// A poster card: the poster, where you are on it, and no title art (the poster has it).
   final bool poster;
 
-  /// A wide card shows the title's logo art; false: its name.
   final bool logo;
 
-  /// A poster card has the title's name and where you are under it.
   final bool named;
 
-  /// The episode after the one [entry] finished.
   final PlayerEpisode? next;
 
   @override
@@ -240,7 +223,6 @@ class _ResumeCardState extends State<_ResumeCard> {
         : ColoredBox(color: VyseColors.surface),
   );
 
-  /// The name, not the logo art (Settings > Appearance > Home): never looked for.
   static final Future<String?> _noLogo = Future.value();
 
   void _play() {
@@ -248,8 +230,7 @@ class _ResumeCardState extends State<_ResumeCard> {
     openPlayer(
       context,
       e.media,
-      again: true, // (On the source it played from last time)
-      // (Up next: from its start; nothing of it was played)
+      again: true,
       episode: widget.next ?? (e.season != null && e.episode != null ? PlayerEpisode(season: e.season!, number: e.episode!, name: e.episodeName) : null),
     );
   }
@@ -257,8 +238,6 @@ class _ResumeCardState extends State<_ResumeCard> {
   // off this row only; it stays in History
   void _remove() => WatchProgress.dismiss(widget.entry.media);
 
-  /// The episode (or film) it's on, watched: it leaves the row as if played to the end. Up next's
-  /// episode: the card moves on to the one after it.
   void _watched() {
     final e = widget.entry;
     final next = widget.next;
@@ -287,7 +266,6 @@ class _ResumeCardState extends State<_ResumeCard> {
     );
     final choice = await showMenu<String>(
       context: context,
-      // (on a phone, above the navbar)
       useRootNavigator: true,
       color: VyseColors.surfaceHi,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: VyseColors.stroke)),
@@ -309,7 +287,6 @@ class _ResumeCardState extends State<_ResumeCard> {
     }
   }
 
-  // (its episode's number waits on how the show is split into seasons)
   @override
   Widget build(BuildContext context) => ListenableBuilder(listenable: SeasonLayouts.changed, builder: (context, _) => _build(context));
 
@@ -322,12 +299,11 @@ class _ResumeCardState extends State<_ResumeCard> {
         : (e.media.year ?? e.media.kind);
     final fraction = next != null ? 0.0 : e.fraction;
     final left = next != null ? 'Up next' : _left(e.left);
-    // the poster; a wide card's backdrop (anime or addon without a banner: their cover)
     final art = widget.poster
         ? (e.media.poster() ?? e.media.backdrop('w780'))
         : (e.media.backdrop('w780') ?? (e.media.anime || e.media.isAddon ? e.media.poster() : null));
     final fallbackArt = widget.poster ? e.media.backdrop('w780') : e.media.poster();
-    // (a poster card with the backdrop instead: decoded wide enough to fill the card's height)
+    // A poster card showing the backdrop is decoded wide enough to fill the card's height.
     final wideArt = widget.poster && e.media.poster() == null;
     return _card(context, e, sub: sub, left: left, art: art, fallbackArt: fallbackArt, wideArt: wideArt, fraction: fraction);
   }
@@ -335,7 +311,6 @@ class _ResumeCardState extends State<_ResumeCard> {
   Widget _card(BuildContext context, WatchEntry e, {required String sub, required String left, required String? art, String? fallbackArt, required double fraction, bool wideArt = false}) {
     final phone = widget.phone;
     final poster = widget.poster;
-    // (part of what is pressed, outside the card's outline)
     if (tvLook) return _tvCard(context, sub: sub, left: left, art: art, fallbackArt: fallbackArt, wideArt: wideArt, fraction: fraction);
     final below = widget.named ? CardName(title: e.media.title, detail: sub) : null;
     return GestureDetector(
@@ -343,9 +318,7 @@ class _ResumeCardState extends State<_ResumeCard> {
       onSecondaryTapUp: (d) => _menu(d.globalPosition),
       child: Pressable(
         onTap: _play,
-        // holding OK does what a long press does: the menu
         onLongPress: _menu,
-        // (the ring goes round the card, not the name under it)
         focusInset: below == null ? EdgeInsets.zero : const EdgeInsets.only(bottom: CardName.height),
         builder: (context, hovered, pressed) => _withBelow(below, AnimatedScale(
           scale: pressed ? .98 : (hovered ? 1.02 : 1),
@@ -366,12 +339,11 @@ class _ResumeCardState extends State<_ResumeCard> {
               border: Border.all(color: hovered ? VyseColors.ink.withValues(alpha: .9) : VyseColors.ink.withValues(alpha: .06), width: hovered ? 1.5 : 1),
             ),
             child: Stack(fit: StackFit.expand, children: [
-              // backdrop, drifting in a touch on hover
               AnimatedScale(
                 scale: hovered ? 1.06 : 1,
                 duration: const Duration(milliseconds: 600),
                 curve: Curves.easeOutCubic,
-                // (decoded at the size it is drawn, not the file's: an addon's backdrop can be 1080p)
+                // Decoded at the size it's drawn, not the file's: an addon's backdrop can be 1080p.
                 child: art == null
                     ? ColoredBox(color: VyseColors.surface)
                     : LayoutBuilder(
@@ -383,7 +355,6 @@ class _ResumeCardState extends State<_ResumeCard> {
                         ),
                       ),
               ),
-              // shade for the text (on a TV from a strip of itself, core/baked_gradient.dart)
               const GradientBox(
                 gradient: LinearGradient(
                   begin: Alignment.bottomCenter,
@@ -392,14 +363,12 @@ class _ResumeCardState extends State<_ResumeCard> {
                   stops: [0, .38, .75],
                 ),
               ),
-              // where you are, on a poster (its own art has the title)
               if (poster)
                 Positioned(
                   left: 10,
                   right: 10,
                   bottom: 12,
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                    // (with its name under the card, this line is there)
                     if (!widget.named)
                       Text(
                         sub,
@@ -411,7 +380,6 @@ class _ResumeCardState extends State<_ResumeCard> {
                   ]),
                 )
               else
-              // title art and where you are
               Positioned(
                 left: 14,
                 right: phone ? 58 : 14,
@@ -432,7 +400,6 @@ class _ResumeCardState extends State<_ResumeCard> {
                               imageUrl: snap.data!,
                               fit: BoxFit.contain,
                               alignment: Alignment.bottomLeft,
-                              // (never drawn wider than its box: decoded at most that wide)
                               memCacheWidth: decodeWidth(context, phone ? 130 : 170),
                               fadeInDuration: const Duration(milliseconds: 250),
                               errorWidget: (_, _, _) => Text(e.media.title, style: const TextStyle(fontWeight: FontWeight.w800)),
@@ -459,8 +426,6 @@ class _ResumeCardState extends State<_ResumeCard> {
                   ]),
                 ]),
               ),
-              // play: a ring that fills with progress. Centre on hover; always there on touch
-              // (a poster's top corner, above its art's title).
               if (phone && poster)
                 Positioned(right: 8, top: 8, child: _Ring(fraction: fraction, size: 32))
               else if (phone)
@@ -478,7 +443,6 @@ class _ResumeCardState extends State<_ResumeCard> {
                     ),
                   ),
                 ),
-              // mark watched, remove (desktop hover)
               if (!phone)
                 Positioned(
                   top: 8,
@@ -496,7 +460,6 @@ class _ResumeCardState extends State<_ResumeCard> {
                     ),
                   ),
                 ),
-              // progress along the bottom edge
               Positioned(
                 left: 0,
                 right: 0,
@@ -527,7 +490,6 @@ class _ResumeCardState extends State<_ResumeCard> {
       below == null ? card : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Expanded(child: card), below]);
 }
 
-/// A round button on the card under the mouse.
 class _HoverButton extends StatelessWidget {
   const _HoverButton({required this.icon, required this.tooltip, required this.onTap});
   final IconData icon;
@@ -538,7 +500,7 @@ class _HoverButton extends StatelessWidget {
   Widget build(BuildContext context) => Pressable(
     tooltip: tooltip,
     onTap: onTap,
-    // a mouse's button; with a D-pad, holding OK on the card opens the same choices
+    // A mouse's button; with a D-pad, holding OK on the card opens the same choices.
     focusable: false,
     builder: (context, h, _) => Container(
       width: 28,
@@ -554,8 +516,6 @@ class _HoverButton extends StatelessWidget {
 }
 
 extension on _ResumeCardState {
-  /// A TV: the TV look's card. The picture with how far in you are along its foot; the title, and
-  /// the episode and the time left (or Up next), under it. Holding OK opens the card's menu.
   Widget _tvCard(BuildContext context, {required String sub, required String left, required String? art, String? fallbackArt, required double fraction, bool wideArt = false}) {
     final scheme = Theme.of(context).colorScheme;
     return TvCard(
@@ -565,7 +525,6 @@ extension on _ResumeCardState {
       onLongPress: _menu,
       image: Stack(fit: StackFit.expand, children: [
         if (art != null)
-          // (decoded at the size it is drawn)
           LayoutBuilder(
             builder: (context, c) => _artImage(
               context,

@@ -1,24 +1,9 @@
-// VyseTV addition (not in upstream).
-//
-// What a Samsung TV is given for a film file: the decisions behind the TV converter
-// (core/platform/tv_converter.dart, native/tvconv). Plain Dart with nothing of the TV in it, so
-// every rule is tested on a PC (test/tizen_film_plan_test.dart).
-//
-// Why a film goes through the converter at all, from what Samsung's players were seen and are
-// documented to do (researched 2026-11-30, after a Tizen 6.5 tester's torrents and links never
-// started while streams did):
-//  * Samsung's streaming player fails to prepare a plain file served from the TV itself (a
-//    torrent's), and its basic player didn't start the tester's either. Both play HLS well.
-//  * No Samsung set since 2018 plays DTS; none plays TrueHD. Such a film had no sound, or didn't
-//    start.
-//  * A Matroska file with more than 32 tracks runs a Tizen 6.0 set out of memory.
-//  * Dolby Vision's extra layers mean nothing to these TVs, which have no Dolby Vision.
-// The converter hands the TV one picture (copied, untouched), one sound it plays, and no
-// subtitle tracks, as HLS from 127.0.0.1. Subtitle lines come to the app, which draws them.
+// Why films go through the converter on Samsung: its streaming player fails on a file served from the TV itself;
+// no set since 2018 plays DTS and none plays TrueHD; over 32 Matroska tracks run Tizen 6.0 out of memory. So the
+// converter hands the TV one picture, one playable sound and no subtitle tracks, as HLS from 127.0.0.1.
 
 import '../../../data/subtitles/subtitles.dart' show exactLanguage;
 
-/// One track of a film, as the converter's probe describes it (vtc.h).
 class FilmStream {
   const FilmStream({
     required this.index,
@@ -75,17 +60,17 @@ class FilmStream {
   final int index;
   final String type; // video, audio, subtitle, attachment, data
   final String codec; // FFmpeg's name: h264, hevc, dts, truehd, subrip, hdmv_pgs_subtitle...
-  final String? profile; // FFmpeg's ("Main 10", "DTS-HD MA")
+  final String? profile;
   final int width, height;
   final double fps;
   final int bitDepth;
   final String? transfer; // smpte2084 (PQ), arib-std-b67 (HLG)...
-  final int? doviProfile; // Dolby Vision's profile, when the picture has its layers
+  final int? doviProfile;
   final bool cover; // a picture attached to the file (a poster), not the film
   final int channels;
   final String layout;
   final int sampleRate;
-  final bool text, bitmap; // a subtitle track of lines, or of pictures
+  final bool text, bitmap;
   final bool isDefault, forced, hearingImpaired;
   final String language; // as the file says it ("eng"), or ''
   final String title;
@@ -94,7 +79,6 @@ class FilmStream {
   bool get isAudio => type == 'audio';
   bool get isSubtitle => type == 'subtitle';
 
-  /// The language as a two-letter code where it is one ('en'), else as the file says it.
   String get lang => languageCode(language);
 
   static String languageCode(String raw) {
@@ -104,7 +88,6 @@ class FilmStream {
   }
 }
 
-/// What the converter's probe found in a film (vtc.h).
 class ProbedFilm {
   const ProbedFilm({required this.format, required this.duration, this.bitRate = 0, this.size = -1, required this.streams});
 
@@ -130,8 +113,6 @@ class ProbedFilm {
   FilmStream? stream(int index) => streams.where((s) => s.index == index).firstOrNull;
 }
 
-/// What the converter is asked to make of a film: the plan it is opened with, and what that
-/// means in words (for the report card and the log).
 class FilmPlan {
   const FilmPlan({
     required this.video,
@@ -149,17 +130,13 @@ class FilmPlan {
   final bool audioToAc3;
   final int ac3Channels;
 
-  /// The subtitle tracks whose lines are read for the app.
   final List<int> subtitles;
   final bool stripDovi;
 
-  /// What is done to the film, in words ("DTS 5.1 becomes Dolby Digital 5.1").
   final List<String> notes;
 
-  /// What will not be right, said before it plays ("no sound this TV can play").
   final List<String> warnings;
 
-  /// The plan as vtc_open takes it.
   Map<String, Object?> toJson({required String name, required Duration readTimeout}) => {
     'video': video.index,
     'audio': audio?.index ?? -1,
@@ -175,7 +152,6 @@ class FilmPlan {
   FilmPlan withAudio(FilmStream? a, {required bool stereo}) => FilmPlans._withAudio(this, a, stereo: stereo);
 }
 
-/// The answer for a film: a [plan] for the converter, or why it is played as it is ([why]).
 class FilmDecision {
   const FilmDecision.convert(FilmPlan this.plan) : why = null;
   const FilmDecision.asItIs(String this.why) : plan = null;
@@ -185,27 +161,21 @@ class FilmDecision {
 }
 
 abstract final class FilmPlans {
-  /// Seconds of film per piece the TV fetches (each cut at the next keyframe after this).
+  /// Seconds per HLS segment (each cut at the next keyframe after this).
   static const segmentSeconds = 2.0;
 
-  /// Pictures that go into MPEG-TS as they are.
   static const carriedVideo = {'h264', 'hevc', 'mpeg2video', 'vc1'};
 
-  /// Sound every Samsung TV plays from HLS, copied as it is.
   static const copiedAudio = {'aac', 'ac3', 'eac3', 'mp3', 'mp2'};
 
-  /// Sound the converter decodes and turns into Dolby Digital (its FFmpeg's decoders,
-  /// native/tvconv/build.py).
   static const convertedAudio = {
     'dts', 'truehd', 'mlp', 'flac', 'alac', 'opus', 'vorbis', 'wmav2', //
     'pcm_s16le', 'pcm_s16be', 'pcm_s24le', 'pcm_s24be', 'pcm_s32le', 'pcm_f32le', 'pcm_bluray', 'pcm_dvd',
   };
 
-  /// At most this many picture-subtitle tracks are read at once (each is decoded as it goes).
   static const maxPictureTracks = 3;
 
-  /// Whether an address is worth the converter at all: a film file. A stream (HLS, DASH) the
-  /// TV already plays as one; a file on the TV itself goes to its basic player.
+  /// A stream (HLS, DASH) the TV already plays; a file on the TV itself goes to its basic player.
   static bool convertible(String address) {
     final u = Uri.tryParse(address);
     if (u == null || !(u.isScheme('http') || u.isScheme('https'))) return false;
@@ -216,8 +186,6 @@ abstract final class FilmPlans {
     return true;
   }
 
-  /// The file's name, for the converter to tell its kind by (a torrent's file, a link's last
-  /// part).
   static String nameOf(String address, {String? hint}) {
     if (hint != null && hint.trim().isNotEmpty) return hint.split(RegExp(r'[\\/]')).last;
     final u = Uri.tryParse(address);
@@ -226,11 +194,6 @@ abstract final class FilmPlans {
     return last;
   }
 
-  /// What the converter is to make of [film].
-  ///
-  /// [audioStream]: the sound track asked for (null: the film's default). [pictureSubtitle]: a
-  /// picture-subtitle track asked for, read besides the ones in [subtitleLanguage]. [stereo]:
-  /// Settings > Channels says Stereo. [fullHdPanel]: this TV is known to show at most 1080p.
   static FilmDecision decide(
     ProbedFilm film, {
     int? audioStream,
@@ -247,7 +210,6 @@ abstract final class FilmPlans {
     final notes = <String>[];
     final warnings = <String>[];
 
-    // ── the picture ──
     final dv = video.doviProfile;
     final strip = dv != null && video.codec == 'hevc';
     if (strip) {
@@ -261,7 +223,6 @@ abstract final class FilmPlans {
       warnings.add("A ${video.height >= 2000 ? '4K' : '${video.height}p'} picture on a TV that shows up to 1080p: if no picture comes, pick a 1080p source");
     }
 
-    // ── the subtitles: every track of lines, and some of pictures ──
     final want = FilmStream.languageCode(subtitleLanguage);
     final pictures = <int>[
       if (pictureSubtitle != null && film.stream(pictureSubtitle)?.bitmap == true) pictureSubtitle,
@@ -292,13 +253,10 @@ abstract final class FilmPlans {
     return FilmDecision.convert(base.withAudio(audio, stereo: stereo));
   }
 
-  /// Whether the converter can give the TV this sound (copied, or as Dolby Digital).
   static bool playable(FilmStream a) => copiedAudio.contains(a.codec) || convertedAudio.contains(a.codec);
 
-  /// The sound track a film starts on: its default one the TV can be given, else the first.
-  /// When that one would have to be converted, a track in the same language the TV plays as it
-  /// is, with as many channels (up to 5.1), is taken instead: a Blu-ray's Dolby Digital beside
-  /// its DTS-HD or TrueHD. Never a commentary or a described track.
+  /// Prefers a same-language track the TV plays as is (a Blu-ray's Dolby Digital beside its DTS-HD) over one that
+  /// would need converting; never a commentary or described track.
   static FilmStream? defaultAudio(ProbedFilm film) {
     final first = film.audio.where((a) => a.isDefault && playable(a)).firstOrNull ?? film.audio.where(playable).firstOrNull;
     if (first == null || copiedAudio.contains(first.codec)) return first;
@@ -306,7 +264,6 @@ abstract final class FilmPlans {
     final asItIs = film.audio.where(
       (a) => copiedAudio.contains(a.codec) && a.lang == first.lang && a.channels >= want && !a.hearingImpaired && !_aside.hasMatch(a.title),
     );
-    // (Dolby Digital Plus, then Dolby Digital, then the rest: the fullest sound first)
     for (final codec in const ['eac3', 'ac3', 'aac', 'mp3', 'mp2']) {
       final a = asItIs.where((a) => a.codec == codec).firstOrNull;
       if (a != null) return a;
@@ -382,9 +339,7 @@ abstract final class FilmPlans {
     final c => c.toUpperCase(),
   };
 
-  /// A subtitle line as the converter hands it over, as plain lines: an ASS event's text field
-  /// (Matroska keeps "ReadOrder,Layer,Style,Name,MarginL,MarginR,MarginV,Effect,Text"), its
-  /// styling taken out, and a SubRip line's tags. Empty for an ASS drawing.
+  /// Matroska ASS events are "ReadOrder,Layer,Style,Name,MarginL,MarginR,MarginV,Effect,Text".
   static String lineText(String codec, String raw) {
     var t = raw;
     if (codec == 'ass' || codec == 'ssa') {
@@ -412,10 +367,8 @@ abstract final class FilmPlans {
     return plain.split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty).join('\n');
   }
 
-  /// Whether a Samsung model name ("UE43T5300", "UN32M4500") is one of its HD or Full HD sets.
-  /// Samsung's 4K sets since 2016 carry a U after the year's letter (UE43TU7100, UE55AU7100),
-  /// QLEDs and The Frame a Q or an L series (QE55Q60A, QE55LS03A); its HD and Full HD sets have
-  /// the year's letter straight before a 4 or 5 series number. Null when the name says neither.
+  /// Samsung 4K sets since 2016 carry a U, Q or L after the year letter (UE43TU7100, QE55Q60A); HD and Full HD sets
+  /// have the year letter straight before a 4 or 5 series number. Null when the name says neither.
   static bool? fullHdModel(String? model) {
     if (model == null) return null;
     final m = RegExp(r'^(?:UE|UN|UA|UH|UM|UK)\d{2}([A-Z])(U?)(\d)\d{3}').firstMatch(model.trim().toUpperCase());

@@ -1,7 +1,3 @@
-// The same on a phone, where the engine is mpv (2026-11-25): a video the player gives up says
-// why instead of leaving a black, silent screen. On a phone the middle of the screen is the
-// play button while the controls are up, so the line sits under it; once they hide, it is the
-// message in the middle, as on a TV. t4_journeys_hdr_test.dart has the TV and the rest.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/data/app_settings.dart';
@@ -43,7 +39,7 @@ void main() {
     expect(t.takeException(), isNull, reason: 'the line fits a phone');
     await Bed.picture(t, 'hdr/did_not_play_controls');
 
-    await t.pump(const Duration(seconds: 6)); // the controls hide
+    await t.pump(const Duration(seconds: 6));
     await Bed.settle(t, rounds: 2);
     final problem = find.byType(PlaybackProblem);
     expect(problem, findsOneWidget, reason: 'in the middle, where the spinner was');
@@ -65,7 +61,6 @@ void main() {
     await Bed.settle(t, rounds: 2);
     expect(find.text("No sound: this device can't play this audio track · try another track or source"), findsOneWidget);
     expect(find.byType(PlaybackProblem), findsNothing, reason: 'the picture is playing: nothing covers it');
-    // (said once for a video, however often mpv logs it)
     await t.pump(const Duration(seconds: 6));
     await Bed.videoEvent(t, 'log-message', {'prefix': 'ad', 'level': 'error', 'text': "Failed to initialize a decoder for codec 'truehd'."});
     await Bed.settle(t, rounds: 2);
@@ -99,7 +94,7 @@ void main() {
     await t.pump(const Duration(seconds: 3));
     await Bed.settle(t, rounds: 2);
     expect(find.textContaining('No picture'), findsOneWidget);
-    await t.pump(const Duration(seconds: 6)); // the controls hide
+    await t.pump(const Duration(seconds: 6));
     await Bed.settle(t, rounds: 2);
     final problem = find.byType(PlaybackProblem);
     expect(find.descendant(of: problem, matching: find.text('No picture')), findsOneWidget);

@@ -1,10 +1,4 @@
-// VyseTV: picture-in-picture for the player.
-//
-// Android, iOS and macOS use the system's own picture-in-picture through the
-// `vyse/pip` channel (MainActivity.kt on Android, upstream's MpvPlayerPlugin
-// + MpvPipController on Apple). Windows and Linux have no system PiP, so the app
-// window itself becomes the small player: borderless, always on top, in the
-// corner of the screen, draggable; it goes back to how it was on exit.
+// Windows and Linux have no system PiP: the app window itself becomes a borderless, always-on-top mini player.
 
 import 'dart:async';
 import 'dart:io';
@@ -20,13 +14,12 @@ import '../../data/app_settings.dart';
 abstract final class Pip {
   static const _channel = MethodChannel('vyse/pip');
 
-  /// True while the video is in picture-in-picture (system PiP, or the desktop mini player).
   static final active = ValueNotifier(false);
 
   static bool _listening = false;
   static bool? _supported;
 
-  // (not an LG TV, which says it is Linux: a TV has no small-window player)
+  // An LG TV reports Linux.
   static bool get _desktopMini => !kIsWeb && !LinuxTv.isTv && (Platform.isWindows || Platform.isLinux);
   static bool get _system => !kIsWeb && (Platform.isAndroid || Platform.isIOS || Platform.isMacOS);
 
@@ -67,7 +60,6 @@ abstract final class Pip {
     }
   }
 
-  /// Leaves picture-in-picture (the desktop mini player, or Apple's PiP window).
   static Future<void> exit() async {
     if (_desktopMini) return _exitMini();
     if (!_system) return;
@@ -76,10 +68,7 @@ abstract final class Pip {
     } catch (_) {}
   }
 
-  /// While playing, going home shrinks the video instead of stopping it (Android and iOS
-  /// handle this themselves once told the player is ready; a Mac when the player's window goes
-  /// out of sight). Only with Settings' "Picture-in-picture when you leave" on (on unless
-  /// turned off); turned off or on while the player is open, it is said again at once.
+  /// Android and iOS auto-enter PiP themselves once told the player is ready; a Mac when the window goes out of sight.
   static Future<void> setAutoReady(bool ready, {int width = 16, int height = 9}) async {
     if (!_system || !(await isSupported())) return;
     _autoAsked = (ready: ready, width: width, height: height);
@@ -102,8 +91,6 @@ abstract final class Pip {
     } catch (_) {}
   }
 
-  // ── desktop mini player ──
-
   static Rect? _savedBounds;
   static bool _savedFullScreen = false;
   static bool _savedMaximized = false;
@@ -117,7 +104,6 @@ abstract final class Pip {
       if (_savedMaximized) await windowManager.unmaximize();
       _savedBounds = await windowManager.getBounds();
 
-      // about a fifth of the screen wide, at the picture's shape, bottom right
       final display = await _displayFor(_savedBounds!);
       final area = (display?.visiblePosition ?? Offset.zero) & (display?.visibleSize ?? display?.size ?? const Size(1920, 1080));
       final aspect = width > 0 && height > 0 ? (width / height).clamp(.5, 3.0) : 16 / 9;

@@ -1,22 +1,6 @@
-// VyseTV addition (not in upstream).
-//
-// The player draws the video on a native surface *behind* the Flutter
-// window, so the video only shows where Flutter leaves pixels transparent.
-// Upstream only plays full screen on a transparent route, so that is enough
-// there. VyseTV also shows video inside screens that paint their own
-// background (the minimized player, the shell), so
-// this widget first clears ("punches") the pixels under the video, then lays
-// Upstream's [Video] on top. Controls drawn above it still paint normally.
-//
-// On Linux X11 there is no native surface: mpv draws into a Flutter texture
-// (linux/runner/mpv/vyse_texture_fallback.h), shown here instead of the hole.
-//
-// It also keeps the screen awake while the video plays, which media_kit's
-// Video used to do on its own.
-//
-// Limits: a hole only clears what was painted in the same compositing pass, so
-// an ancestor that renders through an offscreen layer (Opacity fades,
-// BackdropFilter, ShaderMask) hides the video while that effect is active.
+// The native video surface sits behind the Flutter window, so this punches a transparent hole under the video
+// (VyseTV shows video inside opaque screens, unlike upstream). An ancestor offscreen layer (Opacity, BackdropFilter,
+// ShaderMask) hides the video while active. On Linux X11 mpv draws into a texture instead.
 
 import 'dart:async';
 import 'dart:io';
@@ -47,23 +31,19 @@ class _VyseVideoState extends State<VyseVideo> {
   StreamSubscription<bool>? _playing;
   StreamSubscription<bool>? _buffering;
 
-  /// The screen stays awake a while after the video stops, not just while it plays: Media3
-  /// says "not playing" for every stop to load more, and letting the wake lock go then, on a
-  /// TV nobody has touched for a quarter of an hour, starts its screen saver over the film
-  /// (testers' Fire TVs: black after 15 to 20 minutes, the sound going on).
+  /// Media3 reports "not playing" on every rebuffer; dropping the wake lock then let TVs start their screen saver
+  /// over the film.
   Timer? _sleep;
   static const _grace = Duration(seconds: 30);
   StreamSubscription<void>? _loaded;
   StreamSubscription<void>? _restart;
   StreamSubscription<void>? _started;
 
-  /// Whether the current file has shown a frame. Upstream's [Video] paints its
-  /// background (opaque) until it hears the next playback-restart; a Video
-  /// mounted mid-playback (picture-in-picture, leaving it, a rebuilt page)
-  /// would stay black until a seek. The player already knows: start from that.
+  /// Upstream's [Video] stays opaque until the next playback-restart, so one mounted mid-playback would stay black
+  /// until a seek; start from what the player knows.
   final _firstFrame = ValueNotifier(false);
   bool _awake = false;
-  int? _textureId; // Linux X11 fallback
+  int? _textureId;
 
   @override
   void initState() {
@@ -94,7 +74,7 @@ class _VyseVideoState extends State<VyseVideo> {
     _started = widget.player.streams.fileStarted.listen((_) => _firstFrame.value = false);
     final player = widget.player;
     if (!kIsWeb && Platform.isLinux && player is PlayerLinux) {
-      // the texture exists once the player has started; ask again with every file
+      // The texture exists once the player has started; ask again with every file.
       _loaded = player.streams.fileLoaded.listen((_) => _checkTexture(player));
       _checkTexture(player);
     }
@@ -105,8 +85,6 @@ class _VyseVideoState extends State<VyseVideo> {
     if (mounted && id != _textureId) setState(() => _textureId = id);
   }
 
-  /// Awake while the video plays or loads; asleep [_grace] after it stops for good (paused,
-  /// ended, failed).
   void _wake() {
     final s = widget.player.state;
     if (s.playing || s.buffering) {
@@ -124,10 +102,9 @@ class _VyseVideoState extends State<VyseVideo> {
   void _setAwake(bool on) {
     if (on == _awake) return;
     _awake = on;
-    // (not on an LG or a Samsung TV: it stays awake by itself while its own player shows a
-    // video, and the wakelock's Linux side asks a desktop's session bus, which a TV does not have)
+    // LG and Samsung stay awake while their own player shows video, and wakelock's Linux side needs a session bus.
     if (LinuxTv.isTv) return;
-    // (an Apple TV: wakelock_plus has no tvOS side; the app's own does the same)
+    // wakelock_plus has no tvOS side.
     if (AppleTv.isTv) return unawaited(AppleTv.keepAwake(on));
     unawaited((on ? WakelockPlus.enable() : WakelockPlus.disable()).catchError((Object _) {}));
   }
@@ -154,7 +131,7 @@ class _VyseVideoState extends State<VyseVideo> {
         // Own repaint boundary: a single small picture, never worth raster
         // caching, so the clear always reaches the window's pixels.
         if (texture == null) const RepaintBoundary(child: CustomPaint(painter: _VideoHolePainter(), child: SizedBox.expand())),
-        // still there with a texture: it reports the size mpv renders at
+        // Still there with a texture: it reports the size mpv renders at.
         Video(player: widget.player, backgroundColor: widget.backgroundColor, hasFirstFrame: _firstFrame),
         if (texture != null) Positioned.fill(child: Texture(textureId: texture, filterQuality: FilterQuality.medium)),
       ],

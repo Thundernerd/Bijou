@@ -27,8 +27,6 @@ import 'tv.dart';
 const _ease = Curves.easeInOutCubic;
 const _morph = Duration(milliseconds: 720);
 
-/// Home spotlight. Normal mode: poster + left-aligned info. Spotlight mode ([immersive]): the hero
-/// fills the window, the poster folds away, info glides to centre and the title becomes the logo art.
 class HeroCarousel extends StatefulWidget {
   const HeroCarousel({
     super.key,
@@ -48,14 +46,11 @@ class HeroCarousel extends StatefulWidget {
 }
 
 class HeroCarouselState extends State<HeroCarousel> {
-  /// How long a slide shows: TV M3's 5 s on a TV, 8 s on the weakest (each slide is a
-  /// full-screen picture to fetch and decode), 9 s elsewhere.
+  /// TV M3's 5 s on a TV, 8 s on the weakest (each slide is a full-screen picture to fetch and decode), 9 s elsewhere.
   static Duration get _slide => !tvLook ? const Duration(seconds: 9) : Duration(seconds: Lean.weak ? 8 : 5);
   int _index = 0;
   Timer? _auto;
 
-  /// A TV: focus is on the hero's buttons, and the slides hold still (TV M3's carousel pauses
-  /// while it has focus: what you are about to press doesn't change under you).
   bool _held = false;
 
   void _onFocus(bool on) {
@@ -78,7 +73,6 @@ class HeroCarouselState extends State<HeroCarousel> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // Phones show portrait art: look it up for every slide up front so nothing pops in late.
     if (!_phoneArtWarmed && Layout.isPhone(context)) {
       _phoneArtWarmed = true;
       for (final m in widget.items) {
@@ -99,8 +93,7 @@ class HeroCarouselState extends State<HeroCarousel> {
     _auto = Timer(_slide, _autoNext);
   }
 
-  /// The slide show's own step. Lean (a TV): not while the hero is scrolled off the screen,
-  /// where a new slide is a full-screen picture fetched, decoded and uploaded for nobody.
+  /// Lean (a TV): no step while the hero is scrolled off screen, where a slide is decoded for nobody.
   void _autoNext() {
     final s = widget.scroll;
     if (Lean.on && s.hasClients && s.offset >= widget.height) return _schedule();
@@ -157,7 +150,6 @@ class HeroCarouselState extends State<HeroCarousel> {
       centered ? 660.0 : 560.0,
     );
 
-    // (not a focus stop: it only hears focus arrive and leave inside it)
     return Focus(
       canRequestFocus: false,
       skipTraversal: true,
@@ -248,7 +240,6 @@ class HeroCarouselState extends State<HeroCarousel> {
                 ),
               ),
             ),
-            // a TV: TV M3's indicator, at the foot of the picture on the right
             if (tv && !widget.immersive)
               Positioned(
                 right: 48,
@@ -275,8 +266,6 @@ class HeroCarouselState extends State<HeroCarousel> {
   }
 }
 
-// ───────────────────────── Backdrop + scrims ─────────────────────────
-
 class _Backdrop extends StatelessWidget {
   const _Backdrop({required this.media, required this.phone});
   final Media media;
@@ -286,7 +275,6 @@ class _Backdrop extends StatelessWidget {
   Widget build(BuildContext context) => Lean.on
       ? _picture(context)
       : AnimatedSwitcher(
-    // (a TV: a shorter fade, with no zoom: see _Drift)
     duration: Duration(milliseconds: _still ? 500 : 1000),
     switchInCurve: Curves.easeOut,
     switchOutCurve: Curves.easeIn,
@@ -297,8 +285,7 @@ class _Backdrop extends StatelessWidget {
     child: _picture(context),
   );
 
-  /// The slide's picture. Lean (a TV): shown as it is, so a new slide is a cut: a cross-fade is
-  /// the whole screen drawn twice, through an opacity layer, for half a second.
+  /// Lean (a TV): a cut, not a cross-fade, which draws the whole screen twice through an opacity layer.
   Widget _picture(BuildContext context) => phone
         ? FutureBuilder<String?>(
             key: ValueKey(media.id),
@@ -324,26 +311,19 @@ int screenDecodeWidth(BuildContext context) {
   final w = (mq.size.width * mq.devicePixelRatio).round().clamp(640, 3840);
   // the weakest TV boxes, and LG and Samsung TVs: no wider than the file they are given ([backdropSize])
   if (Lean.weak || LinuxTv.isTv) return math.min(w, 1280);
-  // Any other TV: 1920 at most. Some hand the app a 4K surface, where a slide decoded as wide
-  // as the screen is 33 MB, and 66 MB with the next one warmed, out of a 128 MB image cache,
-  // beside the video's own buffers; at 1920 it is 8 MB. Under the scrims nobody sees the rest.
+  // Any other TV: 1920 at most. Some hand the app a 4K surface, where a slide is 33 MB decoded (66 MB
+  // with the next one warmed) out of a 128 MB image cache; at 1920 it is 8 MB.
   return PlatformDetector.isTV() ? math.min(w, 1920) : w;
 }
 
-/// Which copy of a backdrop fills the screen: TMDB's original, or on the weakest TV boxes its
-/// 1280-wide one. An original can be 4K: megabytes to fetch, a long decode on a slow chip and
-/// 8 MB of texture to upload, for a picture that sits under a scrim. An LG or a Samsung TV too:
-/// their interface is 1920 wide at most, the TV's player shares the app's memory, and on a
-/// Samsung tester's set the hero's words stood there seconds before its picture (2026-11-27).
+/// TMDB's original, or its 1280-wide copy on the weakest TV boxes and LG/Samsung TVs: a 4K original
+/// is megabytes to fetch and a long decode, and LG/Samsung TVs share memory with their player.
 String get backdropSize => Lean.weak || LinuxTv.isTv ? 'w1280' : 'original';
 
-/// Whether the hero's picture holds still: on a TV. Its slow push-in redrew the whole screen
-/// every frame for as long as Home was open, and a TV's graphics chip pays for that twice (the
-/// app is drawn into a texture over the video, then composited again): testers found the app
-/// slow on TVs where their other apps ran smoothly.
+/// Holds still on a TV: the slow push-in redrew the whole screen every frame, which a TV pays for
+/// twice (app texture over the video, then composited again).
 bool get _still => PlatformDetector.isTV();
 
-/// Holds the hero backdrop steady and crisp without slow zoom/scale drift.
 class _Drift extends StatelessWidget {
   const _Drift({super.key, required this.url, this.alignment = const Alignment(.5, -.4)});
   final String? url;
@@ -382,14 +362,9 @@ class _Scrims extends StatelessWidget {
       return Stack(
         fit: StackFit.expand,
         children: [
-          // (each one is laid only as far as it reaches, not over the whole picture: Scrim)
-          // left fade behind poster + text (normal mode only)
           if (t < 1) Scrim.left(alphas: [.88 * (1 - t), .55 * (1 - t), 0], stops: const [0, .38, .68]),
-          // bottom melt into the page
           Scrim.bottom(alphas: [1, .78 - .18 * t, 0], stops: [0, .22 + .06 * t, .6]),
-          // top shade so window controls and the rail logo stay readable
           const Scrim.top(alphas: [.45, 0], stops: [0, .22]),
-          // a soft pool of shadow under centred text (on a TV from a picture of itself)
           if (t > 0)
             GradientBox(
               gradient: RadialGradient(
@@ -406,8 +381,6 @@ class _Scrims extends StatelessWidget {
     },
   );
 }
-
-// ───────────────────────── Poster + info ─────────────────────────
 
 class _FoldingPoster extends StatelessWidget {
   const _FoldingPoster({
@@ -458,8 +431,7 @@ class _FoldingPoster extends StatelessWidget {
                         imageUrl: media.poster('w500')!,
                         httpHeaders: NetImage.effectiveHeaders(media.poster('w500')!),
                         fit: BoxFit.cover,
-                        // (decoded as wide as it is drawn, not as the file: an addon's poster
-                        // can be 2000 pixels wide)
+                        // (decoded as wide as it is drawn: an addon's poster can be 2000 pixels wide)
                         memCacheWidth: NetImage.decodeWidthFor(context, width),
                       ),
               ),
@@ -578,7 +550,6 @@ class _Details extends StatelessWidget {
   }
 }
 
-/// Text title in normal mode; the title's logo art when centred (falls back to text).
 class _Title extends StatelessWidget {
   const _Title({
     required this.media,
@@ -620,8 +591,6 @@ class _Title extends StatelessWidget {
           child: CachedNetworkImage(
             imageUrl: url,
             fit: BoxFit.contain,
-            // (never drawn wider than its box: decoded at most that wide, by its width only so
-            // it keeps its shape)
             memCacheWidth: NetImage.decodeWidthFor(context, maxWidth),
             fadeInDuration: const Duration(milliseconds: 300),
             placeholder: (_, _) => text,
@@ -683,15 +652,11 @@ class _Meta extends StatelessWidget {
   );
 }
 
-// ───────────────────────── Buttons, dots, hints ─────────────────────────
-
 class _Actions extends StatelessWidget {
   const _Actions({required this.media, required this.expandPlay});
   final Media media;
   final bool expandPlay;
 
-  // phone and PC: M3's filled button for Play, tonal icon buttons for My List and Details
-  // VyseTV's own look (Settings > Appearance > Style); Material 3's, or the TV look's, in _m3
   @override
   Widget build(BuildContext context) => classicLook ? _vyse(context) : _m3(context);
 
@@ -755,7 +720,6 @@ class _Actions extends StatelessWidget {
 }
 
 extension on _Actions {
-  /// TV M3: Play as a Button, then My List and Details as outlined icon buttons.
   Widget _tv(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
         TvButton(
           label: 'Play',
@@ -785,7 +749,6 @@ class _PlayButton extends StatelessWidget {
   final Media media;
   final double width;
 
-  // VyseTV's own look (Settings > Appearance > Style); Material 3's, or the TV look's, in _m3
   @override
   Widget build(BuildContext context) => classicLook ? _vyse(context) : _m3(context);
 
@@ -839,7 +802,6 @@ class _PlayButton extends StatelessWidget {
   );
 }
 
-/// Small square icon button that flips to white on hover.
 class SquareIconButton extends StatelessWidget {
   const SquareIconButton({
     super.key,
@@ -891,8 +853,8 @@ class _Dots extends StatelessWidget {
       for (var i = 0; i < count; i++)
         Pressable(
           onTap: () => onTap(i),
-          // Eight 4-pixel stops would be in the way of every trip down the page. With a D-pad
-          // the slides are browsed in the spotlight (Up from the hero), as its hints say.
+          // No dots for a D-pad: eight 4-pixel stops would be in the way of every trip down the page;
+          // slides are browsed in the spotlight instead.
           focusable: false,
           builder: (context, hovered, _) => Padding(
             padding: const EdgeInsets.symmetric(horizontal: 2.5, vertical: 6),

@@ -6,11 +6,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../net.dart';
 
-/// The gold set (djgenesis/badges): the one template VyseTV uses for the badges under a source.
 const defaultBadgesUrl = 'https://raw.githubusercontent.com/djgenesis/badges/refs/heads/main/gold_badges_complete.json';
 
-/// One badge from a template: when its pattern matches a stream's text, its image (or its name,
-/// as a text tag) shows under the stream.
 @immutable
 class SourceBadge {
   const SourceBadge({required this.id, required this.group, required this.name, required this.pattern, this.image, this.tag, this.text, this.border});
@@ -24,8 +21,6 @@ class SourceBadge {
   final int? border;
 }
 
-/// A group of badges ("Resolution", "Sound Formats"…). In some only the first match counts:
-/// a stream has one resolution, one source, one codec.
 class BadgeGroup {
   const BadgeGroup(this.id, this.name, this.exclusive);
   final String id;
@@ -33,9 +28,7 @@ class BadgeGroup {
   final bool exclusive;
 }
 
-/// SourceBadge templates in the Fusion format (what Badger, nintle.github.io/Badger, makes):
-/// `{groups: [...], filters: [{id, groupId, name, pattern, imageURL, …}]}`. The template is kept
-/// on the device, so badges show offline; its address is a synced setting.
+/// Fusion-format templates (Badger): `{groups: [...], filters: [{id, groupId, name, pattern, imageURL, …}]}`.
 class Badges {
   static final groups = ValueNotifier<List<BadgeGroup>>(const []);
   static final list = ValueNotifier<List<SourceBadge>>(const []);
@@ -50,9 +43,7 @@ class Badges {
 
   static final _ready = Completer<void>();
 
-  /// Done once the template is in (from this device's copy, or fetched), or it is known there
-  /// is none. The sources page waits on it (a few seconds at most) before it lists anything, so
-  /// rows don't jump when their badges arrive (a Samsung tester, 2026-11-27).
+  /// The sources page waits on this (a few seconds at most) so rows don't jump when badges arrive.
   static Future<void> get ready => _started ? _ready.future : Future.value(); // (never started: a test)
 
   static void _say() {
@@ -73,7 +64,6 @@ class Badges {
 
   static const _url = defaultBadgesUrl;
 
-  /// Fetches the template again on start, so the set stays current.
   static Future<void> _refresh() async {
     final url = _url;
     try {
@@ -138,13 +128,12 @@ class Badges {
     _memo.clear();
     groups.value = gs;
     list.value = bs;
-    _memo.clear(); // (and anything a listener worked out in between)
+    _memo.clear();
     _say();
   }
 
   static final _memo = <String, List<SourceBadge>>{};
 
-  /// The badges [text] earns, in the template's order; in "one per stream" groups, only the first.
   static List<SourceBadge> of(String text) => _memo[text] ??= () {
     final exclusive = {for (final g in groups.value) if (g.exclusive) g.id};
     final taken = <String>{};
@@ -158,7 +147,6 @@ class Badges {
     return out;
   }();
 
-  /// The language badges among [badges] (their group is named "Language").
   static Iterable<SourceBadge> languages(List<SourceBadge> badges) {
     final ids = {for (final g in groups.value) if (g.name.toLowerCase().contains('lang')) g.id};
     return badges.where((b) => ids.contains(b.group));

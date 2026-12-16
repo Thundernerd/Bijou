@@ -9,11 +9,8 @@ import 'port_finder.dart';
 import 'rest_client.dart';
 import 'torrserver_controller.dart';
 
-/// In-process implementation of [TorrServerController]: the engine runs inside the app.
-///
-/// On iOS and Apple TV it is started over the plugin's MethodChannel. A system that loads it
-/// as a shared library instead (a Samsung TV: torrserver_controller_ffi.dart) passes its own
-/// [startNative] and [stopNative].
+/// In-process engine: started over the MethodChannel on iOS/tvOS, or via [startNative] and
+/// [stopNative] when loaded as a shared library (torrserver_controller_ffi.dart).
 class TorrServerControllerIos implements TorrServerController {
   static const MethodChannel _channel = MethodChannel('torrserver_flutter');
   int? _port;
@@ -50,16 +47,13 @@ class TorrServerControllerIos implements TorrServerController {
       );
     }
 
-    // 1. Select free port
     final selectedPort = port ?? await PortFinder.findFreePort();
 
-    // 2. Resolve database / config directory
     final resolvedDataDir = dataDir ?? await _getDefaultDataDir();
     if (!await resolvedDataDir.exists()) {
       await resolvedDataDir.create(recursive: true);
     }
 
-    // 3. Start the engine: the native plugin over the MethodChannel, or the caller's own way
     try {
       final startNative = _startNative;
       if (startNative != null) {
@@ -86,12 +80,10 @@ class TorrServerControllerIos implements TorrServerController {
     _baseUrl = Uri.parse('http://127.0.0.1:$selectedPort');
     _restClient = TorrServerRestClient(_baseUrl!);
 
-    // 4. Poll healthcheck (/echo)
     try {
       await _waitForServerReady(const Duration(seconds: 12));
       _isRunning = true;
 
-      // 5. Apply initial settings if provided
       if (settings != null) {
         try {
           await _restClient!.setSettings(settings);

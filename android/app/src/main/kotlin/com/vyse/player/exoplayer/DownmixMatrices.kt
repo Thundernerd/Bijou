@@ -3,15 +3,8 @@ package com.vyse.player.exoplayer
 import kotlin.math.pow
 
 /**
- * Stereo downmix coefficient builder (Kodi-style center boost).
- *
- * Channel-order assumptions per input count follow the Android channel-mask
- * bit order that MediaCodec / the FFmpeg extension emit:
- * 3 = FL FR FC, 4 = FL FR BL BR, 5 = FL FR FC BL BR, 6 = FL FR FC LFE BL BR,
- * 7 = 6.1 (5.1 + BC), 8 = 7.1 (5.1 + SL SR). LFE is dropped, matching
- * ffmpeg's default lfe_mix_level=0 (and what the mpv backends produce).
- *
- * All coefficients must stay >= 0: ChannelMixingMatrix throws on negatives.
+ * Kodi-style stereo downmix. Channel order follows the Android channel-mask bit order; LFE is dropped
+ * (ffmpeg's lfe_mix_level=0). Coefficients must stay >= 0: ChannelMixingMatrix throws on negatives.
  */
 object DownmixMatrices {
   const val MIN_DOWNMIX_INPUT_CHANNELS = 3
@@ -25,15 +18,7 @@ object DownmixMatrices {
   /** Kodi's mechanism: center coefficient = 10^((-3 + boostDb) / 20); boost 0 is the standard -3 dB. */
   fun centerGain(centerBoostDb: Int): Float = 10f.pow((-3f + centerBoostDb.coerceIn(0, MAX_CENTER_BOOST_DB)) / 20f)
 
-  /**
-   * Row-major stereo coefficients ([inputChannel * 2 + outputChannel]), or null
-   * when [inputChannels] is not downmixed (mono/stereo pass through; >8ch
-   * unsupported, the caller keeps an identity matrix).
-   *
-   * [normalize] scales the matrix so the loudest output sum is <= 1 (cannot
-   * clip); disabled keeps the original level like Kodi's "maintain original
-   * volume" (the 16-bit mix saturates on clip).
-   */
+  /** Row-major `[inputChannel * 2 + outputChannel]`; null when [inputChannels] isn't downmixed. */
   fun stereoCoefficients(inputChannels: Int, centerBoostDb: Int, normalize: Boolean): FloatArray? {
     val c = centerGain(centerBoostDb)
     val s = SURROUND_GAIN

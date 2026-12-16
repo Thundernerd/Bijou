@@ -3,8 +3,6 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../core/theme.dart';
 
-/// A link a TV cannot open well itself (a web page: an LG or a Samsung TV's browser, where
-/// there is one, opens and closes again), shown as a QR code to open on a phone instead.
 Future<void> showLinkQr(BuildContext context, String link, {String title = 'Open it on your phone'}) {
   final host = Uri.tryParse(link)?.host ?? '';
   return showDialog<void>(

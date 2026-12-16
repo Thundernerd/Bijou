@@ -2,7 +2,6 @@ import AVFoundation
 import AVKit
 import UIKit
 
-/// Delegate to notify the plugin of PiP lifecycle events
 protocol MpvPipDelegate: AnyObject {
   func pipWillStart()
   func pipDidStart()
@@ -16,10 +15,7 @@ protocol MpvPipDelegate: AnyObject {
 }
 
 #if os(tvOS)
-  // tvOS stub: AVPictureInPictureController has different constraints on tvOS
-  // and is not supported by the upstream flow. Provide a no-op shell so callers
-  // in MpvPlayerPlugin compile unchanged; isSupported reports false so PiP is
-  // never attempted at runtime.
+  // tvOS: no-op stub so MpvPlayerPlugin compiles; isSupported is false so PiP is never attempted.
   class MpvPipController: NSObject {
     static var isSupported: Bool { false }
     weak var delegate: MpvPipDelegate?
@@ -53,12 +49,7 @@ protocol MpvPipDelegate: AnyObject {
     }
   }
 
-  /// Encapsulates all iOS Picture-in-Picture logic using AVSampleBufferDisplayLayer.
-  /// Requires iOS 15+ for the ContentSource API; on older versions, `setup()` is a no-op.
   class MpvPipController: NSObject {
-
-    // MARK: - Properties
-
     private var pipController: MpvPictureInPictureControlling?
     private weak var sampleBufferLayer: AVSampleBufferDisplayLayer?
     weak var delegate: MpvPipDelegate?
@@ -73,20 +64,14 @@ protocol MpvPipDelegate: AnyObject {
     private let retryScheduler: (@escaping () -> Void) -> Void
     private let startTimeoutScheduler: (@escaping () -> Void) -> Void
     private var autoStartEnabled = false
-    /// Start, length and playback position of the last range handed to PiP,
-    /// on the display layer's timeline; start is nil while PiP has none or a
-    /// live one.
+    /// Last range handed to PiP; start is nil while PiP has none or a live one.
     private var timelineStart: CMTime?
     private var timelineDuration = 0.0
     private var timelinePosition = 0.0
     private var timelineTimer: Timer?
-    /// How far PiP's elapsed time may drift from mpv's position before the
-    /// range is re-sent, and how often that is checked while PiP is up.
     private static let timelineTolerance = 0.25
     private static let timelineCheckInterval: TimeInterval = 0.5
     static let liveTimeRange = CMTimeRange(start: .negativeInfinity, duration: .positiveInfinity)
-
-    // MARK: - Initialization
 
     init(sampleBufferDisplayLayer: AVSampleBufferDisplayLayer) {
       self.sampleBufferLayer = sampleBufferDisplayLayer
@@ -158,7 +143,6 @@ protocol MpvPipDelegate: AnyObject {
       pipController?.setAutomaticStart(autoStartEnabled)
     }
 
-    /// Enable/disable system auto-PiP (starts PiP automatically on background transition)
     func setAutoStart(_ enabled: Bool) {
       guard !isTornDown else { return }
       let wasEnabled = autoStartEnabled
@@ -167,14 +151,11 @@ protocol MpvPipDelegate: AnyObject {
       pipController?.setAutomaticStart(enabled)
     }
 
-    /// Ensure the layer has MPVKit's renderer-owned timebase before PiP starts.
     func warmLayer(currentTime: Double, isPlaying: Bool) {
       if sampleBufferLayer?.controlTimebase == nil {
         MpvLog.debug("[MpvPipController] Waiting for MPVKit renderer timebase before PiP")
       }
     }
-
-    // MARK: - Public API
 
     static var isSupported: Bool {
       guard #available(iOS 15.0, *) else { return false }
@@ -334,7 +315,6 @@ protocol MpvPipDelegate: AnyObject {
       completion(canRestore)
     }
 
-    /// Start PiP. Completion reports the delegate-confirmed terminal outcome.
     func startPip(waitForFrame: Bool = true, completion: @escaping (Bool) -> Void) {
       guard !isTornDown, pipController != nil else {
         completion(false)
@@ -359,19 +339,13 @@ protocol MpvPipDelegate: AnyObject {
       pipController?.stopPictureInPicture()
     }
 
-    /// Invalidate the playback state so PiP re-reads the play state and range.
     func invalidatePlaybackState() {
       guard !isTornDown else { return }
       pipController?.invalidatePlaybackState()
     }
 
-    /// The playback range on the display layer's timeline. PiP shows the
-    /// layer timebase's time minus the range start as elapsed time. Host
-    /// presentation runs that timebase on mpv's clock at 1x, not on the
-    /// playback position, so the range starts at (timebase now - position).
-    /// While playing, a seek, a speed other than 1x or a stall moves the two
-    /// apart; while paused, a seek from outside PiP moves mpv's position.
-    /// `checkTimeline` catches both and re-sends the range.
+    /// The layer timebase runs on mpv's clock at 1x, not the playback position, so the range starts at
+    /// (timebase now - position); `checkTimeline` re-sends it when seeks, speed changes or stalls drift them apart.
     fileprivate func playbackTimeRange() -> CMTimeRange {
       guard let timebase = sampleBufferLayer?.controlTimebase,
         let delegate, delegate.pipDuration > 0
@@ -424,11 +398,8 @@ protocol MpvPipDelegate: AnyObject {
         invalidatePlaybackState()
         return
       }
-      // Playing, PiP shows the running timebase minus the range start.
-      // Paused, it holds the elapsed time from when the range was last sent
-      // (the pause itself re-sends it), so a seek from outside PiP, such as
-      // Control Center, Watch Together or the companion remote, only shows
-      // once the range is sent again.
+      // While paused PiP holds the elapsed time from the last send, so a seek from outside PiP
+      // (Control Center, Watch Together, companion remote) only shows once the range is re-sent.
       let shown =
         delegate.isPipPlaying
         ? CMTimeGetSeconds(CMTimeSubtract(CMTimebaseGetTime(timebase), start))
@@ -438,7 +409,6 @@ protocol MpvPipDelegate: AnyObject {
       }
     }
 
-    /// Fully tear down PiP without touching the shared inline display layer.
     func teardown() {
       guard !isTornDown else { return }
       cancelPendingStart()
@@ -460,11 +430,6 @@ protocol MpvPipDelegate: AnyObject {
 
   }
 
-  // MARK: - PiP Delegate Helper (iOS 15+)
-
-  /// Separate class conforming to AVPictureInPictureControllerDelegate and
-  /// AVPictureInPictureSampleBufferPlaybackDelegate since these require iOS 15+
-  /// availability for the ContentSource-based delegate methods.
   @available(iOS 15.0, *)
   private class PipDelegateHelper: NSObject, AVPictureInPictureControllerDelegate,
     AVPictureInPictureSampleBufferPlaybackDelegate
@@ -475,8 +440,6 @@ protocol MpvPipDelegate: AnyObject {
       self.controller = controller
       super.init()
     }
-
-    // MARK: - AVPictureInPictureControllerDelegate
 
     func pictureInPictureControllerWillStartPictureInPicture(
       _ pictureInPictureController: AVPictureInPictureController
@@ -531,7 +494,6 @@ protocol MpvPipDelegate: AnyObject {
       guard controller?.isCurrentController(pictureInPictureController) == true else { return }
       MpvLog.debug("[MpvPipController] PiP will stop")
     }
-    // MARK: - AVPictureInPictureSampleBufferPlaybackDelegate
 
     func pictureInPictureController(
       _ pictureInPictureController: AVPictureInPictureController,

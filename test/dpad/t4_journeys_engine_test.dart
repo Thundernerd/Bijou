@@ -1,8 +1,3 @@
-// The video engine on an Android TV: Media3 unless Settings says mpv (PlayerEngine). What only
-// mpv can do is out of the player's menus, Settings and the phone page while Media3 is the
-// engine, and back with mpv. The tests run on a PC, so "an Android TV" is stood in for
-// (PlayerEngine.debugOffered, Player.debugExoOnAnyPlatform); Media3's own channel is answered
-// by the bed like mpv's (Bed.exoCalls).
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -42,15 +37,13 @@ void main() {
   });
   final tv = OnScreens([Screens.tv]);
 
-  /// Opens one of the player's menus the way a TV does: Settings (which holds More) with S, the
-  /// others from their own key on the controls.
   Future<void> openMenu(WidgetTester t, String menu) async {
     PlayerPanel panel() => t.widget<PlayerPanel>(find.byType(PlayerPanel));
     if (panel().open) await Bed.back(t);
     if (menu == 'More') {
       await t.sendKeyEvent(LogicalKeyboardKey.keyS);
     } else {
-      await Bed.down(t); // the controls
+      await Bed.down(t);
       await Bed.focus(t, find.byWidgetPredicate((w) => w is Pressable && w.tooltip == menu));
       await Bed.ok(t);
     }
@@ -64,7 +57,7 @@ void main() {
     expect(PlayerEngine.current, PlayerEngine.mpv);
     PlayerEngine.choose(PlayerEngine.media3);
     expect(PlayerEngine.isMedia3, isTrue);
-    PlayerEngine.debugOffered = false; // a phone, a desktop
+    PlayerEngine.debugOffered = false;
     expect(PlayerEngine.current, PlayerEngine.mpv, reason: 'only an Android TV has the choice');
     AppSettings.playerEngine.set('media3');
     expect(PlayerEngine.current, PlayerEngine.mpv, reason: 'whatever was saved');
@@ -87,7 +80,7 @@ void main() {
     await Bed.exoProperty(t, 'paused-for-cache', false);
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 260)));
     await Bed.exoProperty(t, 'time-pos', 100.0);
-    await t.pump(const Duration(seconds: 5)); // (the controls hide)
+    await t.pump(const Duration(seconds: 5));
     final mark = Bed.exoCalls.length;
     List<int> seeks() => [
       for (final c in Bed.exoCalls.skip(mark))
@@ -102,7 +95,7 @@ void main() {
     await t.sendKeyUpEvent(LogicalKeyboardKey.arrowRight);
     await t.pump(const Duration(milliseconds: 50));
     expect(seeks(), [110000], reason: 'thirty presses, one seek so far: the first, at once');
-    await Bed.exoEvent(t, 'playback-restart'); // (Media3's first frame at 110 s)
+    await Bed.exoEvent(t, 'playback-restart');
     await t.pump(const Duration(milliseconds: 600));
     expect(seeks(), hasLength(2));
     expect(seeks().last, 400000, reason: 'one more, to where the thirty steps of 10 s ended');
@@ -110,11 +103,11 @@ void main() {
     await t.pump(const Duration(seconds: 4));
     expect(seeks(), hasLength(2));
     await Bed.closePlayer(t);
-    t.takeException(); // (Continue watching hears the progress saved as the player closes)
+    t.takeException();
   }, variant: tv);
 
   testWidgets('the player on a TV is a Media3 one; ambient lighting, upscaling and the 5.1 limit are not in its menus', (t) async {
-    AppSettings.upscaler.set('nvscaler'); // picked while mpv was the engine
+    AppSettings.upscaler.set('nvscaler');
     addTearDown(() => AppSettings.upscaler.set('none'));
     Bed.exoCalls.clear();
     Bed.videoCalls.clear();
@@ -169,13 +162,10 @@ void main() {
     expect(open, contains('uri: file:///subs/film.en.srt'), reason: 'the file goes in with the open');
     expect(open, contains('isDefault: true'), reason: 'and is put on');
 
-    // another file, picked while the video plays
     Bed.exoCalls.clear();
     expect(await player.addSubtitleFile('file:///subs/film.fr.srt', title: 'French', language: 'fr'), isTrue);
     expect(Bed.exoCalls.single, 'addSubtitleTrack {uri: file:///subs/film.fr.srt, title: French, language: fr, select: true}');
 
-    // the look: what Media3 can draw, in its own words; mpv's properties still go out, for the
-    // mpv its plugin falls back to
     final saved = [AppSettings.subtitleSize.value, AppSettings.subtitleBackground.value, AppSettings.subtitleLift.value];
     addTearDown(() {
       AppSettings.subtitleSize.set(saved[0]);
@@ -199,7 +189,6 @@ void main() {
     expect(style, contains('subtitlePosition: 90'), reason: '10% up from the bottom');
     expect(style, contains('anchorToScreen: false'), reason: 'kept on the picture');
     expect(Bed.exoCalls.where((c) => c.startsWith('setMpvProperty') && c.contains('sub-font-size')), isNotEmpty);
-    // a box turns the outline off, as on mpv; at the top, the distance counts from the top
     AppSettings.subtitleBackground.set(75);
     AppSettings.subtitleTop.set(true);
     Bed.exoCalls.clear();
@@ -216,8 +205,6 @@ void main() {
     expect(find.text('Player engine'), findsOneWidget);
     expect(find.textContaining("Media3 is Android's own player"), findsOneWidget);
     await Bed.picture(t, 'engine/settings_playback');
-    // picking mpv saves it; the words under the row follow
-    // (with the remote: the part is taller than the TV's screen)
     await Bed.focus(t, find.widgetWithText(Pressable, 'mpv').first);
     await Bed.ok(t);
     await Bed.settle(t, rounds: 2);
@@ -229,8 +216,6 @@ void main() {
     expect(PlayerEngine.isMedia3, isTrue);
   }, variant: tv);
 
-  // (2026-11-28: FFmpeg's video decoding inside Media3, nextlib's, for a video the TV's own
-  // decoders can't play: a choice under the engine while Media3 is it)
   testWidgets('Settings > Playback on a TV: Video decoding under the engine, Automatic first; the remote moves along it and OK picks', (t) async {
     addTearDown(() => AppSettings.videoDecoding.set('auto'));
     await openSettings(t, 'Playback', part: 'Player');
@@ -244,7 +229,6 @@ void main() {
     expect(AppSettings.videoDecoding.value, 'software');
     expect(find.textContaining('Every video decoded in the app'), findsOneWidget);
     await Bed.picture(t, 'engine/settings_video_decoding');
-    // (mpv decodes its own way: the choice is Media3's only)
     PlayerEngine.choose(PlayerEngine.mpv);
     await Bed.settle(t, rounds: 2);
     expect(find.text('Video decoding'), findsNothing);
@@ -296,7 +280,6 @@ void main() {
     expect(items.containsKey('subs.size'), isTrue);
     expect(items.containsKey('subs.outline'), isTrue);
 
-    // the phone picks mpv
     final engine = phoneSections(fonts: const [SubtitleStyle.defaultFont]).expand((s) => s.items).firstWhere((i) => i.id == 'device.engine');
     expect(await engine.take({'id': 'device.engine', 'v': 'vlc'}), isNull, reason: 'not an engine');
     final took = await engine.take({'id': 'device.engine', 'v': 'mpv'});
@@ -307,7 +290,6 @@ void main() {
     }
     expect([for (final o in items['device.channels']!['options'] as List) (o as Map)['v']], ['original', 'surround51', 'stereo']);
 
-    // not an Android TV: no engine to choose, and everything mpv does is there
     PlayerEngine.debugOffered = false;
     items = phoneItems();
     expect(items.containsKey('device.engine'), isFalse);

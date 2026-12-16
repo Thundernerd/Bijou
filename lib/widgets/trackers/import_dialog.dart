@@ -5,7 +5,6 @@ import '../../data/trackers/library_import.dart';
 import '../../data/trackers/tracker.dart';
 import '../common.dart';
 
-/// Reads what's on [id] and, once you say so, brings it into VyseTV.
 Future<void> importFromTracker(BuildContext context, TrackerId id) async {
   final n = await showDialog<int>(context: context, barrierDismissible: false, builder: (_) => _ImportDialog(id: id));
   if (n == null || !context.mounted) return;
@@ -143,7 +142,6 @@ class _ImportDialogState extends State<_ImportDialog> {
           onPressed: _busy
               ? null
               : () {
-                  // all caught up: still follow the watchlist from here on
                   if (nothing) LibraryImport.apply(p, list: true, watched: false).ignore();
                   Navigator.pop(context);
                 },

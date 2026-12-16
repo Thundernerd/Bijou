@@ -2,8 +2,6 @@
 // compared; anything changed for VyseTV is marked "VyseTV".
 import 'package:flutter/material.dart';
 
-/// Reusable focus memory tracker for screens with multiple focusable items.
-/// Tracks which item was last focused and provides focus restoration.
 class FocusMemoryTracker {
   final Map<String, FocusNode> _nodes = {};
   final Set<String> _focused = {};
@@ -34,17 +32,12 @@ class FocusMemoryTracker {
     });
   }
 
-  /// Get the last focused key (for focus restoration)
   String? get lastFocusedKey => _lastFocusedKey;
 
-  /// Check if a key is currently focused
   bool isFocused(String key) => _focused.contains(key);
 
-  /// Get a node without creating it (returns null if not found)
   FocusNode? nodeFor(String key) => _nodes[key];
 
-  /// Restore focus to the last focused item, or fallback if provided
-  /// Returns true if focus was successfully restored
   bool restoreFocus({String? fallbackKey}) {
     if (_lastFocusedKey != null) {
       final node = _nodes[_lastFocusedKey];
@@ -63,7 +56,6 @@ class FocusMemoryTracker {
     return false;
   }
 
-  /// Remove nodes not in the given set of valid keys (prunes stale nodes)
   void pruneExcept(Set<String> validKeys) {
     final toRemove = _nodes.keys.where((k) => !validKeys.contains(k)).toList();
     for (final key in toRemove) {
@@ -76,7 +68,6 @@ class FocusMemoryTracker {
     }
   }
 
-  /// Dispose all nodes
   void dispose() {
     for (final node in _nodes.values) {
       node.dispose();

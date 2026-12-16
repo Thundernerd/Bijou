@@ -4,8 +4,6 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 
-/// Frame-timing logger for chasing jank. Off unless built with --dart-define=VYSE_PERF=true.
-/// Writes one summary line per second (plus markers) to `%TEMP%/vyse_perf.log`.
 const perfEnabled = bool.fromEnvironment('VYSE_PERF');
 
 File? _log;
@@ -19,7 +17,6 @@ void startPerfLog() {
   Timer.periodic(const Duration(seconds: 1), (_) => _flush());
 }
 
-/// Drops a labelled line into the log (e.g. entering spotlight mode).
 void perfMark(String label) {
   _log?.writeAsStringSync('${_stamp()}  -- $label\n', mode: FileMode.append);
 }

@@ -90,10 +90,8 @@ bool QueryDisplayConfigPathsAndModes(
   return true;
 }
 
-// Capture the complete active topology. Prefer a virtual-refresh-rate-aware
-// snapshot so a Dynamic Refresh Rate configuration
-// (DISPLAYCONFIG_PATH_BOOST_REFRESH_RATE) survives the round trip; retry
-// without that flag for OS versions that reject it (pre-Win11-22H2).
+// Prefer a VRR-aware snapshot so a Dynamic Refresh Rate configuration survives; retry without the
+// flag before Win11 22H2.
 DisplayConfigSnapshot CaptureDisplayConfigSnapshot() {
   DisplayConfigSnapshot snapshot;
   constexpr UINT32 base_flags = QDC_ONLY_ACTIVE_PATHS | QDC_VIRTUAL_MODE_AWARE;
@@ -108,13 +106,8 @@ DisplayConfigSnapshot CaptureDisplayConfigSnapshot() {
   return snapshot;
 }
 
-// Re-apply a captured topology through SetDisplayConfig. Unlike the legacy
-// ChangeDisplaySettingsExW restore, this preserves CCD-level path state such
-// as the Dynamic Refresh Rate boost flag, which a DEVMODEW cannot express: an
-// explicit DEVMODE restore turns a "Dynamic" refresh-rate selection into a
-// fixed rate pinned at the DRR base rate. save_to_database additionally
-// repairs the persisted display database in case the 24/48/60Hz registry
-// workaround in SetDisplayMode overwrote it.
+// SetDisplayConfig keeps CCD state such as the DRR boost flag, which a DEVMODE restore would pin to
+// the base rate; save_to_database also repairs what the 24/48/60Hz registry workaround overwrote.
 bool ApplyDisplayConfigSnapshot(const DisplayConfigSnapshot& snapshot, bool save_to_database) {
   if (!snapshot.valid()) return false;
 
@@ -134,11 +127,8 @@ bool ApplyDisplayConfigSnapshot(const DisplayConfigSnapshot& snapshot, bool save
 
 bool SameLuid(const LUID& a, const LUID& b) { return a.LowPart == b.LowPart && a.HighPart == b.HighPart; }
 
-// Whether |snapshot| still describes the active topology: the same set of
-// source -> target paths. A mode override never adds, drops or re-routes a
-// path, so a difference means displays were connected, disconnected or
-// re-projected since the capture, and re-applying the snapshot (saved to the
-// display database, no less) would undo that change.
+// A changed path set means displays were (dis)connected since capture; re-applying the snapshot
+// would undo that.
 bool SnapshotMatchesActiveTopology(const DisplayConfigSnapshot& snapshot) {
   if (!snapshot.valid()) return false;
   const DisplayConfigSnapshot current = CaptureDisplayConfigSnapshot();
@@ -153,15 +143,8 @@ bool SnapshotMatchesActiveTopology(const DisplayConfigSnapshot& snapshot) {
   });
 }
 
-// Re-apply the user's persisted display configuration for the current
-// topology -- the documented "return from a temporary mode to the last saved
-// display configuration" SetDisplayConfig scenario. The database entry keeps
-// CCD-level state such as a Dynamic Refresh Rate selection that the recovery
-// record's DEVMODE cannot express, and upstream's overrides never replace it
-// (restores only ever save the pre-override snapshot). The awareness flags
-// are documented modifiers to supplied-config calls only, so they are
-// deliberately absent here. Used by crash recovery, which has no in-memory
-// snapshot.
+// The saved database config keeps DRR state a DEVMODE can't express. No awareness flags: they only
+// modify supplied-config calls. For crash recovery, which has no in-memory snapshot.
 bool ApplyDatabaseCurrentConfig() {
   return SetDisplayConfig(0, nullptr, 0, nullptr, SDC_APPLY | SDC_USE_DATABASE_CURRENT) == ERROR_SUCCESS;
 }
@@ -277,10 +260,8 @@ DisplayMode DisplayModeManager::GetCurrentMode(HWND window) {
 }
 
 void DisplayModeManager::SaveOriginalMode(HWND window) {
-  // Snapshot the CCD topology first, before any Windows mutation, so restores
-  // can put back state the legacy DEVMODE cannot express (Dynamic Refresh
-  // Rate). On a DRR display ENUM_CURRENT_SETTINGS reports only the fixed DRR
-  // base rate (issue #2055).
+  // Snapshot the CCD topology before any change: on a DRR display ENUM_CURRENT_SETTINGS reports
+  // only the base rate (#2055).
   original_config_ = CaptureDisplayConfigSnapshot();
 
   original_device_name_ = GetMonitorDeviceName(window);
@@ -335,14 +316,12 @@ bool DisplayModeManager::SetDisplayMode(HWND window, DWORD width, DWORD height, 
         rc = ChangeDisplaySettingsExW(device_name.c_str(), nullptr, nullptr, CDS_FULLSCREEN, nullptr);
         if (rc == DISP_CHANGE_SUCCESSFUL) changed = true;
 
-        // Restore original registry settings.
         registry_dm.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT | DM_DISPLAYFREQUENCY | DM_DISPLAYFLAGS;
         ChangeDisplaySettingsExW(device_name.c_str(), &registry_dm, nullptr, CDS_UPDATEREGISTRY | CDS_NORESET, nullptr);
       }
     }
   }
 
-  // Standard path / fallback.
   if (!changed) {
     const LONG rc = ChangeDisplaySettingsExW(device_name.c_str(), &dm, nullptr, CDS_FULLSCREEN, nullptr);
     changed = rc == DISP_CHANGE_SUCCESSFUL;
@@ -371,11 +350,8 @@ bool DisplayModeManager::RestoreOriginalMode(HWND) {
     return false;
   }
 
-  // Prefer re-applying the pre-override topology through SetDisplayConfig: it
-  // restores a "Dynamic" refresh-rate selection that the DEVMODE fallback
-  // would pin to a fixed rate at the DRR base frequency (issue #2055). Only
-  // while the displays are still laid out as captured; otherwise the DEVMODE
-  // path restores just this display's mode.
+  // Prefer the CCD snapshot (keeps DRR, #2055), but only while the topology still matches; else the
+  // DEVMODE path.
   bool restored = SnapshotMatchesActiveTopology(original_config_) &&
                   ApplyDisplayConfigSnapshot(original_config_, /*save_to_database=*/true);
 
@@ -385,7 +361,6 @@ bool DisplayModeManager::RestoreOriginalMode(HWND) {
         ChangeDisplaySettingsExW(original_device_name_.c_str(), &original_devmode_, nullptr, CDS_FULLSCREEN, nullptr);
 
     if (rc != DISP_CHANGE_SUCCESSFUL) {
-      // Fallback: restore registry defaults.
       rc = ChangeDisplaySettingsExW(original_device_name_.c_str(), nullptr, nullptr, 0, nullptr);
     }
     restored = rc == DISP_CHANGE_SUCCESSFUL;
@@ -406,8 +381,6 @@ bool DisplayModeManager::RestoreOriginalMode(HWND) {
   if (!recovery_completed) MarkTakeoverEligibleAtRegistry(kRegModeTakeoverEligible);
   return true;
 }
-
-// --- HDR ---
 
 bool DisplayModeManager::IsHDRSupported(HWND window) {
   std::wstring device_name = GetMonitorDeviceName(window);
@@ -490,15 +463,8 @@ void DisplayModeManager::SaveOriginalHDRState(HWND window) {
 bool DisplayModeManager::SetHDREnabled(HWND window, bool enabled) {
   std::lock_guard<std::recursive_mutex> transaction_lock(g_display_override_mutex);
 
-  // While an HDR change is live, a repeat toggle stays tied to the recorded
-  // display so the persisted record and the toggled target always name the
-  // same display. When the window has verifiably moved to another monitor,
-  // hand off: restore the recorded display through the normal restore path
-  // (which retires its recovery record), then run this request as a fresh
-  // change on the current monitor. If that restore fails, refuse the new
-  // operation so the retained record still names the only diverged display.
-  // If the current monitor cannot be determined, stay pinned to the recorded
-  // display rather than retarget.
+  // A repeat toggle from another monitor first restores the recorded display, then runs fresh; if
+  // that restore fails, refuse. If the monitor is unknown, stay pinned to the recorded display.
   const std::wstring current_device_name = GetMonitorDeviceName(window);
   if (hdr_changed_ && !current_device_name.empty() && current_device_name != original_hdr_device_name_ &&
       !RestoreOriginalHDRState(window)) {
@@ -522,9 +488,8 @@ bool DisplayModeManager::SetHDREnabled(HWND window, bool enabled) {
   // this process's just-persisted marker as crash recovery.
   g_live_hdr_recovery_record = true;
 
-  // Save the display topology before the toggle — Windows changes display
-  // mode on HDR state change (Kodi WIN32Util.cpp:1252-1257). The DEVMODEW is
-  // the fallback when no CCD snapshot is available.
+  // Windows changes display mode on an HDR toggle (Kodi WIN32Util.cpp:1252-1257); the DEVMODE is
+  // the fallback without a CCD snapshot.
   const DisplayConfigSnapshot pre_toggle_config = CaptureDisplayConfigSnapshot();
   DEVMODEW pre_toggle_dm = {};
   pre_toggle_dm.dmSize = sizeof(pre_toggle_dm);
@@ -540,10 +505,7 @@ bool DisplayModeManager::SetHDREnabled(HWND window, bool enabled) {
     return false;
   }
 
-  // Restore the display mode after the toggle — Windows may have changed it
-  // (Kodi WIN32Util.cpp:1276-1288). Re-applying the CCD snapshot keeps a
-  // Dynamic Refresh Rate selection intact; the DEVMODE re-apply would pin the
-  // DRR base rate (issue #2055).
+  // Windows may have changed the mode; the CCD snapshot keeps DRR intact (#2055).
   if (!ApplyDisplayConfigSnapshot(pre_toggle_config, /*save_to_database=*/false) &&
       pre_toggle_dm.dmDisplayFrequency != 0) {
     pre_toggle_dm.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT | DM_DISPLAYFREQUENCY | DM_DISPLAYFLAGS;
@@ -605,8 +567,6 @@ bool DisplayModeManager::RestoreOriginalHDRState(HWND) {
   if (!recovery_completed) MarkTakeoverEligibleAtRegistry(kRegHDRTakeoverEligible);
   return true;
 }
-
-// --- Crash recovery (Windows Registry) ---
 
 LONG DisplayModeManager::SetHDRStateForTarget(const DisplayConfigId& target, bool enabled) {
   if (IsWin11_24H2OrNewer()) {
@@ -750,14 +710,8 @@ class Win32DisplayRecoveryBackend final : public DisplayRecoveryBackend {
   }
 
   bool RestoreMode(const std::wstring& device_name, DWORD width, DWORD height, DWORD refresh_rate) override {
-    // The recorded DEVMODE cannot express a "Dynamic" refresh-rate selection,
-    // so prefer re-applying the persisted display configuration, which the
-    // overrides never replace. On a DRR display the recorded rate is the DRR
-    // base rate — exactly what the restored configuration reports through the
-    // legacy API — so the verification below accepts it. A mismatch means the
-    // database no longer holds the recorded original (e.g. a crash inside the
-    // 24/48/60Hz registry-workaround window) and the explicit legacy restore
-    // takes over.
+    // Prefer the persisted config (keeps DRR); a mismatch means the database lost the original
+    // (e.g. a crash inside the 24/48/60Hz workaround), so the legacy restore takes over.
     if (ApplyDatabaseCurrentConfig()) {
       DEVMODEW current = {};
       current.dmSize = sizeof(current);
@@ -781,9 +735,7 @@ class Win32DisplayRecoveryBackend final : public DisplayRecoveryBackend {
     const auto target_id = DisplayModeManager::GetDisplayTargetId(device_name);
     if (!target_id) return false;
 
-    // Save the display topology before the toggle; the CCD re-apply keeps a
-    // Dynamic Refresh Rate selection intact where the DEVMODE re-apply would
-    // pin the DRR base rate (issue #2055).
+    // The CCD re-apply keeps DRR intact (#2055).
     const DisplayConfigSnapshot pre_toggle_config = CaptureDisplayConfigSnapshot();
     DEVMODEW pre_toggle_mode = {};
     pre_toggle_mode.dmSize = sizeof(pre_toggle_mode);

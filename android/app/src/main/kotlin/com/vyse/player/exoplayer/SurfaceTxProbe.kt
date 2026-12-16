@@ -3,11 +3,7 @@ package com.vyse.player.exoplayer
 import android.view.SurfaceControl
 import androidx.annotation.Keep
 
-/**
- * EXPERIMENTAL SPIKE: the API-34 transaction callback path is the only in-app signal we have
- * for comparing the codec video plane and the libass overlay plane with the same clock.
- */
-// R8 cannot see the JNI-by-name callback edge, and class-level @Keep is not enough for members.
+// R8 can't see the JNI-by-name callback edge, and class-level @Keep is not enough for members.
 @Keep
 object SurfaceTxProbe {
   init {

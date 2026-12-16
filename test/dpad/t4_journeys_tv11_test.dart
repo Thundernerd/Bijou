@@ -1,13 +1,3 @@
-// The eleventh round from testers (2026-11-23). docs/dpad/PLAN.md note 102 has the round.
-//
-// - Fire TV, on Media3: "the screen goes black around 15-20 minutes in every stream ... audio
-//   carries on normally" and "It would also keep playing audio when exiting app or putting tv
-//   into sleep mode."
-// - Overgeared: "today's episode is already available on Stremio but I can't access it on
-//   VyseTV due to the listed release date (27 November)".
-// - "custom torrent engine settings like PlayTorrio (memory size, preloading)", and the user: "the
-//   ability to add my own trackers".
-// (A card's own buttons on a remote: t4_journeys_tv6_test.dart.)
 // ignore_for_file: depend_on_referenced_packages
 
 import 'package:flutter/material.dart';
@@ -32,7 +22,6 @@ import 'package:wakelock_plus_platform_interface/wakelock_plus_platform_interfac
 import 'bed/phase8_pages.dart' show openSettings;
 import 'harness.dart';
 
-/// The screen's wake lock, as the plugin would keep it.
 class _Lock extends WakelockPlusPlatformInterface {
   bool on = false;
 
@@ -43,7 +32,6 @@ class _Lock extends WakelockPlusPlatformInterface {
   Future<bool> get enabled async => on;
 }
 
-/// The text on the control that has the ring, for Material buttons (a dialog's).
 String? _materialFocus() {
   final node = DpadRoot.debugRinged;
   if (node?.context == null) return null;
@@ -99,7 +87,6 @@ void main() {
     testWidgets('the screen stays awake through a stop to load more (Media3 says "not playing" then), and sleeps 30 s after a real pause', (t) async {
       await playing(t);
       expect(lock.on, isTrue, reason: 'playing: awake');
-      // a stop to load more, as Media3 tells it: loading, then not playing, for a while
       await Bed.exoProperty(t, 'paused-for-cache', true);
       await Bed.exoProperty(t, 'pause', true);
       await t.pump(const Duration(minutes: 2));
@@ -107,7 +94,6 @@ void main() {
       await Bed.exoProperty(t, 'paused-for-cache', false);
       await Bed.exoProperty(t, 'pause', false);
       expect(lock.on, isTrue);
-      // paused for good: a moment's grace, then the TV may sleep
       await Bed.exoProperty(t, 'pause', true);
       await t.pump(const Duration(seconds: 20));
       expect(lock.on, isTrue);
@@ -162,7 +148,6 @@ void main() {
 
   group('Settings > Playback > Torrents', () {
     setUp(() {
-      // (a phone, not a TV: the tests above ran as one)
       TvDetectionService.debugReset();
     });
     tearDown(() {
@@ -181,7 +166,6 @@ void main() {
       await Bed.dpadMode(t);
       final memory = Torrents.memoryChoices;
       String size(int mb) => mb >= 1024 ? '${mb ~/ 1024} GB' : '$mb MB';
-      // the default is picked to begin with
       await Bed.focus(t, find.widgetWithText(Pressable, size(Torrents.defaultMemory)).first);
       expect(Bed.focusInView(), isTrue);
       await Bed.picture(t, 'torrents/settings');
@@ -199,7 +183,6 @@ void main() {
       expect(AppSettings.torrentPreload.value, greaterThan(Torrents.defaultPreload));
       expect(Torrents.preload, AppSettings.torrentPreload.value);
 
-      // Connections, then the two switches: Upload while watching, Public trackers
       await Bed.down(t);
       await Bed.down(t);
       expect(Bed.focused(), contains('SettingsSwitch'));
@@ -211,7 +194,6 @@ void main() {
       expect(AppSettings.publicTrackers.value, isFalse);
       expect(Torrents.debugEngineSettings['RetrackersMode'], 0);
 
-      // Your trackers: Add, type them, Down out of the box, Save
       await Bed.down(t);
       expect(Bed.focused(), contains('Add'));
       expect(Bed.focusInView(), isTrue);
@@ -240,7 +222,7 @@ void main() {
       expect(magnet, contains('tr=${Uri.encodeQueryComponent('udp://tracker.example.org:1337/announce')}'));
       expect(magnet, contains('tr=${Uri.encodeQueryComponent('http://open.example.net/announce')}'));
       expect(magnet, isNot(contains('opentrackr')), reason: 'public trackers are off');
-      await t.pump(const Duration(seconds: 4)); // (the toast)
+      await t.pump(const Duration(seconds: 4));
     }, variant: OnScreens([Screens.tv, Screens.phone, Screens.laptop]));
 
     test('trackers from the phone: split by spaces, commas or lines; anything else left out; empty clears them', () async {
@@ -250,7 +232,6 @@ void main() {
       expect(Torrents.yourTrackers, hasLength(2));
       await item.take({'v': ''});
       expect(AppSettings.torrentTrackers.value, '');
-      // the memory choice is offered as this device's options, the default picked
       final mem = phoneSections(fonts: const [SubtitleStyle.defaultFont]).expand((s) => s.items).firstWhere((i) => i.id == 'device.torrent.memory');
       expect(mem.toJson()['value'], Torrents.defaultMemory);
     });

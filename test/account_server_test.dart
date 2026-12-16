@@ -1,6 +1,3 @@
-// The account server picked on the device (lib/data/account/account_server.dart): what an
-// address may be, how a server is checked before it is used, when the first start asks for
-// one, and every profile signed out when the device moves to another.
 import 'dart:convert';
 import 'dart:io';
 
@@ -120,8 +117,6 @@ void main() {
     setUp(() async {
       dir = await Directory.systemTemp.createTemp('vyse_server');
       Profiles.debugDir = dir;
-      // what the app's stores say is a profile's own, and which of it is the account's (their
-      // saved keys only, not their reading)
       ProfileStores.debugReset();
       ProfileStores.register([for (final s in appStores) ProfileStore(name: s.name, keys: s.keys, prefixes: s.prefixes, signIn: s.signIn)]);
     });

@@ -1,6 +1,3 @@
-// An anime from the Anime section, played from a Stremio addon with a remote: OK on an episode
-// opens its sources, OK on one plays it, the next episode is asked of the same addon, and both
-// its place and its source are there to carry on from. The addon knows Kitsu's ids only.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -93,7 +90,6 @@ void main() {
     await Bed.back(t);
     expect(WatchProgress.resumeSeconds(_anime.media, season: 0, episode: 3), closeTo(400, 10), reason: 'where it was left');
 
-    // picked up again: from the source it played from, where it was
     Bed.exoCalls.clear();
     expect(LastSource.of(_anime.media)?.addonId, 'ferry');
     await open(t, _anime, 3, again: true);

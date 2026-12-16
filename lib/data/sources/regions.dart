@@ -1,8 +1,3 @@
-// The language a stream or a title's sound is in, however its source writes it.
-
-/// The language [language] is: a name as sources write it ('Hindi', 'Latino', 'Hindi Dubbed',
-/// 'English sub') or TMDB's code ('hi', 'ko'), as one name ('Hindi'). Null when it says nothing
-/// about the sound (subtitles, "Original", "Multi") or isn't one this knows.
 String? languageOf(String? language) {
   final raw = (language ?? '').trim().toLowerCase();
   if (raw.isEmpty) return null;
@@ -15,13 +10,11 @@ String? languageOf(String? language) {
   return null;
 }
 
-/// Whether two languages are the same one as far as the sound goes ('Hindi Dubbed' and 'hi').
 bool sameLanguage(String? a, String? b) {
   final x = languageOf(a);
   return x != null && x == languageOf(b);
 }
 
-/// TMDB's language codes, as names.
 const _codes = {
   'en': 'English', 'hi': 'Hindi', 'ta': 'Tamil', 'te': 'Telugu', 'ml': 'Malayalam', 'kn': 'Kannada', 'bn': 'Bengali',
   'mr': 'Marathi', 'pa': 'Punjabi', 'gu': 'Gujarati', 'ur': 'Urdu', 'ar': 'Arabic', 'ko': 'Korean', 'ja': 'Japanese',
@@ -31,7 +24,6 @@ const _codes = {
   'da': 'Danish', 'no': 'Norwegian', 'fi': 'Finnish', 'cs': 'Czech', 'hu': 'Hungarian', 'ro': 'Romanian', 'bg': 'Bulgarian',
 };
 
-/// Each language: how sources write it, its name.
 const _languages = [
   (r'english|\beng\b', 'English'),
   (r'hindi', 'Hindi'),

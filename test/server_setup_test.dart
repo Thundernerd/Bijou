@@ -1,5 +1,3 @@
-// The first start's server screen (lib/screens/profile/server_setup.dart): an address is checked
-// before it is used, and going on without one is remembered.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;

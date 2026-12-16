@@ -2,11 +2,7 @@ import UIKit
 import Flutter
 import AVKit
 
-/// Flutter plugin that bridges MPV player to Dart via method and event channels
 class MpvPlayerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, MpvPluginShared {
-
-  // MARK: - Properties
-
   private var playerCore: MpvPlayerCore?
   var eventSink: FlutterEventSink?
   private weak var registrar: FlutterPluginRegistrar?
@@ -23,8 +19,6 @@ class MpvPlayerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, MpvPluginS
   private var isManualPipRequest = false
   private var pendingInlineRestoreAfterPip = false
   private var sceneActivationObserverRegistered = false
-
-  // MARK: - FlutterPlugin Registration
 
   static func register(with registrar: FlutterPluginRegistrar) {
     let methodChannel = FlutterMethodChannel(
@@ -55,8 +49,6 @@ class MpvPlayerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, MpvPluginS
     }
   }
 
-  // MARK: - FlutterStreamHandler
-
   func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink)
     -> FlutterError?
   {
@@ -68,8 +60,6 @@ class MpvPlayerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, MpvPluginS
     self.eventSink = nil
     return nil
   }
-
-  // MARK: - FlutterPlugin Method Handler
 
   func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
     switch call.method {
@@ -87,7 +77,7 @@ class MpvPlayerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, MpvPluginS
       handleCommand(call: call, result: result)
     case "awaitDisplayModeSwitch":
       handleAwaitDisplayModeSwitch(call: call, result: result)
-    case "setVideoRect":  // VyseTV: the Video widget's bounds (a preview tile, the mini player)
+    case "setVideoRect":
       if let a = call.arguments as? [String: Any],
         let l = (a["left"] as? NSNumber)?.doubleValue, let t = (a["top"] as? NSNumber)?.doubleValue,
         let r = (a["right"] as? NSNumber)?.doubleValue, let b = (a["bottom"] as? NSNumber)?.doubleValue
@@ -115,11 +105,8 @@ class MpvPlayerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, MpvPluginS
     }
   }
 
-  /// The system's resolved audio rendering mode, for the Dolby-prescribed
-  /// playback badge. `AVAudioSession.renderingMode` is tvOS/iOS 17.2+ and is
-  /// documented as populated for CarPlay and AirPlay routes, so an HDMI route
-  /// is expected to report `notApplicable`; callers must treat that as
-  /// "unknown", never as "not Dolby".
+  /// `renderingMode` is only populated for CarPlay/AirPlay; HDMI reports `notApplicable`, which
+  /// callers must treat as "unknown", never as "not Dolby".
   private static func audioRenderingMode() -> [String: Any] {
     var out: [String: Any] = [:]
     let session = AVAudioSession.sharedInstance()
@@ -145,8 +132,6 @@ class MpvPlayerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, MpvPluginS
     }
     return out
   }
-
-  // MARK: - PiP
 
   private func ensurePipController() -> MpvPipController? {
     if let existing = pipController { return existing }
@@ -233,8 +218,6 @@ class MpvPlayerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, MpvPluginS
     }
   }
 
-  /// Prepare the shared AVFoundation display layer for PiP display.
-  /// Returns the MpvPipController on success, nil on failure.
   @discardableResult
   private func preparePip() -> MpvPipController? {
     guard let playerCore = playerCore else { return nil }
@@ -246,8 +229,7 @@ class MpvPlayerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, MpvPluginS
     return pip
   }
 
-  /// Manual PiP entry (button press). Auto-PiP is handled by the system via
-  /// canStartPictureInPictureAutomaticallyFromInline + pipWillStart delegate.
+  /// Auto-PiP is handled by the system via canStartPictureInPictureAutomaticallyFromInline + pipWillStart.
   private func enterPip(manual: Bool, result: FlutterResult? = nil) {
     guard MpvPipController.isSupported else {
       result?([
@@ -331,16 +313,13 @@ class MpvPlayerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, MpvPluginS
     pipChannel?.invokeMethod("onPipChanged", arguments: false)
   }
 
-  /// Scene became active — restore inline playback if needed and re-warm the
-  /// sample-buffer layer so future auto-PiP remains possible.
+  /// Re-warms the sample-buffer layer so future auto-PiP remains possible.
   @objc private func sceneDidActivate() {
     restoreInlinePlayerAfterPip()
     if autoPipEnabled, let pip = pipController, let pc = playerCore, !pc.isPipActive {
       pip.warmLayer(currentTime: pc.timePos, isPlaying: !pc.isPaused)
     }
   }
-
-  // MARK: - Platform-Specific Method Handlers
 
   private func handleInitialize(result: @escaping FlutterResult) {
     DispatchQueue.main.async { [weak self] in
@@ -441,8 +420,6 @@ class MpvPlayerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, MpvPluginS
     }
   }
 
-  // MARK: - Helpers
-
   private func findKeyWindow() -> UIWindow? {
     #if os(iOS)
       return ExternalDisplayManager.mainApplicationWindow()
@@ -465,8 +442,6 @@ class MpvPlayerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, MpvPluginS
     #endif
   }
 }
-
-// MARK: - MpvPipDelegate
 
 extension MpvPlayerPlugin: MpvPipDelegate {
 

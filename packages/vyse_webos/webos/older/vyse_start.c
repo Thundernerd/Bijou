@@ -1,22 +1,6 @@
-// VyseTV on an older webOS: a record of how the app started, and of how it ended if it fell.
-//
-// On an older webOS the app runs on a system runtime it brings itself, under LG's embedder,
-// which was made for webOS 26. Nobody here has such a TV, so when it does not come up the only
-// thing a tester can send back is what the app wrote down. In the package for older webOS this
-// library is made part of the app's program (build.sh), and before anything else runs it:
-//
-//   * sends everything the app prints (its own lines, the embedder's, the loader's) to a file,
-//     appdata/vysetv-start.log in the app's folder (or /tmp/vysetv-start.log);
-//   * starts that file with what it is running on: the kernel, the TV's own description of its
-//     webOS, and every program and library that was loaded, each with where it came from (the
-//     app's own runtime or the TV's);
-//   * should the app fall (a fault in native code), adds which signal, where, and the map of
-//     what is loaded where, so the place can be found in the files the package was made of;
-//   * should it end any other way, says how: a library calling exit() or _exit() (which one,
-//     and from where), or a signal that stops it (SIGTERM and the like, with the program that
-//     sent it). A webOS 25 tester's log simply ended, with none of the above (2026-11-28).
-//
-// The file is started afresh each time the app starts. See webos/README.md, "Older webOS".
+// Start log for older webOS (appdata/vysetv-start.log, else /tmp): redirects stdout/stderr and
+// records the environment, faults, signals and exit() calls, since testers' logs are our only
+// diagnostics. Linked into the program so it runs before anything else.
 
 #define _GNU_SOURCE
 
@@ -32,7 +16,7 @@
 #include <ucontext.h>
 #include <unistd.h>
 
-// ── writing without the C library's buffers (also from inside a fault) ──
+// Unbuffered and async-signal-safe: also used from inside a fault handler.
 
 static void vyse_put(const char *text) {
   size_t left = strlen(text);
@@ -97,8 +81,6 @@ static void vyse_put_file(const char *path, size_t most) {
   if (total == 0 || total >= most) vyse_put("\n");
 }
 
-// ── a fault ──
-
 static void vyse_fell(int sig, siginfo_t *info, void *context) {
   vyse_put("\n[vyse] THE APP FELL: signal ");
   vyse_put_number(sig);
@@ -121,14 +103,11 @@ static void vyse_fell(int sig, siginfo_t *info, void *context) {
   vyse_put("\n[vyse] what is loaded where (pc and lr fall inside one of these):\n");
   vyse_put_file("/proc/self/maps", 400000);
   vyse_put("[vyse] end of the record\n");
-  // (and on to what would have happened without this: the signal's own ending)
   signal(sig, SIG_DFL);
   raise(sig);
 }
 
-// ── an ending that is not a fault ──
-
-// (the app's own process; a child of it, between fork and exec, is left alone)
+// Children between fork and exec are not logged.
 static pid_t vyse_main_pid;
 static void (*vyse_real_exit)(int);
 
@@ -137,7 +116,6 @@ static void vyse_put_sender(const siginfo_t *info) {
   vyse_put(", sent by process ");
   vyse_put_number((long)info->si_pid);
   char path[48];
-  // (its command line, NULs and all, read as it is: open, read and write are safe here)
   snprintf(path, sizeof path, "/proc/%d/cmdline", (int)info->si_pid);
   vyse_put(": ");
   vyse_put_file(path, 200);
@@ -180,9 +158,7 @@ static void vyse_leaving(const char *how, int code, void *from) {
   vyse_put("\n");
 }
 
-// exit() and _exit() as every library of the app calls them: said, then done as the C library
-// does them. (This library is one the program needs, ahead of the C library, so its two are the
-// ones found.)
+// Interposes libc's exit functions: this library is loaded ahead of libc.
 __attribute__((visibility("default"), noreturn)) void exit(int code) {
   vyse_leaving("exit", code, __builtin_return_address(0));
   if (vyse_real_exit != NULL) vyse_real_exit(code);
@@ -199,10 +175,7 @@ __attribute__((visibility("default"), noreturn)) void _Exit(int code) {
   for (;;) syscall(SYS_exit_group, code);
 }
 
-// ── the start ──
-
 static void vyse_loaded(void) {
-  // Each file that is mapped as code, once: the program, the runtime, every library.
   FILE *maps = fopen("/proc/self/maps", "re");
   if (maps == NULL) {
     vyse_put("(no /proc/self/maps)\n");
@@ -225,7 +198,7 @@ static void vyse_loaded(void) {
 }
 
 __attribute__((constructor)) static void vyse_started(void) {
-  // Where: appdata/ in the app's folder (the one folder of it the app may write), else /tmp.
+  // appdata/ is the only app folder that is writable.
   char path[640];
   int fd = -1;
   const ssize_t n = readlink("/proc/self/exe", path, 512);
@@ -245,7 +218,6 @@ __attribute__((constructor)) static void vyse_started(void) {
     dup2(fd, 1);
     dup2(fd, 2);
     if (fd > 2) close(fd);
-    // (a line at a time: what was printed last is in the file when the app falls)
     setvbuf(stdout, NULL, _IOLBF, 0);
     setvbuf(stderr, NULL, _IONBF, 0);
   }

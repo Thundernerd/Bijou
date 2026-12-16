@@ -3,8 +3,6 @@ import 'package:flutter/material.dart';
 import '../../core/theme.dart';
 import '../../data/app_settings.dart';
 
-/// Before a torrent source plays with P2P streaming off: says what it means and asks.
-/// Allow turns P2P streaming on (it can be turned off again in the Playback settings).
 Future<bool> allowP2p(BuildContext context) async {
   if (AppSettings.p2pStreaming.value) return true;
   final ok = await showDialog<bool>(

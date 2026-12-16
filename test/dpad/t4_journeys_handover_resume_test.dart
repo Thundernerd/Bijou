@@ -1,6 +1,3 @@
-// Media3's hand-over to mpv as a setting (on unless turned off), the title page's Resume, and the
-// addon stream a title last played from.
-
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -40,7 +37,6 @@ void main() {
     Bed.http.route = route;
   });
 
-  /// Opens the player on [media] and waits for the first video it opens.
   Future<void> play(WidgetTester t, {Media? media}) async {
     await Bed.openPlayer(t, media: media);
     for (var i = 0; i < 30 && !Bed.videoCalls.any((c) => c.contains('files.test/')) && !Bed.exoCalls.any((c) => c.contains('files.test/')); i++) {
@@ -59,7 +55,7 @@ void main() {
 
     testWidgets('Settings > Playback on Media3: a switch, on until turned off, worked with a remote; not there on mpv', (t) async {
       PlayerEngine.debugOffered = true;
-      AppSettings.playerEngine.set(''); // (not chosen: Media3)
+      AppSettings.playerEngine.set('');
       await openSettings(t, 'Playback', part: 'Player');
       await Bed.settle(t, rounds: 2);
       expect(find.text(_handOver), findsOneWidget);
@@ -94,7 +90,7 @@ void main() {
       await play(t);
       expect(told(), 'setAllowMpvFallback {allow: true}');
       await Bed.closePlayer(t);
-      t.takeException(); // (Continue watching hears the progress saved as the player closes)
+      t.takeException();
 
       AppSettings.mpvHandOver.set(false);
       Bed.exoCalls.clear();
@@ -104,9 +100,8 @@ void main() {
       t.takeException();
     }, variant: desktop);
 
-    // A server with no 1080p plays on Auto: Media3 takes its whole master and picks as it goes.
-    // Its plugin carried on with mpv on that same master, and FFmpeg opens and probes every
-    // quality in it before a frame. mpv gets one, as on the mpv engine (the master narrowed to it).
+    // Media3 on Auto plays the whole HLS master; mpv must get one quality so FFmpeg doesn't probe
+    // them all.
     testWidgets('Media3 on Auto hands an HLS stream to mpv: mpv opens one quality of it', (t) async {
       PlayerEngine.debugOffered = true;
       Player.debugExoOnAnyPlatform = true;
@@ -123,7 +118,6 @@ void main() {
       Bed.http.route = (method, uri) => uri.host == 'hls.test'
           ? FakeReply(200, utf8.encode(uri.path.endsWith('master.m3u8') ? master : playlist), type: 'application/vnd.apple.mpegurl')
           : files(method, uri);
-      // what the player was asked to open, as the address behind the relay
       List<String> opened() => [
         for (final c in Bed.exoCalls)
           if (c.startsWith('open '))

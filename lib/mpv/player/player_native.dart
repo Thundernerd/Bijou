@@ -24,93 +24,54 @@ typedef _AudioStateRequest = ({
 
 typedef _AudioStateGenerations = ({int passthrough, int normalization, int downmix, int rate});
 
-/// MPV-backed player for platforms where AetherEngine is not the native route.
 class PlayerNative extends PlayerBase {
-  /// Video player on the default mpv channels/core.
-  ///
-  /// [hardwareDecoding] mirrors the session's hardware-decoding setting so
-  /// the Android core can pick its initial video output before mpv
-  /// initializes: the fork's vo=mediacodec (with gpu behind it) for hardware
-  /// sessions, gpu-next for software ones (see
-  /// MpvPlayerCore.initialVideoOutput; #2010). Other platforms ignore it.
-  // (VyseTV: named the long way; the webOS build's Dart has no private named parameters)
+  /// [hardwareDecoding] lets the Android core pick its initial video output before mpv initializes (#2010).
+  // Named the long way: the webOS build's Dart has no private named parameters.
   PlayerNative({bool hardwareDecoding = true})
     : _hardwareDecoding = hardwareDecoding,
       methodChannel = const MethodChannel('vyse/mpv_player'),
       eventChannel = const EventChannel('vyse/mpv_player/events'),
       audioOnly = false;
 
-  /// Audio-only player on the dedicated listener channels/core (see
-  /// [Player.audio]). Skips every video concern: no render layer
-  /// ([setVisible] no-ops via [audioOnly]), no subtitle plumbing, no
-  /// display-mode handling.
   PlayerNative.audio()
     : methodChannel = const MethodChannel('vyse/mpv_audio_listener'),
       eventChannel = const EventChannel('vyse/mpv_audio_listener/events'),
       audioOnly = true,
       _hardwareDecoding = true;
 
-  /// Whether this session intends to hardware-decode; carried on
-  /// `initialize` for the Android core's vo decision.
   final bool _hardwareDecoding;
 
   String _dvConversionMode = 'auto';
   String _dvConversionLog = 'no';
 
-  // Gapless-audio arming state (audioOnly). The native playlist is always
-  // [current, next?]; these track whether entry 1 exists and what it plays.
-  // _armedNextUri keeps the ORIGINAL media URI (the caller matches
-  // trackTransition events against it); _armedNextFd is the content-fd claim
-  // when the armed URI needed fdclose:// conversion (see _toPlayableUri).
-  // _armedNextHeaders are the HTTP headers the armed entry opens with (empty
-  // for none). _prefetchHeaders are the ones a prefetch of it would send: the
-  // playing entry's own list, set by open() and taken over from the armed
-  // entry when mpv advances into it; null while unknown.
+  // The native playlist is always [current, next?]. _armedNextUri keeps the original URI (callers match
+  // trackTransition against it); _prefetchHeaders are what a prefetch would send (the playing entry's list).
   bool _hasArmedNext = false;
   String? _armedNextUri;
   int? _armedNextFd;
   Map<String, String> _armedNextHeaders = const {};
   Map<String, String>? _prefetchHeaders;
 
-  /// Host tests aren't Android, so the content:// → fdclose:// path would be
-  /// unreachable; forces the conversion regardless of platform.
+  /// Host tests aren't Android; forces the content:// -> fdclose:// conversion.
   @visibleForTesting
   static bool debugForceContentFdConversion = false;
 
-  /// Overrides the Linux video-plane detection in host tests.
   @visibleForTesting
   static bool? debugUseLinuxVideoPlane;
 
-  /// Whether this process drives video through the Linux Wayland plane, which
-  /// is `Platform.isLinux` and nothing finer — Linux has no other render path.
-  ///
-  /// The one place the test override is resolved, so production code and host
-  /// tests agree on which path is live without reading a test-only field.
+  /// The one place the test override is resolved, so production code and host tests agree.
   static bool get usesLinuxVideoPlane => debugUseLinuxVideoPlane ?? Platform.isLinux;
 
-  /// Overrides the Apple audio-output detection in host tests.
   @visibleForTesting
   static bool? debugUseAppleAudioOutput;
 
-  /// Whether audio leaves through mpv's Apple outputs (iPhone, iPad, Apple TV,
-  /// Mac). There, passthrough hands AC3/EAC3 to the system Dolby decoder
-  /// behind ao_avfoundation instead of bitstreaming to a device: it takes
-  /// Dolby Digital (Plus) only and never needs the device claimed.
-  ///
-  /// Resolved in one place for the same reason as [usesLinuxVideoPlane].
+  /// On Apple, passthrough hands AC3/EAC3 to the system Dolby decoder rather than bitstreaming to a device.
   static bool get usesAppleAudioOutput => debugUseAppleAudioOutput ?? (Platform.isIOS || Platform.isMacOS);
 
-  /// First successful (positive) [getHeapSize] result; the device heap is
-  /// immutable per process, so one channel round trip serves every caller.
+  /// The device heap is immutable per process.
   static int? _cachedHeapSizeMB;
 
-  /// Returns the device's large heap size in MB, or 0 if unavailable (Android only).
-  ///
-  /// Served by the always-registered mpv plugin, so it works whichever backend
-  /// is playing. Successful positive results are memoized — the playback-open
-  /// hot path asks again on every open. Failures keep returning 0 without
-  /// being cached, so a transient channel error can't pin the fallback for the
-  /// process lifetime.
+  /// Only positive results are memoized, so a transient channel error can't pin 0 for the process lifetime.
   static Future<int> getHeapSize() async {
     final cached = _cachedHeapSizeMB;
     if (cached != null) return cached;
@@ -127,11 +88,9 @@ class PlayerNative extends PlayerBase {
   @visibleForTesting
   static void debugResetHeapSizeCache() => _cachedHeapSizeMB = null;
 
-  // Set by open() and consumed by that load's file-loaded event, so it is
-  // not mistaken for a gapless advance (see _handleAudioFileLoaded).
+  // So open()'s own file-loaded isn't mistaken for a gapless advance (see _handleAudioFileLoaded).
   bool _expectOpenFileLoad = false;
 
-  /// Whether this instance drives the audio-only core.
   final bool audioOnly;
 
   @override
@@ -149,13 +108,11 @@ class PlayerNative extends PlayerBase {
   @override
   bool get providesNativeStats => Platform.isAndroid;
 
-  // The Android plugin no-ops a dispose whose instanceId is not the core's
-  // creator; other platforms' handlers do not read the token yet.
+  // The Android plugin no-ops a dispose whose instanceId is not the core's creator; others don't read it yet.
   @override
   bool get nativeDisposeIsStaleGuarded => Platform.isAndroid;
 
-  /// Node properties are returned as structured maps on desktop and Apple
-  /// platforms, but as JSON strings on Android.
+  /// Structured maps on desktop and Apple, JSON strings on Android.
   static final String _nodeFormat = Platform.isAndroid ? 'string' : 'node';
 
   static String _normalizeDvConversionMode(String value) {
@@ -178,17 +135,12 @@ class PlayerNative extends PlayerBase {
     return '%${utf8.encode(value).length}%$value';
   }
 
-  /// Query-free tail of [uri] for logs (keeps the part id, drops tokens).
   static String _uriTail(String uri) {
     final path = uri.split('?').first;
     return path.length <= 40 ? path : '…${path.substring(path.length - 40)}';
   }
 
-  /// Escapes [separator] in one `sub-files` path-list entry. mpv's splitter
-  /// (`get_nextsep`) removes only a backslash directly before the separator
-  /// and keeps every other one, so backslashes must pass through unchanged.
-  /// A non-final entry ending in `\` cannot be expressed; no subtitle source
-  /// produces one.
+  /// mpv's splitter removes only a backslash directly before the separator, so others pass through unchanged.
   static String _escapePathListEntry(String value, String separator) => value.replaceAll(separator, '\\$separator');
 
   static String? _externalSubtitlesLoadfileOption(List<SubtitleTrack>? externalSubtitles) {
@@ -205,18 +157,8 @@ class PlayerNative extends PlayerBase {
     return 'sub-files=${_fixedLengthQuote(escapedUris.join(separator))}';
   }
 
-  /// File-local `http-header-fields` for a `loadfile` options arg, so the
-  /// entry opens with its own headers rather than the list mpv holds when it
-  /// starts, which may belong to another server. The options arg is an
-  /// mpv key/value list whose keys are unique — a repeated key replaces the
-  /// earlier pair — so all headers ride ONE list value; one `-append` pair
-  /// per header collapsed to the last header (#2511). mpv's list splitter
-  /// drops a backslash directly before a `,` and keeps every other one, so a
-  /// comma in a value (`X-Device: Mac17,9`) is sent as `\,`, and an item
-  /// ending in `\` gets a trailing space (optional whitespace HTTP strips) so
-  /// it cannot escape the separator after it. The fixed-length quote shields
-  /// the list from the outer key/value split. No headers clears the list: a
-  /// bare empty value would parse as one empty item, a blank header line.
+  /// File-local so the entry opens with its own headers, not whatever list mpv holds (maybe another server's). All
+  /// headers ride one list value since repeated keys replace each other (#2511); commas are escaped as `\,`.
   static String _httpHeaderFieldsLoadfileOption(Map<String, String> headers) {
     if (headers.isEmpty) return 'http-header-fields-clr=';
     final items = headers.entries.map((e) {
@@ -226,12 +168,6 @@ class PlayerNative extends PlayerBase {
     return 'http-header-fields=${_fixedLengthQuote(items.join(','))}';
   }
 
-  // Memoizes the in-flight init Future so concurrent callers (e.g. the
-  // parallel `requestAudioFocus()` and `setProperty()` paths kicked off in
-  // VideoPlayerScreen._initializePlayer) share one `invoke('initialize')`.
-  // Two concurrent invokes on Android caused MpvPlayerPlugin.handleInitialize
-  // to dispose-and-recreate the in-flight core, hanging playback (#930).
-  /// VyseTV: the hardware decoders mpv is asked for (see [_doInitialize]), as upstream asks.
   static String get _hardwareDecoder => Platform.isAndroid
       ? 'mediacodec,mediacodec-copy'
       : (Platform.isIOS || Platform.isMacOS)
@@ -262,15 +198,8 @@ class PlayerNative extends PlayerBase {
 
   Future<void> _doInitialize() async {
     try {
-      // The video core carries the session's decode intent so Android can
-      // choose its vo before mpv_initialize, and the subtitle "Render
-      // Resolution" fraction for its vo=mediacodec OSD plane (the same knob the
-      // ExoPlayer overlay honors; other platforms size the OSD themselves).
-      // The core picks the OSD plane's presentation delay itself, from the SoC
-      // (DeviceQuirks.videoPlaneLagsGraphics). `instanceId` names
-      // this Dart instance so a later `dispose` that lost the ownership race
-      // is provably stale; handlers that predate any of these arguments
-      // ignore them.
+      // `instanceId` makes a later dispose that lost the ownership race provably stale; handlers that predate any of
+      // these arguments ignore them.
       final result = await invoke<Object>('initialize', {
         if (!audioOnly) 'hardwareDecoding': _hardwareDecoding,
         if (!audioOnly && Platform.isAndroid)
@@ -283,34 +212,17 @@ class PlayerNative extends PlayerBase {
       }
       if (_nativeCoreUnavailable) throw StateError('Player was disposed during initialization');
 
-      // Subscribe to MPV properties before flipping `initialized` so partial
-      // failures don't leave us in a half-initialized state that the memoized
-      // future would falsely treat as ready.
+      // Before flipping `initialized`, so a partial failure isn't treated as ready by the memoized future.
       if (audioOnly) {
-        // Only what an audio caller consumes (position/duration/playing/
-        // completed). Every observation costs an initial notification plus a
-        // channel event per edge; the video set's track-list,
-        // demuxer-cache-state, and audio-device-list decode structured nodes
-        // into models nobody on the audio path reads.
+        // Only what an audio caller consumes: every observation costs a channel event per edge.
         await observeProperty('time-pos', 'double');
         await observeProperty('duration', 'double');
         await observeProperty('pause', 'flag');
         await observeProperty('eof-reached', 'flag');
-        // Debug aid plus the freeze point for the outgoing track's final
-        // position (see handlePropertyChange). Gapless advance DETECTION
-        // rides the file-loaded event instead — see _handleAudioFileLoaded
-        // for why property edges are unreliable.
+        // Freeze point for the outgoing track's final position; advance detection rides file-loaded instead.
         await observeProperty('playlist-pos', _nodeFormat);
-        // ao_audiounit requests mixWithOthers unless audio-exclusive is set,
-        // and a mixable session disqualifies the app from iOS Now Playing —
-        // no lock-screen/headphone controls (#1921). AVFoundation, the first
-        // output on iPhone/iPad, never mixes, but audiounit is still their
-        // fallback and the tvOS PCM output. Same contract as the video path
-        // (VideoPlayerScreen sets it at playback start). iOS-only:
-        // elsewhere audio-exclusive means exclusive device access (hog-mode
-        // CoreAudio on macOS, exclusive WASAPI on Windows). Direct invoke —
-        // setProperty() would await _ensureInitialized and deadlock on the
-        // memoized future of this very _doInitialize call.
+        // A mixable session loses iOS Now Playing controls (#1921). iOS only: elsewhere audio-exclusive means exclusive
+        // device access. Direct invoke: setProperty() would deadlock on this _doInitialize's memoized future.
         if (Platform.isIOS) {
           await invoke('setProperty', {'name': 'audio-exclusive', 'value': 'yes'});
         }
@@ -320,20 +232,12 @@ class PlayerNative extends PlayerBase {
         await observeProperty('demuxer-cache-state', _nodeFormat);
         await observeProperty('audio-device-list', _nodeFormat);
         await observeProperty('audio-device', 'string');
-        // VyseTV: hardware decoding. Upstream asks for it from its own player screen
-        // (_getHwdecValue in video_player_screen.dart), which VyseTV does not use, so
-        // until this every video here was decoded in software: unnoticed on a desktop
-        // processor, a few frames a second on a TV box. MediaCodec on Android, straight
-        // to the video plane through the fork's vo=mediacodec (mediacodec-copy is the
-        // only hardware path below API 26); VideoToolbox on Apple (its native core sets
-        // it as well); auto elsewhere (D3D11 on Windows). A file the hardware cannot
-        // decode is decoded in software, as before. Direct invoke, as above.
+        // Upstream asks for hwdec from its own player screen, which VyseTV doesn't use, so without this every video was
+        // software-decoded (a few frames a second on a TV box). Direct invoke, as above.
         if (_hardwareDecoding) {
           await invoke('setProperty', {'name': 'hwdec', 'value': _hardwareDecoder});
         }
-        // VyseTV: the volume boost. The player's volume goes to 130% (100 is the sound as it
-        // is). mpv's own default is 130 too; said here so no build's default can stop it at
-        // 100. Direct invoke, as above.
+        // Said explicitly so no build's default caps the boost at 100. Direct invoke, as above.
         await invoke('setProperty', {'name': 'volume-max', 'value': maxVolume.round().toString()});
       }
 
@@ -356,8 +260,7 @@ class PlayerNative extends PlayerBase {
     }
   }
 
-  /// Closes a detached content fd that mpv will never consume. Fire-and-forget
-  /// safe: a failure only leaks one fd.
+  /// Fire-and-forget safe: a failure only leaks one fd.
   Future<void> _closeContentFd(int fd, {bool duringDispose = false}) async {
     try {
       if (duringDispose) {
@@ -370,13 +273,8 @@ class PlayerNative extends PlayerBase {
     }
   }
 
-  /// Converts Android SAF content:// URIs to `fdclose://<fd>` — mpv owns the fd
-  /// and closes it when it opens the entry. Returns the loadfile URI and the
-  /// opened fd (null when no conversion applied). [strict] throws instead of
-  /// falling back to the raw URI when the fd cannot be opened: mpv cannot
-  /// open content:// itself, so arming one would stall playback at the track
-  /// boundary — setNext must fail loudly so the caller falls back to
-  /// an explicit open.
+  /// mpv owns the fdclose:// fd and closes it when it opens the entry. [strict] throws instead of falling back to the
+  /// raw URI, since mpv can't open content:// and an armed one would stall at the track boundary.
   Future<(String, int?)> _toPlayableUri(String uri, {bool strict = false}) async {
     final convert = (Platform.isAndroid || debugForceContentFdConversion) && uri.startsWith('content://');
     if (!convert) return (uri, null);
@@ -388,18 +286,7 @@ class PlayerNative extends PlayerBase {
     return ('fdclose://$fd', fd);
   }
 
-  /// Opens [media] and resolves with the id of the mpv playlist entry the
-  /// `loadfile` created — the `sourceId` that entry's `start-file`,
-  /// `playback-restart` and `end-file` events carry — or null when the load
-  /// never reached mpv (core unavailable) or the core did not report one.
-  ///
-  /// Method-channel contract: the `command` reply for `loadfile` is
-  /// `{'playlistEntryId': int}` on every native core; every other command
-  /// replies null.
-  ///
-  /// [startLivePlaylistFromBeginning] makes mpv start server-positioned live
-  /// HLS at its first available segment instead of FFmpeg's default live position.
-  /// It applies only to this live open, preserving later opens' defaults.
+  /// Resolves with the mpv playlist entry id `loadfile` created (carried by that entry's events), or null.
   @override
   Future<int?> open(
     Media media, {
@@ -413,14 +300,10 @@ class PlayerNative extends PlayerBase {
     if (_nativeCoreUnavailable) return null;
     await _ensureInitialized();
     if (_nativeCoreUnavailable) return null;
-    // `loadfile replace` (below) clears the native playlist, dropping any
-    // gapless entry armed via setNext — settle its content-fd claim first.
-    // No transition is surfaced: the caller is replacing playback anyway.
+    // `loadfile replace` clears the native playlist, so settle any armed entry's content-fd claim first.
     await _clearArmedNext(adoptIfRolledIn: false);
     final startPosition = media.start ?? timelineOffset;
-    // Everything below tears down the outgoing file's state before the load
-    // is dispatched. A rejected load leaves that file playing, so the
-    // teardown has to be undone — see the catch.
+    // A rejected load leaves the outgoing file playing, so this teardown is undone in the catch.
     final previousState = state;
     final previousPosition = currentPosition;
     final previousTimelineDuration = configuredTimelineDuration;
@@ -435,9 +318,7 @@ class PlayerNative extends PlayerBase {
 
     final int? playlistEntryId;
     try {
-      // Only the preparation and the load itself roll back. Once mpv has
-      // accepted the replacement, the outgoing file is gone whatever fails
-      // after — see the unpause below.
+      // Only preparation and the load roll back; once mpv accepts the replacement the outgoing file is gone.
       playlistEntryId = await _loadReplacement(
         media,
         startPosition: sourcePositionFor(startPosition),
@@ -447,11 +328,8 @@ class PlayerNative extends PlayerBase {
         startLivePlaylistFromBeginning: startLivePlaylistFromBeginning,
       );
     } catch (_) {
-      // Nothing loaded: no `start-file` will release the track-list gate, and
-      // the file still playing keeps its frame, tracks, timeline and playhead.
-      // Consumers that bound in this window — a Watch Together rebind reads
-      // `hasRenderedFrame` for readiness — must see that file, not the
-      // replacement that never arrived.
+      // Nothing loaded: the file still playing keeps its frame, tracks, timeline and playhead, and consumers that
+      // bound in this window (Watch Together reads `hasRenderedFrame`) must see it.
       if (!_nativeCoreUnavailable) {
         configureTimeline(duration: previousTimelineDuration, offset: previousTimelineOffset);
         restorePlaybackProgress(previousState, position: previousPosition);
@@ -464,26 +342,18 @@ class PlayerNative extends PlayerBase {
       rethrow;
     }
 
-    // mpv's pause property survives loadfile; in-place reloads pause the old
-    // file before resolving, so explicitly unpause for the replacement. Set
-    // after loadfile so the paused old file never audibly unpauses
-    // pre-replace.
+    // mpv's pause survives loadfile; unpausing after it means the paused old file never audibly resumes.
     if (play) {
       await setProperty('pause', 'no');
     }
     return playlistEntryId;
   }
 
-  /// VyseTV: a playlist served by the app's HLS relay on this device
-  /// (`http://127.0.0.1:<port>/<key>/hls/…`, lib/data/playback/stream_proxy.dart).
   static bool _relayHls(String uri) {
     final u = Uri.tryParse(uri);
     return u != null && u.scheme == 'http' && u.host == '127.0.0.1' && u.path.contains('/hls/');
   }
 
-  /// Prepares the core for [media] and dispatches its `loadfile`, resolving
-  /// with the playlist entry id mpv named. Throws when any step is rejected;
-  /// nothing has replaced the outgoing file in that case.
   Future<int?> _loadReplacement(
     Media media, {
     required Duration startPosition,
@@ -494,16 +364,8 @@ class PlayerNative extends PlayerBase {
   }) async {
     if (!audioOnly) await setVisible(true);
 
-    // Rebuild the header list via `change-list` items — a plain
-    // `setProperty('http-header-fields', joined)` splits on commas inside
-    // header VALUES (`X-Device: Mac17,9` on Apple hardware), producing a
-    // malformed request servers reject with 400. `append` takes each item
-    // verbatim. Always clear first so a previous open's headers never leak
-    // into header-less media. The commands are pipelined — dispatched without
-    // awaiting between sends — because the method channel delivers messages in
-    // send order and the native side executes them in arrival order; awaiting
-    // each round trip serially cost ~12 round trips per open with a
-    // source that sends many headers.
+    // `change-list` append, since a plain `http-header-fields` write splits on commas inside values (`Mac17,9`).
+    // Pipelined without awaits: the channel and native side keep send order.
     final headerCommands = <Future<void>>[
       command(['change-list', 'http-header-fields', 'clr', '']),
     ];
@@ -512,17 +374,11 @@ class PlayerNative extends PlayerBase {
         headerCommands.add(command(['change-list', 'http-header-fields', 'append', '${entry.key}: ${entry.value}']));
       }
     }
-    // A failed replacement leaves the playing entry on this rewritten list,
-    // so until the load is accepted no arm may prefetch with it (setNext).
+    // Until the load is accepted no arm may prefetch with this rewritten list.
     if (audioOnly) _prefetchHeaders = null;
     await Future.wait(headerCommands);
 
-    // 'start' must be set before loadfile. These are playback defaults, not
-    // user track selection, and mpv refuses a property write with
-    // MPV_ERROR_PROPERTY_FORMAT when the value fails its option parser — the
-    // same refusal that surfaces as SET_PROPERTY_FAILED on the channel. A
-    // refused default must degrade to mpv's own behaviour, not abort the
-    // open: the loadfile below is what actually starts playback.
+    // mpv refuses a default its option parser rejects; that must degrade to mpv's own behaviour, not abort the open.
     try {
       if (startPosition.inSeconds > 0) {
         await setProperty('start', (startPosition.inMilliseconds / 1000.0).toString());
@@ -530,7 +386,7 @@ class PlayerNative extends PlayerBase {
         await setProperty('start', 'none');
       }
 
-      // Prevents race condition that can freeze the video decoder on Android (issue #226).
+      // Prevents a race that can freeze the video decoder on Android (#226).
       if (!play) {
         await setProperty('pause', 'yes');
       }
@@ -538,54 +394,30 @@ class PlayerNative extends PlayerBase {
       appLogger.w('MPV: pre-open playback defaults not applied', error: e);
     }
 
-    // Convert content:// URIs to fdclose:// for MPV on Android (SAF SD card
-    // downloads). The immediate `loadfile replace` consumes the fd, so no
-    // claim tracking is needed here (unlike setNext).
+    // The immediate `loadfile replace` consumes the fd, so no claim tracking is needed (unlike setNext).
     final (uri, _) = await _toPlayableUri(media.uri);
 
     final loadfileArgs = ['loadfile', uri, 'replace'];
     final loadfileOptions = <String>[
       ?_externalSubtitlesLoadfileOption(externalSubtitles),
-      // The audio core also passes the headers file-local. After a gapless
-      // advance the playing entry's own header list is file-local, and mpv
-      // restores the list it replaced when that entry ends — after the
-      // change-list above, before this file opens — so the global list alone
-      // would open this file with an older track's headers, possibly another
-      // server's.
+      // After a gapless advance mpv restores the replaced global list when that entry ends, so the global list alone
+      // could open this file with an older track's (another server's) headers.
       if (audioOnly) _httpHeaderFieldsLoadfileOption(media.headers ?? const {}),
-      // Suppress mpv's own default subtitle selection so it cannot race the
-      // server-backed TrackManager decision. File-local, never a property
-      // write: writing `sid` while the outgoing file is still loaded
-      // deselects its subtitle, and the track-list update that follows
-      // re-seeded the previous item's tracks over the list this open had
-      // already cleared (#2323).
+      // File-local: writing `sid` while the outgoing file is loaded re-seeded the previous item's tracks (#2323).
       'sid=no',
       'secondary-sid=no',
-      // A server-positioned live playlist already starts at the requested
-      // offset. FFmpeg's default (-3) can skip much of it before decoding.
-      // Keep this file-local and append so other demuxer options survive.
+      // FFmpeg's default live start (-3) can skip much of a server-positioned playlist.
       if (isLive && startLivePlaylistFromBeginning) 'demuxer-lavf-o-append=live_start_index=0',
-      // A live stream arrives at 1x, so mpv's defaults — start at the first
-      // decodable frame, leave a stall once 1 s is buffered — ride the live
-      // edge with one segment of headroom and stall on every segment that
-      // lands late (#2711). Start and resume with three 2 s segments buffered
-      // instead, the hold-back HLS asks of clients (RFC 8216 §6.3.3). A
-      // runtime write (Watch Together's host value) still overrides it.
+      // Live arrives at 1x, so mpv's defaults stalled on every late segment (#2711); buffer three 2 s segments as
+      // RFC 8216 §6.3.3 asks. A runtime write still overrides it.
       if (isLive) ...const ['cache-pause-initial=yes', 'cache-pause-wait=6'],
-      // VyseTV: a film's stream through the app's relay (StreamProxy): a piece that fails to
-      // open is asked for again, up to three times, where FFmpeg's default skips it. (A piece
-      // that breaks off once it is coming is carried on by the relay itself.)
+      // A relay piece that fails to open is retried, where FFmpeg's default skips it.
       if (!isLive && _relayHls(uri)) 'demuxer-lavf-o-append=seg_max_retry=3',
     ];
-    // Always the 4-argument form (`loadfile <url> replace <index> <options>`),
-    // which needs mpv >= 0.38: 0.37 has no index parameter and rejects the
-    // literal `-1` as unparsable options, so nothing opens on that core.
-    // Every shipped build bundles the pinned libmpv; a source or AUR build
-    // against an older system libmpv is explicitly out of scope.
+    // The 4-argument form needs mpv >= 0.38; every shipped build bundles the pinned libmpv.
     loadfileArgs.addAll(['-1', loadfileOptions.join(',')]);
     if (audioOnly) _expectOpenFileLoad = true;
-    // The core can be torn down while the awaits above were suspended; the
-    // `command` path makes the same re-check before dispatching.
+    // The core can be torn down while the awaits above were suspended.
     if (_nativeCoreUnavailable) return null;
     final loadfileReply = await invoke<Map>('command', {'args': loadfileArgs});
     if (audioOnly) _prefetchHeaders = media.headers ?? const {};
@@ -608,8 +440,7 @@ class PlayerNative extends PlayerBase {
   @override
   Future<void> stop() async {
     if (_nativeCoreUnavailable) return;
-    // `stop` tears down the playlist without mpv opening the armed entry —
-    // settle its content-fd claim first. No transition: playback is ending.
+    // `stop` tears down the playlist without mpv opening the armed entry: settle its fd claim first.
     await _clearArmedNext(adoptIfRolledIn: false);
     await command(['stop']);
     setSeekable(false);
@@ -632,22 +463,9 @@ class PlayerNative extends PlayerBase {
     await _clearArmedNext();
     if (media == null) return;
 
-    // Let mpv open the armed entry while the current track still plays
-    // (prefetch starts once the current demuxer is fully read) so the
-    // network open never sits on the gapless boundary: with a boundary
-    // open, any server whose connect+probe outlasts the AO's buffered
-    // tail (~0.5s) produces an audible gap on every transition (#1869).
-    // A failed or superseded prefetch is discarded by mpv and the entry
-    // reopens normally at the boundary, so this can only remove latency.
-    // Off for local arms: a prefetch would consume an fdclose:// fd while
-    // playlist-pos still reads 0, breaking _clearArmedNext's "provably
-    // never opened" proof (double close) — and local opens are instant
-    // anyway. Set before the fd claim so a property failure cannot leak it.
-    // Off too for an arm whose headers differ from what a prefetch would
-    // send: mpv prefetches with the PLAYING entry's header list (the armed
-    // entry's own list applies only once it starts), which would hand one
-    // server's credentials to another even behind a shared origin. Such an
-    // arm opens at the boundary with its own headers.
+    // Prefetch so a slow network open never sits on the gapless boundary (audible gap, #1869). Off for local arms
+    // (it would consume the fd while playlist-pos still reads 0) and for arms whose headers differ from the playing
+    // entry's, which mpv prefetches with (one server's credentials to another).
     final headers = media.headers ?? const <String, String>{};
     final networkArm = media.uri.startsWith('http://') || media.uri.startsWith('https://');
     final prefetch = networkArm && mapEquals(headers, _prefetchHeaders);
@@ -655,10 +473,7 @@ class PlayerNative extends PlayerBase {
 
     final (loadUri, fd) = await _toPlayableUri(media.uri, strict: true);
 
-    // Per-entry options are the 4th loadfile argument on mpv >= 0.38
-    // (`loadfile <url> append -1 opt=val`), exactly like open() passes
-    // sub-files. `gapless-audio=weak` splices the armed entry into the
-    // running audio stream when formats match.
+    // `gapless-audio=weak` splices the armed entry into the running audio stream when formats match.
     final args = ['loadfile', loadUri, 'append', '-1', _httpHeaderFieldsLoadfileOption(headers)];
     try {
       await command(args);
@@ -674,23 +489,9 @@ class PlayerNative extends PlayerBase {
     appLogger.d('MPV-audio: armed next ${_uriTail(media.uri)}');
   }
 
-  /// Clears the armed entry (if any), resolving the arm/advance race and the
-  /// content-fd claim. mpv may have already rolled into the armed entry
-  /// before this runs; blindly removing index 1 then would remove the
-  /// PLAYING entry, so playlist-pos is checked first. fd ownership: mpv owns
-  /// the fd from the moment it opens the entry (fdclose closes it at stream
-  /// close); Dart may close only when the entry provably never opened —
-  /// playlist-pos 0 both before and after a successful remove. Anything
-  /// ambiguous leaks the fd (one fd, ms-wide window) rather than risk
-  /// closing an fd mpv holds. The remove's success cannot be the ownership
-  /// signal: Android's command bridge never surfaces mpv command failures.
-  ///
-  /// [adoptIfRolledIn]: when mpv already advanced into the armed entry,
-  /// surface the transition here (the pending file-loaded event becomes a
-  /// no-op once the flags are cleared) — without this a queue edit landing
-  /// exactly at the gapless boundary desyncs the caller from the
-  /// audio for the whole next track. Callers that replace or stop playback
-  /// pass false: no one is listening for that entry anymore.
+  /// mpv may already have rolled into the armed entry, so playlist-pos is checked before removing index 1. Dart
+  /// closes the fd only if the entry provably never opened (playlist-pos 0 before and after); otherwise it leaks one fd
+  /// rather than close one mpv holds. Android's bridge never surfaces command failures, so success proves nothing.
   Future<void> _clearArmedNext({bool adoptIfRolledIn = true, bool duringDispose = false}) async {
     if (!_hasArmedNext) return;
     final uri = _armedNextUri;
@@ -715,9 +516,7 @@ class PlayerNative extends PlayerBase {
       return;
     }
 
-    // The handover is off: the entry is not playing and is about to be removed.
-    // Anything frozen for it would otherwise outlive the arm and be preferred
-    // by a later advance whose own boundary edge went missing.
+    // Otherwise a frozen position could outlive the arm and be preferred by a later advance.
     discardFrozenOutgoingPosition();
     appLogger.d('MPV-audio: clearing armed entry (playlist-remove 1)');
     try {
@@ -747,13 +546,8 @@ class PlayerNative extends PlayerBase {
     // playlist, property error): leak on doubt.
   }
 
-  /// The armed entry became the playing one (mpv rolled into it): clear the
-  /// arm — the fd (if any) was consumed by mpv — remove the spent entry so
-  /// the playing entry rebases to index 0, and surface the transition. Its
-  /// own header list, [headers], is now the one a prefetch would send.
   void _completeArmedAdvance(String? uri, Map<String, String> headers) {
-    // A different source is playing now, so a seek still in flight against the
-    // old one must not land its target on this one's timeline (#1819).
+    // A seek still in flight against the old source must not land on this one's timeline (#1819).
     takeSourceOwnership();
     _hasArmedNext = false;
     _armedNextUri = null;
@@ -776,10 +570,7 @@ class PlayerNative extends PlayerBase {
   @override
   void handlePropertyChange(String name, dynamic value, {int? sourceId}) {
     if (audioOnly && name == 'playlist-pos') {
-      // Detection still belongs to _handleAudioFileLoaded, but this is the last
-      // point ordered ahead of the new source's own position reports: they ride
-      // this same property flow, while `file-loaded` rides the event flow. Take
-      // the outgoing track's final position while it is still the current one.
+      // The last point ordered ahead of the new source's position reports (same property flow; file-loaded rides events).
       if (_hasArmedNext) freezeOutgoingSourcePosition();
       appLogger.d('MPV-audio: playlist-pos=$value (armed=$_hasArmedNext)');
       return;
@@ -793,23 +584,8 @@ class PlayerNative extends PlayerBase {
     super.handlePlayerEvent(name, data);
   }
 
-  /// Gapless auto-advance detection: a `file-loaded` that open() didn't
-  /// produce while an entry is armed means mpv rolled into the armed entry.
-  /// Surface the transition, then rebase the playlist so the now playing
-  /// entry sits at index 0 again ([setNext] always appends at 1). The rebase
-  /// only removes the spent entry behind the playing one, so it cannot
-  /// disturb position/duration — those refresh with the same file-loaded.
-  ///
-  /// Detection deliberately rides this EVENT, not `playlist-pos` property
-  /// edges: mpv coalesces observed-property notifications per observer
-  /// (1→0→1 under delivery lag nets out to nothing) and the Android bridge
-  /// additionally drops property changes when its shared 64-slot buffer
-  /// overflows (`MutableSharedFlow.tryEmit` from the native event thread),
-  /// so an edge can vanish entirely — which stalled playback at the end of
-  /// the armed track. `file-loaded` fires exactly once per started file on
-  /// the low-volume event flow. Clearing [_hasArmedNext] before emitting
-  /// makes a hypothetical duplicate signal a no-op (it cannot double
-  /// advance).
+  /// Rides the `file-loaded` event, not `playlist-pos` edges: mpv coalesces property notifications and the Android
+  /// bridge drops them on buffer overflow, which stalled playback at the end of the armed track.
   void _handleAudioFileLoaded() {
     if (_expectOpenFileLoad) {
       _expectOpenFileLoad = false;
@@ -835,9 +611,7 @@ class PlayerNative extends PlayerBase {
 
   Future<void> _disposeNative({required bool preserveDisplayMode}) async {
     if (disposed) return;
-    // Settle an armed-but-unconsumed content fd before the base teardown
-    // disables invoke() — the playlist is torn down without mpv ever opening
-    // the entry.
+    // Before the base teardown disables invoke().
     if (_hasArmedNext) {
       try {
         await _clearArmedNext(adoptIfRolledIn: false, duringDispose: true);
@@ -888,11 +662,7 @@ class PlayerNative extends PlayerBase {
     await setProperty('audio-device', device.name);
   }
 
-  /// The system's resolved audio rendering mode, used for the Dolby playback
-  /// badge. Apple populates `AVAudioSession.renderingMode` for CarPlay and
-  /// AirPlay routes, so an Apple TV on HDMI is expected to report
-  /// `notApplicable` — treat that as unknown, never as "not Dolby".
-  /// Returns null on platforms without the native method.
+  /// Apple TV on HDMI reports `notApplicable`: unknown, never "not Dolby".
   @override
   Future<AudioRenderingMode?> getAudioRenderingMode() async {
     if (!Platform.isIOS || _nativeCoreUnavailable) return null;
@@ -927,11 +697,7 @@ class PlayerNative extends PlayerBase {
     try {
       await invoke('setProperty', {'name': name, 'value': value});
     } on PlatformException catch (e) {
-      // This player's dispose began while the write was in flight, and the
-      // core answered for that teardown (NOT_INITIALIZED, or a refusal from
-      // the session being released): there is nothing left to apply the
-      // value to, which is what the guard below already concludes on success.
-      // A live player still reports every refusal to its caller.
+      // Dispose began mid-write and the core answered for that teardown; a live player still reports every refusal.
       if (!_nativeCoreUnavailable) rethrow;
       appLogger.d('MPV: $name write ended by player teardown (${e.code})');
       return;
@@ -954,8 +720,7 @@ class PlayerNative extends PlayerBase {
           rate: rate,
         );
       } else {
-        // The native bridge may accept custom mpv speed syntax. Its numeric
-        // value is unknown, so the next typed setRate must write explicitly.
+        // The bridge may accept custom speed syntax with an unknown numeric value, so the next setRate must write.
         _currentRate = double.nan;
       }
     }
@@ -982,44 +747,29 @@ class PlayerNative extends PlayerBase {
     return Map<String, dynamic>.from(result ?? const {});
   }
 
-  /// mpv commands that relocate the playhead while computing their own
-  /// destination, so Dart never learns where it landed up front (#1819).
+  /// Commands that compute their own destination, so Dart never learns where the playhead landed up front (#1819).
   static const _playheadRelocatingCommands = {'sub-seek'};
 
   @override
   Future<void> command(List<String> args) async {
     if (_nativeCoreUnavailable) return;
     await _ensureInitialized();
-    // Re-checked after the await: initialization can fail, or the core can be
-    // torn down, while this call is suspended. Announcing a jump that no
-    // command will follow would retire a consumer's pending target for nothing.
+    // Re-checked after the await: announcing a jump no command follows would retire a consumer's target for nothing.
     if (_nativeCoreUnavailable) return;
     if (args.isEmpty || !_playheadRelocatingCommands.contains(args.first)) {
       await invoke('command', {'args': args});
       return;
     }
 
-    // Claimed before the announcement so two overlapping subtitle seeks, or a
-    // seek issued while this one runs, cannot both think they own the playhead.
+    // Claimed before the announcement so overlapping seeks can't both think they own the playhead.
     final token = beginPlayheadRelocation();
-    // Announced before dispatch for the same reason runSeek announces its
-    // request: the stale window is the round trip, not what follows it. The
-    // destination is unknown at this point, hence null.
+    // Before dispatch, like runSeek: the stale window is the round trip. Destination unknown, hence null.
     announcePlayheadJump(null);
     await invoke('command', {'args': args});
-    // The command was accepted, so the playhead has moved even if the read
-    // below cannot say where. Take ownership now: an in-flight seek group
-    // settling afterwards must not roll back across a cue that happened.
+    // Accepted, so the playhead moved even if the read below can't say where.
     commitPlayheadRelocation(token);
-    // Read back where mpv actually went. `PlayerState.position` is what
-    // relative seeks rebase from and its tick updates are throttled, so
-    // without this a skip pressed straight after would start from the
-    // pre-command position.
-    //
-    // Nothing is published when the read fails: guessing would hand a
-    // fabricated position to consumers as authoritative. The null announced
-    // before dispatch already told consumers to drop what they were holding,
-    // and the backend's next tick supplies the real position.
+    // Relative seeks rebase from the throttled `PlayerState.position`. Nothing is published if the read fails:
+    // a guess would be treated as authoritative.
     final seconds = double.tryParse(await invoke<String>('getProperty', {'name': 'time-pos'}) ?? '');
     if (seconds != null && seconds.isFinite && !seconds.isNegative) {
       publishPlayheadRelocation(Duration(milliseconds: (seconds * 1000).round()) + timelineOffset, token: token);
@@ -1036,8 +786,7 @@ class PlayerNative extends PlayerBase {
     await invoke('awaitDisplayModeSwitch', {'extraDelayMs': extraDelayMs});
   }
 
-  /// Tells this player's holds apart, so a superseded open's late release
-  /// cannot let go of a newer open's hold.
+  /// So a superseded open's late release can't let go of a newer open's hold.
   int _decoderHoldTokens = 0;
 
   @override
@@ -1073,8 +822,7 @@ class PlayerNative extends PlayerBase {
   Future<void> setLogLevel(String level) async {
     if (_nativeCoreUnavailable) return;
     if (Platform.isAndroid) {
-      // Carry the preference into native creation, even if another operation
-      // starts initialization before this ordered runtime write gets its turn.
+      // Carried into native creation even if another operation starts initialization first.
       _requestedLogLevel = level;
       final request = _logLevelTail.then((_) async {
         if (_nativeCoreUnavailable) return;
@@ -1127,20 +875,8 @@ class PlayerNative extends PlayerBase {
   @override
   bool get audioPassthroughActive => _passthroughActive;
 
-  /// Codecs the platform can take as a bitstream. On macOS compressed audio
-  /// goes through the system Dolby decoder ([usesAppleAudioOutput]), which
-  /// only handles Dolby Digital (Plus); a DTS or TrueHD entry would just cost
-  /// an output probe before decoding to PCM. Windows and Linux do real device
-  /// passthrough for the full list.
-  ///
-  /// iPhone, iPad and Apple TV ask their plugin instead: from 26 it adds
-  /// TrueHD and DTS-HD for mpv-build's spatial output, which renders TrueHD
-  /// Atmos and DTS:X as Apple spatial audio.
-  ///
-  /// Android does not use this list: mpv's audiotrack AO only opens stereo
-  /// IEC 61937 tracks at the 48kHz mixer rate, so naming a codec the route
-  /// cannot carry that way strands playback on a dead audio output (#1991).
-  /// The plugin derives the value from the current audio route instead.
+  /// macOS's system Dolby decoder only takes Dolby Digital (Plus). Android doesn't use this: its audiotrack AO only
+  /// opens stereo IEC 61937 at 48 kHz, so the plugin derives the value from the route (#1991).
   static String get _passthroughCodecs => usesAppleAudioOutput ? 'ac3,eac3' : 'ac3,eac3,dts,dts-hd,truehd';
 
   Future<String> _resolvePassthroughCodecs() async {
@@ -1244,13 +980,8 @@ class PlayerNative extends PlayerBase {
     bool forceNormalization = false,
   }) async {
     if (_nativeCoreUnavailable) return;
-    // Normalization wins over passthrough: it is an audio filter and filters
-    // cannot process a bitstream, so honouring the user's normalization choice
-    // means decoding every track to PCM (AC3/DTS/TrueHD included). mpv also
-    // cannot scaletempo compressed audio, and the stereo limit is a promise
-    // about everything that plays. Passthrough therefore only engages when
-    // nothing else claims the decoded stream; the 5.1 limit only shapes
-    // decoded PCM, so a bitstream passes it.
+    // Normalization, rate changes and the stereo limit all need decoded PCM; the 5.1 limit only shapes PCM, so a
+    // bitstream passes it.
     final passthroughShouldBeActive =
         target.passthrough &&
         target.rate == 1.0 &&
@@ -1258,10 +989,7 @@ class PlayerNative extends PlayerBase {
         !target.normalization;
     final normalizationShouldBeActive = target.normalization;
 
-    // Ordering keeps the normalization filter off a bitstream in both
-    // directions: leave passthrough before `af` is written below, and when
-    // normalization turns off with passthrough requested, `af` is cleared
-    // before `audio-spdif` is rewritten at the end.
+    // Ordering keeps the normalization filter off a bitstream in both directions.
     if (_passthroughActive && !passthroughShouldBeActive) {
       await _applyPassthrough(false);
     }
@@ -1306,13 +1034,8 @@ class PlayerNative extends PlayerBase {
     // audio-spdif is the authoritative transition. Publish only after mpv
     // accepts it; audio-exclusive below is an independent device-mode hint.
     _passthroughActive = enabled;
-    // audio-exclusive claims the device for bitstreaming on Windows and Linux
-    // (exclusive WASAPI on Windows). Apple passthrough decodes in the system
-    // and must not claim it: on macOS the hint would push every CoreAudio
-    // open, the PCM fallback included, into hog-mode coreaudio_exclusive, and
-    // on iOS/tvOS it is set once at playback start and must not be clobbered.
-    // Android's audiotrack and opensles outputs ignore it, yet every change
-    // makes mpv reload the audio output mid-playback (#2530).
+    // Windows/Linux only: on macOS it would push CoreAudio into hog mode, on iOS/tvOS it's set once at playback start,
+    // and on Android each change reloads the audio output mid-playback (#2530).
     if (!usesAppleAudioOutput && !Platform.isAndroid) {
       try {
         await setProperty('audio-exclusive', enabled ? 'yes' : 'no');
@@ -1346,10 +1069,7 @@ class PlayerNative extends PlayerBase {
     }
   }
 
-  /// iOS/tvOS and macOS scale the native display layer instead of mpv's
-  /// `video-zoom`: on the avfoundation VO a nonzero zoom re-renders every
-  /// frame through Core Image, which destroys HDR/Dolby Vision passthrough
-  /// (DV renders near-black on tvOS).
+  /// On the avfoundation VO a nonzero `video-zoom` goes through Core Image and destroys HDR/Dolby Vision passthrough.
   @override
   Future<void> setVideoZoom(double scale) async {
     if (_nativeCoreUnavailable || audioOnly || !(Platform.isIOS || Platform.isMacOS) || !initialized) return;
@@ -1397,22 +1117,11 @@ class PlayerNative extends PlayerBase {
     await invoke('abandonAudioFocus');
   }
 
-  /// See [Player.isHdrOutputSupported] for why this is a query and not a constant.
-  ///
-  /// Only Linux delegates to the native side, because only there does the answer
-  /// move: it folds in the output the plane currently sits on. Everywhere else it
-  /// is a platform constant. Windows has a native query of its own, but nothing
-  /// consults this method there - the settings sheet offers HDR on Windows
-  /// unconditionally - so asking would only let the two disagree about the same
-  /// platform. Nothing is cached on either path.
+  /// Only Linux asks the native side, where the answer moves with the output; elsewhere it's a platform constant.
   @override
   Future<bool> isHdrOutputSupported() async {
-    // No video plane without video, on any platform, so this precedes the
-    // platform question rather than sitting inside one branch of it.
     if (_nativeCoreUnavailable || audioOnly) return false;
-    // Asked through usesLinuxVideoPlane, not Platform.isLinux, so this and the
-    // settings sheet's _probesHdrSupport resolve the same way under the test
-    // override; on a real Linux host the two are the same answer.
+    // Through usesLinuxVideoPlane so this and the settings sheet resolve the same way under the test override.
     if (usesLinuxVideoPlane) return await invoke<bool>('isHDRSupported') ?? false;
     return Platform.isIOS || Platform.isMacOS || Platform.isWindows;
   }

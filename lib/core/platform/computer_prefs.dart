@@ -4,8 +4,6 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
-// shared_preferences' own platform interface (the store behind SharedPreferences and
-// SharedPreferencesAsync). It comes with shared_preferences, at the version pubspec.lock pins.
 // ignore: depend_on_referenced_packages
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 // ignore: depend_on_referenced_packages
@@ -16,15 +14,11 @@ import 'package:shared_preferences_platform_interface/types.dart';
 import '../logs/start_log.dart';
 import 'tizen_tv.dart' show LinuxTv;
 
-/// How a settings file that didn't read was dealt with as VyseTV started.
 enum PrefsRepairKind {
-  /// What could still be read from the file was kept (and the copy filled in the rest).
   salvaged,
 
-  /// Nothing in the file could be read: the copy made at an earlier start was used.
   fromCopy,
 
-  /// Nothing could be read and there was no copy: VyseTV started as new.
   startedNew,
 }
 
@@ -32,40 +26,16 @@ class PrefsRepair {
   const PrefsRepair(this.kind, this.kept);
   final PrefsRepairKind kind;
 
-  /// How many saved values VyseTV started with.
   final int kept;
 }
 
-/// The saved settings on a computer, kept so their file can never keep VyseTV from opening.
-///
-/// On Windows and Linux shared_preferences keeps everything in one file, shared_preferences.json
-/// in VyseTV's data folder. Its own store there writes the whole file over itself for every
-/// change, and reads it at the start with nothing to fall back on. A file caught half-written
-/// (the power going, a laptop's battery, an antivirus stepping in, two copies of VyseTV writing
-/// at once) no longer reads. Every setting is read before the first page is drawn, and the
-/// window only shows once a page is drawn: so VyseTV ran without ever showing its window, at
-/// every start, until the file was deleted by hand (two testers on Windows, 2026-12-12: "it
-/// doesn't open, but it's there in Task Manager"; a file cut short did exactly that here).
-///
-/// So on a computer VyseTV keeps that same file itself:
-///
-///  * A change is written to a new file beside it, which then takes the file's place in one
-///    step: the file is the old one or the new one, whole, never part of each. Changes made
-///    together are written once.
-///  * A copy of a file that read well is kept beside it (`.bak`), made once at each start.
-///  * A file that doesn't read is not the end. What can still be read from it is kept (a file
-///    cut short still has nearly everything), the copy fills in the rest, the damaged file is
-///    set aside (`.damaged`) and VyseTV opens.
-///
-/// Both of shared_preferences' APIs go through it and share one set of values. (The package's
-/// own two stores each kept their own and each wrote the whole file from it, so a change made
-/// through one was undone by the next change through the other.)
+/// shared_preferences' own Windows/Linux store rewrites its file in place, and a half-written file
+/// kept the app from ever showing its window. This writes atomically (temp file + rename), keeps a
+/// `.bak` of a file that read well, salvages what it can from a damaged one, and serves both package
+/// APIs from one set of values (the package's two stores undid each other's changes).
 class ComputerPrefs extends SharedPreferencesStorePlatform {
   ComputerPrefs({Future<Directory> Function()? folder}) : _folder = folder ?? getApplicationSupportDirectory;
 
-  /// Puts this in place of the store shared_preferences registered, for both of its APIs.
-  /// Called once, first thing as the app starts on Windows or Linux (not on an LG or a Samsung
-  /// TV: theirs are kept the TV's own way).
   static void install() {
     if (kIsWeb || !(Platform.isWindows || Platform.isLinux) || LinuxTv.isTv) return;
     if (SharedPreferencesStorePlatform.instance is ComputerPrefs) return;
@@ -74,10 +44,9 @@ class ComputerPrefs extends SharedPreferencesStorePlatform {
     SharedPreferencesAsyncPlatform.instance = ComputerPrefsAsync(store);
   }
 
-  /// The file's name in VyseTV's data folder: the one shared_preferences has always used there.
+  /// shared_preferences' own file name, so existing settings carry over.
   static const fileName = 'shared_preferences.json';
 
-  /// Set when the file didn't read as VyseTV started, and how that was dealt with.
   static PrefsRepair? repair;
 
   final Future<Directory> Function() _folder;
@@ -85,21 +54,16 @@ class ComputerPrefs extends SharedPreferencesStorePlatform {
   Future<void>? _loaded;
   File? _file;
 
-  /// The file could not even be opened (something else holds it): its values are not known, so
-  /// nothing is written over them. What changes lasts until VyseTV closes.
+  /// The file couldn't be opened (something holds it): its values are unknown, so never write over it.
   var _leaveFileAlone = false;
   var _unsaved = false;
   Completer<bool>? _writing;
 
-  /// Done once this start's copy of the file has been made (or didn't need making).
   @visibleForTesting
   Future<void> copyMade = Future<void>.value();
 
-  /// How many times the file has been written (tests).
   @visibleForTesting
   int writes = 0;
-
-  // ── reading ──
 
   Future<void> _ready() => _loaded ??= _load();
 
@@ -109,7 +73,7 @@ class ComputerPrefs extends SharedPreferencesStorePlatform {
       if (!dir.existsSync()) dir.createSync(recursive: true);
       final file = _file = File('${dir.path}${Platform.pathSeparator}$fileName');
       _sweep(dir);
-      if (!file.existsSync()) return; // the first start
+      if (!file.existsSync()) return;
       List<int>? bytes;
       for (var attempt = 0; bytes == null && attempt < 6; attempt++) {
         try {
@@ -125,7 +89,7 @@ class ComputerPrefs extends SharedPreferencesStorePlatform {
       }
       _take(file, bytes!);
     } catch (e, s) {
-      // nowhere to keep them: the settings last until VyseTV closes
+      // Nowhere to keep them: the settings last until the app closes.
       _file = null;
       StartLog.failed('the settings folder', e, s);
     }
@@ -138,13 +102,13 @@ class ComputerPrefs extends SharedPreferencesStorePlatform {
       copyMade = _keepCopy(file, bytes);
       return;
     }
-    // It doesn't read. (An empty file is one caught between being emptied and being written.)
+    // Unreadable. An empty file was caught between being emptied and being written.
     Map<String, Object>? copy;
     try {
       final bak = File('${file.path}.bak');
       if (bak.existsSync()) copy = readWhole(bak.readAsBytesSync());
     } catch (_) {}
-    if (bytes.isEmpty && copy == null) return; // nothing was ever saved
+    if (bytes.isEmpty && copy == null) return;
     final salvaged = bytes.isEmpty ? const <String, Object>{} : salvage(bytes);
     if (copy != null) _data.addAll(copy);
     _data.addAll(salvaged);
@@ -159,10 +123,10 @@ class ComputerPrefs extends SharedPreferencesStorePlatform {
         file.copySync('${file.path}.damaged');
       } catch (_) {}
     }
-    _write(); // it reads again from here on
+    _write();
   }
 
-  /// A few measurements of a file that didn't read, none of them a piece of it.
+  /// Measurements only, never contents.
   static String _shape(List<int> bytes) {
     if (bytes.isEmpty) return 'empty';
     final zeros = bytes.every((b) => b == 0);
@@ -175,7 +139,6 @@ class ComputerPrefs extends SharedPreferencesStorePlatform {
     return '${bytes.length} bytes${zeros ? ', every one zero' : (text ? '' : ', not text')}';
   }
 
-  /// The file's values when the whole of it reads, null when it doesn't.
   @visibleForTesting
   static Map<String, Object>? readWhole(List<int> bytes) {
     try {
@@ -195,8 +158,6 @@ class ComputerPrefs extends SharedPreferencesStorePlatform {
     return out;
   }
 
-  /// The value as the store keeps it: a bool, int, double, String or `List<String>` (null: none
-  /// of those, or a number the file can't hold).
   static Object? _plain(Object? v) => switch (v) {
     bool() || int() || String() => v,
     double d => d.isFinite ? d : null,
@@ -206,10 +167,8 @@ class ComputerPrefs extends SharedPreferencesStorePlatform {
 
   static bool _same(Object? a, Object? b) => a is List && b is List ? listEquals(a, b) : a == b;
 
-  /// What can still be read from a file that doesn't read as a whole: each `"name": value` from
-  /// the top, up to the first one that is damaged or cut short. (The file is one flat list of
-  /// them. One cut short loses its tail; one written by two copies of VyseTV at once is a whole
-  /// list with the end of another after it.)
+  /// Each `"name": value` from the top up to the first damaged one: a file cut short, or one written
+  /// by two instances at once (a whole object with the end of another after it).
   @visibleForTesting
   static Map<String, Object> salvage(List<int> bytes) {
     final out = <String, Object>{};
@@ -227,7 +186,7 @@ class ComputerPrefs extends SharedPreferencesStorePlatform {
       final from = _skipSpace(s, colon + 1);
       final to = _valueEnd(s, from);
       if (to < 0) break;
-      // (only a value with something after it is whole: 12 may be the start of 1234)
+      // Only a value with something after it is whole: 12 may be the start of 1234.
       final next = _skipSpace(s, to);
       if (next >= s.length) break;
       final after = s.codeUnitAt(next);
@@ -254,7 +213,6 @@ class ComputerPrefs extends SharedPreferencesStorePlatform {
     return i;
   }
 
-  /// [i] is at a string's opening quote: the place just after its closing one, or -1.
   static int _stringEnd(String s, int i) {
     for (var j = i + 1; j < s.length; j++) {
       final c = s.codeUnitAt(j);
@@ -267,7 +225,6 @@ class ComputerPrefs extends SharedPreferencesStorePlatform {
     return -1;
   }
 
-  /// The place just after the value that starts at [i], or -1 when it has no end.
   static int _valueEnd(String s, int i) {
     if (i >= s.length) return -1;
     final c = s.codeUnitAt(i);
@@ -291,7 +248,6 @@ class ComputerPrefs extends SharedPreferencesStorePlatform {
       }
       return -1;
     }
-    // a number, true or false: up to the comma, the brace or the space after it
     var j = i;
     while (j < s.length) {
       final d = s.codeUnitAt(j);
@@ -301,10 +257,6 @@ class ComputerPrefs extends SharedPreferencesStorePlatform {
     return j > i ? j : -1;
   }
 
-  // ── writing ──
-
-  /// The copy of a file that read well, for a start that finds the file damaged: written off the
-  /// interface's thread, all the way to the disk, and put in place in one step.
   Future<void> _keepCopy(File file, List<int> bytes) async {
     try {
       final tmp = File('${file.path}.bak.$pid.tmp');
@@ -313,7 +265,7 @@ class ComputerPrefs extends SharedPreferencesStorePlatform {
     } catch (_) {}
   }
 
-  /// Leftovers of writes that never finished (VyseTV ended between writing and moving).
+  /// Leftovers of writes interrupted between writing and renaming.
   void _sweep(Directory dir) {
     try {
       final old = DateTime.now().subtract(const Duration(minutes: 2));
@@ -328,8 +280,6 @@ class ComputerPrefs extends SharedPreferencesStorePlatform {
     } catch (_) {}
   }
 
-  /// Writes the file after a change: once for all the changes made together (before anything
-  /// else gets a turn), true once it is written.
   Future<bool> _changed() {
     final waiting = _writing;
     if (waiting != null) return waiting.future;
@@ -354,13 +304,12 @@ class ComputerPrefs extends SharedPreferencesStorePlatform {
           tmp.renameSync(file.path);
           moved = true;
         } on FileSystemException {
-          // (something has the file open this instant: another copy of VyseTV reading it, an
-          // antivirus)
+          // Something has the file open this instant (another instance, an antivirus).
           if (attempt < 4) sleep(const Duration(milliseconds: 3));
         }
       }
       if (!moved) {
-        // still held: written over itself, the package's own way, sooner than not at all
+        // Still held: overwrite in place rather than not at all.
         file.writeAsBytesSync(bytes);
         try {
           tmp.deleteSync();
@@ -375,8 +324,6 @@ class ComputerPrefs extends SharedPreferencesStorePlatform {
       return false;
     }
   }
-
-  // ── what both APIs ask ──
 
   Future<Object?> _read(String key) async {
     await _ready();
@@ -395,9 +342,8 @@ class ComputerPrefs extends SharedPreferencesStorePlatform {
   Future<bool> _set(String key, Object value) async {
     await _ready();
     final v = _plain(value);
-    // (not a value the file can hold, a number that isn't one say: not kept, and the caller is told)
     if (v == null) return false;
-    if (!_unsaved && _data.containsKey(key) && _same(_data[key], v)) return true; // as it was: nothing to write
+    if (!_unsaved && _data.containsKey(key) && _same(_data[key], v)) return true;
     _data[key] = v is List<String> ? List<String>.of(v) : v;
     return _changed();
   }
@@ -412,7 +358,7 @@ class ComputerPrefs extends SharedPreferencesStorePlatform {
     return _changed();
   }
 
-  // ── SharedPreferences (the legacy API: keys come with its "flutter." in front) ──
+  // Legacy SharedPreferences API: keys carry its "flutter." prefix.
 
   @override
   Future<bool> setValue(String valueType, String key, Object value) => _set(key, value);
@@ -446,9 +392,6 @@ class ComputerPrefs extends SharedPreferencesStorePlatform {
   }
 }
 
-/// SharedPreferencesAsync and SharedPreferencesWithCache on a computer:
-/// the same values and the same file as [ComputerPrefs], keys as they are
-/// given.
 final class ComputerPrefsAsync extends SharedPreferencesAsyncPlatform {
   ComputerPrefsAsync(this._store);
   final ComputerPrefs _store;
@@ -468,7 +411,7 @@ final class ComputerPrefsAsync extends SharedPreferencesAsyncPlatform {
   @override
   Future<void> setStringList(String key, List<String> value, SharedPreferencesOptions options) => _store._set(key, value);
 
-  // (a value of another type is an error, as it was with the package's own store)
+  // A value of another type is an error, as with the package's own store.
   @override
   Future<String?> getString(String key, SharedPreferencesOptions options) async => await _store._read(key) as String?;
 

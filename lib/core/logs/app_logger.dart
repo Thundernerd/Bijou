@@ -4,7 +4,6 @@ import 'package:logger/logger.dart';
 
 import 'log_redaction_manager.dart';
 
-/// Represents a single log entry stored in memory
 class LogEntry {
   final DateTime timestamp;
   final Level level;
@@ -14,7 +13,6 @@ class LogEntry {
 
   const LogEntry({required this.timestamp, required this.level, required this.message, this.error, this.stackTrace});
 
-  /// Estimate the memory size of this log entry in bytes
   int get estimatedSize {
     int size = 0;
     size += 8;
@@ -30,17 +28,11 @@ class LogEntry {
   }
 }
 
-/// In-memory log store with a circular buffer.
-///
-/// Fed by [MemoryAwareLogPrinter.log()]; console output goes through the
-/// logger's default [ConsoleOutput].
 class MemoryLogOutput {
   static const int maxLogSizeBytes = 5 * 1024 * 1024;
   static final ListQueue<LogEntry> _logs = ListQueue<LogEntry>();
   static int _currentSize = 0;
 
-  /// Append [entry], evicting the oldest entries once the buffer exceeds
-  /// [maxLogSizeBytes] — O(1) with ListQueue.
   static void add(LogEntry entry) {
     _logs.add(entry);
     _currentSize += entry.estimatedSize;
@@ -57,7 +49,6 @@ class MemoryLogOutput {
   }
 }
 
-/// Custom log printer that also stores error and stack trace information
 class MemoryAwareLogPrinter extends LogPrinter {
   final LogPrinter _wrappedPrinter;
 
@@ -79,7 +70,7 @@ class MemoryAwareLogPrinter extends LogPrinter {
   }
 }
 
-/// Custom production filter that respects our level setting even in release mode
+/// Honours the level setting in release builds too.
 class ProductionFilter extends LogFilter {
   Level _currentLevel = Level.debug;
 
@@ -95,34 +86,12 @@ class ProductionFilter extends LogFilter {
 
 final _productionFilter = ProductionFilter();
 
-/// Whether [appLogger].d would actually emit.
-///
-/// Dart builds a log call's message argument *before* the filter can drop it,
-/// so a `.d()` whose message costs real work — string interpolation in a loop,
-/// `redact()`, `jsonEncode`, a collection `toString()` — pays that cost on
-/// every call in release, where the line is then discarded. Guard those call
-/// sites with this; plain constant or cheap messages need no guard.
+/// Guard costly `.d()` messages with this: Dart builds the message before the filter can drop it.
 bool get debugLoggingEnabled => _productionFilter.isEnabledFor(Level.debug);
 
-/// Centralized logger instance for the application.
-///
-/// Usage:
-/// ```dart
-/// import 'package:vyse_tv/core/logs/app_logger.dart';
-///
-/// appLogger.d('Debug message');
-/// appLogger.i('Info message');
-/// appLogger.w('Warning message');
-/// appLogger.e('Error message', error: e, stackTrace: stackTrace);
-/// ```
-///
 /// Non-final so tests can swap in a recording logger.
 Logger appLogger = Logger(printer: MemoryAwareLogPrinter(SimplePrinter()), filter: _productionFilter);
 
-/// Update the logger's level dynamically based on the debug setting.
-///
-/// [ProductionFilter] is the only gate: [Logger] asks its filter on every
-/// event, so changing the filter level is sufficient even in release mode.
 void setLoggerLevel(bool debugEnabled) {
   _productionFilter.setLevel(debugEnabled ? Level.debug : Level.info);
 }

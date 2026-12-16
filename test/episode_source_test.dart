@@ -1,6 +1,3 @@
-// A title's seasons and episodes (data/catalog/episode_source.dart), through the source's own
-// interface: a TMDB show, one split by its season layout, a metadata addon's title and an anime.
-// The shows, the addon and the anime databases are made up; nothing is fetched.
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -19,7 +16,6 @@ import 'dpad/bed/fake_net.dart';
 /// Two seasons (3 episodes, then 2) and a special, as TMDB splits them.
 const _show = Media(id: 700, title: 'Harbour Nights', isTv: true);
 
-/// The same, but its seasons don't load until [_broken] is put right.
 const _flaky = Media(id: 701, title: 'Static', isTv: true);
 
 /// 6 episodes in TMDB's one season; its Seasons group splits them 3 and 3.

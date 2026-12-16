@@ -1,5 +1,3 @@
-// T3 for the video player at a TV's size and on a phone: the controls, the settings menu and
-// the episode list walked with arrows only. (The desktop sizes are in t4_journeys_player_test.)
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -23,7 +21,6 @@ void main() {
   testWidgets('a film: the controls and every tab of the menu', (t) async {
     await Bed.openPlayer(t);
     await Bed.down(t);
-    // (a narrow screen has its own Play, in the middle of the picture)
     final play = OnScreens.current == Screens.phone ? '_PhoneTransport' : 'PlayKey';
     expect(Bed.focused(), contains(play), reason: 'the controls come up with focus on Play');
     final controls = await _walk(t, 'controls');

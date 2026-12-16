@@ -1,4 +1,3 @@
-/* The TV converter's entry points (vtc.h) and its HTTP server on 127.0.0.1. */
 #include "vtc.h"
 
 #include <errno.h>
@@ -37,15 +36,11 @@ static struct {
   conv *c;
 } films[MAX_FILMS];
 
-/* ── FFmpeg's log into ours ── */
-
 static void ff_log(void *avcl, int level, const char *fmt, va_list ap) {
   (void)avcl;
   if (level > AV_LOG_WARNING) return;
   vlogv(fmt, ap);
 }
-
-/* ── the films open ── */
 
 static conv *film_get(const char *id) {
   conv *c = NULL;
@@ -60,8 +55,6 @@ static conv *film_get(const char *id) {
   pthread_mutex_unlock(&lock);
   return c;
 }
-
-/* ── HTTP ── */
 
 static int send_all(int fd, const void *data, size_t len) {
   const char *p = data;
@@ -94,8 +87,6 @@ static int respond_text(int fd, int status, const char *reason, const char *text
   return respond(fd, status, reason, "text/plain; charset=utf-8", text, strlen(text), head, keep, NULL);
 }
 
-/* Reads one request's head into [buf]. Its length, 0 when the connection ended, -1 on an error
- * or a timeout. */
 static int read_head(int fd, char *buf, int cap, int first) {
   int len = 0;
   for (;;) {
@@ -161,7 +152,6 @@ static int serve(int fd, const char *head, int keep) {
         vlog("segment %ld not served: %s", n, why);
         r = respond_text(fd, 503, "Service Unavailable", why, is_head, 0);
       } else {
-        /* (a part of it, when asked: a player picking up where a broken connection left off) */
         size_t from = 0, to = b->len;
         const char *range = header(head, "Range");
         char extra[96] = "";
@@ -188,7 +178,6 @@ static void *connection(void *arg) {
   for (int first = 1;; first = 0) {
     int n = read_head(fd, head, sizeof head, first);
     if (n <= 0) break;
-    /* (HTTP/1.1 keeps the connection unless told; 1.0 closes it unless told) */
     const char *conn = header(head, "Connection");
     int keep = strstr(head, "HTTP/1.1") != NULL;
     if (conn && !strncasecmp(conn, "close", 5)) keep = 0;
@@ -248,8 +237,7 @@ static void make_key(void) {
   ssize_t got = fd >= 0 ? read(fd, r, sizeof r) : -1;
   if (fd >= 0) close(fd);
   if (got != (ssize_t)sizeof r) {
-    /* (no urandom: the clock and an address mixed, which is worse but still not guessable by
-     * an app that doesn't know when this started) */
+    /* no urandom: weaker, but not guessable by an app that doesn't know when this started */
     uint64_t x = (uint64_t)now_ms() * 0x9E3779B97F4A7C15ull ^ (uint64_t)(uintptr_t)&got;
     for (size_t i = 0; i < sizeof r; i++) {
       x ^= x << 13;
@@ -258,7 +246,6 @@ static void make_key(void) {
       r[i] = (uint8_t)x;
     }
   }
-  /* base64url of the 18 bytes: 24 characters */
   static const char t[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
   for (int i = 0, k = 0; i < 18; i += 3) {
     uint32_t v = (uint32_t)r[i] << 16 | (uint32_t)r[i + 1] << 8 | r[i + 2];
@@ -306,10 +293,8 @@ static int start_locked(char *err, size_t errlen) {
   return 0;
 }
 
-/* ── the entry points ── */
-
 char *vtc_start(const char *ca_file) {
-  (void)ca_file; /* (https is fetched by the app's relay: this reads http on this device only) */
+  (void)ca_file; /* https is fetched by the app's relay */
   char err[256];
   pthread_mutex_lock(&lock);
   int r = start_locked(err, sizeof err);
@@ -365,7 +350,7 @@ char *vtc_open(const char *url, const char *plan_json) {
   conv *c = conv_open(id, url, plan, &errjson);
   jv_free(plan);
   if (!c) return errjson ? errjson : json_error("could not open the film");
-  /* (a TV converts one film at a time: the oldest of what is open goes) */
+  /* a TV converts one film at a time: evict the oldest */
   conv *gone = NULL;
   pthread_mutex_lock(&lock);
   int slot = -1;

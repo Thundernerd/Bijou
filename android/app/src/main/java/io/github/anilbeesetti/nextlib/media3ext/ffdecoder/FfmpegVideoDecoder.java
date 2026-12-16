@@ -18,9 +18,6 @@ import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Ffmpeg Video decoder.
- */
 @UnstableApi
 final class FfmpegVideoDecoder extends
         DrainingDecoder<DecoderInputBuffer, VideoDecoderOutputBuffer, FfmpegDecoderException> {
@@ -48,16 +45,6 @@ final class FfmpegVideoDecoder extends
     @C.VideoOutputMode
     private volatile int outputMode;
 
-    /**
-     * Creates a Ffmpeg video Decoder.
-     *
-     * @param numInputBuffers        Number of input buffers.
-     * @param numOutputBuffers       Number of output buffers.
-     * @param initialInputBufferSize The initial size of each input buffer, in bytes.
-     * @param threads                Number of FFmpeg decoder worker threads.
-     * @throws FfmpegDecoderException Thrown if an exception occurs when initializing the
-     *                                decoder.
-     */
     public FfmpegVideoDecoder(int numInputBuffers, int numOutputBuffers, int initialInputBufferSize, int threads, Format format) throws FfmpegDecoderException {
         super(new DecoderInputBuffer[numInputBuffers], new VideoDecoderOutputBuffer[numOutputBuffers]);
 
@@ -96,10 +83,6 @@ final class FfmpegVideoDecoder extends
                 && colorInfo.colorRange == C.COLOR_RANGE_LIMITED;
     }
 
-    /**
-     * Returns FFmpeg-compatible codec-specific initialization data ("extra data"), or {@code null} if
-     * not required.
-     */
     @Nullable
     private static byte[] getExtraData(String mimeType, List<byte[]> initializationData) {
         if (initializationData.isEmpty()) return null;
@@ -112,11 +95,10 @@ final class FfmpegVideoDecoder extends
                 System.arraycopy(pps, 0, extraData, sps.length, pps.length);
                 return extraData;
             }
-            case MimeTypes.VIDEO_H265, MimeTypes.VIDEO_MP4V, "video/x-ms-wmv2", MimeTypes.VIDEO_VC1 -> { // VyseTV: VC-1
+            case MimeTypes.VIDEO_H265, MimeTypes.VIDEO_MP4V, "video/x-ms-wmv2", MimeTypes.VIDEO_VC1 -> {
                 return initializationData.get(0);
             }
             default -> {
-                // Other codecs do not require extra data.
                 return null;
             }
         }
@@ -127,11 +109,6 @@ final class FfmpegVideoDecoder extends
         return "ffmpeg" + FfmpegLibrary.getVersion() + "-" + codecName;
     }
 
-    /**
-     * Sets the output mode for frames rendered by the decoder.
-     *
-     * @param outputMode The output mode.
-     */
     public void setOutputMode(@C.VideoOutputMode int outputMode) {
         this.outputMode = outputMode;
     }
@@ -229,15 +206,6 @@ final class FfmpegVideoDecoder extends
         }
     }
 
-    /**
-     * Renders output buffer to the given surface. Must only be called when in {@link
-     * C#VIDEO_OUTPUT_MODE_SURFACE_YUV} mode.
-     *
-     * @param outputBuffer Output buffer.
-     * @param surface      Output surface.
-     * @throws FfmpegDecoderException Thrown if called with invalid output mode or frame
-     *                                rendering fails.
-     */
     public void renderToSurface(VideoDecoderOutputBuffer outputBuffer, Surface surface)
             throws FfmpegDecoderException {
         if (outputBuffer.mode != C.VIDEO_OUTPUT_MODE_SURFACE_YUV) {
@@ -265,25 +233,9 @@ final class FfmpegVideoDecoder extends
             int displayedWidth,
             int displayedHeight, int rotationDegrees);
 
-    /**
-     * Decodes the encoded data passed.
-     *
-     * @param context     Decoder context.
-     * @param encodedData Encoded data.
-     * @param length      Length of the data buffer.
-     * @return {@link #VIDEO_DECODER_SUCCESS} if successful, {@link #VIDEO_DECODER_ERROR_OTHER} if an
-     * error occurred.
-     */
     private native int ffmpegSendPacket(long context, @Nullable ByteBuffer encodedData, int length,
                                         long inputTime);
 
-    /**
-     * Gets the decoded frame.
-     *
-     * @param context      Decoder context.
-     * @param outputBuffer Output buffer for the decoded frame.
-     * @return Success, more-input-needed, end-of-stream, or a fatal error status.
-     */
     private native int ffmpegReceiveFrame(
             long context, int outputMode, VideoDecoderOutputBuffer outputBuffer,
             int rotationDegrees);

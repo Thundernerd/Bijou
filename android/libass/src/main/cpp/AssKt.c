@@ -1,5 +1,3 @@
-// JNI bindings for libass. Exports use standard Java_<package>_<Class>_<method>
-// naming so no RegisterNatives/JNI_OnLoad registration is needed.
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 #include <android/log.h>
@@ -32,8 +30,6 @@ static void assMessageCallback(int level, const char* fmt, va_list args, void* d
     __android_log_vprint(ANDROID_LOG_ERROR, LOG_TAG, fmt, args);
   }
 }
-
-// --- Ass (library) ---
 
 JNIEXPORT jlong JNICALL Java_com_vyse_libass_Ass_nativeAssInit(JNIEnv* env, jclass clazz) {
   ASS_Library* assLibrary = ass_library_init();
@@ -69,8 +65,6 @@ JNIEXPORT void JNICALL Java_com_vyse_libass_Ass_nativeAssDeinit(JNIEnv* env, jcl
   }
 }
 
-// --- AssTrack ---
-
 JNIEXPORT jlong JNICALL
 Java_com_vyse_libass_AssTrack_nativeAssTrackInit(JNIEnv* env, jclass clazz, jlong ass) {
   ASS_Track* track = ass_new_track((ASS_Library*)ass);
@@ -82,8 +76,6 @@ Java_com_vyse_libass_AssTrack_nativeAssTrackInit(JNIEnv* env, jclass clazz, jlon
   return (jlong)track;
 }
 
-// Shared body of readBuffer/readChunk: pins the byte array and feeds libass.
-// chunked != 0 routes to ass_process_chunk (timed dialogue), else ass_process_data.
 static void processTrackBytes(
     JNIEnv* env, jlong track, jbyteArray buffer, jint offset, jint length, jlong start, jlong duration, int chunked) {
   if (!track) return;
@@ -115,9 +107,7 @@ Java_com_vyse_libass_AssTrack_nativeAssTrackDeinit(JNIEnv* env, jclass clazz, jl
   ass_free_track((ASS_Track*)track);
 }
 
-// Earliest event Start strictly after afterMs, or -1. Lets the render pipeline
-// pre-render (cache-warm) the next upcoming event during idle stretches so
-// heavy typesetting doesn't pay its cache-cold rasterization at appearance.
+// Lets the render pipeline cache-warm the next event during idle stretches.
 JNIEXPORT jlong JNICALL Java_com_vyse_libass_AssTrack_nativeAssTrackNextEventStart(
     JNIEnv* env, jclass clazz, jlong track, jlong afterMs) {
   if (!track) return -1;
@@ -130,10 +120,7 @@ JNIEXPORT jlong JNICALL Java_com_vyse_libass_AssTrack_nativeAssTrackNextEventSta
   return (jlong)best;
 }
 
-// Earliest visible-content boundary (event Start OR End) strictly after afterMs,
-// or -1. A cache-warming prefetch is only invisible while no boundary passes:
-// the render pipeline uses this to ensure nothing on screen is due to change
-// before the event it is about to warm.
+// A cache-warming prefetch is only invisible while no Start/End boundary passes.
 JNIEXPORT jlong JNICALL Java_com_vyse_libass_AssTrack_nativeAssTrackNextEventChange(
     JNIEnv* env, jclass clazz, jlong track, jlong afterMs) {
   if (!track) return -1;
@@ -147,8 +134,6 @@ JNIEXPORT jlong JNICALL Java_com_vyse_libass_AssTrack_nativeAssTrackNextEventCha
   }
   return (jlong)best;
 }
-
-// --- AssRender ---
 
 // The fork's fontconfig build has no Android font search defaults. A tiny
 // process-local config lets /system fonts resolve without adding Context/JNI plumbing.
@@ -244,9 +229,6 @@ Java_com_vyse_libass_AssRender_nativeAssRenderDeinit(JNIEnv* env, jclass clazz, 
   }
 }
 
-// Packing/composite policy lives in AssPack.c (pure C, desktop-testable); this
-// file owns the JNI boundary, buffer plumbing and logging.
-
 static int imageListHasOutput(ASS_Image* image) {
   for (ASS_Image* img = image; img != NULL; img = img->next) {
     if (img->w > 0 && img->h > 0) return 1;
@@ -254,15 +236,10 @@ static int imageListHasOutput(ASS_Image* image) {
   return 0;
 }
 
-// Throttle for truncation warnings (shared across renderers; logging only).
 static int truncationLogCounter = 0;
 
-// Frame metadata crosses to Kotlin through a fixed-layout int[] header (filled here,
-// read + turned into an AssAtlasFrame by AssRender.kt) instead of constructing the
-// object in JNI. A NewObject on an overloaded constructor is fragile under R8: the
-// minified release build stripped/rewrote the (I[I[IIIIZ)V ctor the lookup bound by,
-// crashing with NoSuchMethodError (#1436 follow-up). Binding a native method by name
-// + populating a primitive array has no such reflective dependency. Layout:
+// Metadata returns via an int[] instead of NewObject: R8 rewrote the overloaded ctor in release
+// builds (NoSuchMethodError). Layout:
 //   [0]=atlasWidth [1]=quadCount [2]=changed [3]=truncated [4]=requiredPages
 //   [5]=hasOutput  [6]=pageCount
 //   [7 .. 7+MAX-1]            = pageHeights[pageCount]
@@ -291,28 +268,8 @@ static jint writeAtlasHeader(
   return 1;
 }
 
-// Renders a frame into the provided atlas + vertex direct ByteBuffers.
-//
-// - In the common ATLAS mode, atlasBuf holds one or more vertically-stacked ALPHA_8
-//   *pages*, each atlasMaxW × atlasMaxH (row stride atlasMaxW); page p starts at byte
-//   offset p*atlasMaxW*atlasMaxH. The buffer's capacity bounds how many pages this
-//   render may fill; AssAtlasFrame reports pageHeights (rows worth uploading per page)
-//   and requiredPages. UVs are page-local, normalized against atlasMaxW × atlasMaxH.
-// - In COMPOSITE mode (frames whose tiles can never fit ASS_PACK_MAX_PAGES pages or
-//   the vertex budget) atlasBuf instead starts with one premultiplied RGBA rect of
-//   atlasWidth × pageHeights[0] pixels, drawn as the single emitted quad (UVs 0..1).
-// - vertexBuf holds a per-quad vertex stream (6 vertices × (2 pos + 2 uv + 4 color)
-//   floats = 48 floats = 192 bytes per quad). Must match BYTES_PER_QUAD/VERTEX in
-//   AssSubtitleAtlasPipeline.kt. Vertices are emitted in libass's painter order.
-//
-// Never drops content for size: when the frame needs more capacity than the buffer
-// holds (requiredPages > pageHeights.size) the caller grows the buffer and re-renders;
-// frames too dense for the paged atlas flatten into the RGBA composite (see AssPack.c).
-//
-// Returns 0 for missing buffers/handles (the caller maps that to a null frame); 1 when
-// the header was written. On changed == 0 the header carries (atlasWidth=0, quadCount=0,
-// changed, hasOutput) without touching the atlas/vertex buffers — hasOutput lets Kotlin
-// distinguish "reuse the previous atlas" from "blank, clear the GL surface."
+// Returns 0 for missing buffers/handles, 1 when the header was written. When changed == 0 the
+// buffers are untouched; hasOutput distinguishes "reuse the previous atlas" from "blank".
 JNIEXPORT jint JNICALL Java_com_vyse_libass_AssRender_nativeAssRenderFrameAtlas(
     JNIEnv* env, jclass clazz, jlong render, jlong track, jlong time, jobject atlasBuf, jint atlasMaxW, jint atlasMaxH,
     jobject vertexBuf, jintArray headerBuf) {
@@ -359,11 +316,7 @@ JNIEXPORT jint JNICALL Java_com_vyse_libass_AssRender_nativeAssRenderFrameAtlas(
     return 0;
   }
 
-  // Warn only for genuinely-unrecoverable loss. A frame that needs more capacity than
-  // the buffer currently holds is recoverable: the caller grows the buffer and
-  // re-renders, so the first (discarded) render's truncated > 0 is a false alarm, not
-  // data loss. With the composite fallback, unrecoverable truncation should be
-  // unreachable for real content.
+  // A truncated frame the caller can fix by growing the buffer and re-rendering is not data loss.
   const int maxQuads = (int)(vertexCap / 192);
   const int recoverableGrow =
       pack.requiredPages <= ASS_PACK_MAX_PAGES && (pack.mode == ASS_PACK_MODE_COMPOSITE || pack.totalTiles <= maxQuads);
@@ -374,8 +327,6 @@ JNIEXPORT jint JNICALL Java_com_vyse_libass_AssRender_nativeAssRenderFrameAtlas(
         (long long)(atlasCap / ((jlong)atlasMaxW * atlasMaxH)));
   }
 
-  // Slow-render breakdown: separates libass's own cost (rasterize/blur/shape)
-  // from this function's packing/compositing, so device logs attribute the time.
   const long long tEnd = nowMs();
   if (tEnd - t0 > 40) {
     __android_log_print(
@@ -386,23 +337,14 @@ JNIEXPORT jint JNICALL Java_com_vyse_libass_AssRender_nativeAssRenderFrameAtlas(
         atlasMaxH, pack.pageCount, pack.quadCount, pack.mode);
   }
 
-  // ATLAS: atlasWidth is the full row stride (GLES2 can't upload with stride ≠ width)
-  // and pageHeights/pageQuadCounts describe the per-page upload + draw ranges.
-  // COMPOSITE: atlasWidth × pageHeights[0] are the RGBA rect dims for the one quad.
+  // GLES2 can't upload with stride != width, so atlasWidth is the full row stride.
   return writeAtlasHeader(
       env, headerBuf, pack.atlasWidth, pack.quadCount, changed, pack.truncated, pack.requiredPages,
       pack.totalTiles > 0 ? 1 : 0, pack.pageCount, pack.pageHeights, pack.pageQuads, pack.mode);
 }
 
-// --- AssFrameTimestamps (EGL_ANDROID_get_frame_timestamps) ---
-//
-// Measures the overlay buffer's ACTUAL on-screen present time so subtitle
-// frame-perfection can be checked against the video frame's release time as
-// ground truth, instead of the queue time (eglSwapBuffers return) the swap loop
-// otherwise sees. The Java EGLExt only exposes eglPresentationTimeANDROID, so the
-// frame-timestamp entry points are resolved here via eglGetProcAddress.
-//
-// All functions run on the GL thread with the pipeline's EGL context current.
+// The Java EGLExt lacks the frame-timestamp entry points, so they are resolved via
+// eglGetProcAddress. GL thread only, with the pipeline's EGL context current.
 
 // Older NDK eglext.h may predate the extension; fall back to the spec values.
 #ifndef EGL_TIMESTAMPS_ANDROID
@@ -431,11 +373,8 @@ typedef EGLBoolean(EGLAPIENTRYP PFNEGLGETFRAMETIMESTAMPSANDROIDPROC)(
 typedef EGLBoolean(EGLAPIENTRYP PFNEGLGETFRAMETIMESTAMPSUPPORTEDANDROIDPROC)(EGLDisplay, EGLSurface, EGLint);
 #endif
 
-// nativeInit status: success codes are the chosen timestamp source (≥ 0); the
-// actual display present time on code 0, and SurfaceFlinger composition timestamps
-// (a near-constant ~1-vsync earlier than scanout) on codes 1/2 — a constant bias
-// that doesn't hide the inter-layer jitter / multi-vsync outliers we look for.
-// Negative codes are failure reasons surfaced to the stats path for diagnosis.
+// Composition timestamps (codes 1/2) run ~1 vsync before scanout: a constant bias that doesn't
+// hide jitter.
 #define FT_SRC_PRESENT 0
 #define FT_SRC_COMPOSITION_START 1
 #define FT_SRC_COMPOSITION_LATCH 2
@@ -452,9 +391,7 @@ static EGLDisplay gFtDisplay = EGL_NO_DISPLAY;
 static EGLSurface gFtSurface = EGL_NO_SURFACE;
 static EGLint gFtPresentName = EGL_DISPLAY_PRESENT_TIME_ANDROID;
 
-// Probes the extension on the currently-current draw surface and enables capture.
 // Re-resolves the display/surface each call so surface recreation is handled.
-// Returns one of the FT_* codes above.
 JNIEXPORT jint JNICALL Java_com_vyse_libass_AssFrameTimestamps_nativeInit(JNIEnv* env, jclass clazz) {
   gFtSurface = EGL_NO_SURFACE;
   EGLDisplay dpy = eglGetCurrentDisplay();
@@ -477,9 +414,7 @@ JNIEXPORT jint JNICALL Java_com_vyse_libass_AssFrameTimestamps_nativeInit(JNIEnv
     return FT_ERR_NO_PROC;
   }
 
-  // Prefer true display present; many TV HWCs (e.g. Amlogic) don't report present
-  // fences but do report SurfaceFlinger composition timestamps. Take the first
-  // supported — composition timing still pins the swap to a vsync for A-vs-B.
+  // Many TV HWCs (e.g. Amlogic) report no present fences, only composition timestamps.
   jint status;
   if (pEglGetFrameTimestampSupported(dpy, surf, EGL_DISPLAY_PRESENT_TIME_ANDROID)) {
     gFtPresentName = EGL_DISPLAY_PRESENT_TIME_ANDROID;
@@ -505,7 +440,6 @@ JNIEXPORT jint JNICALL Java_com_vyse_libass_AssFrameTimestamps_nativeInit(JNIEnv
   return status;
 }
 
-// Frame id the next eglSwapBuffers will produce; call immediately before it.
 JNIEXPORT jlong JNICALL
 Java_com_vyse_libass_AssFrameTimestamps_nativeGetNextFrameId(JNIEnv* env, jclass clazz) {
   if (pEglGetNextFrameId == NULL || gFtSurface == EGL_NO_SURFACE) return -1;
@@ -514,15 +448,12 @@ Java_com_vyse_libass_AssFrameTimestamps_nativeGetNextFrameId(JNIEnv* env, jclass
   return (jlong)id;
 }
 
-// Present (or composition) time for frameId (System.nanoTime() domain), or the
-// PENDING(-2)/INVALID(-1) sentinels. Reported a few frames after the swap.
 JNIEXPORT jlong JNICALL
 Java_com_vyse_libass_AssFrameTimestamps_nativeGetDisplayPresentTime(JNIEnv* env, jclass clazz, jlong frameId) {
   if (pEglGetFrameTimestamps == NULL || gFtSurface == EGL_NO_SURFACE) return EGL_TIMESTAMP_INVALID_ANDROID;
   const EGLint names[1] = {gFtPresentName};
   EGLnsecsANDROID values[1] = {0};
   if (!pEglGetFrameTimestamps(gFtDisplay, gFtSurface, (EGLuint64KHR)frameId, 1, names, values)) {
-    // Frame id evicted from SurfaceFlinger's history, or bad surface.
     return EGL_TIMESTAMP_INVALID_ANDROID;
   }
   return (jlong)values[0];

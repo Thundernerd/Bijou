@@ -1,9 +1,3 @@
-// Stream info and the report card on a TV.
-//
-// The real player page, on a PC, with the bed standing in for the Media3 plugin and for the
-// device (Bed.exoAnswers, Bed.deviceAnswers, Bed.exoEvent) and a fake addon whose link
-// carries a token. What the menu looks like, with every fact filled in, is drawn in
-// look_tv_info_test.dart; what the report says, in playback_report_test.dart.
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -70,14 +64,13 @@ void main() {
     expect(key(), name);
   }
 
-  /// Everything the report holds, as it is kept on the device.
   String kept() => jsonEncode(PlaybackReport.last.value?.toJson());
 
   testWidgets('a TV: the last key of the controls opens Stream info over the picture; it says what plays and how, and never the address', (t) async {
     await Bed.openPlayer(t);
-    await Bed.exoEvent(t, 'playback-restart'); // Media3 shows the first frame
+    await Bed.exoEvent(t, 'playback-restart');
     await Bed.settle(t, rounds: 2);
-    await Bed.down(t); // the controls come up
+    await Bed.down(t);
     await goTo(t, 'Stream info');
     await Bed.ok(t);
     await Bed.settle(t, rounds: 3);
@@ -104,7 +97,6 @@ void main() {
     expect(panel(t).open, isFalse, reason: 'Back closes it, like any menu');
     expect(key(), 'Stream info', reason: 'onto its key');
 
-    // and from Settings: the last row of More
     await goTo(t, 'Settings (S)');
     await Bed.ok(t);
     await Bed.settle(t, rounds: 2);
@@ -129,7 +121,7 @@ void main() {
   testWidgets('a film Media3 hands to mpv: the card says what for, and Settings still has it after the player has closed', (t) async {
     await Bed.openPlayer(t);
     await t.pump(const Duration(seconds: 5));
-    Bed.exoAnswers.remove('getStats'); // (from here it is mpv that answers, with nothing yet)
+    Bed.exoAnswers.remove('getStats');
     await Bed.exoEvent(t, 'backend-switched', {
       'kind': 'video',
       'reason': 'Decoder hang: c2.mtk.dvhe.stn.decoder accepted input but produced no output',
@@ -159,7 +151,6 @@ void main() {
     expect(last.toJson()['closedAfterMs'], isNotNull, reason: 'the report outlives the player');
     expect(kept(), isNot(contains('SECRET123')));
 
-    // Settings > Playback on a TV: the recent playbacks, and this one's card
     await openSettings(t, 'Playback', part: 'Player');
     await Bed.settle(t, rounds: 2);
     expect(find.text('Recent playbacks'), findsOneWidget);

@@ -3,7 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'platform/platform_detector.dart' show PlatformDetector;
 import 'platform/tizen_tv.dart';
 
-/// A desktop with a window of its own. (An LG or a Samsung TV runs Linux too, and has none.)
+/// LG and Samsung TVs run Linux too, but have no window.
 bool get isDesktopNative =>
     !kIsWeb &&
     !LinuxTv.isTv &&
@@ -13,19 +13,12 @@ bool get isDesktopNative =>
 
 bool get isMacNative => !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS;
 
-/// Windows and Linux draw their own min/max/close; macOS keeps its traffic lights.
 bool get hasCustomWindowButtons => isDesktopNative && !isMacNative;
 
-/// Whether the Mac window is full screen, from the window's own events (main.dart). However it
-/// got there: the green button, or a player's full screen button.
 final macFullScreen = ValueNotifier<bool>(false);
 
-/// Whether the app's window fills the screen, on any computer (main.dart): the window bar that
-/// pages without their own get steps aside.
 final windowFullScreen = ValueNotifier<bool>(false);
 
-/// Sits above every page so they follow [macFullScreen]: in full screen a Mac takes its traffic
-/// lights away, and the strip kept free for them at the top goes with them.
 class MacFullScreenScope extends InheritedNotifier<ValueNotifier<bool>> {
   MacFullScreenScope({super.key, required super.child}) : super(notifier: macFullScreen);
 
@@ -34,15 +27,11 @@ class MacFullScreenScope extends InheritedNotifier<ValueNotifier<bool>> {
 
 enum FormFactor { phone, tablet, desktop }
 
-/// Whether players show a volume control and remember a volume of their own. Not on a TV: its
-/// remote sets the volume, and a player there plays at full volume.
+/// Not on a TV: its remote sets the volume.
 bool get playersHaveVolume => !PlatformDetector.isTV();
 
-/// Whether a player can be shrunk to a small window that stays over the app while you do
-/// something else (its arrow-down button, or M). Not on a TV: nothing floats over a TV's pages.
-/// There is no pointer to move the window or put it away with, and the video is on a surface
-/// of its own behind the interface, of which a small window shows a corner, not the picture
-/// made smaller (testers saw a black square with the bottom of the film cut off).
+/// Not on a TV: the video is on its own surface behind the UI, so a small window shows a cropped
+/// corner of it, not the picture made smaller.
 bool get playersCanMinimize => !PlatformDetector.isTV();
 
 class Layout {
@@ -65,17 +54,14 @@ class Layout {
 
   static bool isPhone(BuildContext context) => of(context) == FormFactor.phone;
 
-  /// Left edge of page content, clearing the floating rail.
   static double inset(BuildContext context) => switch (of(context)) {
         FormFactor.phone => 16,
         FormFactor.tablet => railCollapsed + 24,
         FormFactor.desktop => railCollapsed + 38,
       };
 
-  /// Space eaten at the top by window chrome or the status bar.
   static double topChrome(BuildContext context) => windowChrome(context);
 
-  /// Window chrome / status bar only (same as [topChrome] now that the nav lives in the rail).
   static double windowChrome(BuildContext context) {
     if (hasCustomWindowButtons) return 36;
     if (isMacNative) return MacFullScreenScope.of(context) ? 0 : 28;

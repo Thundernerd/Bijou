@@ -1,14 +1,5 @@
-// Automatic subtitle sync by ear, for a video with no subtitles of its own (a website's stream):
-// a downloaded file is lined up with when people speak in the film. A few stretches of the
-// film's sound are decoded ahead of playback ([listenAt] picks them: where the file has
-// dialogue, spread over the film), each is turned into speech or not 100 times a second
-// (silero_vad.dart), and [fitToSpeech] slides the file's lines along until they fall where
-// the speech is.
-//
-// Speech detection hears more than voices (music, a crowd), so no single moment is trusted:
-// what counts is that the pattern of the file's lines, over minutes, matches the pattern of the
-// speech much better at one shift than at any other, and that every stretch listened to says
-// the same on its own.
+// Speech detection hears more than voices, so no single moment is trusted: the fit must win clearly
+// and every stretch must agree.
 
 import 'dart:isolate';
 import 'dart:math' as math;
@@ -16,19 +7,9 @@ import 'dart:typed_data';
 
 import 'auto_sync.dart';
 
-/// Whether listening would take from the film itself: a picture [lines] tall on a TV.
-///
-/// A stream's sound comes inside the same pieces as its picture, so 45 seconds of sound from a
-/// 4K stream is 60 to 80 MB, taken as fast as the line gives it, up to four times over, while
-/// the film plays. A phone or a PC has that to spare. A TV's chip, carrying the film through the
-/// relay as it is, does not: a tester's Google TV that played a 4K server without a stop in 1.0.1
-/// stopped to load every few seconds in 1.0.2, the first version that listened. Up to 1080p it
-/// kept up. So on a TV nothing taller than 1080p is listened to: a stream with a smaller version
-/// of itself is heard through that, and one without is left alone.
+/// Fetching a 4K stream's sound stalled a tester's Google TV (1.0.2); up to 1080p kept up.
 bool tooHeavyToHear({required int lines, required bool tv}) => tv && lines > 1100;
 
-/// A stretch of the film's sound, heard: where it starts (film seconds) and, 100 times a second,
-/// whether someone speaks there (1) or not.
 class Heard {
   const Heard(this.start, this.speech);
   final double start;
@@ -36,8 +17,6 @@ class Heard {
   double get end => start + speech.length / 100;
 }
 
-/// The file's lines that are someone speaking: not a sound described ("[door shuts]",
-/// "(laughs)") or a song ("♪ …"), which the sound has no speech for.
 List<Span> spokenLines(Iterable<(double, double, String)> cues) => [
   for (final (start, end, text) in cues)
     if (end > start && !_notSpeech(text)) (start, end),
@@ -51,10 +30,6 @@ bool _notSpeech(String text) {
   return RegExp(r'^[\[(（【「].*[\])）】」]$', dotAll: true).hasMatch(t);
 }
 
-/// Where to listen: [count] stretches of [length] seconds of a film [duration] seconds long,
-/// where [lines] (the file's, in its own seconds) have the most dialogue, spread over the film,
-/// the first soon after [now] so the subtitles are in time early. Film seconds, in the order to
-/// listen.
 List<double> listenAt(List<Span> lines, double duration, double now, {int count = 4, double length = 45}) {
   if (duration < length * 2) return const [];
   // not the opening or the closing credits
@@ -80,7 +55,6 @@ List<double> listenAt(List<Span> lines, double duration, double now, {int count 
   }
 
   final picked = <double>[bestIn(first, math.min(last, first + 600))];
-  // the rest: one in each part of what is left, the farthest from the ones picked first
   final sections = count - 1;
   final candidates = [for (var k = 0; k < sections; k++) bestIn(first + (last - first) * k / sections, first + (last - first) * (k + 1) / sections)];
   while (picked.length < count && candidates.isNotEmpty) {
@@ -93,24 +67,17 @@ List<double> listenAt(List<Span> lines, double duration, double now, {int count 
 
 double _distance(double at, List<double> from) => from.fold(double.infinity, (m, f) => math.min(m, (at - f).abs()));
 
-/// [fitToSpeech] away from the screen's thread.
 Future<AutoSyncVerdict> fitToSpeechInBackground(List<Heard> spots, List<Span> file) => Isolate.run(() => fitToSpeech(spots, file));
 
-/// Frame-rate mix-ups a release may have, as in auto_sync.dart.
 const _scales = [1.0, 24 / 23.976, 23.976 / 24, 25 / 23.976, 23.976 / 25, 25 / 24, 24 / 25];
 
-/// How far off a file may be, either way, in seconds.
 const _reach = 120.0;
 
-/// Where [file]'s lines (its own seconds) belong, judged by the speech heard in [spots]. Fits
-/// only when it is clear: the lines match the speech far better at that shift than anywhere
-/// else, and each stretch heard (two at least) puts it in the same place on its own.
 AutoSyncVerdict fitToSpeech(List<Heard> spots, List<Span> file) {
   final heard = [for (final s in spots) if (s.speech.length >= 1000 && _speechShare(s) >= .1) s];
   final seconds = heard.fold(0.0, (t, s) => t + s.speech.length / 100);
   final about = '${heard.length} of ${spots.length} stretches heard (${seconds.round()}s)';
   if (heard.length < 2 || file.isEmpty) return AutoSyncVerdict(AutoSyncKind.wait, why: '$about: too few');
-  // the speech 10 times a second, as a share of each tenth
   final coarse = [for (final s in heard) _tenths(s.speech)];
   _Peak? best;
   for (final scale in _scales) {
@@ -120,7 +87,6 @@ AutoSyncVerdict fitToSpeech(List<Heard> spots, List<Span> file) {
     if (best == null || (scale == 1 ? p.r > best.r : p.r > best.r + .02)) best = p;
   }
   if (best == null) return AutoSyncVerdict(AutoSyncKind.wait, why: '$about: nothing to compare');
-  // to the hundredth: around the best tenth, at 10 ms
   final shift = _fine(heard, file, best.scale, best.shift);
   final why = '$about: ${best.scale == 1 ? '' : 'speed ${best.scale.toStringAsFixed(4)}, '}'
       '${shift >= 0 ? '+' : ''}${shift.toStringAsFixed(2)}s, match ${best.r.toStringAsFixed(3)}, elsewhere ${best.elsewhere.toStringAsFixed(3)}, '
@@ -159,8 +125,6 @@ class _Peak {
   final int agree; // stretches whose own best is within 0.5 s of it
 }
 
-/// Where the file's line-or-not, 10 times a second, goes best with the speech heard, at one
-/// speed: every shift within the reach, 0.1 s apart.
 _Peak? _search(List<Heard> heard, List<Float64List> coarse, List<Span> file, double scale) {
   final reach = (_reach * 10).round();
   final r = Float64List(2 * reach + 1);
@@ -169,7 +133,6 @@ _Peak? _search(List<Heard> heard, List<Float64List> coarse, List<Span> file, dou
     final v = coarse[k];
     final n = v.length;
     final b0 = (heard[k].start * 10).round();
-    // the file's lines, as line or not for each tenth from b0 - reach to b0 + n + reach
     final lines = _covered(file, scale, (b0 - reach) / 10, n + 2 * reach, 10);
     var sv = 0.0, svv = 0.0;
     for (final x in v) {
@@ -177,7 +140,6 @@ _Peak? _search(List<Heard> heard, List<Float64List> coarse, List<Span> file, dou
       svv += x * x;
     }
     final varV = svv - sv * sv / n;
-    // prefix sums of the lines, for each shift's mean and spread
     final pre = Float64List(lines.length + 1);
     for (var i = 0; i < lines.length; i++) {
       pre[i + 1] = pre[i] + lines[i];
@@ -218,7 +180,6 @@ _Peak? _search(List<Heard> heard, List<Float64List> coarse, List<Span> file, dou
   return _Peak(scale, (top - reach) / 10, r[top], elsewhere, agree);
 }
 
-/// The shift to the hundredth of a second: within 0.3 s of [around], at 10 ms.
 double _fine(List<Heard> heard, List<Span> file, double scale, double around) {
   var best = around, top = -2.0;
   for (var k = -30; k <= 30; k++) {
@@ -241,8 +202,6 @@ double _fine(List<Heard> heard, List<Span> file, double scale, double around) {
   return best;
 }
 
-/// Line (1) or not (0) for [count] steps of 1/[rate] s from film time [from], with the file's
-/// lines at their times × [scale].
 Float64List _covered(List<Span> file, double scale, double from, int count, int rate) {
   final out = Float64List(count);
   for (final (a, b) in file) {
@@ -254,9 +213,6 @@ Float64List _covered(List<Span> file, double scale, double from, int count, int 
   return out;
 }
 
-/// One stretch heard as the film plays, checked against the map followed: the shift (at the
-/// map's speed there), within 8 s of the map's own, where the speech and the file's lines line
-/// up best, or null when that isn't clear (few lines there, or other shifts nearly as good).
 double? checkSpeech(Heard h, List<Span> lines, SyncMap m) {
   final (speed, expected) = m.partAt(h.start);
   final n = h.speech.length;
@@ -268,7 +224,6 @@ double? checkSpeech(Heard h, List<Span> lines, SyncMap m) {
     if (f >= h.start && f <= h.end) linesIn++;
   }
   if (linesIn < 6) return null;
-  // cosine of the two on/off patterns, a twentieth of a second at a time
   final shifts = <double>[], scores = <double>[];
   final covered = Uint8List(n);
   for (var d = expected - 8; d <= expected + 8 + 1e-9; d += .05) {

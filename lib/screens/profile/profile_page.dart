@@ -35,8 +35,6 @@ import 'settings/danger_tab.dart';
 
 export 'profile_avatar.dart' show ProfileAvatar;
 
-/// Settings' tabs: seven (2026-12-11, the user: Settings "feel overwhelming, its cluttered"; it
-/// had fifteen). Each opens to a short list of parts (SettingsParts); every setting is still there.
 enum _Tab {
   account('Account', 'Signing in, your profiles and sync.', Icons.person_outline_rounded),
   appearance('Appearance', 'How Bijou looks: the style, Home, title pages, the player and the navbar.', Icons.palette_outlined),
@@ -51,16 +49,13 @@ enum _Tab {
   final IconData icon;
 }
 
-/// Profile & settings, opened from the avatar at the bottom of the rail.
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key, this.addons = false, this.backup = false});
   static const route = 'profile';
 
-  /// Open on Sources > Addons.
   final bool addons;
 
 
-  /// Open on Devices & backup > Backup & Restore.
   final bool backup;
 
   @override
@@ -71,9 +66,6 @@ class _ProfilePageState extends State<ProfilePage> {
   static _Tab _last = _Tab.account;
   late _Tab _tab = _asked?.tab ?? _last;
 
-  /// A part to open, asked for from outside (a page's link here, another part's button): its tab,
-  /// its title, and a number that changes with each ask (the same part may be asked for again).
-  /// No part: the tab's list of parts (its tab picked).
   late ({_Tab tab, String? part, int n})? _asked = widget.backup
       ? (tab: _Tab.devices, part: 'Backup & Restore', n: 0)
       : widget.addons
@@ -95,14 +87,11 @@ class _ProfilePageState extends State<ProfilePage> {
     super.dispose();
   }
 
-  // A tab picked opens on its list of parts, whatever was asked for before; the tab already
-  // showing, picked again, goes back to its list from a part.
   void _pick(_Tab t) => setState(() {
         _tab = _last = t;
         _asked = (tab: t, part: null, n: (_asked?.n ?? 0) + 1);
       });
 
-  // (lean: the tab just changes, with no cross-fade of two pages of settings)
   Widget _content() => AnimatedSwitcher(
     duration: Lean.on ? Duration.zero : const Duration(milliseconds: 220),
     child: KeyedSubtree(
@@ -161,9 +150,8 @@ class _ProfilePageState extends State<ProfilePage> {
                 SliverPadding(
                   padding: EdgeInsets.fromLTRB(inset, top, right, 0),
                   sliver: SliverToBoxAdapter(
-                    // One layer for the page: it is a single scrolled child (not a list, whose
-                    // rows each get a layer), so without this every frame of a scroll drew the
-                    // header and all the tabs' names again.
+                    // One layer for the whole scrolled page: without it every scroll frame redrew the header and
+                    // all the tabs' names.
                     child: RepaintBoundary(
                       child: Center(
                       child: ConstrainedBox(
@@ -183,7 +171,6 @@ class _ProfilePageState extends State<ProfilePage> {
                             if (phone) ...[
                               SizedBox(
                                 height: 40,
-                                // the tabs: one row to a D-pad, entered on the tab that is showing
                                 child: DpadRail(
                                   child: ListView(
                                     scrollDirection: Axis.horizontal,
@@ -205,7 +192,6 @@ class _ProfilePageState extends State<ProfilePage> {
                                 children: [
                                   SizedBox(
                                     width: 220,
-                                    // the tabs: one list to a D-pad, entered on the tab that is showing
                                     child: DpadRail(
                                       axis: Axis.vertical,
                                       child: Column(
@@ -233,8 +219,6 @@ class _ProfilePageState extends State<ProfilePage> {
     );
   }
 }
-
-// ───────────────────────── Header ─────────────────────────
 
 class _Header extends StatelessWidget {
   const _Header();
@@ -302,7 +286,6 @@ class _Header extends StatelessWidget {
         spacing: 8,
         runSpacing: 8,
         children: [
-          // On a TV: change everything here from a phone instead of with the remote.
           if (PlatformDetector.isTV() && PhoneSession.available)
             SettingsSmallButton(label: 'Edit on your phone', icon: Icons.qr_code_2_rounded, onTap: () => showPhoneEditDialog(context)),
           if (Account.user.value == null && !Account.hasServer)
@@ -343,16 +326,12 @@ class _Header extends StatelessWidget {
   }
 }
 
-/// Settings category in the left column: icon + label, a lit bar and tint when selected.
 class _SideItem extends StatelessWidget {
   const _SideItem({required this.tab, required this.selected, required this.onTap});
   final _Tab tab;
   final bool selected;
   final VoidCallback onTap;
 
-  // with a D-pad, settings start on the tab that is showing, and Left from what it shows comes
-  // back to it (autofocusFallback). TV M3's list item, or M3's navigation drawer item.
-  // VyseTV's own look (Settings > Appearance > Style); Material 3's, or the TV look's, in _m3
   @override
   Widget build(BuildContext context) => classicLook ? _vyse(context) : _m3(context);
 
@@ -388,8 +367,6 @@ class _SideItem extends StatelessWidget {
     final fg = selected ? VyseColors.text : VyseColors.textDim;
     return Pressable(
       onTap: onTap,
-      // with a D-pad, settings start on the tab that is showing, and Left from what it shows
-      // comes back to it
       autofocusFallback: selected,
       builder: (context, hovered, _) => AnimatedContainer(
         duration: const Duration(milliseconds: 180),

@@ -10,15 +10,7 @@ import 'platform/device_channel.dart';
 import 'platform/device_performance.dart';
 import 'platform/platform_detector.dart' show PlatformDetector;
 
-/// Settings > Appearance > Interface > Show frame timing, on a TV: Flutter's own frame graphs
-/// over every page, and under them one line of what the app runs with.
-///
-/// The top graph is the time each frame took to draw (the graphics side), the lower one the
-/// time to build it (the app's side); each bar is a frame, and one that crosses the line took
-/// longer than a frame has at 60 Hz. The line says which renderer draws the app (an Android TV),
-/// how much of the picture cache is filled and how many pictures the pages built now hold, and
-/// the size the app is drawn at. A tester's photo of it tells how a TV copes, where "it lags"
-/// can't be measured. It never takes focus or a press.
+/// Settings > Appearance > Interface > Show frame timing, on a TV.
 class FrameTimingReadout extends StatelessWidget {
   const FrameTimingReadout({super.key, required this.child});
   final Widget child;
@@ -26,7 +18,7 @@ class FrameTimingReadout extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!PlatformDetector.isTV()) return child;
-    // (always the same Stack round the app, so switching it never builds the app again)
+    // Always the same Stack, so toggling it never rebuilds the app.
     return ValueListenableBuilder<bool>(
       valueListenable: AppSettings.frameTiming,
       builder: (context, on, app) => Stack(
@@ -54,8 +46,7 @@ class _ReadoutState extends State<_Readout> {
   void initState() {
     super.initState();
     _line = frameTimingLine();
-    // (again each second, and drawn only when it says something new: a page at rest stays at
-    // rest with the readout up)
+    // Redrawn only when the line changes, so a page at rest stays at rest.
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
       final line = frameTimingLine();
       if (mounted && line != _line) setState(() => _line = line);
@@ -80,7 +71,7 @@ class _ReadoutState extends State<_Readout> {
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
           child: Text(
             _line,
-            // (the app's own letters: this sits above the pages, where no page's text style reaches)
+            // This sits above the pages, where no page's text style reaches.
             style: (Theme.of(context).textTheme.bodySmall ?? const TextStyle()).copyWith(
               color: const Color(0xFFFFFFFF),
               fontSize: 11,
@@ -95,7 +86,6 @@ class _ReadoutState extends State<_Readout> {
   );
 }
 
-/// The readout's line: renderer · pictures · screen.
 @visibleForTesting
 String frameTimingLine() {
   final parts = <String>[];
@@ -109,14 +99,12 @@ String frameTimingLine() {
     final px = view.physicalSize, dpr = view.devicePixelRatio;
     parts.add('${px.width.round()}x${px.height.round()} px, ${(px.width / dpr).round()}x${(px.height / dpr).round()} @ ${dpr.toStringAsFixed(dpr == dpr.roundToDouble() ? 0 : 2)}x');
   }
-  // (an accessibility service makes every frame update the screen reader's tree as well)
   if (SemanticsBinding.instance.semanticsEnabled) parts.add('accessibility on');
   return parts.join('  ·  ');
 }
 
-/// An Android TV: tells the activity this start drew its first frames, so a renderer picked in
-/// Settings stays picked (RendererChoice in FlutterRendererPolicy.kt drops one that never got
-/// this far twice). Called once, as the app starts.
+/// Tells the Android TV activity the first frames were drawn; FlutterRendererPolicy.kt drops a
+/// picked renderer that never got this far twice.
 void confirmRendererOnceDrawn() {
   if (kIsWeb || defaultTargetPlatform != TargetPlatform.android || !PlatformDetector.isTV()) return;
   late final TimingsCallback once;

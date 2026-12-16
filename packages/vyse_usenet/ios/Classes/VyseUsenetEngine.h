@@ -1,9 +1,4 @@
-// The C entry points of the iPhone and Apple TV engine library (packages/vyse_usenet/apple):
-// the torrent engine (with the unused Usenet engine) in one Go program, linked into the app from
-// VyseUsenet-ios.xcframework (iPhone/iPad) or VyseUsenet-tvos.xcframework (Apple TV). One
-// program, so the app holds one Go runtime (two crashed the 1.0.4 Apple TV app at launch).
-// Declared here so Swift can call them: on iPhone through this pod's own module (the torrent
-// plugin's pod imports it), on Apple TV through tvos/Runner/Runner-Bridging-Header.h.
+// Both engines are one Go program so the app holds one Go runtime (two crash at launch).
 #ifndef VYSE_USENET_ENGINE_H
 #define VYSE_USENET_ENGINE_H
 
@@ -11,16 +6,11 @@
 extern "C" {
 #endif
 
-// ── The torrent engine (TorrServer, packages/torrserver_flutter/tool/go-shim) ──
-
-// Starts it on [port] with its files in [dataDir]; an empty [ip] listens on every address.
-// NULL, or why it did not start (free it with TorrServerFree).
+// Start/Stop return NULL on success, else an error string to free with TorrServerFree.
+// An empty [ip] listens on every address.
 char *TorrServerStart(int port, char *dataDir, char *ip);
-// Stops it: NULL, or why not (free it with TorrServerFree).
 char *TorrServerStop(void);
-// 1 while it runs.
 int TorrServerIsRunning(void);
-// Frees a string the two above handed back.
 void TorrServerFree(char *p);
 
 #ifdef __cplusplus

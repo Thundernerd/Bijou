@@ -1,5 +1,3 @@
-// The registry of stores (lib/data/profiles/profile_stores.dart), tested through what reads it:
-// Profiles setting a profile's data aside and putting another's in place, and the backup.
 import 'dart:convert';
 import 'dart:io';
 
@@ -14,7 +12,6 @@ import 'package:vyse_tv/data/lan_sync/lan_sync_models.dart';
 import 'package:vyse_tv/data/profiles/profile_stores.dart';
 import 'package:vyse_tv/data/profiles/profiles.dart';
 
-/// A store kept in one saved key and keys under a prefix, with a blob outside the saved keys.
 class _FakeStore {
   _FakeStore(this.name, {this.order = 2});
   final String name;
@@ -23,7 +20,6 @@ class _FakeStore {
   final changed = ValueNotifier(0);
   Object? blob;
 
-  /// Who reloaded, in order, across every fake.
   static final log = <String>[];
 
   ProfileStore get store => ProfileStore(
@@ -62,7 +58,6 @@ void main() {
     await dir.delete(recursive: true);
   });
 
-  /// "You" and "Kid", with "You" in use.
   Future<(String, String)> twoProfiles() async {
     await Profiles.prepare();
     final kid = await Profiles.add('Kid', copySettings: false, youName: 'You');
@@ -180,8 +175,6 @@ void main() {
   });
 
   group('settings declare their scope', () {
-    // The scope used to be read from the key ('device.', 'profile.'). It is declared now, and the
-    // saved keys did not change: each still says what it always said.
     test('each setting is declared as its saved key always said', () {
       for (final s in AppSettings.all) {
         final was = s.key.startsWith('device.')

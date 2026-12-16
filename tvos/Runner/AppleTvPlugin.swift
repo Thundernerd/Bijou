@@ -1,18 +1,8 @@
-// VyseTV on Apple TV: the few things the app asks of the Apple TV itself (vyse/apple_tv).
-//
-//   keepAwake {on: bool}   no screen saver while a video plays (the job wakelock_plus does on
-//                          the other platforms; its Apple code is not built for tvOS)
-//   externalPlayers        which other player apps are on this Apple TV (VLC, Infuse)
-//   openExternal {player, url}  hands a video to one of them (Android TV's "Another app")
-//
-// See lib/core/platform/apple_tv.dart.
-
 import Flutter
 import UIKit
 
 final class AppleTvPlugin: NSObject, FlutterPlugin {
-  /// The player apps a video can be handed to, by their x-callback URL schemes (listed in
-  /// Info.plist's LSApplicationQueriesSchemes, so the system says whether each is there).
+  /// Each scheme must be listed in Info.plist's LSApplicationQueriesSchemes to be probed.
   private static let players: [(name: String, probe: String, open: (String) -> String)] = [
     ("VLC", "vlc-x-callback://", { "vlc-x-callback://x-callback-url/stream?url=\(encode($0))" }),
     ("Infuse", "infuse://", { "infuse://x-callback-url/play?url=\(encode($0))" }),

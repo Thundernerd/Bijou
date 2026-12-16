@@ -20,11 +20,7 @@ import io.flutter.plugin.common.MethodChannel
 import java.util.concurrent.CancellationException
 import java.util.concurrent.atomic.AtomicBoolean
 
-/**
- * [failureDetails] travels as the error's `details`; the message stays fixed so
- * nothing a failure carried (possibly the value written) reaches Dart. See
- * [mpvPropertyFailureDetails].
- */
+// The message stays fixed so nothing a failure carried (possibly the value written) reaches Dart.
 internal fun completeMpvPropertyResult(
   result: MethodChannel.Result,
   outcome: Result<Unit>,
@@ -43,17 +39,7 @@ internal fun completeMpvPropertyNotInitialized(result: MethodChannel.Result) {
   result.error("NOT_INITIALIZED", "Player not initialized", null)
 }
 
-/**
- * Channel plumbing for [MpvPlayerCore]. The default instance is the video
- * player; the [audioOnly] instance (MainActivity's MpvAudioListenerPlugin) drives the
- * dedicated audio core on its own channel pair with two lifecycle
- * differences:
- * - the core is built on the application context, not the Activity, so
- *   it survives activity teardown — it is only
- *   disposed on explicit Dart `dispose` or engine detach, never in
- *   [onDetachedFromActivity];
- * - all video-only surface work is skipped inside the core.
- */
+// The audioOnly instance's core lives on the application context and outlives the activity: disposed only on Dart dispose or engine detach.
 open class MpvPlayerPlugin(
   private val channelBase: String = "vyse/mpv_player",
   private val audioOnly: Boolean = false
@@ -73,31 +59,15 @@ open class MpvPlayerPlugin(
   private val nameToId = mutableMapOf<String, Int>()
   private var sessionGeneration = 0
 
-  // The Dart instanceId that created the current core. A `dispose` carrying a
-  // different token lost the ownership race to a successor and must not tear
-  // down that successor's core; it is acknowledged without touching anything.
+  // A `dispose` carrying a different instanceId lost the ownership race and must not tear down the successor's core.
   private var coreInstanceId: Long? = null
 
-  // How long a Dart `dispose` waits for native teardown before being
-  // acknowledged. Native lifecycle operations remain serialized on background
-  // workers after the watchdog fires, so a successor cannot overlap a stuck
-  // decoder, exhaust codec instances, or block Android's main thread.
   private val disposeWatchdogMs = 6_000L
 
-  // How long an `initialize` waits for the core's callback before its
-  // pending callers are answered. Initialization runs three sequential
-  // operation-queue calls (placeholder EGL setup, the native create, the
-  // internal property observation), each bounded at 6s, so an attempt that
-  // can still succeed has 18s of headroom; anything shorter would report
-  // failure for a slow init that was about to complete. Beyond that the
-  // callback is the core's only signal, and a lost one (a worker killed by
-  // an Error never completes its awaited operation) has nothing else to
-  // settle the Dart future.
+  // Must exceed init's three sequential 6 s-bounded operations (18 s), or a slow but succeeding init is reported failed.
   private val initWatchdogMs = 20_000L
 
-  // Test seams, mirroring ExoPlayerPlugin.createMpvCore/initializeMpvCore:
-  // MpvPlayer's companion loads libmpv, so substituting both is the only way
-  // a JVM test can drive this plugin's initialization path.
+  // Test seams: MpvPlayer's companion loads libmpv, so JVM tests must substitute both.
   internal var createCore: (Context, Boolean, Float, String) -> MpvPlayerCore =
     { context, hardwareDecoding, subtitleRenderScale, logLevel ->
       MpvPlayerCore(context, audioOnly, hardwareDecoding, subtitleRenderScale, logLevel)
@@ -106,30 +76,16 @@ open class MpvPlayerPlugin(
     core.initialize(onInitialized)
   }
 
-  /** Same semantics as Activity.runOnUiThread, without needing an Activity. */
   private fun runOnMain(block: () -> Unit) = channels.runOnMain(block)
 
-  // Pending `MethodChannel.Result`s for an init that is currently in flight.
-  // Concurrent `invoke('initialize')` calls share the same outcome instead
-  // of each tearing down the in-flight core and starting their own — which
-  // was the root cause of #930.
+  // Concurrent initialize calls share one outcome instead of tearing down the in-flight core (#930).
   private val pendingInitResults = mutableListOf<MethodChannel.Result>()
 
   @Volatile private var isInitializing = false
   private var initAttemptCounter = 0
   private var activeInitAttempt: Int? = null
 
-  /**
-   * Android memory pressure, forwarded to whichever core this instance owns.
-   *
-   * Registered on the *application* context rather than the Activity, and
-   * from the base class so both instances get one: the audio-only core
-   * deliberately outlives the activity, which is exactly
-   * the case where handing native buffers back matters most. Both plugin
-   * instances are separate registrations on the same engine
-   * (MpvAudioListenerPlugin is a distinct class for that reason), so each
-   * callback only ever touches its own core.
-   */
+  // Registered on the application context so the audio-only core, which outlives the activity, gets it too.
   private val memoryCallbacks = object : ComponentCallbacks2 {
     override fun onTrimMemory(level: Int) {
       playerCore?.onTrimMemory(level)
@@ -139,11 +95,7 @@ open class MpvPlayerPlugin(
 
     @Deprecated("Never called since API 34; kept because ComponentCallbacks requires it.")
     override fun onLowMemory() {
-      // Deliberately not TRIM_MEMORY_COMPLETE: this says the *device* is low,
-      // not that this process is the problem, and the 1-2 GB TV boxes that
-      // still deliver it do so routinely mid-4K-playback (#2314). They also
-      // deliver TRIM_MEMORY_RUNNING_CRITICAL when this process is what has to
-      // give, so only the back cache goes here.
+      // Deliberately not TRIM_MEMORY_COMPLETE: 1-2 GB TV boxes deliver this routinely mid-4K-playback (#2314).
       playerCore?.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
     }
   }
@@ -155,9 +107,7 @@ open class MpvPlayerPlugin(
   }
 
   override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
-    // Engine detach is terminal for both video and audio plugin instances.
-    // Dispose before detaching channels so no native work can publish into a
-    // dead messenger.
+    // Dispose before detaching channels so no native work publishes into a dead messenger.
     binding.applicationContext.unregisterComponentCallbacks(memoryCallbacks)
     disposeCoreForTeardown()
     activity = null
@@ -176,8 +126,7 @@ open class MpvPlayerPlugin(
   }
 
   private fun disposeCoreForTeardown() {
-    // Activity/engine detach never reaches Dart's clearVideoFrameRate, so
-    // the display mode is restored here or not at all.
+    // Detach never reaches Dart's clearVideoFrameRate, so the display mode is restored here or not at all.
     takeCoreForTeardown()?.dispose(preserveDisplayMode = false)
   }
 
@@ -188,8 +137,6 @@ open class MpvPlayerPlugin(
   }
 
   override fun onDetachedFromActivity() {
-    // The audio-only core deliberately outlives the activity;
-    // it is torn down on engine detach / Dart dispose instead.
     if (!audioOnly) {
       disposeCoreForTeardown()
     }
@@ -205,9 +152,6 @@ open class MpvPlayerPlugin(
   }
 
   override fun onDetachedFromActivityForConfigChanges() {
-    // The video core owns views and window services from this Activity. The app
-    // does not retain the engine across configuration recreation, so there is
-    // no Activity-transfer contract under which that core may survive.
     if (!audioOnly) {
       disposeCoreForTeardown()
     }
@@ -234,7 +178,7 @@ open class MpvPlayerPlugin(
       "observeProperty" -> handleObserveProperty(call, result)
       "command" -> handleCommand(call, result)
       "setVisible" -> handleSetVisible(call, result)
-      "setVideoRect" -> handleSetVideoRect(call, result) // VyseTV
+      "setVideoRect" -> handleSetVideoRect(call, result)
       "updateFrame" -> handleUpdateFrame(result)
       "setVideoFrameRate" -> handleSetVideoFrameRate(call, result)
       "clearVideoFrameRate" -> handleClearVideoFrameRate(result)
@@ -246,8 +190,6 @@ open class MpvPlayerPlugin(
       "openContentFd" -> handleOpenContentFd(call, result)
       "closeContentFd" -> handleCloseContentFd(call, result)
       "getHeapSize" -> {
-        // Device heap class for Dart-side memory tiering (stream ring cache).
-        // Lives on the always-registered mpv channel so it survives backends.
         val context: Context? = activity ?: applicationContext
         val am = context?.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
         result.success(am?.largeMemoryClass ?: 0)
@@ -258,28 +200,16 @@ open class MpvPlayerPlugin(
     }
   }
 
-  /**
-   * Derives the `audio-spdif` value for the current audio route. mpv force-passthroughs
-   * every codec named there with no decode fallback, so with no context to inspect the
-   * route the conservative answer is the empty list — decode everything (#1703, #1991).
-   */
+  // mpv force-passthroughs every codec in audio-spdif with no decode fallback, so with no route info the answer is empty (#1703, #1991).
   private fun handleGetAudioSpdifCodecs(result: MethodChannel.Result) {
     val context: Context? = activity ?: applicationContext
     result.success(context?.let(::supportedMpvSpdifCodecs) ?: "")
   }
 
   private fun handleInitialize(call: MethodCall, result: MethodChannel.Result) {
-    // Whether the session will hardware-decode; decides the initial vo chain
-    // (MpvPlayerCore.initialVideoOutput). Absent on the audio-only core and
-    // from older callers; hardware decode is the setting's default.
     val hardwareDecoding = call.argument<Boolean>("hardwareDecoding") ?: true
-    // Subtitle "Render Resolution" for the vo=mediacodec OSD plane (Full / ¾ / ½ /
-    // ⅓ / ¼ of the surface); the same fraction the ExoPlayer overlay applies.
-    // Absent from older callers and the audio-only core; full is the default.
     val subtitleRenderScale = call.argument<Double>("subtitleRenderScale")?.toFloat() ?: 1f
     val logLevel = call.argument<String>("logLevel") ?: "warn"
-    // Video cores need the Activity (surface/view hierarchy); the audio-only
-    // core is built on the application context so it can outlive it.
     val coreContext: Context? = if (audioOnly) applicationContext else activity
     if (coreContext == null) {
       if (audioOnly) {
@@ -296,10 +226,6 @@ open class MpvPlayerPlugin(
       return
     }
 
-    // Coalesce concurrent inits: the second caller waits for the first
-    // call's outcome instead of disposing the in-flight core. The Dart
-    // side memoizes too, but this is defense in depth for any direct
-    // `invoke('initialize')` that bypasses _ensureInitialized.
     val attempt = synchronized(pendingInitResults) {
       pendingInitResults += result
       if (isInitializing) {
@@ -326,9 +252,6 @@ open class MpvPlayerPlugin(
       val gen: Int
       val core: MpvPlayerCore
       try {
-        // Caller invariant: dispose() was already called explicitly,
-        // OR `playerCore?.isInitialized == true` and we early-exited
-        // above. We never tear down a core that's mid-initialization.
         if (playerCore != null && playerCore?.isInitialized != true) {
           Log.w(tag, "Discarding stale uninitialized core before re-init")
           playerCore?.dispose()
@@ -347,10 +270,7 @@ open class MpvPlayerPlugin(
         return@runOnMain
       }
 
-      // A core that never answers must not leave the Dart future that is
-      // waiting on this attempt unresolved. completePendingInits is
-      // attempt-scoped, so a late callback takes its stale branch and
-      // disposes the core it created.
+      // Attempt-scoped: a late callback takes the stale branch and disposes the core it created.
       val watchdog = Runnable {
         Log.w(tag, "Init watchdog fired after ${initWatchdogMs}ms; discarding the attempt")
         completePendingInits(attempt, success = false)
@@ -374,9 +294,6 @@ open class MpvPlayerPlugin(
             PlayerDebugLog.d(tag) { "Initialized: false" }
           }
         } else {
-          // Start hidden - now safe because setVisible operates on the container,
-          // not the SurfaceView directly (matching ExoPlayer's approach).
-          // No-op on the audio-only core, which has no render layer.
           core.setVisible(false)
           PlayerDebugLog.d(tag) { "Initialized: true" }
         }
@@ -425,14 +342,10 @@ open class MpvPlayerPlugin(
 
   private fun handleDispose(call: MethodCall, result: MethodChannel.Result) {
     val token = call.argument<Number>("instanceId")?.toLong()
-    // True across a player→player replacement: the successor inherits the
-    // window's display mode instead of renegotiating HDMI twice.
     val preserveDisplayMode = call.argument<Boolean>("preserveDisplayMode") ?: false
     runOnMain {
       val owner = coreInstanceId
       if (playerCore != null && token != null && owner != null && token != owner) {
-        // This dispose lost the ownership race: a successor already created
-        // the current core. Acknowledge without touching it.
         PlayerDebugLog.d(tag) { "Ignoring stale dispose (token=$token, core owner=$owner)" }
         result.success(null)
         return@runOnMain
@@ -442,10 +355,7 @@ open class MpvPlayerPlugin(
         result.success(null)
         return@runOnMain
       }
-      // A hung native teardown must not wedge the Dart-side release chain.
-      // Native create/destroy remains serialized on background workers behind
-      // that teardown, so a successor cannot accumulate another MediaCodec
-      // instance while the old one still owns its resources.
+      // Native create/destroy stays serialized behind a hung teardown, so a successor can't grab another MediaCodec meanwhile.
       val completed = AtomicBoolean(false)
       fun completeOnce(reason: String) {
         if (completed.compareAndSet(false, true)) {
@@ -482,7 +392,6 @@ open class MpvPlayerPlugin(
     }
   }
 
-  /** Null for a success or a cancellation, which answers NOT_INITIALIZED instead. */
   private fun propertyFailureDetails(core: MpvPlayerCore, name: String, outcome: Result<Unit>): Map<String, Any>? = outcome.exceptionOrNull()
     ?.takeUnless { it is CancellationException }
     ?.let { mpvPropertyFailureDetails(name, it, core.sessionFailure) }
@@ -543,7 +452,6 @@ open class MpvPlayerPlugin(
       completeMpvPropertyNotInitialized(result)
       return
     }
-    // Install the id before registering: mpv may emit the initial value at once.
     nameToId[name] = id
     core.observeProperty(name, format) { outcome ->
       completeMpvPropertyResult(result, outcome, failureDetails = propertyFailureDetails(core, name, outcome))
@@ -563,9 +471,6 @@ open class MpvPlayerPlugin(
       result.error("NOT_INITIALIZED", "Player not initialized", null)
       return
     }
-    // `loadfile` answers with the playlist entry it created so Dart can tie
-    // the load to that source's start-file/playback-restart/end-file events;
-    // every other command answers null.
     core.commandForSource(args.toTypedArray()) { outcome ->
       outcome.fold(
         onSuccess = { playlistEntryId ->
@@ -614,7 +519,6 @@ open class MpvPlayerPlugin(
     result.success(null)
   }
 
-  // VyseTV: place the video at the Video widget's bounds (a preview tile, the mini player).
   private fun handleSetVideoRect(call: MethodCall, result: MethodChannel.Result) {
     val left = call.argument<Number>("left")?.toInt()
     val top = call.argument<Number>("top")?.toInt()
@@ -661,8 +565,6 @@ open class MpvPlayerPlugin(
     result.success(null)
   }
 
-  // Answered once mpv reaches the next file's on_preloaded (the demuxed video
-  // format) or with null when nothing was held; see MpvPlayerCore.holdVideoDecoder.
   private fun handleHoldVideoDecoder(call: MethodCall, result: MethodChannel.Result) {
     val token = call.argument<Number>("token")?.toLong()
     if (token == null) {
@@ -701,15 +603,12 @@ open class MpvPlayerPlugin(
       return
     }
 
-    // The audio instance may run without an Activity, so
-    // resolve SAF content URIs through the application context there.
     val contentResolver = (if (audioOnly) applicationContext else activity)?.contentResolver
     if (contentResolver == null) {
       result.error(if (audioOnly) "NO_CONTEXT" else "NO_ACTIVITY", "Context not available", null)
       return
     }
 
-    // Open file descriptor off UI thread to prevent ANR on slow storage
     Thread {
       try {
         val uri = Uri.parse(uriString)
@@ -731,10 +630,6 @@ open class MpvPlayerPlugin(
     }.start()
   }
 
-  // Reclaims a detached fd from handleOpenContentFd that mpv will never
-  // consume (a gapless-armed entry dropped before mpv opened it). The Dart
-  // side guarantees single-close and only calls this when the entry provably
-  // never played.
   private fun handleCloseContentFd(call: MethodCall, result: MethodChannel.Result) {
     val fd = call.argument<Int>("fd")
     if (fd == null || fd < 0) {
@@ -750,8 +645,6 @@ open class MpvPlayerPlugin(
       result.error("CLOSE_FAILED", e.message, null)
     }
   }
-
-  // PlayerDelegate
 
   override fun onPropertyChange(name: String, value: Any?) {
     onPropertyChange(name, value, null)

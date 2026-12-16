@@ -1,8 +1,3 @@
-// On a computer (Windows): Search's better spelling ("Showing results for", "Did you mean") and
-// names under posters in the grids (Discover's Movies, Anime, My List), pictured with nothing
-// overflowing. Out of the box a computer's grids are as they were (the name shows under the
-// mouse); with Settings > Appearance > Home > Names under posters on, every card has its name.
-// The phone and TV side, and the journeys with a remote: t4_journeys_spelling_names_test.dart.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/data/app_settings.dart';
@@ -24,7 +19,6 @@ String get _typo => OnScreens.current == Screens.desktop ? 'intersteller' : 'opp
 void main() {
   late FakeRoute route;
   setUpAll(() async {
-    // (the pause for the typing to stop is a test's whole search here: none)
     SearchPage.spellingPause = Duration.zero;
     await Bed.boot(as: TargetPlatform.windows);
     await Bed.withContent();
@@ -43,9 +37,8 @@ void main() {
     };
   });
   tearDownAll(() => Bed.http.route = route);
-  // What a computer starts with: names off. (The bed reads its settings before a test says which
-  // platform it is, so the default it got is a phone's; and a shard of the run has only some of
-  // this file's tests, so none can count on another having set it.)
+  // Names default off on a computer; set here because the bed boots with a phone's default and a
+  // shard can't rely on another test having set it.
   setUp(() => AppSettings.homeNames.value = false);
   tearDown(() {
     AppSettings.homeNames.value = false;

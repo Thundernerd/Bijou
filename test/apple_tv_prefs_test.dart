@@ -1,8 +1,4 @@
-// Preferences on an Apple TV (lib/core/platform/apple_tv_prefs.dart). tvOS ends an app whose
-// UserDefaults reaches a megabyte, and signing in brought an account's whole history down into
-// them: the app closed, and at every start after, until it was reinstalled. Here shared_preferences'
-// in-memory store plays UserDefaults (its size counted the way the store counts it, which errs
-// high), and a temporary folder plays the app's folder in Caches.
+// tvOS kills an app whose UserDefaults reach 1 MB.
 import 'dart:convert';
 import 'dart:io';
 
@@ -19,7 +15,6 @@ import 'package:shared_preferences_platform_interface/types.dart';
 import 'package:vyse_tv/core/platform/apple_tv_prefs.dart';
 import 'package:vyse_tv/data/account/account_sync.dart';
 
-/// UserDefaults, measured after every write: [peak] is the most it ever held.
 class _UserDefaults extends InMemorySharedPreferencesStore {
   _UserDefaults([super.data = const {}]) : super.withData();
 
@@ -40,8 +35,6 @@ class _UserDefaults extends InMemorySharedPreferencesStore {
 
 const megabyte = 1024 * 1024;
 
-/// One title in Continue watching, about as an account holds it (an overview with a dash in it,
-/// so the text counts as UTF-16).
 Map<String, dynamic> _title(int i) => {
   'media': {
     'id': 1000 + i,
@@ -65,7 +58,6 @@ void main() {
     dir = await Directory.systemTemp.createTemp('vyse_atv_prefs');
   });
   tearDown(() async {
-    // (the last writes finished, before the folder goes)
     for (final s in stores) {
       await s.flush();
     }
@@ -76,8 +68,6 @@ void main() {
 
   File file() => File('${dir.path}${Platform.pathSeparator}${AppleTvPrefs.fileName}');
 
-  /// The app starting on an Apple TV whose UserDefaults hold [defaults]: the store in front of
-  /// it, as AppleTvPrefs.install puts it.
   Future<(AppleTvPrefs, SharedPreferences)> start(_UserDefaults defaults) async {
     final store = AppleTvPrefs(defaults, folder: () async => dir, flushDelay: const Duration(milliseconds: 20));
     stores.add(store);
@@ -88,14 +78,12 @@ void main() {
   }
 
   test('signing in: the account sync brings 600 titles down one by one; UserDefaults never nears tvOS\'s limit', () async {
-    // what 1.0.7 to 1.0.9 did: shared_preferences straight on UserDefaults
     Future<int> signIn(SharedPreferences prefs) async {
       final list = <String, Map<String, dynamic>>{};
       AccountSync.debugSources([
         SyncSource(
           kind: 'progress-${prefs.hashCode}',
           snapshot: () async => list,
-          // as WatchProgress does: the whole list saved again with each title
           apply: (key, data) async {
             if (data == null) return;
             list[key] = data;
@@ -135,7 +123,6 @@ void main() {
     expect(kept.containsKey('flutter.watch.progress'), isFalse);
     expect((json.decode(prefs.getString('watch.progress')!) as List).length, 600);
 
-    // the next start: everything is there again
     final (_, again) = await start(defaults);
     expect((json.decode(again.getString('watch.progress')!) as List).length, 600);
     expect(again.getString('look.theme'), 'crimson');
@@ -147,13 +134,12 @@ void main() {
     await prefs.setInt('i', 42);
     await prefs.setDouble('d', 2.0);
     await prefs.setDouble('nan', double.nan);
-    await prefs.setString('s', 'é' * 20000); // too big for UserDefaults
+    await prefs.setString('s', 'é' * 20000);
     await prefs.setStringList('l', ['a', 'b']);
     await prefs.remove('i');
     await store.flush();
     expect(file().existsSync(), isTrue);
 
-    // UserDefaults empty (as good as): only the file
     final (_, again) = await start(_UserDefaults());
     expect(again.getBool('b'), isTrue);
     expect(again.get('i'), isNull);
@@ -173,7 +159,7 @@ void main() {
     await prefs.setString('sync.known.u1', '{"progress":{"movie:1":[1,2]}}');
     await store.flush();
 
-    await file().delete(); // tvOS cleared the app's Caches
+    await file().delete();
     final (_, again) = await start(defaults);
     expect(again.getString('vyse.auth'), '{"token":"t"}');
     expect(again.getString('play.quality'), '1080p');
@@ -208,7 +194,6 @@ void main() {
     }
     expect(store.defaultsCost, lessThanOrEqualTo(AppleTvPrefs.budget));
     final before = store.keptInDefaults.length;
-    // (more than the room left: a big one goes)
     await prefs.setString('look.navOrder', 'n' * 6000);
     expect((await defaults.all())['flutter.look.navOrder'], 'n' * 6000);
     expect(store.keptInDefaults.length, before);

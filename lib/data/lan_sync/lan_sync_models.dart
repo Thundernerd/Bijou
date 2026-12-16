@@ -3,7 +3,6 @@ import 'dart:math';
 
 import 'package:crypto/crypto.dart';
 
-/// Persistent identity for this VyseTV installation on the local network.
 class LanDeviceIdentity {
   const LanDeviceIdentity({
     required this.deviceId,
@@ -39,7 +38,6 @@ class LanDeviceIdentity {
   }
 }
 
-/// Metadata and mapping for user-togglable LAN Bubble sync categories.
 class LanSyncCategory {
   const LanSyncCategory({
     required this.id,
@@ -79,7 +77,6 @@ abstract final class LanSyncCategories {
       !disabledCategories.contains(categoryForKind(kind));
 }
 
-/// Persisted household LAN bubble membership and network settings (`device.lan.bubble`).
 class LanBubbleConfig {
   const LanBubbleConfig({
     this.enabled = true,
@@ -153,7 +150,6 @@ class LanBubbleConfig {
   }
 }
 
-/// Paired or discovered VyseTV peer on the local network.
 class LanPeerInfo {
   const LanPeerInfo({
     required this.deviceId,
@@ -182,7 +178,6 @@ class LanPeerInfo {
   final int clockOffsetMs;
   final bool manual;
 
-  /// Optional metadata published by the peer (e.g. active playback presence for handoff).
   final Map<String, dynamic>? status;
 
   String get endpoint => '$host:$port';
@@ -218,7 +213,6 @@ class LanPeerInfo {
   );
 }
 
-/// Paired household bubble discovered passively over UDP on the same LAN.
 class NearbyBubbleBeacon {
   const NearbyBubbleBeacon({
     required this.bubbleId,
@@ -246,7 +240,6 @@ class NearbyBubbleBeacon {
       lastSeenMs > 0 && (nowMs - lastSeenMs).abs() <= ttl.inMilliseconds;
 }
 
-/// Unpaired VyseTV device listening on the same Wi-Fi/LAN that can receive a 1-tap bubble invite.
 class UnpairedLanDevice {
   const UnpairedLanDevice({
     required this.deviceId,
@@ -270,7 +263,6 @@ class UnpairedLanDevice {
       lastSeenMs > 0 && (nowMs - lastSeenMs).abs() <= ttl.inMilliseconds;
 }
 
-/// Active short-lived 6-digit numeric invite window opened on an already-paired device.
 class LanPairPinSession {
   const LanPairPinSession({
     required this.pin,
@@ -296,7 +288,6 @@ class LanPairPinSession {
   );
 }
 
-/// Incoming 1-tap household bubble invite awaiting explicit TV/device confirmation.
 class PendingBubbleOffer {
   const PendingBubbleOffer({
     required this.senderDeviceId,
@@ -319,7 +310,6 @@ class PendingBubbleOffer {
   bool isExpired(int nowMs) => nowMs >= expiresAtMs;
 }
 
-/// Ephemeral local web pairing page hosted by an unpaired TV/device so a phone camera can push an invite.
 class WebPairSession {
   const WebPairSession({
     required this.code,
@@ -345,7 +335,6 @@ class WebPairSession {
   );
 }
 
-/// One replicated sync entry or deletion tombstone scoped to `(profileId, kind, key)`.
 class LanSyncRecord {
   const LanSyncRecord({
     required this.profileId,
@@ -405,7 +394,6 @@ class LanSyncRecord {
   }
 }
 
-/// Parsed bubble pairing invite token (`vysetv://bubble?...` or JSON string).
 class LanPairingToken {
   const LanPairingToken({
     required this.bubbleId,
@@ -468,7 +456,6 @@ class LanPairingToken {
   }
 }
 
-/// Cryptographic signing, canonical hashing, and bubble secret helpers.
 abstract final class LanSyncCrypto {
   static String generateDeviceId([Random? rng]) => randomHex(12, rng);
 
@@ -502,7 +489,6 @@ abstract final class LanSyncCrypto {
     return out;
   }
 
-  /// Produces an HMAC-SHA256 hex tag covering method, request path, timestamp, nonce, and body.
   static String signRequest({
     required String secretHex,
     required String method,
@@ -517,7 +503,6 @@ abstract final class LanSyncCrypto {
     return Hmac(sha256, key).convert(utf8.encode(canonical)).toString();
   }
 
-  /// Constant-time HMAC verification with replay window enforcement.
   static bool verifyRequest({
     required String secretHex,
     required String method,
@@ -551,7 +536,6 @@ abstract final class LanSyncCrypto {
     return diff == 0;
   }
 
-  /// Deterministic FNV-1a canonical JSON fingerprint (key order normalized).
   static int canonicalHash(Map<String, dynamic> data) {
     final s = json.encode(_canon(data));
     var h = 0x811c9dc5;

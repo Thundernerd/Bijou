@@ -1,7 +1,3 @@
-// Pure-Swift tvOS port of fluttercommunity.plus/package_info.
-// Matches the Objective-C FPPPackageInfoPlusPlugin on iOS exactly enough to
-// satisfy PackageInfo.fromPlatform() in Dart.
-
 import Foundation
 
 #if os(iOS) || os(tvOS)

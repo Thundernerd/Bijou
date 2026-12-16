@@ -1,11 +1,4 @@
-// VyseTV. Sliders a D-pad can use (docs/dpad/PLAN.md, 3.7 and 3.8). A Material slider left to
-// itself keeps all four arrows, so focus can get onto it and never off. Here a slider is one
-// focus stop: Left and Right are its own, Up and Down move on, and the slider inside stays a
-// mouse's (it is shut to focus while a D-pad is in charge).
-//
-// - DpadSeekStop: a seek bar. One step a press, and held, the steps grow. Every seek bar in
-//   the app uses the same keys (DpadSeekKeys), so they all feel the same.
-// - DpadSlider: any other slider (volume, a setting). One step a press, repeating when held.
+// VyseTV. A Material slider keeps all four arrows, so focus could never leave it: here a slider is one focus stop.
 import 'dart:async';
 
 import 'package:flutter/services.dart';
@@ -21,21 +14,16 @@ class DpadSeekKeys {
   final Duration Function() duration;
   final ValueChanged<Duration> onSeek;
 
-  /// How far one press moves.
   final int Function() stepSeconds;
 
-  /// [target] changed: the bar shows it.
   final VoidCallback? onChanged;
 
   int _held = 0;
   Timer? _idle;
 
-  /// Where the last press sent playback. A player reports its new place a moment after it is
-  /// asked to seek, so the next press goes on from here, not from where the player still
-  /// says it is. Null again shortly after the last press.
+  /// A player reports its new place a moment after a seek, so the next press continues from here.
   Duration? target;
 
-  /// Give this to the bar's `FocusableWrapper.onKeyEvent`.
   KeyEventResult handle(FocusNode node, KeyEvent event) {
     final key = event.logicalKey;
     if (key != LogicalKeyboardKey.arrowLeft && key != LogicalKeyboardKey.arrowRight) return KeyEventResult.ignored;
@@ -46,7 +34,6 @@ class DpadSeekKeys {
     _held = event is KeyRepeatEvent ? _held + 1 : 0;
     final total = duration();
     if (total <= Duration.zero) return KeyEventResult.handled;
-    // one step a press; held for a while the steps grow to three, then six times as far
     final step = Duration(seconds: stepSeconds() * (_held < 8 ? 1 : (_held < 24 ? 3 : 6)));
     final from = target ?? position();
     var to = key == LogicalKeyboardKey.arrowRight ? from + step : from - step;
@@ -63,7 +50,6 @@ class DpadSeekKeys {
     return KeyEventResult.handled;
   }
 
-  /// Focus left the bar.
   void reset() {
     _idle?.cancel();
     _held = 0;
@@ -73,9 +59,6 @@ class DpadSeekKeys {
   void dispose() => _idle?.cancel();
 }
 
-/// A seek slider as one focus stop. [builder] draws the slider; it is handed where the keys
-/// last sent playback (null when they have been still for a moment) so it can show that
-/// rather than the player's own, slightly late, position.
 class DpadSeekStop extends StatefulWidget {
   const DpadSeekStop({
     super.key,
@@ -130,9 +113,6 @@ class _DpadSeekStopState extends State<DpadSeekStop> {
   );
 }
 
-/// Any other slider as one focus stop: Left and Right change [value] by [step] (and go on
-/// doing so while held), within [min] and [max]; Up and Down move on. [child] is the slider
-/// as it is drawn today.
 class DpadSlider extends StatelessWidget {
   const DpadSlider({
     super.key,
@@ -153,9 +133,7 @@ class DpadSlider extends StatelessWidget {
   final double step;
   final ValueChanged<double>? onChanged;
 
-  /// What OK does on the slider, if anything: mute, where a mute button sits beside it. (Left
-  /// and Right are the slider's own, so a button beside it could never be reached past it;
-  /// that button is then shut to a D-pad and OK does its work.)
+  /// Left/Right belong to the slider, so a button beside it is unreachable: OK does its work instead.
   final VoidCallback? onSelect;
   final Widget child;
   final double borderRadius;

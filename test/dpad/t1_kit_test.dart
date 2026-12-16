@@ -1,5 +1,3 @@
-// T1: the focus kit by itself (lib/dpad). Which key is which, when D-pad mode turns on
-// and off, Back handled once, hold-OK, what rows remember, the ring, and scrolling into view.
 import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
@@ -29,14 +27,12 @@ KeyUpEvent _up(LogicalKeyboardKey key, [ui.KeyEventDeviceType device = _keyboard
     KeyUpEvent(physicalKey: PhysicalKeyboardKey.keyA, logicalKey: key, timeStamp: Duration.zero, deviceType: device);
 KeyRepeatEvent _repeat(LogicalKeyboardKey key) => KeyRepeatEvent(physicalKey: PhysicalKeyboardKey.keyA, logicalKey: key, timeStamp: Duration.zero);
 
-/// The kit as the app mounts it, around [child].
 Widget _host(Widget child, {EdgeInsets insets = EdgeInsets.zero}) => InputModeTracker(
   child: MaterialApp(
     home: DpadInsets(insets: insets, child: Scaffold(body: child)),
   ),
 );
 
-/// Puts the app in D-pad mode the way a controller does.
 Future<void> _dpadMode(WidgetTester t) async {
   InputModeTracker.reportNonPointerInput();
   await t.pump();
@@ -373,9 +369,6 @@ void main() {
     );
     RenderFocusChrome chrome(WidgetTester t) => t.renderObject<RenderFocusChrome>(find.byType(FocusChrome));
 
-    // One ring, on the control that has focus. A card used to keep its own ring (and its growth)
-    // while focus was on a button inside it, and the two rings did not line up: "the misborder
-    // alignments" of the sixth round from testers' TVs (docs/dpad/PLAN.md note 91).
     testWidgets('one with focus on something inside it draws no ring of its own; the ring is on what has focus', (t) async {
       final inner = FocusNode();
       addTearDown(inner.dispose);
@@ -394,13 +387,11 @@ void main() {
       await t.pumpAndSettle();
       expect(within(t).shown, 1);
       expect(outer(t).shown, 0, reason: 'a card and its star: the ring is on the star, never on both');
-      // focus on the control itself: its own ring, and none left on what is inside it
       Focus.of(t.element(find.byType(FocusableWrapper).last)).requestFocus();
       await t.pumpAndSettle();
       expect(inner.hasFocus, isFalse);
       expect(outer(t).shown, 1);
       expect(within(t).shown, 0);
-      // the same wrapper, now only a frame round what is inside it (a player that fills the window)
       inner.requestFocus();
       await t.pumpWidget(page(can: false));
       await t.pumpAndSettle();
@@ -415,7 +406,6 @@ void main() {
       await t.pumpWidget(_host(control(node: node)));
       final rect = t.getRect(find.byKey(childKey));
 
-      // focused, but a pointer is in charge: nothing is drawn
       node.requestFocus();
       await t.pumpAndSettle();
       expect(node.hasPrimaryFocus, isTrue);
@@ -431,7 +421,6 @@ void main() {
       expect(t.getRect(find.byKey(childKey)), rect, reason: 'the ring and the growth are paint only');
       expect(t.getSize(find.byType(FocusableWrapper)), rect.size);
 
-      // the mouse moves: the ring goes, focus stays where it was
       await t.tapAt(const Offset(5, 5));
       await t.pumpAndSettle();
       expect(chrome(t).shown, 0);
@@ -476,7 +465,6 @@ void main() {
       await t.sendKeyEvent(LogicalKeyboardKey.gameButtonA);
       await t.sendKeyEvent(LogicalKeyboardKey.numpadEnter);
       expect(presses, 4);
-      // holding it down is still one press
       await t.sendKeyDownEvent(LogicalKeyboardKey.enter);
       await t.sendKeyRepeatEvent(LogicalKeyboardKey.enter);
       await t.sendKeyRepeatEvent(LogicalKeyboardKey.enter);
@@ -566,7 +554,6 @@ void main() {
                 child: SizedBox(width: axis == Axis.horizontal ? 200 : 400, height: axis == Axis.vertical ? 100 : 300),
               );
               if (!block) return item;
-              // a heading above the control: the two come into view together
               return DpadRevealBlock(child: Column(children: [const SizedBox(height: 60), item]));
             }),
         ],
@@ -595,11 +582,9 @@ void main() {
       await t.pumpAndSettle();
       // item 20 spans 2000..2100; the middle of a 600 window puts its top at 250
       expect(offset(t), 1750);
-      // one step down scrolls one row; the page follows the focus
       n[21].requestFocus();
       await t.pumpAndSettle();
       expect(offset(t), 1850);
-      // near the top the list simply rests at its start
       n[1].requestFocus();
       await t.pumpAndSettle();
       expect(offset(t), 0);
@@ -673,7 +658,6 @@ void main() {
       addTearDown(t.view.reset);
       final n = nodes(30);
       await t.pumpWidget(_host(list(Axis.vertical, n)));
-      // pointer mode: focus arriving by program must not move the page
       n[20].requestFocus();
       await t.pumpAndSettle();
       expect(offset(t), 0);

@@ -1,6 +1,3 @@
-// The pictures taken for looking at (T5), shared by the Windows and the Android file: each
-// page with focus where a D-pad first lands, and part-way along a row or a grid. Reached with
-// arrow keys only.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/data/app_settings.dart';
 import 'package:vyse_tv/screens/details/details_page.dart';
@@ -117,7 +114,6 @@ Future<void> lookAtPhase4(WidgetTester t) async {
   AppSettings.p2pStreaming.value = was;
 }
 
-/// The video player (with a stand-in for the video: see Bed.openPlayer) with focus on it.
 Future<void> lookAtPhase5(WidgetTester t) async {
   final phone = OnScreens.current.size.width < 640;
   await Bed.openPlayer(t);
@@ -149,7 +145,7 @@ Future<void> lookAtPhase5(WidgetTester t) async {
   await Bed.picture(t, 'phase5/player_8_episodes_down');
   await Bed.closePlayer(t);
 
-  if (phone) return; // the small window is reached from the side rail, which a phone has not got
+  if (phone) return;
   await Bed.openPlayer(t);
   await t.sendKeyEvent(LogicalKeyboardKey.keyM);
   await Bed.settle(t, rounds: 5);
@@ -164,8 +160,6 @@ Future<void> lookAtPhase5(WidgetTester t) async {
   await Bed.settle(t, rounds: 3);
 }
 
-/// Anime and Downloads with focus on them (the bed has content: see
-/// Bed.withContent). Each page as a D-pad first meets it, then a few presses in.
 Future<void> lookAtPhase6(WidgetTester t) async {
   for (final page in phase6Pages.entries) {
     await page.value(t);
@@ -182,13 +176,11 @@ Future<void> lookAtPhase6(WidgetTester t) async {
 }
 
 
-/// Profile and settings, every group, with focus on it.
 Future<void> lookAtPhase8(WidgetTester t) async {
   for (final page in phase8Pages.entries) {
     await page.value(t);
     final name = page.key.toLowerCase().replaceAll(RegExp('[^a-z0-9]+'), '_');
     await Bed.picture(t, 'phase8/${name}_1_tab');
-    // into what the tab shows (beside the tabs on a wide screen, under them on a phone)
     await (OnScreens.current.size.width < 640 ? Bed.down(t) : Bed.right(t));
     await Bed.down(t, times: 2);
     await Bed.picture(t, 'phase8/${name}_2');

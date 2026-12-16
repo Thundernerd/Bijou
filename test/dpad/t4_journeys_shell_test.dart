@@ -1,5 +1,3 @@
-// T4: journeys through the shell, Home and the browsing sections, pressed out key by key with
-// what should be true after each step. Windows, with only the keyboard.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -29,7 +27,6 @@ void main() {
     expect(Bed.focused(), contains("_PlayButton"), reason: 'Home starts on the hero\'s Play');
     await Bed.down(t);
     expect(Bed.focused(), contains('Continue watching'));
-    // the mouse moves, then an arrow: the ring comes back where it was, without moving
     final here = Bed.focused();
     await t.tapAt(const Offset(640, 30));
     await t.pump(const Duration(milliseconds: 300));
@@ -56,7 +53,6 @@ void main() {
     await Bed.down(t);
     expect(Bed.focused(), inHot);
     expect(Bed.focusInView(), isTrue);
-    // sideways never leaves the row for another line
     await Bed.right(t, times: 30);
     expect(Bed.focused(), contains('Hot right now'), reason: 'Right at the end of a row stays in the row');
     expect(Bed.focusInView(), isTrue);
@@ -93,7 +89,6 @@ void main() {
     expect(_inNavbar(), isFalse, reason: 'OK on a section is also going to it');
     expect(Bed.focused(), isNot('nothing'));
     expect(_railOpen(t), isFalse);
-    // the rail now opens on Movies, the section on screen
     await Bed.left(t, times: 8);
     expect(Bed.focused(), contains("_RailItem in SideRail 'Movies'"));
   }, variant: screen);
@@ -193,7 +188,6 @@ void main() {
     expect(hero(), resting, reason: 'Down leaves the spotlight');
     await Bed.down(t);
     expect(Bed.focused(), contains('Continue watching'));
-    // Back leaves it too, and only it
     await Bed.up(t, times: 2);
     await Bed.settle(t, rounds: 4);
     expect(hero(), 720);
@@ -219,7 +213,6 @@ void main() {
     await Bed.pumpShell(t);
     await Bed.openSection(t, 'history');
     await Bed.down(t);
-    // (that arrows reach the search box is the walk's job, t3; here focus is put on it)
     final box = t.widget<EditableText>(find.byType(EditableText).first).focusNode;
     box.requestFocus();
     await t.pump(const Duration(milliseconds: 300));
@@ -275,7 +268,6 @@ void main() {
     expect(find.byType(ProfilePage), findsNothing, reason: 'switching tabs closed Profile so returning to Home shows Home on first click');
     expect(find.byType(HomePage), findsOneWidget);
 
-    // Home must be scrollable immediately (not trapped in spotlight or locked physics).
     final list = find.descendant(of: find.byType(HomePage), matching: find.byType(ListView)).first;
     expect(t.widget<ListView>(list).physics, isNull);
     final ctrl = t.widget<ListView>(list).controller!;
@@ -289,7 +281,6 @@ void main() {
     double hero() => t.getSize(find.byType(HeroCarousel)).height;
     final resting = hero();
 
-    // Enter spotlight via D-pad Up from the hero.
     await Bed.down(t);
     await Bed.up(t);
     await Bed.settle(t, rounds: 4);
@@ -305,8 +296,6 @@ void main() {
     await Bed.settle(t, rounds: 4);
     expect(hero(), resting, reason: 'cumulative gentle upward swipe leaves spotlight');
 
-    // Re-enter spotlight, open Profile over Home, wait past the 10s idle threshold, then go Back:
-    // Home must not wake up locked in spotlight.
     await Bed.down(t);
     await Bed.up(t);
     await Bed.settle(t, rounds: 4);

@@ -6,28 +6,16 @@ import android.os.Build
 import androidx.annotation.RequiresApi
 
 /**
- * Session-bound loudness normalization approximating mpv's
- * `loudnorm=I=-14:TP=-3:LRA=4` filter (#1289).
- *
- * API 28+: DynamicsProcessing with a single full-range compressor band as a
- * slow AGC plus a limiter for the true-peak ceiling. API 25-27, or when the
- * device lacks the DynamicsProcessing effect HAL: LoudnessEnhancer (fixed
- * makeup gain with built-in limiting).
- *
- * Effects bind to the audio session, so they survive AudioTrack re-creation
- * (seeks, format changes) while the session id is stable. They only process
- * PCM mixer streams — the caller must force decoded PCM output and disable
- * tunneling while enabled. DynamicsProcessing parameters are per-channel, so
- * the effect is re-created when the output channel count changes (dialogue
- * lives in the center channel of 5.1 PCM).
+ * Loudness normalization approximating mpv's `loudnorm=I=-14:TP=-3:LRA=4` (#1289).
+ * Effects only process PCM mixer streams: the caller must force decoded PCM and disable tunneling.
+ * DynamicsProcessing is per-channel, so it is re-created when the output channel count changes.
  */
 class AudioNormalizationEffect(private val log: (String, String, String) -> Unit) {
 
   private companion object {
     const val EFFECT_PRIORITY = 0
 
-    // DynamicsProcessing — tuned for movie mixes whose dialogue sits around
-    // -27 LUFS: compress above threshold, make up toward I=-14, limit at TP=-3.
+    // Tuned for movie mixes whose dialogue sits around -27 LUFS.
     const val FRAME_DURATION_MS = 10f
     const val MBC_CUTOFF_HZ = 20_000f
     const val MBC_ATTACK_MS = 30f
@@ -36,7 +24,7 @@ class AudioNormalizationEffect(private val log: (String, String, String) -> Unit
     const val MBC_THRESHOLD_DB = -34f
     const val MBC_KNEE_DB = 6f
     const val MBC_NOISE_GATE_DB = -90f // effectively disabled
-    const val MBC_EXPANDER_RATIO = 1f // no downward expansion
+    const val MBC_EXPANDER_RATIO = 1f
     const val MBC_POST_GAIN_DB = 15f
     const val LIMITER_ATTACK_MS = 1f
     const val LIMITER_RELEASE_MS = 60f
@@ -45,7 +33,6 @@ class AudioNormalizationEffect(private val log: (String, String, String) -> Unit
     const val DEFAULT_CHANNEL_COUNT = 2
     const val MAX_CHANNEL_COUNT = 8
 
-    // LoudnessEnhancer fallback: fixed boost, internally limited.
     const val LOUDNESS_ENHANCER_GAIN_MB = 900 // +9 dB
   }
 
@@ -56,7 +43,6 @@ class AudioNormalizationEffect(private val log: (String, String, String) -> Unit
 
   val isActive: Boolean get() = dynamicsProcessing != null || loudnessEnhancer != null
 
-  /** For stats/QA: which engine is processing. */
   val describe: String
     get() = when {
       dynamicsProcessing != null -> "DynamicsProcessing"
@@ -64,7 +50,6 @@ class AudioNormalizationEffect(private val log: (String, String, String) -> Unit
       else -> "off"
     }
 
-  /** Attach to [sessionId]; idempotent for an unchanged (session, channels) pair. */
   fun attach(sessionId: Int, channelCount: Int?) {
     val channels = (channelCount ?: DEFAULT_CHANNEL_COUNT).coerceIn(1, MAX_CHANNEL_COUNT)
     if (sessionId == attachedSessionId && channels == attachedChannelCount && isActive) return

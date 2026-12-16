@@ -1,5 +1,3 @@
-// Profiles (lib/data/profiles/profiles.dart): a profile's own data is set aside and put back
-// while the app runs; the device's stays put, and what 1.0.8 swapped with it comes back.
 import 'dart:convert';
 import 'dart:io';
 
@@ -14,8 +12,6 @@ void main() {
   setUp(() async {
     dir = await Directory.systemTemp.createTemp('vyse_profiles');
     Profiles.debugDir = dir;
-    // what the app's own stores say is a profile's own: their saved keys only (not their
-    // reading, nor the trackers' sign-ins in the keychain: profile_stores_test.dart has those)
     ProfileStores.debugReset();
     ProfileStores.register([for (final s in appStores) ProfileStore(name: s.name, keys: s.keys, prefixes: s.prefixes, signIn: s.signIn)]);
   });
@@ -27,8 +23,6 @@ void main() {
 
   File fileOf(String id) => File('${dir.path}${Platform.pathSeparator}profiles${Platform.pathSeparator}$id.json');
 
-  // The keys saved before the stores declared their own (profiles.dart listed them): the same
-  // saved keys are still a profile's own, so data saved by an earlier build keeps swapping.
   test("what is a profile's own, and what is the device's: the saved keys of before, unchanged", () {
     for (final k in ['play.quality', 'look.theme', 'watch.progress', 'watch.upNext', 'mylist.items', 'vyse.auth', 'sync.known.u1', 'trackers.trakt.plays', 'trackers.counted', 'trackers.tmdbIds', 'profile.name']) {
       expect(Profiles.mine(k), isTrue, reason: k);
@@ -57,7 +51,6 @@ void main() {
     final me = Profiles.list.value.first.id;
     expect(Profiles.active.value, me);
 
-    // Kid, while the app runs
     await Profiles.swapTo(kid!.id);
     final prefs = await SharedPreferences.getInstance();
     expect(Profiles.active.value, kid.id);
@@ -68,7 +61,6 @@ void main() {
     expect(prefs.getInt('device.brightness'), 120, reason: "the device's own settings stay");
     expect(prefs.getString('some.service.setting'), 'shared', reason: "and what isn't a profile's own stays too");
 
-    // Kid changes things; back to the first profile
     await prefs.setString('look.theme', 'rose');
     await prefs.setString('watch.progress', '[{"id":7}]');
     await prefs.setString('some.service.setting', 'changed by Kid');
@@ -79,12 +71,10 @@ void main() {
     expect(prefs.getString('mylist.items'), '[42]');
     expect(prefs.getString('some.service.setting'), 'changed by Kid', reason: 'shared: one for everyone');
 
-    // and Kid's is where it was left
     final saved = json.decode(await fileOf(kid.id).readAsString()) as Map;
     expect((saved['prefs'] as Map)['look.theme'], 'rose');
     expect((saved['prefs'] as Map)['watch.progress'], '[{"id":7}]');
 
-    // VyseTV opening again asks who's watching
     await Profiles.prepare();
     expect(Profiles.askNow, isTrue);
   });

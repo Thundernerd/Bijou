@@ -1,7 +1,3 @@
-// Where sign-ins and keys are kept on a TV (lib/core/platform/tv_secrets.dart), with
-// this test playing the TV's own store: one that works (webOS 24 and later), and one that
-// behaves as LG's plugin does where the TV has no key service (it takes a value without a
-// word and gives nothing back).
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -97,7 +93,6 @@ void main() {
       expect(await secrets.sealedByTheTv, isFalse);
       expect(jsonDecode(file().readAsStringSync()), {'debrid': 'k-123', 'trakt': 'token'});
 
-      // the app started again
       final again = over(_TvStore(kind));
       expect(await again.read(key: 'trakt', options: _o), 'token', reason: 'read from the file');
       expect(await again.readAll(options: _o), {'debrid': 'k-123', 'trakt': 'token'});
@@ -142,7 +137,6 @@ void main() {
     expect(file().existsSync(), isFalse);
     expect(await updated.read(key: 'trakt', options: _o), 'token');
 
-    // and the start after that is a TV with the key service, as any other
     final later = over(tv);
     expect(await later.readAll(options: _o), {'debrid': 'k-123', 'trakt': 'token', 'simkl': 's'});
   });
@@ -187,7 +181,6 @@ void main() {
   });
 }
 
-/// A TV's store whose first write goes wrong, and which is fine after.
 class _FlakyOnce extends FlutterSecureStoragePlatform {
   _FlakyOnce(this.inner);
 

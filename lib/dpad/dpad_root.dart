@@ -1,31 +1,4 @@
-// VyseTV addition (not in upstream).
-//
-// What the app needs once, above every page, for a D-pad to work everywhere. It sits in
-// MaterialApp's builder (lib/main.dart), under the input-mode tracker, and does five things:
-//
-// 1. Arrows. Every arrow key that no control used for itself ends here and is handed to the
-//    rules in dpad_traversal.dart. The press that picks the remote up (the first after a mouse
-//    or a finger) shows where focus is and does not also move it. A held arrow moves at a
-//    steady pace, however fast the keyboard repeats.
-// 2. Back (Escape, a remote's Back, a controller's B). One press, one thing: it closes what
-//    is open on top if that closes by itself, and otherwise tells the app ([onBack]). Holding
-//    it does nothing more.
-// 3. Something always has focus. In D-pad mode, when focus is on nothing a ring can be drawn
-//    on (a page just opened, the focused card was removed), it is put on the nearest sensible
-//    control: the neighbour of what vanished, or the page's first.
-// 4. The ring for controls that are not the app's own: a Material button, a switch, a slider
-//    or a menu item can take focus but draws at most a faint tint for it. In D-pad mode this
-//    draws the same ring around whichever of them is focused, and brings it into view the same
-//    way. (A theme cannot do this: it cannot tell a remote from a mouse without rebuilding
-//    the whole app, and it has no ring to give a switch or a slider.)
-// 5. It remembers each row's place as focus moves, however it moved.
-// 6. Menus that open in place (a MenuAnchor's: see dpad_traversal.dart). In D-pad mode focus
-//    goes into one as it opens, and back to what opened it when it closes.
-// 7. A held OK presses once, on the control it went down on. When the press moved focus (it
-//    opened a menu, or the update box put Cancel where Update was), its repeats press nothing.
-//
-// And in debug builds a watchdog: a line in the log whenever D-pad mode has had no focus for
-// more than a frame, with the page's name (rule R1 holding, or not, in the real app).
+// VyseTV addition. App-wide D-pad layer in MaterialApp's builder: arrows, Back, focus healing, rings for foreign controls, in-place menus, held OK.
 import 'dart:async';
 
 import 'package:clock/clock.dart';
@@ -51,28 +24,21 @@ class DpadRoot extends StatefulWidget {
 
   final Widget child;
 
-  /// Back was pressed and nothing on top closed by itself: the app's turn (pop the page).
   final VoidCallback? onBack;
 
-  /// A held arrow moves focus no more often than this, so lists can keep up and the eye can
-  /// follow. About twelve steps a second.
   static const moveInterval = Duration(milliseconds: 80);
 
-  /// The watchdog: on in debug builds, off in profile and release builds.
   static bool watchdog = kDebugMode;
 
-  /// Where the watchdog's lines go (the debug log, unless a test listens).
   static void Function(String line) watchdogLog = (line) => debugPrint(line);
 
-  /// For tests: the control a ring is being drawn for here right now, if any.
   @visibleForTesting
   static FocusNode? get debugRinged {
     final state = _DpadRootState._live;
     return state == null || state._ring.value == 0 ? null : state._foreign;
   }
 
-  /// For tests: where that ring was last drawn, in the app's own space (the window's at 100%;
-  /// at another interface size, the window's divided by it).
+  /// In the app's own space (the window's divided by the interface size).
   @visibleForTesting
   static Rect? get debugRingRect => _DpadRootState._live?._ringRect;
 
@@ -80,29 +46,18 @@ class DpadRoot extends StatefulWidget {
   State<DpadRoot> createState() => _DpadRootState();
 }
 
-/// The bindings for Back, for a page, a box or a text box that has a Back of its own: Escape,
-/// a remote's Back, the browser's Back key and a controller's B, each acting once per press
-/// however long it is held. `CallbackShortcuts(bindings: {...backBindings(close), ...})`
 Map<ShortcutActivator, VoidCallback> backBindings(VoidCallback action) => {
   for (final key in const [LogicalKeyboardKey.escape, LogicalKeyboardKey.goBack, LogicalKeyboardKey.browserBack, LogicalKeyboardKey.gameButtonB])
     SingleActivator(key, includeRepeats: false): action,
 };
 
-/// For a navigator inside a page (beside a sidebar): a page opened from a control
-/// outside that navigator (a row of the sidebar) gives focus back to that control when it
-/// closes (R6). Opened from inside, the navigator's own restore already does that. D-pad mode
-/// only: with a mouse in charge focus is left where Flutter puts it, as before.
 class DpadReturnObserver extends NavigatorObserver {
   final _from = Expando<FocusNode>('opened from');
 
-  /// Routes that have closed and are still on their way out (their closing animation).
   static int _closing = 0;
   static FocusNode? _instead;
 
-  /// A choice that moves focus on, as Reply in a chat message's menu puts the caret in the chat's
-  /// box: once the route that just closed (the menu) has gone, [node] gets focus instead of what
-  /// opened it. While the page is still covered the request is held and comes after the page's
-  /// own restore (CoveredRouteFocusBoundary); heal leaves it alone (Dpad.choosing).
+  /// While the page is still covered the request is held and comes after its own restore (CoveredRouteFocusBoundary).
   static void focusOnceClosed(FocusNode node) {
     final context = node.context;
     if (context == null || !context.mounted) return;
@@ -119,7 +74,7 @@ class DpadReturnObserver extends NavigatorObserver {
     final focus = FocusManager.instance.primaryFocus;
     final nav = navigator;
     if (focus == null || nav == null || !Dpad.isStop(focus)) return;
-    if (focus.ancestors.contains(nav.focusNode)) return; // opened from inside
+    if (focus.ancestors.contains(nav.focusNode)) return;
     _from[route] = focus;
   }
 
@@ -141,7 +96,6 @@ class DpadReturnObserver extends NavigatorObserver {
       _closing++;
       route.completed.then((_) {
         _closing--;
-        // a choice asked for focus to go on ([focusOnceClosed])
         final to = _instead;
         _instead = null;
         if (to != null && (to.context?.mounted ?? false)) {
@@ -154,10 +108,6 @@ class DpadReturnObserver extends NavigatorObserver {
   }
 }
 
-/// A page that has pages of its own inside it (Settings) answers Back before
-/// its section does: `DpadBackScope(onBack: ..., child: ...)`. [onBack] says true when it went
-/// back a page, false when it had nowhere to go (Back is then the section's). Whoever handles
-/// Back for the app asks [handle] first.
 class DpadBackScope extends StatefulWidget {
   const DpadBackScope({super.key, required this.onBack, required this.child});
   final bool Function() onBack;
@@ -165,7 +115,6 @@ class DpadBackScope extends StatefulWidget {
 
   static final _live = <_DpadBackScopeState>[];
 
-  /// True when a scope on screen took this Back.
   static bool handle() {
     for (final scope in _live.reversed.toList()) {
       if (!scope.mounted) continue;
@@ -205,42 +154,31 @@ class _DpadRootState extends State<DpadRoot> with TickerProviderStateMixin {
   // (kept at its length where animations are cut short, core/lean.dart: the ring is what the eye follows)
   late final AnimationController _ring = AnimationController(vsync: this, duration: const Duration(milliseconds: 150), animationBehavior: AnimationBehavior.preserve);
 
-  /// Ticks while the focused control may be moving (a list scrolling under it), so the ring
-  /// follows it; idle otherwise, so a still screen costs nothing.
   late final Ticker _follow = createTicker(_onFollowTick);
   final _moved = ValueNotifier<int>(0);
   Duration _followUntil = Duration.zero;
   Duration _followNow = Duration.zero;
 
-  // Where the ring was last drawn, and whether a look after the next frame is booked: a control
-  // can move with no scroll and no focus change (the box it is in grows), and the ring follows
-  // it then too. The look runs only after frames that happen anyway, so a still screen costs
-  // nothing.
+  // A control can move with no scroll and no focus change (its box grows), so the ring is re-checked after frames that happen anyway.
   Rect? _ringRect;
   bool _ringLook = false;
 
-  /// The focused control that draws no ring of its own, while it has one drawn here.
   FocusNode? _foreign;
   bool _keyboardMode = false;
 
-  // where focus last rested, for finding the neighbour of something that vanished
   FocusNode? _lastStop;
   Rect? _lastRect;
   FocusScopeNode? _lastScope;
   Timer? _healLater;
   DateTime _lastMove = DateTime.fromMillisecondsSinceEpoch(0);
 
-  // how many times in a row the healer found nothing in view to focus (see _heal)
   int _healTries = 0;
 
-  // the arrow being held down, and since when (see _move)
   LogicalKeyboardKey? _heldArrow;
   DateTime _heldSince = DateTime.fromMillisecondsSinceEpoch(0);
 
-  // the control the OK being held went down on (see _anyKey)
   FocusNode? _okOn;
 
-  // the menu that opens in place the last resting focus was in, if any (see _focusChanged)
   FocusScopeNode? _lastMenu;
   bool _menuCheckDue = false;
 
@@ -252,7 +190,6 @@ class _DpadRootState extends State<DpadRoot> with TickerProviderStateMixin {
     FocusManager.instance.addEarlyKeyEventHandler(_anyKey);
   }
 
-  /// Every key press, before anything uses it: from here on focus is where the viewer put it.
   KeyEventResult _anyKey(KeyEvent event) {
     if (event is KeyDownEvent) Dpad.keyPressed();
     final key = event.logicalKey;
@@ -269,7 +206,6 @@ class _DpadRootState extends State<DpadRoot> with TickerProviderStateMixin {
         _okOn = null;
       }
     }
-    // OK, a held OK or the Menu key may have opened a menu: once it is built, focus goes in
     if ((key.isSelectKey || key.isContextMenuKey) && event is! KeyRepeatEvent) _enterMenuSoon();
     if (key.isDpadDirection) {
       if (event is KeyDownEvent) {
@@ -307,8 +243,6 @@ class _DpadRootState extends State<DpadRoot> with TickerProviderStateMixin {
     super.dispose();
   }
 
-  // ───────────────────────── Arrows ─────────────────────────
-
   void _move(TraversalDirection direction) {
     final node = FocusManager.instance.primaryFocus;
     if (node == null) return;
@@ -333,9 +267,6 @@ class _DpadRootState extends State<DpadRoot> with TickerProviderStateMixin {
       return;
     }
     final now = clock.now();
-    // A held arrow speeds up, or a long list (thousands of items) would take an
-    // age: the steady pace for the first second, then twice as fast, and from three seconds on
-    // three items a step.
     final held = _heldArrow == null ? Duration.zero : now.difference(_heldSince);
     final interval = held < const Duration(milliseconds: 1200) ? DpadRoot.moveInterval : DpadRoot.moveInterval ~/ 2;
     if (now.difference(_lastMove) < interval) return;
@@ -347,13 +278,7 @@ class _DpadRootState extends State<DpadRoot> with TickerProviderStateMixin {
     }
   }
 
-  // ───────────────────────── Back ─────────────────────────
-
-  /// A text box uses the arrows itself, to move its caret, and would hold focus for ever. So
-  /// an arrow that has nothing left to do in the box leaves it: Up and Down always (in a box
-  /// of one line), Left with the caret at the start, Right with it at the end. Keys reach
-  /// this handler before they reach the text editing shortcuts, so every text box in the app
-  /// gets this without being touched.
+  /// Keys reach this before the text editing shortcuts, so every text box gets it without being touched.
   KeyEventResult _leaveTextBox(KeyEvent event) {
     final node = FocusManager.instance.primaryFocus;
     final editable = node?.context?.findAncestorStateOfType<EditableTextState>();
@@ -384,7 +309,6 @@ class _DpadRootState extends State<DpadRoot> with TickerProviderStateMixin {
       LogicalKeyboardKey.arrowUp => TraversalDirection.up,
       _ => TraversalDirection.down,
     };
-    // nowhere to go that way: the box keeps the key (the caret jumps to the end, as before)
     if (!Dpad.move(node, direction)) return KeyEventResult.ignored;
     _lastMove = now;
     return KeyEventResult.handled;
@@ -392,8 +316,6 @@ class _DpadRootState extends State<DpadRoot> with TickerProviderStateMixin {
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event.logicalKey.isDpadDirection && event.isActionable) return _leaveTextBox(event);
-    // a remote's OK or a controller's A on a text box no one else took (its keyboard was put
-    // away with Back): the keyboard comes back
     if (event is KeyDownEvent &&
         (event.logicalKey == LogicalKeyboardKey.select || event.logicalKey == LogicalKeyboardKey.gameButtonA) &&
         _keyboardMode &&
@@ -407,12 +329,10 @@ class _DpadRootState extends State<DpadRoot> with TickerProviderStateMixin {
     BackKeyCoordinator.markHandled();
     final focused = FocusManager.instance.primaryFocus;
     final context = focused?.context;
-    // In a text box, Back first stops the typing: focus steps off the box and the page stays.
     if (_keyboardMode && focused != null && context?.findAncestorStateOfType<EditableTextState>() != null && Dpad.stepOut(focused)) {
       return KeyEventResult.handled;
     }
     if (context != null) {
-      // a menu, a dropdown, a dialog that closes on Escape: let it
       final dismiss = Actions.maybeFind<DismissIntent>(context);
       if (dismiss != null && dismiss.isEnabled(const DismissIntent())) {
         Actions.invoke(context, const DismissIntent());
@@ -422,8 +342,6 @@ class _DpadRootState extends State<DpadRoot> with TickerProviderStateMixin {
     widget.onBack?.call();
     return KeyEventResult.handled;
   }
-
-  // ───────────────────────── Something always has focus ─────────────────────────
 
   void _focusChanged() {
     _syncRing();
@@ -440,9 +358,7 @@ class _DpadRootState extends State<DpadRoot> with TickerProviderStateMixin {
             unawaited(Scrollable.ensureVisible(box, alignment: .15, duration: const Duration(milliseconds: 180)).catchError((Object _) {}));
           }));
     }
-    // Out of a menu that has closed (a choice was made, or Back): Flutter hands focus to whatever
-    // was focused on the page before, which can be far from the menu; it goes back to the
-    // control that opened the menu instead, so the page stays where it was.
+    // Flutter hands focus back to whatever had it before the menu, which can be far away: return it to the menu's opener.
     final menu = _lastMenu;
     if (menu != null && (node == null || !(identical(node, menu) || node.ancestors.contains(menu)))) {
       _lastMenu = null;
@@ -453,15 +369,11 @@ class _DpadRootState extends State<DpadRoot> with TickerProviderStateMixin {
         return;
       }
     }
-    // (focus given on purpose stays where it was given: see Dpad.takeChosen)
     final chosen = Dpad.takeChosen(node);
     if (node != null && Dpad.isRest(node)) {
       final was = _lastStop;
       final vanished = !chosen && was != null && !identical(was, node) && !(was.context?.mounted ?? false);
       if (_keyboardMode && vanished && identical(node.nearestScope, _lastScope) && _lastRect != null) {
-        // What was focused is gone (a card removed, a list reloaded) and Flutter fell back to
-        // whatever was focused before it. The neighbour that took its place is the better
-        // answer: you stay where you were looking.
         final near = Dpad.nearestStop(node.nearestScope!, _lastRect!);
         if (near != null && !identical(near, node)) {
           _lastStop = near;
@@ -481,8 +393,6 @@ class _DpadRootState extends State<DpadRoot> with TickerProviderStateMixin {
     if (_keyboardMode) _healSoon();
   }
 
-  /// After a key that may have opened a menu (OK on its button): once the frame has built it,
-  /// focus goes into it, in D-pad mode. With a mouse or a finger nothing changes.
   void _enterMenuSoon() {
     if (_menuCheckDue) return;
     _menuCheckDue = true;
@@ -495,9 +405,7 @@ class _DpadRootState extends State<DpadRoot> with TickerProviderStateMixin {
     });
   }
 
-  /// When [scope] is inside a page that another page of the same navigator covers: the scope
-  /// of the page on top. Null otherwise (also under a nested navigator covered from the root
-  /// one, whose pages all still count as current: CoveredRouteFocusBoundary).
+  /// Null under a nested navigator covered from the root one, whose pages all still count as current.
   static FocusScopeNode? _pageOnTop(FocusScopeNode scope) {
     final at = scope.context;
     if (at == null || !at.mounted) return null;
@@ -525,7 +433,6 @@ class _DpadRootState extends State<DpadRoot> with TickerProviderStateMixin {
     // a control was just given focus on purpose and it is on its way (a menu's Reply moving the
     // caret to the chat's box as the menu goes): healing would take it straight back
     if (Dpad.choosing) return;
-    // the innermost area that last had focus: the page on top, not the whole app
     var scope = node is FocusScopeNode ? node : (node?.nearestScope ?? FocusManager.instance.rootScope);
     while (scope.focusedChild is FocusScopeNode) {
       scope = scope.focusedChild! as FocusScopeNode;
@@ -548,12 +455,7 @@ class _DpadRootState extends State<DpadRoot> with TickerProviderStateMixin {
       target = Dpad.nearestStop(scope, _lastRect!);
     }
     final replaced = target != null;
-    // Something in view first. A page still loading may have nothing in view yet but a control
-    // far below it (its footer, the genres on Home), and going there would carry the page down
-    // after it. So while something in view is still loading (a placeholder: DpadLoading) focus
-    // waits for it, however long that takes; a TV starting on a slow network took longer than
-    // any fixed wait. With nothing loading, a control further down is taken once the page has
-    // had a moment (a page whose controls start below a tall heading).
+    // While something in view is still loading, wait for it rather than focus a control far below (a slow TV start sent focus to Home's footer).
     target ??= Dpad.firstStop(scope, window: window);
     if (target == null && _healTries >= 12 && !(window != null && Dpad.loadingInView(scope, window))) target = Dpad.firstStop(scope);
     if (target == null) _healTries++;
@@ -562,16 +464,9 @@ class _DpadRootState extends State<DpadRoot> with TickerProviderStateMixin {
       Dpad.giveFocus(target);
       if (!replaced) Dpad.placedFirst(target);
     } else {
-      // nothing to focus yet (the page is still loading): look again shortly
       _healLater = Timer(const Duration(milliseconds: 120), _heal);
     }
   }
-
-  // ───────────────────────── The watchdog (debug builds) ─────────────────────────
-  //
-  // The healer above puts focus back as soon as there is something to put it on. This notices
-  // when there was not, for longer than a frame (a page with nothing to focus while it loads,
-  // a control that vanished with nothing near it), and says for how long and on which page.
 
   Stopwatch? _lostFor;
   int _lostFrames = 0;
@@ -597,7 +492,6 @@ class _DpadRootState extends State<DpadRoot> with TickerProviderStateMixin {
       if (_lostFor == null || !mounted) return;
       if (_lostOn.isEmpty) _lostOn = _pageOf(FocusManager.instance.primaryFocus);
       _lostFrames++;
-      // past thirty frames it is said once, and the counting stops asking for frames
       if (_lostFrames == 30) {
         DpadRoot.watchdogLog('D-pad: no focus for 30 frames and counting, on $_lostOn');
         return;
@@ -607,9 +501,6 @@ class _DpadRootState extends State<DpadRoot> with TickerProviderStateMixin {
     });
   }
 
-  /// The page [node] is on, for the watchdog's line: the first widget named like a page
-  /// (DetailsPage, AppShell, a sheet, a dialog) inside it when it is a page's own scope,
-  /// else above it.
   static String _pageOf(FocusNode? node) {
     final context = node?.context;
     if (node == null || context == null) return 'no page (focus is on nothing at all)';
@@ -639,11 +530,6 @@ class _DpadRootState extends State<DpadRoot> with TickerProviderStateMixin {
     return '${found ?? 'a page with no name'}${label == null ? '' : " (focus is on '$label')"}';
   }
 
-  // ───────────────────────── The ring for other controls ─────────────────────────
-
-  /// Whether [node] is a control with no ring of its own: something focus stops on (not a
-  /// page-wide key handler, not a scope), that the kit's wrapper does not own, and that is
-  /// not a text box (those show their own caret and border).
   static bool _needsRing(FocusNode node) {
     final context = node.context;
     if (context == null || node is FocusScopeNode || node.skipTraversal) return false;
@@ -671,7 +557,6 @@ class _DpadRootState extends State<DpadRoot> with TickerProviderStateMixin {
       }
     } else if (_foreign != null) {
       if (node != null && _keyboardMode) {
-        // focus went to a control with its own ring: no lingering second ring
         _ring.value = 0;
         _foreign = null;
       } else {
@@ -697,7 +582,6 @@ class _DpadRootState extends State<DpadRoot> with TickerProviderStateMixin {
     WidgetsBinding.instance.addPostFrameCallback(_lookAtRing);
   }
 
-  /// After a frame: if the ringed control is not where its ring was drawn, draw it again there.
   void _lookAtRing(Duration _) {
     _ringLook = false;
     final node = _foreign;
@@ -712,17 +596,14 @@ class _DpadRootState extends State<DpadRoot> with TickerProviderStateMixin {
 
   final _painter = GlobalKey();
 
-  /// Where [object] is in the ring painter's own space. Not its place in the window: the painter
-  /// is inside Settings > Appearance > Interface size's scaling, so at any size but 100% the
-  /// window's place, drawn there, was scaled a second time (the update box's ring sat up and to
-  /// the left of its button at 85%, down and to the right at 115%).
+  /// The painter is inside the interface size's scaling, so the window's place would be scaled twice.
   Rect _ringPlace(RenderBox object) {
     final here = _painter.currentContext?.findRenderObject();
     var transform = object.getTransformTo(null);
     if (here is RenderBox && here.attached) {
       try {
         transform = object.getTransformTo(here);
-      } catch (_) {} // (a control outside it: the window's place, as before)
+      } catch (_) {}
     }
     return MatrixUtils.transformRect(transform, Offset.zero & object.size);
   }
@@ -784,7 +665,6 @@ class _ForeignRing extends CustomPainter {
     final context = node?.context;
     final object = context is Element && context.mounted ? context.renderObject : null;
     if (t == 0 || object is! RenderBox || !object.attached || !object.hasSize) return;
-    // (this painter covers the app, under the interface size's scaling: the control's place in it)
     final rect = state._ringPlace(object);
     state._ringRect = rect;
     final radius = shapeAround(object) ?? const BorderRadius.all(Radius.circular(FocusTheme.defaultBorderRadius));

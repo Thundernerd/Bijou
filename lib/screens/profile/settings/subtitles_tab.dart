@@ -24,9 +24,7 @@ class SubtitlesTab extends StatelessWidget {
   Widget build(BuildContext context) =>
       ListenableBuilder(listenable: PlayerEngine.changes, builder: (context, _) => _body(context, PlayerEngine.isMedia3));
 
-  /// [m3]: Media3 is the engine, so the parts of the look only mpv draws
-  /// (SubtitleStyle.media3Skips) are left out. They are back when the engine is mpv. The rows,
-  /// their words and when each is offered are the settings catalogue's (SettingsCatalogue).
+  /// [m3]: Media3 is the engine, so style parts only mpv draws (SubtitleStyle.media3Skips) are hidden.
   Widget _body(BuildContext context, bool m3) => Column(
     children: [
       SettingsSection(title: 'Language', children: [CatalogueRow(_C.subtitleLanguage)]),
@@ -75,7 +73,6 @@ class SubtitlesTab extends StatelessWidget {
   );
 }
 
-/// How the subtitles will look, drawn by Flutter from the same settings libass gets.
 class _SubtitlePreview extends StatelessWidget {
   const _SubtitlePreview();
 
@@ -84,7 +81,6 @@ class _SubtitlePreview extends StatelessWidget {
     listenable: Listenable.merge([...SubtitleStyle.settings, PlayerEngine.changes]),
     builder: (context, _) {
       const h = 190.0;
-      // (Media3 draws its own font, one outline thickness, no shadow or blur: SubtitleStyle.media3Skips)
       final m3 = PlayerEngine.isMedia3;
       final size = AppSettings.subtitleSize.value * .8;
       final back = AppSettings.subtitleBackground.value;
@@ -152,7 +148,6 @@ class _SubtitlePreview extends StatelessWidget {
   );
 }
 
-/// The current font; opens the font list.
 class _FontButton extends StatelessWidget {
   const _FontButton();
 
@@ -235,7 +230,7 @@ class _FontDialogState extends State<_FontDialog> {
                   hintText: 'Search fonts',
                   isDense: true,
                   prefixIcon: const Icon(Icons.search_rounded, size: 18),
-                  suffixIcon: withVoiceSearch(null, controller: _search, onHeard: (_) => setState(() {}), prompt: 'Search fonts'), // (a TV only)
+                  suffixIcon: withVoiceSearch(null, controller: _search, onHeard: (_) => setState(() {}), prompt: 'Search fonts'),
                   filled: true,
                   fillColor: VyseColors.ink.withValues(alpha: .06),
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),

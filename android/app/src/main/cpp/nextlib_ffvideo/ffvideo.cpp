@@ -29,15 +29,9 @@ extern "C" {
 
 #define ALIGN(x, a) (((x) + ((a) - 1)) & ~((a) - 1))
 
-// ANativeWindow_lock() implicitly connects the Surface's BufferQueue to the CPU
-// producer API. Since this Surface is shared with ExoPlayer's
-// MediaCodecVideoRenderer, that connection must be released once we are done, or
-// a hardware codec selected for a following media item cannot connect to the
-// same Surface and MediaCodec.configure() fails with IllegalArgumentException.
-//
-// native_window_api_disconnect() does this, but it lives in the platform-only
-// <system/window.h> and is neither declared nor exported by the public NDK, so
-// we reimplement it here against the stable ANativeWindow C ABI (perform()).
+// ANativeWindow_lock() connects the shared Surface as a CPU producer; unless we disconnect, a later
+// hardware codec's MediaCodec.configure() fails. The NDK doesn't export native_window_api_disconnect(),
+// so it is reimplemented against the stable ANativeWindow ABI.
 constexpr int NATIVE_WINDOW_API_CPU = 2;        // producer connected via ANativeWindow_lock()
 constexpr int NATIVE_WINDOW_API_DISCONNECT = 14; // perform() operation code
 
@@ -126,7 +120,6 @@ struct ScaleContext {
                                        frame->height, hdr_reduced->data, hdr_reduced->linesize) != height) {
             return false;
         }
-        // Borrow the scaled planes and original HDR metadata for this render call.
         reduced = *hdr_reduced;
         reduced.color_primaries = frame->color_primaries;
         reduced.colorspace = frame->colorspace;
@@ -269,7 +262,6 @@ struct JniContext {
         pendingFrames.clear();
     }
 
-    // Returns VIDEO_DECODER_* statuses, keeping receive errors distinct from bad input.
     int SendPacket(const AVPacket *packet) {
         int result;
         while ((result = avcodec_send_packet(codecContext, packet)) == AVERROR(EAGAIN)) {
@@ -397,7 +389,6 @@ JniContext *createVideoContext(JNIEnv *env,
         return nullptr;
     }
 
-    // Populate JNI References.
     jclass outputBufferClass = env->FindClass(
             "io/github/anilbeesetti/nextlib/media3ext/ffdecoder/FfmpegVideoDecoderOutputBuffer");
     if (!outputBufferClass) return nullptr;
@@ -554,7 +545,6 @@ Java_io_github_anilbeesetti_nextlib_media3ext_ffdecoder_FfmpegVideoDecoder_ffmpe
     packet.size = length;
     packet.pts = input_time;
 
-    // Queue input data.
     int result = jniContext->SendPacket(&packet);
     av_packet_unref(&packet);
     return result;
@@ -608,7 +598,6 @@ Java_io_github_anilbeesetti_nextlib_media3ext_ffdecoder_FfmpegVideoDecoder_ffmpe
             return VIDEO_DECODER_ERROR_OTHER;
         }
         // The output buffer owns this reference until it is rendered, dropped or flushed.
-        // Preserve the actual planes, bit depth and color metadata without a full-frame copy.
         env->SetLongField(output_buffer, jniContext->decoder_private_field,
                           reinterpret_cast<jlong>(frame));
         return VIDEO_DECODER_SUCCESS;

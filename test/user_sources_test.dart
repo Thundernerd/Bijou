@@ -119,7 +119,6 @@ void main() {
           return s;
         });
         PluginIndex.debugUrl = 'http://127.0.0.1:${server!.port}/index.json';
-        // Load the loopback fixture outside the widget clock, then render the cached index.
         await t.runAsync(() => PluginIndex.load());
         HttpOverrides.global = prevOverrides;
         await t.pumpWidget(const MaterialApp(home: PluginIndexPage()));

@@ -1,8 +1,3 @@
-// Made-up Stremio addons for the test bed, answered by the fake network: Lantern (films and
-// shows by IMDb id, with genres, search and paging, and a list of addons, like Cinemeta), Kite
-// (anime by its own ids, like Anime Kitsu), Brook (streams for both, some of them links),
-// Hollow (catalogs that bring nothing back or fail), Shelfmark (collections of films, like TMDB
-// Collections) and Quill (subtitles). Nothing here is a real addon.
 import 'fake_net.dart';
 
 const lanternUrl = 'https://lantern.test/manifest.json';
@@ -101,9 +96,6 @@ final brookManifest = <String, Object?>{
   'idPrefixes': ['tt', 'kite'],
 };
 
-/// Collections of films, the way TMDB Collections lists them: a collection is a "movie" whose
-/// videos are its films, each under its own IMDb id (and TMDB's, for some); and for a film that
-/// is in one, a stream that is a link to the collection's page.
 final shelfmarkManifest = <String, Object?>{
   'id': 'test.shelfmark',
   'name': 'Shelfmark',
@@ -157,7 +149,6 @@ Map<String, Object?> shelfmarkCollection({bool videos = false}) => {
     ],
 };
 
-/// Subtitles, matched by the file's name and size when the player says them.
 final quillManifest = <String, Object?>{
   'id': 'test.quill',
   'name': 'Quill',
@@ -168,7 +159,6 @@ final quillManifest = <String, Object?>{
   'idPrefixes': ['tt'],
 };
 
-/// Three catalogs: one with titles, one that comes back empty, one that fails.
 final hollowManifest = <String, Object?>{
   'id': 'test.hollow',
   'name': 'Hollow',
@@ -198,7 +188,6 @@ Map<String, Object?> lanternFilm(int i, {String? name, String? year}) => {
   if (i == 1) 'moviedb_id': 1001,
 };
 
-/// Lantern's show [i]: `tt200xxxx`.
 Map<String, Object?> lanternShow(int i) => {
   'id': 'tt${2000000 + i}',
   'type': 'series',
@@ -210,7 +199,6 @@ Map<String, Object?> lanternShow(int i) => {
   'description': 'A made-up show from Lantern, number $i.',
 };
 
-/// Kite's show [i]: `kite:i`, type series in a catalog of type anime.
 Map<String, Object?> kiteShow(int i) => {
   'id': 'kite:$i',
   'type': 'series',
@@ -221,7 +209,6 @@ Map<String, Object?> kiteShow(int i) => {
   'description': 'A made-up anime from Kite, number $i.',
 };
 
-/// Answers for the three made-up addons; null for anything else.
 FakeReply? fakeAddons(String method, Uri uri) {
   final p = uri.path;
   final films = [for (var i = 0; i < 45; i++) lanternFilm(i)];
@@ -305,7 +292,6 @@ FakeReply? fakeAddons(String method, Uri uri) {
             {'title': 'Official trailer', 'ytId': 'lt$i'},
           ],
           'behaviorHints': {'defaultVideoId': 'tt${1000000 + i}'},
-          // film 7's details carry a stream of their own
           if (i == 7)
             'videos': [
               {
@@ -381,7 +367,7 @@ FakeReply? fakeAddons(String method, Uri uri) {
     if (p == '/manifest.json') return FakeReply.json(shelfmarkManifest);
     if (p == '/catalog/collections/col.popular.json') return FakeReply.json({'metas': [shelfmarkCollection()]});
     if (p == '/meta/movie/col.1.json') return FakeReply.json({'meta': shelfmarkCollection(videos: true)});
-    if (p.startsWith('/meta/')) return FakeReply.json({'meta': <Object>[]}); // (what it answers for an id it doesn't know)
+    if (p.startsWith('/meta/')) return FakeReply.json({'meta': <Object>[]});
     if (p == '/stream/movie/tt1000002.json' || p == '/stream/movie/tt1000004.json') {
       return FakeReply.json({
         'streams': [
@@ -451,9 +437,6 @@ FakeReply? fakeAddons(String method, Uri uri) {
   return null;
 }
 
-/// Brook's streams for an episode of a made-up show, `tt3000001` (asked for only by the source
-/// queue's tests): two 1080p releases and a 720p one, each its own binge group, as an addon
-/// sends one release of a season after another.
 List<Map<String, Object?>> brookShowStreams(int season, int episode) {
   final code = 'S${'$season'.padLeft(2, '0')}E${'$episode'.padLeft(2, '0')}';
   Map<String, Object?> one(String group, String quality, String release) => {

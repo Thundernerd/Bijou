@@ -12,27 +12,17 @@ import 'package:http/io_client.dart';
 import '../core/platform/platform_detector.dart' show PlatformDetector;
 import 'app_settings.dart';
 
-/// HTTP client for hosts the local network may block. With Encrypted DNS off (Settings >
-/// Playback > Network) it uses the system resolver first; when that answers with a sinkhole
-/// (0.0.0.0, 127.x) or the address can't be reached, it looks the host up over Cloudflare
-/// DNS-over-HTTPS and connects to that address instead. With Encrypted DNS on, the chosen
-/// server is asked first and the system only for this network's own names, names the server
-/// has no answer for, or when it can't be reached (see [EncryptedDns]). TLS always verifies the
-/// real hostname. Names that spell out their address (sslip.io and nip.io names) go straight to
-/// it when nothing else answers.
 const defaultImageUserAgent =
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
 final _learnedImageReferers = <String, String>{};
 
-/// Remembers the `Referer` header needed for hotlink-protected images on [host].
 void learnHotlinkReferer(String host, String referer) {
   final key = host.trim().toLowerCase();
   if (key.isEmpty || referer.trim().isEmpty) return;
   _learnedImageReferers[key] = referer;
 }
 
-/// Returns learned hotlink headers (`Referer` + browser `User-Agent`) for [url], if any.
 Map<String, String>? learnedHotlinkHeaders(String url) {
   final host = Uri.tryParse(url)?.host.toLowerCase();
   if (host == null || host.isEmpty) return null;
@@ -48,8 +38,6 @@ final http.Client netClient = IOClient(
     ..connectionFactory = _connect,
 );
 
-/// A fresh client that gets through the same way (for code that closes its clients, like the
-/// account server's live connection).
 http.Client resilientClient() => IOClient(resilientHttpClient());
 
 HttpClient resilientHttpClient() => HttpClient()
@@ -58,12 +46,9 @@ HttpClient resilientHttpClient() => HttpClient()
 
 class _Plain extends HttpOverrides {}
 
-/// Every other HttpClient made while Encrypted DNS is on (package:http, images, WebSockets,
-/// the relays' upstream clients): installed as [HttpOverrides.global] by [EncryptedDns.start].
 class _Encrypted extends HttpOverrides {
   _Encrypted(this._before);
 
-  /// The global overrides there were before (a test's), still asked to make the client.
   final HttpOverrides? _before;
 
   @override
@@ -79,19 +64,7 @@ class _Encrypted extends HttpOverrides {
 
 typedef SystemLookup = Future<List<InternetAddress>> Function(String host, {InternetAddressType type});
 
-/// Settings > Playback > Network > Encrypted DNS: the DNS-over-HTTPS server VyseTV looks names
-/// up with, read again at every connection, so a change reaches [netClient] and the clients
-/// made from then on at once (clients made before, with it off, keep the network's DNS until
-/// VyseTV restarts).
-///
-/// With a server chosen, a name is asked of it first (RFC 8484 wire format, A and AAAA at once,
-/// each answer kept for its TTL). The system's DNS still answers this network's own names (a NAS,
-/// a `.local` name, a single word), names the server has no answer for, a server that can't be
-/// reached (it is then left alone for half a minute), and names none of whose addresses from it
-/// answered, so the app never goes dark for the setting. The presets are addressed by number,
-/// so nothing is looked up to reach them; a custom server named by its host name is looked up
-/// once, by the system. A server that takes DoH only over HTTP/2, which dart:io doesn't speak
-/// (Quad9), is asked over DNS over TLS (port 853) at the same address instead.
+/// The system DNS still answers local names, names the server lacks and unreachable servers, so the app never goes dark.
 abstract final class EncryptedDns {
   static const off = '';
   static const cloudflare = 'cloudflare';
@@ -108,20 +81,17 @@ abstract final class EncryptedDns {
     _ => 'Off',
   };
 
-  /// The presets, by number.
   static final presets = <String, Uri>{
     cloudflare: Uri.parse('https://1.1.1.1/dns-query'),
     google: Uri.parse('https://8.8.8.8/dns-query'),
     quad9: Uri.parse('https://9.9.9.9/dns-query'),
   };
 
-  /// The choice in force, one of [choices] (an unknown saved value is [off]).
   static String get choice {
     final c = AppSettings.dns.value;
     return choices.contains(c) ? c : off;
   }
 
-  /// The server asked now. Null: off, or Custom with no usable address saved.
   static Uri? get server {
     if (_adopted) return _adoptedServer;
     final c = AppSettings.dns.value;
@@ -137,9 +107,7 @@ abstract final class EncryptedDns {
   static String? _parsedFrom;
   static Uri? _parsed;
 
-  /// The setting for an isolate of VyseTV's own that goes online (a JS plugin's engine): an
-  /// isolate starts with none of the settings read, so it would look every name up with the
-  /// system's DNS. [carry] it in the main isolate, [adopt] it first thing in the other one.
+  /// Isolates start with no settings read: [carry] in the main isolate, [adopt] first thing in the other.
   static String? carry() => server?.toString();
 
   static void adopt(String? carried) {
@@ -152,10 +120,7 @@ abstract final class EncryptedDns {
 
   static bool get on => server != null;
 
-  /// The DNS-over-HTTPS address a typed one stands for: an https address as it is (with
-  /// /dns-query when it has no path), and an IP address or a host name alone as
-  /// `https://<it>/dns-query`. Null: not one (plain http is refused: it would say every name to
-  /// anyone on the way).
+  /// Plain http is refused: it would leak every name looked up.
   static Uri? parseAddress(String raw) {
     var t = raw.trim();
     if (t.isEmpty || t.length > 500 || t.contains(RegExp(r'\s'))) return null;
@@ -169,9 +134,6 @@ abstract final class EncryptedDns {
     return v.path.isEmpty || v.path == '/' ? v.replace(path: '/dns-query') : v;
   }
 
-  /// What is wrong with [server], asked for a test name as Check and save does
-  /// (SettingsCatalogue.dnsAddress, which saves it then). Null: it answered
-  /// with an address.
   static Future<String?> problemWith(Uri server, {String name = 'example.com'}) async {
     try {
       final r = await _ask(server, name, _typeA);
@@ -187,9 +149,6 @@ abstract final class EncryptedDns {
     }
   }
 
-  /// [InternetAddress.lookup] with this setting: the chosen
-  /// server's addresses of [type], and the system's for this network's own names, names the
-  /// server has no answer for, or when it can't be reached. Off: the system's alone.
   static Future<List<InternetAddress>> lookup(String host, {InternetAddressType type = InternetAddressType.any}) async {
     final s = server;
     if (s == null || _localName(host) || InternetAddress.tryParse(host) != null) return systemLookup(host, type: type);
@@ -198,9 +157,6 @@ abstract final class EncryptedDns {
     return [for (final x in a) if (type == InternetAddressType.any || x.type == type) x];
   }
 
-  /// What the setting reaches on this device, said under it in Settings and on the phone page.
-  /// [media3]: Media3 plays the videos here; [tvPlayer]: an LG or a Samsung TV, whose own player
-  /// fetches them.
   static String coverage({required bool media3, required bool tvPlayer}) {
     const own = "Bijou's own requests (catalogues, addons, JS plugins, sources, subtitles, your account)";
     const later = ' Changes apply from the next video, and fully after Bijou restarts.';
@@ -229,9 +185,6 @@ abstract final class EncryptedDns {
   static HttpOverrides? _before;
   static _Encrypted? _installed;
 
-  /// Once the settings are read (main.dart), before anything goes online: every HttpClient made
-  /// while the setting is on gets [_connectWith], and turning it off takes that away from the
-  /// ones made after.
   static void start() {
     if (_started) return;
     _started = true;
@@ -251,23 +204,18 @@ abstract final class EncryptedDns {
     }
   }
 
-  /// The system's DNS (a test's stand-in).
   @visibleForTesting
   static SystemLookup systemLookup = InternetAddress.lookup;
 
-  /// What a DoH server's certificate is checked against (a test's own CA); null: the device's.
   @visibleForTesting
   static SecurityContext? serverTrust;
 
-  /// Where DNS over TLS is asked, for a DoH server that takes only HTTP/2 (853; a test's own port).
   @visibleForTesting
   static int dotPort = 853;
 
-  /// Asked, in turn, when the setting is off and the system's answer is a sinkhole or can't be reached.
   @visibleForTesting
   static List<Uri> fallbackServers = [Uri.parse('https://cloudflare-dns.com/dns-query'), Uri.parse('https://1.1.1.1/dns-query')];
 
-  /// Drops every kept answer and connection to a server (the setting changed, or a test's next case).
   @visibleForTesting
   static void forget() {
     _answers.clear();
@@ -282,17 +230,13 @@ abstract final class EncryptedDns {
   }
 }
 
-final _viaDoh = <String>{}; // hosts whose system answer didn't work this session (setting off)
+final _viaDoh = <String>{};
 
-/// Names that spell out their own address (1-2-3-4.sslip.io, 1.2.3.4.nip.io): no DNS
-/// needed at all, for networks whose DNS won't answer for them.
 InternetAddress? _spelledOut(String host) {
   final m = RegExp(r'^(?:.*[.-])?(\d{1,3})[.-](\d{1,3})[.-](\d{1,3})[.-](\d{1,3})\.(?:sslip|nip)\.io$').firstMatch(host);
   return m == null ? null : InternetAddress.tryParse('${m[1]}.${m[2]}.${m[3]}.${m[4]}');
 }
 
-/// This network's own names, which no public DNS server knows: a single word (a NAS, a router)
-/// and the endings home networks use.
 bool _localName(String host) {
   final h = host.toLowerCase();
   if (!h.contains('.')) return true;
@@ -304,9 +248,6 @@ bool _localName(String host) {
 
 Future<ConnectionTask<Socket>> _connect(Uri uri, String? proxyHost, int? proxyPort) => _connectWith(uri, proxyHost, proxyPort, resilient: true);
 
-/// [resilient]: [netClient] and the clients like it, which with the setting off still get past
-/// a sinkhole; otherwise a client the global overrides made, which with the setting off (turned
-/// off after it was made) connects as one without a factory does. [context]: the client's own.
 Future<ConnectionTask<Socket>> _connectWith(Uri uri, String? proxyHost, int? proxyPort, {required bool resilient, SecurityContext? context}) {
   // a proxy the client was told to use: dialled plainly; the SDK tunnels through it and secures
   // the connection itself
@@ -334,8 +275,6 @@ Future<ConnectionTask<Socket>> _connectWith(Uri uri, String? proxyHost, int? pro
   return Future.value(ConnectionTask.fromSocket(socket, () {}));
 }
 
-/// Encrypted DNS off: the system's answer, and when that is a sinkhole or can't be reached,
-/// Cloudflare's over HTTPS.
 Future<Socket> _openSystemFirst(String host, int port, bool secure) async {
   Object? error;
   final tried = <InternetAddress>{};
@@ -369,9 +308,6 @@ Future<Socket> _openSystemFirst(String host, int port, bool secure) async {
   throw error ?? SocketException('Could not reach $host');
 }
 
-/// Encrypted DNS on: the chosen server's answer first; the system's for this network's own
-/// names, for names the server has no answer for, when it can't be reached, or when none of its
-/// addresses answered.
 Future<Socket> _openEncrypted(Uri server, String host, int port, bool secure, SecurityContext? context) async {
   Object? error;
   final tried = <InternetAddress>{};
@@ -414,13 +350,8 @@ Future<Socket> _dial(InternetAddress a, String host, int port, bool secure, Dura
 
 bool _sinkhole(InternetAddress a) => a.isLoopback || a.address == '0.0.0.0' || a.address == '::';
 
-/// A blocking DNS server's "no" (0.0.0.0, ::). An address on this machine from the chosen DoH
-/// server is tried as it is, and the system's answer after it when nothing answers there.
 bool _unspecified(InternetAddress a) => a.address == '0.0.0.0' || a.address == '::';
 
-/// The system's addresses for [host], IPv4 first, without sinkholes. [onThisMachine]: an address
-/// on this machine is kept (Encrypted DNS on, where the system is asked only for this network's
-/// own names, which can be this machine's, or when there is nothing else to try anyway).
 Future<List<InternetAddress>> _system(String host, {bool onThisMachine = false}) async {
   bool no(InternetAddress a) => onThisMachine ? _unspecified(a) : _sinkhole(a);
   try {
@@ -434,7 +365,6 @@ Future<List<InternetAddress>> _system(String host, {bool onThisMachine = false})
   }
 }
 
-/// The setting off: Cloudflare's answer, for a name the system's DNS sinkholed or that didn't connect.
 Future<List<InternetAddress>> _fallbackAnswer(String host) async {
   for (final s in EncryptedDns.fallbackServers) {
     final a = await _answer(s, host);
@@ -443,24 +373,20 @@ Future<List<InternetAddress>> _fallbackAnswer(String host) async {
   return const [];
 }
 
-// ── DNS over HTTPS (RFC 8484) ──
-
 const _typeA = 1;
 const _typeAAAA = 28;
 
 class _Kept {
   _Kept(this.addresses, this.until);
 
-  /// IPv4 first, then IPv6; empty: the server has none (no such name there, or only sinkholes).
   final List<InternetAddress> addresses;
   final DateTime until;
 }
 
-final _answers = <String, _Kept>{}; // '<server> <host>'
+final _answers = <String, _Kept>{};
 final _asking = <String, Future<List<InternetAddress>?>>{};
-final _down = <String, DateTime>{}; // a server that couldn't be reached, left alone until then
+final _down = <String, DateTime>{};
 
-/// [server]'s addresses for [host], IPv4 first. Empty: it has none. Null: it couldn't be reached.
 Future<List<InternetAddress>?> _answer(Uri server, String host) {
   final key = '$server $host';
   final now = DateTime.now();
@@ -479,7 +405,7 @@ Future<List<InternetAddress>?> _fetch(Uri server, String host, String key) async
   try {
     dnsQuery(host, _typeA);
   } on FormatException {
-    return const []; // not a name DNS can be asked (the system's DNS is, as it is)
+    return const [];
   }
   Future<DnsReply?> one(int type) => _ask(server, host, type).then<DnsReply?>((r) => r, onError: (Object _) => null);
   final replies = await Future.wait([one(_typeA), one(_typeAAAA)]);
@@ -506,10 +432,7 @@ class _NotDoh implements Exception {
   String toString() => why;
 }
 
-/// One question to [server] over HTTPS, as RFC 8484 has it (POST, application/dns-message).
-/// A server that takes DoH only over HTTP/2 (Quad9 answers HTTP/1.1, all dart:io speaks, with
-/// 505) is asked over TLS instead (RFC 7858, its host on port 853) from then on. Throws when it
-/// couldn't be reached, or answered with something other than a DNS message.
+/// Quad9 answers HTTP/1.1 (all dart:io speaks) with 505: such servers are asked over DNS over TLS (RFC 7858) from then on.
 Future<DnsReply> _ask(Uri server, String host, int type) async {
   final body = dnsQuery(host, type);
   if (_overTls.contains('$server')) return _askOverTls(server, body);
@@ -541,10 +464,8 @@ Future<DnsReply> _ask(Uri server, String host, int type) async {
   return parseDnsReply(bytes.takeBytes()) ?? (throw const _NotDoh('not a DNS message'));
 }
 
-final _overTls = <String>{}; // DoH servers asked over TLS instead (HTTP/2 only)
+final _overTls = <String>{};
 
-/// [query] to [server]'s host over DNS over TLS (RFC 7858): the message after its length in two
-/// bytes, the answer likewise. TLS checks the server's name, or its number, as for DoH.
 Future<DnsReply> _askOverTls(Uri server, Uint8List query) async {
   final host = server.host;
   Object? error;
@@ -582,8 +503,6 @@ Future<DnsReply> _askOverTls(Uri server, Uint8List query) async {
 final _dohClients = <String, HttpClient>{};
 final _bootstraps = <String, Future<List<InternetAddress>>>{};
 
-/// Where a DoH server is: its number, or the numbers its name has on the system's DNS (asked
-/// once; a DoH server on this machine, like a local DNS proxy, is one too).
 Future<List<InternetAddress>> _serverAddresses(String host) async {
   final literal = InternetAddress.tryParse(host);
   if (literal != null) return [literal];
@@ -600,9 +519,7 @@ Future<List<InternetAddress>> _serverAddresses(String host) async {
   }
 }
 
-/// The client a DoH server is asked with: kept (its connection stays open between questions),
-/// never through the overrides above (it mustn't come back here for its own name), and dialled
-/// at [_serverAddresses].
+/// Never through the overrides: it mustn't come back here for its own name.
 HttpClient _dohClient(Uri server) => _dohClients['$server'] ??= HttpOverrides.runWithHttpOverrides(HttpClient.new, _Plain())
   ..connectionTimeout = const Duration(seconds: 5)
   ..idleTimeout = const Duration(seconds: 30)
@@ -627,19 +544,17 @@ HttpClient _dohClient(Uri server) => _dohClients['$server'] ??= HttpOverrides.ru
     return ConnectionTask.fromSocket(open(), () {});
   };
 
-/// A DNS answer: its response code (0 no error, 3 no such name), the A and AAAA addresses in it
-/// (IPv4 first) and the shortest TTL of those, in seconds.
+/// rcode: 0 no error, 3 no such name. ttl in seconds.
 typedef DnsReply = ({int rcode, List<InternetAddress> addresses, int ttl});
 
-/// One question for [host]'s records of [type] (1 A, 28 AAAA), in DNS wire format: ID 0 (as RFC
-/// 8484 asks, so answers can be cached), recursion desired.
+/// ID 0, as RFC 8484 asks, so answers can be cached.
 @visibleForTesting
 Uint8List dnsQuery(String host, int type) {
   final b = BytesBuilder();
   b.add(const [0, 0, 0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0]);
   var length = 0;
   for (final label in host.split('.')) {
-    if (label.isEmpty) continue; // (a trailing dot)
+    if (label.isEmpty) continue;
     if (label.codeUnits.any((c) => c > 0x7E || c <= 0x20)) throw FormatException('Not a host name', host);
     final bytes = ascii.encode(label);
     if (bytes.length > 63) throw FormatException('A label longer than 63 letters', host);
@@ -653,7 +568,6 @@ Uint8List dnsQuery(String host, int type) {
   return b.takeBytes();
 }
 
-/// The reply [m] in DNS wire format, or null when it isn't one (cut short, not a reply).
 @visibleForTesting
 DnsReply? parseDnsReply(Uint8List m) {
   if (m.length < 12) return null;
@@ -700,11 +614,7 @@ DnsReply? parseDnsReply(Uint8List m) {
   }
 }
 
-/// JSON from an answer's bytes. A big one (an addon's catalogue, a long list of sources from
-/// AIOStreams) is read on another isolate, so the interface keeps moving while it is: on a TV
-/// it stood still for each (a Samsung tester with four big addons: "severe frame drops, D-pad
-/// lag"). On any TV (an Android TV too) from a smaller size: one page of an addon's catalogue is
-/// some 40 KB, Home with five addons asks for dozens of them at once, and a TV's core is slow.
+/// Big answers are decoded on another isolate: on TVs the interface stalled for each (D-pad lag).
 Future<Object?> decodeJsonBytes(Uint8List bytes) {
   if (bytes.length < (PlatformDetector.isTV() ? 32 : 96) * 1024) return Future.value(_utf8Json.convert(bytes));
   return Isolate.run(() => _utf8Json.convert(bytes));

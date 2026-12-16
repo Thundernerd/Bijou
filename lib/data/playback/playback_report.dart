@@ -9,28 +9,14 @@ import '../../core/platform/device_channel.dart';
 import '../../core/platform/webos.dart';
 import '../../core/platform/tizen_tv.dart';
 
-/// One line of a report: what it is, and what it says.
 typedef ReportFact = ({String label, String value});
 
-/// A titled group of lines ("VIDEO": codec, resolution, bitrate).
 typedef ReportSection = ({String title, List<ReportFact> facts});
 
-/// What one playback was and how it went: the player's Stream info, and the report card a
-/// tester photographs when something won't play.
-///
-/// It is made when a video is opened and filled in as things become known: what the player
-/// says about the picture and the sound, what the TV can do with HDR and Dolby Vision, how long
-/// the first frame took, and how it ended (played, handed from Media3 to mpv and what for, or
-/// did not play). The newest one is kept after the player closes ([last]), so a film that never
-/// started can still be reported from Settings.
-///
-/// It never holds an address. A link can carry tokens or a sign-in:
-/// only the host is kept ([hostOf]), and anything the engines say is cleaned of addresses
-/// before it is stored ([scrub]).
+/// Never holds an address (links can carry tokens): only the host is kept ([hostOf]) and engine text is [scrub]bed.
 class PlaybackReport {
   PlaybackReport._(this._f);
 
-  /// A report for a video being opened now.
   factory PlaybackReport.begin({
     required String title,
     required String source,
@@ -53,94 +39,59 @@ class PlaybackReport {
 
   Map<String, Object?> toJson() => _f;
 
-  // ── Filling it in ──
-
-  /// A copy with [changes] laid over it (a null value takes that fact away).
   PlaybackReport _with(Map<String, Object?> changes) {
     final next = Map<String, Object?>.of(_f);
     changes.forEach((k, v) => v == null ? next.remove(k) : next[k] = v);
     return PlaybackReport._(next);
   }
 
-  /// What the device can do (the device channel's `getPlaybackCapabilities`: its model, what its
-  /// display takes, its Dolby Vision decoders, the profile 7 conversion). Android only.
   PlaybackReport withDevice(Map<String, Object?> caps) => caps.isEmpty ? this : _with({'caps': _clean(caps)});
 
-  /// What Media3 says about the video (its `getStats`), live or as it gave the video up.
   PlaybackReport withMedia3(Map<String, Object?> stats) => stats.isEmpty ? this : _with({'exo': _clean(stats)});
 
-  /// What mpv says about the video (its properties, by their own names).
   PlaybackReport withMpv(Map<String, Object?> facts) => facts.isEmpty ? this : _with({'mpv': _clean(facts)});
 
-  /// What an LG TV's player says about the video it is showing (its stats: the picture's size,
-  /// rate and HDR type, the codecs of the tracks in use).
   PlaybackReport withTv(Map<String, Object?> facts) => facts.isEmpty ? this : _with({'tv': _clean(facts)});
 
-  /// The audio track in use, as the player's own track list has it (what mpv or Media3 say
-  /// about the decoded sound comes first when they say it).
   PlaybackReport withAudio({String? language, String? codec, int? channels, int? sampleRate}) => _with({
     'audio': {'language': ?language, 'codec': ?codec, 'channels': ?channels, 'sampleRate': ?sampleRate},
   });
 
-  /// The subtitle showing: its name, its language, and where it is from ("Inside the file",
-  /// "OpenSubtitles", an addon's name). All null: subtitles are off.
   PlaybackReport withSubtitle({String? name, String? language, String? origin}) => _with({
     'subtitle': name == null && language == null ? null : {'name': ?name, 'language': ?language, 'origin': ?origin},
   });
 
-  /// How the sound settings stand: Passthrough on or off, and whether levelling or Stereo keep
-  /// it from being used. They say why a Dolby track was decoded here and not sent on.
   PlaybackReport withSoundSettings({required bool passthrough, bool decodeForced = false}) {
     final now = {'passthrough': passthrough, 'forced': decodeForced};
     return mapEquals(_m('sound'), now) ? this : _with({'sound': now});
   }
 
-  /// A first frame showed, [ms] after the open (the app's clock; Media3's own is used when it
-  /// has one). After a hand-over it is mpv's, and says mpv played what Media3 gave up.
   PlaybackReport withFirstFrame(int ms) {
     if (handedOver) return _f['mpvFrameMs'] != null ? this : _with({'mpvFrameMs': ms, if (_f['firstFrameMs'] == null) 'firstFrameMs': ms});
     return _f['firstFrameMs'] != null ? this : _with({'firstFrameMs': ms});
   }
 
-  /// It stopped to load again, once more.
   PlaybackReport withRebuffer() => _with({'rebuffers': ((_f['rebuffers'] as num?)?.toInt() ?? 0) + 1});
 
-  /// Media3 handed the video to mpv: what for ([kind]: audio, video, stream, format, stuck,
-  /// error), in the plugin's words, and how long after the open.
   PlaybackReport withHandOver({required String kind, String reason = '', String detail = '', int? afterMs}) => _with({
     'handOver': {'kind': kind, 'reason': scrub(reason), 'detail': scrub(detail), 'afterMs': ?afterMs},
   });
 
-  /// It did not play, and why (the player's error, or the app's own words for it).
   PlaybackReport withFailure(String why) => _with({'failure': scrub(why)});
 
-  /// What the player asked of the app's relay on this device and what went wrong there
-  /// (RelayLog.line), for a video opened through one: whether a TV's player reached it at all.
   PlaybackReport withRelay(String line) => _with({'relay': scrub(line)});
 
-  /// The player gave up one half of the video and played on with the other: [part] is 'audio'
-  /// or 'video', [line] the engine's own words as it did.
   PlaybackReport withDropped(String part, String line) => _with({'dropped': {'part': part, 'line': scrub(line)}});
 
-  /// A Samsung TV's video went to the TV's basic media player because its streaming player
-  /// didn't start it ([why]).
   PlaybackReport withTvBasicPlayer(String why) => _with({'tvBasic': scrub(why)});
 
-  /// Media3 found the picture too big for this device's decoder and the player went to a smaller
-  /// quality of the same video: [from] and [to] by name ('4K', '1080p'), [why] what the decoder
-  /// said of the picture it refused (Media3's verdict on each track, the decoders' limits).
   PlaybackReport withStepDown({required String from, required String to, String why = ''}) => _with({
     'stepDown': {'from': from, 'to': to, 'why': scrub(why)},
   });
 
-  /// The server said it was busy (HTTP 429, or 503 with a Retry-After) and Media3 waited as it
-  /// asked: the player's line for the latest wait.
   PlaybackReport withServerBusy(String line) => _with({'busy': scrub(line)});
 
-  /// The player closed, [afterMs] after the open.
   PlaybackReport closed(int afterMs) => _with({'closedAfterMs': afterMs});
-
-  // ── Reading it ──
 
   String _s(String key) => (_f[key] as String?) ?? '';
   Map<String, Object?> _m(String key) => switch (_f[key]) {
@@ -154,15 +105,10 @@ class PlaybackReport {
   String get host => _s('host');
   bool get onMedia3 => _s('engine') == 'media3';
 
-  /// Played by an LG TV's own player (webOS).
   bool get onTv => _s('engine') == 'webos' || _s('engine') == 'tizen';
 
-  /// The engine that played it, by name.
   String get _engineName => onTv ? "the TV's player" : (onMedia3 ? 'Media3' : 'mpv');
 
-  /// What the engine said about the video under mpv's names for it: mpv's own words, or on an
-  /// LG TV what its player said, renamed so every line below reads both the same way. (The
-  /// TV's HDR type has no mpv name: it is kept as `tvHdr`, see [_hdr].)
   Map<String, Object?> get _mpvFacts {
     if (!onTv) return _m('mpv');
     final tv = _m('tv');
@@ -193,14 +139,10 @@ class PlaybackReport {
   bool get started => firstFrameMs != null;
   bool get failed => _s('failure').isNotEmpty;
 
-  /// One line for a list: what it was and how it went ("The Body · handed to mpv").
   String get summary => [if (title.isNotEmpty) title, _outcomeShort].join(' · ');
 
-  /// How it went, in a few words ("did not play", "played on Media3").
   String get outcome => _outcomeShort;
 
-  /// Whether [other] is this same playback, a later word on it (a report is kept again as the
-  /// player learns more, and once more when it closes).
   bool sameAs(PlaybackReport other) => _s('when') == other._s('when') && title == other.title;
 
   String get _outcomeShort {
@@ -210,11 +152,9 @@ class PlaybackReport {
     return _f['closedAfterMs'] == null ? 'starting' : 'closed before it started';
   }
 
-  /// The engine line: Media3, mpv, or mpv after a hand-over and what that was for.
   String get engineLine {
     // (a Media3 player that has given one video to mpv plays the ones after it on mpv too)
     if (_s('engine') == 'mpv-kept') return 'mpv, since Media3 gave an earlier video up';
-    // (a Samsung TV: a film file the TV converter in the app hands the TV's player as HLS)
     final through = onTv && _str(_m('tv')['converter']) != null ? ', through the TV converter' : '';
     if (onTv && _s('tvBasic').isNotEmpty) return "The TV's basic player (${_s('tvBasic')})$through";
     if (onTv) return "The TV's own player$through";
@@ -233,10 +173,8 @@ class PlaybackReport {
     _ => 'could not play it',
   };
 
-  /// Whether mpv has said anything about the video yet (it says nothing until it has it open).
   bool get _mpvKnows => _m('mpv')['video-params/w'] != null || _m('mpv')['audio-codec-name'] != null;
 
-  /// Stream info: the source, the engine, the picture, the sound and the subtitle.
   List<ReportSection> get stream {
     // (after a hand-over the video is mpv's to describe, once it has it open)
     final exo = handedOver && _mpvKnows ? const <String, Object?>{} : _m('exo'), mpv = _mpvFacts;
@@ -252,9 +190,7 @@ class PlaybackReport {
       ])),
       (title: 'Player engine', facts: _facts([
         ('Engine', engineLine),
-        // (a Samsung TV: what the TV converter does to the film)
         ('TV converter', _str(_m('tv')['converter']) ?? ''),
-        // (FFmpeg's decoder in the app, Media3's software path: "ffmpeg<version>-<codec>")
         ('Video decoder', decoder == null ? '' : (decoder.startsWith('ffmpeg') ? '$decoder (in the app, software)' : decoder)),
       ])),
       (title: 'Video', facts: _facts([
@@ -281,11 +217,8 @@ class PlaybackReport {
     ];
   }
 
-  /// The report card: where it came from and what the device has, what was decided about
-  /// Dolby Vision, and how it went.
   List<ReportSection> get card {
     final caps = _m('caps');
-    // (what Media3 knew stays on the card after a hand-over: it is what went wrong there)
     final exo = _m('exo'), mpv = _mpvFacts;
     final display = _list(caps['displayHdr']);
     final decoders = _list(caps['dvDecoders']);
@@ -310,19 +243,14 @@ class PlaybackReport {
         ('Video decoder', _str(exo['videoDecoderName']) ?? _mpvDecoder(mpv) ?? ''),
         ('Source profile', profile == null ? '' : 'Dolby Vision $profile'),
         ('This video', path == null ? '' : _dvPath(path)),
-        // (why, where it is not played as it is: the plugin's own words)
         ('Why', path == null || path.startsWith('Native DV') || path == 'DV P8 passthrough' ? '' : _str(exo['dvPlaybackReason']) ?? ''),
-        // (what this TV does with profile 7, whatever is playing: the rule other apps call the DV mode)
         ('Profile 7 videos', asked == null ? '' : (asked.toUpperCase() == 'AUTO' ? 'Auto: ${_dvMode(inEffect)}' : '${_dvMode(asked)}, set by hand')),
         ('Conversion bridge', bridge == null ? '' : (converting ? 'In use' : (bridge ? 'Ready, not in use' : 'Not there'))),
-        // (how long Media3 asks a link that sends nothing before it gives the video up)
         ('A quiet link', switch ((exo['networkPatienceMs'] as num?)?.toInt()) {
           null => '',
           0 => "Media3's own four tries, about 40 s",
           final ms => 'Asked again for ${(ms / 1000).round()} s, as mpv is',
         }),
-        // (Media3's verdict on each video track, and what the decoders say of the one playing:
-        // why a 4K picture did or did not play, in the TV's own words)
         ('Video tracks', _str(exo['videoTrackSupport']) ?? ''),
         ('Video decoders', _str(exo['videoDecoderLimit']) ?? ''),
         ('Fetched with', switch (_str(exo['httpStack'])) {
@@ -357,20 +285,10 @@ class PlaybackReport {
     ];
   }
 
-  // ── What reaches the screen and the speakers ──
-
-  /// The picture as it is shown, where that can be told (an Android device says what its
-  /// screen takes): "Dolby Vision", "HDR10, its HDR10 layer", "SDR, mapped by the TV". Empty
-  /// until the player has the video, and on devices that do not say what their screen takes.
   String get onScreen => _picture().$1;
 
-  /// The sound as it leaves: "Passed through as Dolby Digital Plus, Atmos inside", "Decoded
-  /// here to 5.1". Empty until the player has opened its sound output.
   String get heard => _sound().$1;
 
-  /// A short line for each way the video plays in a lesser form than the stream carries (Dolby
-  /// Vision as HDR10, HDR on a screen without it, Atmos decoded), with why: the picture's, then
-  /// the sound's. Null when it plays as it is, or when that cannot be told.
   String? get lesser {
     final lines = [?_picture().$2, ?_sound().$2];
     return lines.isEmpty ? null : lines.join('\n');
@@ -392,7 +310,6 @@ class PlaybackReport {
     }
     final under = noHdr ? 'SDR, mapped by the TV from its HDR10 layer' : 'HDR10, its HDR10 layer';
     final whyNot = dvScreen ? 'no Dolby Vision decoder here plays it' : 'this screen has no Dolby Vision';
-    // mpv says which way it took the video; Media3 which path its decoder choice came to
     if (exo.isEmpty) {
       final gamma = _str(mpv['video-params/gamma']);
       switch (_str(mpv['dvRoute'])) {
@@ -449,7 +366,6 @@ class PlaybackReport {
       return ("As the TV's sound settings send it${atmos ? ' · immersive ($immersive)' : ''}", null);
     }
     final settings = _m('sound');
-    // (why a Dolby track is decoded here: the setting first, then the TV's own answer)
     final whyDecoded = settings['passthrough'] == false
         ? 'Passthrough is off'
         : (settings['forced'] == true ? 'levelling or Stereo is on' : "the TV's sound output does not take it");
@@ -475,14 +391,12 @@ class PlaybackReport {
     return ('Decoded here to $to', atmos ? 'Atmos decoded to $to · $whyDecoded' : null);
   }
 
-  /// How it went, in a line: played and on what, handed to mpv and what for, or why not.
   String get result {
     final over = _m('handOver');
     final after = (over['afterMs'] as num?)?.toInt();
     final handed = over.isEmpty
         ? ''
         : 'Media3 ${_handOverWords(over['kind'] as String? ?? '')}${after == null ? '' : ' after ${_seconds(after)}'} and handed it to mpv';
-    // (an error after the picture has shown ended it; one before means it never played)
     if (failed) return ['${started ? 'Stopped' : 'Did not play'}: ${_s('failure')}', handed].where((x) => x.isNotEmpty).join('. ');
     if (over.isNotEmpty) return _f['mpvFrameMs'] != null ? '$handed, which played it' : '$handed, which has not shown a picture';
     if (started) return 'Played on $_engineName';
@@ -490,14 +404,11 @@ class PlaybackReport {
     return closed == null ? 'Has not shown a picture yet' : 'Closed after ${_seconds(closed)} with no picture';
   }
 
-  /// The whole report as text, to paste into a message.
   String get text => [
     'Bijou playback report',
     if (title.isNotEmpty) title,
     for (final s in [...stream, ...card]) ...['', s.title.toUpperCase(), for (final f in s.facts) '${f.label}: ${f.value}'],
   ].join('\n');
-
-  // ── Plain words for what the engines say ──
 
   static List<ReportFact> _facts(List<(String, String)> all) => [
     for (final (label, value) in all)
@@ -534,7 +445,6 @@ class PlaybackReport {
     _ => mode,
   };
 
-  /// The plugin's name for how this video's Dolby Vision is played, in plain words.
   static String _dvPath(String path) => switch (path) {
     'P7 -> P8.1' => 'Converted to profile 8.1',
     'P7 -> HEVC' => 'Dolby Vision taken out, played as HDR10',
@@ -562,17 +472,14 @@ class PlaybackReport {
 
   static String _mpvVideoCodec(String name) {
     final n = name.toLowerCase();
-    // (mpv's names, and an LG TV's: "H265", "H264")
     for (final (has, label) in const [('hevc', 'HEVC'), ('h.265', 'HEVC'), ('h265', 'HEVC'), ('h264', 'H.264'), ('h.264', 'H.264'), ('av1', 'AV1'), ('vp9', 'VP9'), ('vp8', 'VP8'), ('mpeg2', 'MPEG-2'), ('mpeg-2', 'MPEG-2'), ('vc1', 'VC-1'), ('vc-1', 'VC-1'), ('mpeg4', 'MPEG-4')]) {
       if (n.contains(has)) return label;
     }
     return name.split(RegExp(r' [(/]')).first;
   }
 
-  /// HDR as the stream carries it: Dolby Vision with its profile, HDR10, HLG, or SDR.
   String _hdr(Map<String, Object?> exo, Map<String, Object?> mpv) {
-    // An LG TV's player names it itself. Seen in others' logs: "HDR10", "hdr10", "hlg", "none";
-    // its name for Dolby Vision is not written down anywhere, so a name not known is shown as it is.
+    // LG's name for Dolby Vision is undocumented, so an unknown name is shown as it is.
     final tv = _str(mpv['tvHdr']);
     if (tv != null) {
       final t = tv.toLowerCase().replaceAll(RegExp('[^a-z0-9+]'), '');
@@ -646,7 +553,6 @@ class PlaybackReport {
     'audio/vorbis': 'Vorbis',
     'audio/alac': 'ALAC',
     'audio/raw': 'PCM',
-    // mpv's names for the same
     'eac3': 'E-AC-3',
     'ac3': 'AC-3',
     'ac4': 'AC-4',
@@ -693,25 +599,19 @@ class PlaybackReport {
     final String d => d,
   };
 
-  // ── Keeping addresses out ──
-
   static final _address = RegExp(r'''[a-zA-Z][a-zA-Z0-9+.-]*://[^\s,;)\]}"']+''');
 
-  /// The host of [url] alone ("files.example.com"), or '' when it has none (a file on this
-  /// device, a torrent).
   static String hostOf(String url) {
     final u = Uri.tryParse(url.trim());
     if (u == null || !u.hasScheme || u.scheme == 'file' || u.scheme == 'content' || u.scheme == 'magnet') return '';
     return u.host;
   }
 
-  /// [text] with every address in it cut down to its host.
   static String scrub(String text) => text.replaceAllMapped(_address, (m) {
     final host = hostOf(m[0]!);
     return host.isEmpty ? '(address)' : host;
   });
 
-  /// Only what JSON can hold, and no addresses in any text.
   static Map<String, Object?> _clean(Map<Object?, Object?> raw) => {
     for (final e in raw.entries)
       if (e.key is String)
@@ -725,26 +625,18 @@ class PlaybackReport {
         },
   }..removeWhere((_, v) => v == null);
 
-  // ── The last few, kept ──
-
-  /// How many playbacks are kept: enough that a film that would not play is still there after
-  /// the tester has tried another one.
   static const keepCount = 5;
 
   static const _key = 'device.recentPlaybacks';
 
-  /// Where builds before 1.0.4 kept the one newest report: read once, then left behind.
+  /// Legacy key from builds before 1.0.4: read once, then left behind.
   static const _oldKey = 'device.lastPlayback';
 
-  /// The kept reports, newest first, also after the player has closed and the app has been
-  /// started again. Empty until [load] has read them, or when nothing has been played yet.
   static final recent = ValueNotifier<List<PlaybackReport>>(const []);
 
-  /// The newest of [recent].
   static final last = ValueNotifier<PlaybackReport?>(null);
   static Future<void>? _loading;
 
-  /// Reads the kept reports (once; every caller waits for the same reading).
   static Future<void> load() => _loading ??= _read();
 
   static Future<void> _read() async {
@@ -757,7 +649,6 @@ class PlaybackReport {
           for (final j in jsonDecode(raw) as List) PlaybackReport.fromJson((j as Map).cast<String, Object?>()),
         if (old != null) PlaybackReport.fromJson((jsonDecode(old) as Map).cast<String, Object?>()),
       ];
-      // the ones made since the app started come first, then what was kept, each playback once
       final all = [...recent.value];
       for (final r in kept) {
         if (!all.any((x) => x.sameAs(r))) all.add(r);
@@ -774,8 +665,6 @@ class PlaybackReport {
     last.value = list.isEmpty ? null : list.first;
   }
 
-  /// Makes [report] the newest one and keeps it, with the [keepCount] - 1 before it. A later
-  /// word on the same playback ([sameAs]) takes its place instead of being kept beside it.
   static Future<void> keep(PlaybackReport report) async {
     _show([report, ...recent.value.where((r) => !r.sameAs(report))]);
     await load();
@@ -788,8 +677,6 @@ class PlaybackReport {
     }
   }
 
-  /// What this device can do with HDR and Dolby Vision, asked of Android once and remembered.
-  /// Empty anywhere else.
   static Future<Map<String, Object?>> device() => _device ??= () async {
     if (WebOS.isTv) return _tvDevice();
     if (TizenTv.isTv) return _samsungDevice();
@@ -802,8 +689,6 @@ class PlaybackReport {
   }();
   static Future<Map<String, Object?>>? _device;
 
-  /// The same of an LG TV, asked of LG's embedder: its model, its webOS, and what its panel
-  /// and sound take.
   static Future<Map<String, Object?>> _tvDevice() async {
     try {
       final info = await const MethodChannel('webos_plugin').invokeMapMethod<String, Object?>('device_info/getDeviceInfo') ?? const {};
@@ -821,8 +706,6 @@ class PlaybackReport {
     }
   }
 
-  /// The same of a Samsung TV, as far as an app is told: that it is one, its model as Tizen
-  /// names it, and its Tizen.
   static Map<String, Object?> _samsungDevice() {
     final version = Platform.environment['TIZEN_API_VERSION'];
     final model = TizenTv.modelName;

@@ -1,13 +1,3 @@
-// The tenth round from testers' TVs (2026-11-21). docs/dpad/PLAN.md note 99 has the round.
-//
-// 3. "The anime section, people are having issues scrolling down on their remote to get to
-//    episodes."
-// 5. "On skip buttons on playback in profile, whether Credits is ( ✅ or X'd ) an onscreen pop up
-//    to the bottom right will display asking to play next episode. [While X'd that popup
-//    shouldn't be showing up at all.] Auto next episode (when toggled on) Will play the next
-//    episode, but it skips early before the entire episode finishes"
-//
-// (4, Media3 listing fewer subtitles than mpv, was not reproduced: see the note.)
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/core/platform/platform_detector.dart';
@@ -31,8 +21,6 @@ void main() {
     await TvDetectionService.getInstance(forceTv: true);
   });
   final tv = OnScreens([Screens.tv]);
-
-  // ── 3. an anime's episodes ──
 
   testWidgets('an anime: Down from Play reaches the Episodes tab, the episode\'s Play and its mark, and Up comes back', (t) async {
     final was = Bed.http.route;
@@ -72,8 +60,6 @@ void main() {
     expect(Bed.focused(), contains("'Episodes'"), reason: 'and Up goes back to the tabs');
   }, variant: tv);
 
-  // ── 5. the next episode, over the credits and at the end ──
-
   group('the next episode', () {
     late FakeRoute route;
     setUp(() {
@@ -109,37 +95,32 @@ void main() {
     int opens() => Bed.exoCalls.where((c) => c.startsWith('open ')).length;
     UpNextCard? card() => find.byType(UpNextCard).evaluate().isEmpty ? null : find.byType(UpNextCard).evaluate().single.widget as UpNextCard;
 
-    /// The video says where it is. (The engine passes that on at most four times a second, by
-    /// a real clock: so a real quarter of a second goes by first.)
+    /// The engine passes the position on at most four times a second by the real clock.
     Future<void> reach(WidgetTester t, double seconds) async {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 260)));
       await Bed.exoProperty(t, 'time-pos', seconds);
       await t.pump(const Duration(milliseconds: 100));
     }
 
-    /// Episode 1 open, 24 minutes long, playing at [at] seconds (no credits from TheIntroDB: the
-    /// last 4%, from 23:02, counts as them).
+    /// No credits from TheIntroDB, so the last 4% (from 23:02) counts as them.
     Future<void> playAt(WidgetTester t, double seconds) async {
       Bed.exoCalls.clear();
       await Bed.openPlayer(t, series: true);
       expect(opens(), 1);
       await Bed.exoProperty(t, 'duration', 1440.0);
-      // the next episode is looked up as the episode starts (its season, from TMDB)
       final show = t.widget<PlayerPage>(find.byType(PlayerPage)).media.id;
       for (var i = 0; i < 20 && !Bed.http.seen.any((u) => u.contains('/tv/$show/season/1')); i++) {
         await Bed.settle(t, rounds: 1);
       }
       expect(Bed.http.seen.where((u) => u.contains('/tv/$show/season/1')), isNotEmpty);
-      // (a playing video reports where it is many times a second; the card is looked for each time)
       await Bed.settle(t, rounds: 2);
       await reach(t, seconds);
     }
 
-    /// Its Dismiss (×), as a pointer would press it.
     Future<void> dismiss(WidgetTester t) async {
       card()!.onDismiss();
       await t.pump();
-      await t.pump(const Duration(milliseconds: 400)); // (it slides away)
+      await t.pump(const Duration(milliseconds: 400));
     }
 
     Future<void> theEnd(WidgetTester t) async {
@@ -201,7 +182,7 @@ void main() {
       expect(card()?.auto, isFalse, reason: 'no countdown without Auto next');
       await t.pump(const Duration(seconds: 6));
       expect(opens(), 1);
-      await Bed.ok(t); // OK on the picture takes what it offers
+      await Bed.ok(t);
       await Bed.settle(t, rounds: 4);
       expect(opens(), 2);
       await Bed.closePlayer(t);

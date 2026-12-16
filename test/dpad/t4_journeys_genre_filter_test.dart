@@ -1,8 +1,3 @@
-// Genres picked three ways with a remote (2026-12-04): OK on a genre chip moves it on (any of,
-// must have, not, off) with focus staying on it, and what TMDB is asked follows. On Discover's
-// filters, and on Search's Mix genres, whose row of matching titles comes up under the chips.
-// TMDB's answers are the bed's made-up ones.
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/core/platform/platform_detector.dart';
@@ -14,14 +9,12 @@ import 'package:vyse_tv/widgets/section_chrome.dart' show GenreChip;
 import 'bed/phase6_pages.dart' show pressOn;
 import 'harness.dart';
 
-/// The genre chip with focus, if a genre chip has it.
 GenreChip? get _chip => FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<GenreChip>();
 
 Finder _chipOf(String genre) => find.byWidgetPredicate((w) => w is GenreChip && w.label == genre);
 
 GenreMode _mode(WidgetTester t, String genre) => t.widget<GenreChip>(_chipOf(genre)).mode;
 
-/// The genres of the last discover request TMDB was sent for films.
 ({String? all, String? none}) _asked() {
   final uri = [for (final s in Bed.http.seen) if (s.contains('/discover/movie')) Uri.parse(s.substring(s.indexOf(' ') + 1))].last;
   return (all: uri.queryParameters['with_genres'], none: uri.queryParameters['without_genres']);

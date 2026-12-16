@@ -1,14 +1,8 @@
 part of 'details_page.dart';
 
-// An anime's page: the same page as a film's or a show's (backdrop, info, tabs, the episode
-// explorer), with everything about the title from AniList. It's part of the details page so the
-// two share their pieces and look the same.
-
-/// Opens an anime's page.
 Future<void> openAnime(BuildContext context, Anime a, {String? heroTag}) =>
     besideRail(context).push(ShellRoute(child: AnimeDetailsPage(anime: a, heroTag: heroTag)));
 
-/// AniList's cover colour ("#e4a15d"), for placeholders and glows.
 Color? animeColor(Anime a) {
   final c = a.color;
   if (c == null || c.length != 7 || !c.startsWith('#')) return null;
@@ -16,7 +10,6 @@ Color? animeColor(Anime a) {
   return v == null ? null : Color(0xFF000000 | v);
 }
 
-/// "2d 4h", "5h 12m", "12m" until [at].
 String airsIn(DateTime at) {
   final d = at.difference(DateTime.now());
   if (d.isNegative) return 'now';
@@ -28,7 +21,6 @@ String airsIn(DateTime at) {
 class AnimeDetailsPage extends StatefulWidget {
   const AnimeDetailsPage({super.key, required this.anime, this.heroTag});
 
-  /// What the card already knew; the rest loads in.
   final Anime anime;
   final String? heroTag;
 
@@ -61,16 +53,14 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage> {
     return KeyEventResult.ignored;
   }
 
-  /// Every episode, worked out once the full details are in.
   Future<List<Episode>> _episodesOf(Anime a) => _episodes ??= AnimeEpisodes(a).season(0).then((list) {
         _names = {for (final e in list) if (e.name != 'Episode ${e.number}') e.number: e.name};
         _out = list.where((e) => !e.upcoming).length;
         return list;
       });
   Map<int, String> _names = const {};
-  int? _out; // episodes out, once the list is in
+  int? _out;
 
-  /// Plays [episode]; the Play button carries on where you were (see [_carryOn]).
   void _play(Anime a, [int? episode]) => openAnimePlayer(
     context,
     a,
@@ -79,12 +69,11 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage> {
     names: _names,
   );
 
-  /// "Random episode": any episode out so far, played as the episode list plays one.
   Future<void> _playRandom() async {
     Anime? a;
     (Season, Episode)? pick;
     try {
-      // (the list is worked out from the full details: pressed before they are in, it waits)
+      // The list comes from the full details; pressed before they're in, it waits.
       a = await _details;
       final eps = await _episodesOf(a);
       pick = await randomEpisode<Episode>([Season(0, 'Episodes', eps.length, null, null)], (_) async => eps, (e) => !e.upcoming);
@@ -97,16 +86,12 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage> {
     _play(a, pick.$2.number);
   }
 
-  /// The episode the Play button plays, and what it says. The one you were part-way through
-  /// ("Resume E5"); after one you finished, the next ("Play E6"), and the first again once the
-  /// last one out was finished. Play used to resume the last episode recorded even when it was
-  /// over, and only said "Play": once the last of a season had been watched, Play played that
-  /// one again every time (a tester on a TV got the final episode of 13).
+  /// Resumes a part-watched episode, else plays the one after the last finished, wrapping to the first after the
+  /// last one out (otherwise Play replayed the season finale forever).
   (int, String) _carryOn(Anime a) {
     final saved = WatchProgress.find(a.media);
     final n = saved?.episode;
     if (a.isMovie || saved == null || n == null) return (1, 'Play');
-    // (marked unwatched: back at the start of it)
     if (!saved.finished) return (n, saved.position > Duration.zero ? 'Resume E$n' : 'Play E$n');
     final out = _out ?? a.aired ?? a.episodes;
     final next = out != null && n >= out ? 1 : n + 1;
@@ -123,7 +108,6 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage> {
       autofocus: true,
       onKeyEvent: _onKey,
       child: Listener(
-        // Mouse "back" side button.
         onPointerDown: (e) {
           if (e.buttons & kBackMouseButton != 0) _back();
         },
@@ -146,7 +130,6 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage> {
                       children: [
                         Padding(
                           padding: EdgeInsets.only(left: inset, right: right),
-                          // (what Play says follows what you watch: back from the player it is up to date)
                           child: ValueListenableBuilder<List<WatchEntry>>(
                             valueListenable: WatchProgress.entries,
                             builder: (context, _, _) => _AnimeHeader(
@@ -155,7 +138,6 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage> {
                               heroTag: widget.heroTag,
                               playLabel: _carryOn(a).$2,
                               onPlay: () => _play(a),
-                              // a series with more than one episode out: one of them at random
                               onRandom: a.isMovie || (a.aired ?? a.episodes ?? 0) < 2 ? null : _playRandom,
                             ),
                           ),
@@ -169,7 +151,6 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage> {
                           ..._sections(context, d),
                       ],
                     );
-                    // Room left on the first screen once the back link and the block are placed.
                     final free = MediaQuery.sizeOf(context).height - top - bottom - 48 - (_blockH ?? 0);
                     return ListView(
                       controller: _scroll,
@@ -306,7 +287,6 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage> {
           decoration: BoxDecoration(border: Border(bottom: BorderSide(color: VyseColors.ink.withValues(alpha: .08)))),
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
-            // the tabs: one row to a D-pad, entered on the tab that is showing
             child: DpadRail(child: Row(children: [
               for (final (i, t) in tabs.indexed) _SectionTab(label: t.$1, selected: i == sel, onTap: () => setState(() => _section = t.$1)),
             ])),
@@ -324,10 +304,6 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage> {
   }
 }
 
-// ───────────────────────── Backdrop ─────────────────────────
-
-/// Like a show's backdrop: 16:9 fan art when the anime databases have it, else AniList's banner
-/// (or cover), dimmed the same way.
 class _AnimeBackdrop extends StatelessWidget {
   const _AnimeBackdrop({required this.anime, required this.extras, required this.scroll});
   final Anime anime;
@@ -340,9 +316,7 @@ class _AnimeBackdrop extends StatelessWidget {
     return Stack(
       fit: StackFit.expand,
       children: [
-        // The even dim over the picture is painted with it (its colour filter), not as one more
-        // see-through layer over the whole screen: the same pixels, one layer less to blend.
-        // (ScrollVeil: lean, the same goes for the darkening as the page scrolls.)
+        // Dimmed through the picture's colour filter rather than one more full-screen layer to blend.
         ScrollVeil(
           scroll: scroll,
           base: .58,
@@ -390,12 +364,10 @@ class _AnimeBackdrop extends StatelessWidget {
   }
 }
 
-// ───────────────────────── Header ─────────────────────────
-
 class _AnimeHeader extends StatelessWidget {
   const _AnimeHeader({required this.anime, required this.loaded, required this.heroTag, required this.onPlay, this.playLabel = 'Play', this.onRandom});
   final Anime anime;
-  final bool loaded; // the full details are in (genres, description)
+  final bool loaded;
   final String? heroTag;
   final VoidCallback onPlay;
   final String playLabel;
@@ -568,7 +540,6 @@ class _AnimeMetaLine extends StatelessWidget {
   }
 }
 
-/// A genre opens the Anime catalogue filtered to it.
 class _AnimeGenreChip extends StatelessWidget {
   const _AnimeGenreChip({required this.label});
   final String label;
@@ -592,7 +563,6 @@ class _AnimeBody extends StatelessWidget {
   final VoidCallback onPlay;
   final String playLabel;
 
-  /// "Random episode" (null: not offered, a film or a single episode).
   final VoidCallback? onRandom;
   final bool compact;
   final bool centered;
@@ -639,7 +609,6 @@ class _AnimeBody extends StatelessWidget {
             children: [
               _Pill(icon: Icons.play_arrow_rounded, label: playLabel, primary: true, onTap: onPlay),
               _SaveButton(media: a.media),
-              // a series' episodes are marked in its episode list, or all at once here
               if (a.isMovie) WatchedButton(media: a.media, runtime: a.duration),
               if (!a.isMovie)
                 SeriesWatchedButton(
@@ -657,9 +626,6 @@ class _AnimeBody extends StatelessWidget {
   }
 }
 
-// ───────────────────────── Sections ─────────────────────────
-
-/// Studios, dates, source and the other names, in the same grid as a show's details.
 class _AnimeFacts extends StatelessWidget {
   const _AnimeFacts({required this.anime});
   final Anime anime;
@@ -716,7 +682,6 @@ class _AnimeFacts extends StatelessWidget {
   }
 }
 
-/// Like a cast member's tile: the character, then who voices them.
 class _CharacterTile extends StatelessWidget {
   const _CharacterTile({required this.character});
   final AnimeCharacter character;
@@ -749,7 +714,7 @@ class _CharacterTile extends StatelessWidget {
                       imageUrl: c.image!,
                       fit: BoxFit.cover,
                       alignment: Alignment.topCenter,
-                      // (as wide as the tile is tall: a square picture, covering it, is drawn so)
+                      // Square: as wide as the tile is tall.
                       memCacheWidth: decodeWidth(context, 140),
                       fadeInDuration: const Duration(milliseconds: 250),
                       placeholder: (_, _) => const SizedBox(),
@@ -776,7 +741,6 @@ class _CharacterTile extends StatelessWidget {
   }
 }
 
-/// The trailer, as a show's trailers look.
 class _AnimeTrailer extends StatelessWidget {
   const _AnimeTrailer({required this.anime});
   final Anime anime;

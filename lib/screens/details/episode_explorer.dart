@@ -22,16 +22,9 @@ import '../../widgets/watched_marks.dart';
 
 const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-/// Seasons as a typographic index; episodes as stops on a timeline you scrub like a seek bar,
-/// with the episode under your pointer previewed live above it. Long seasons are seen through a
-/// window (12 stops on phones, up to 30 on wide screens) that slides along, and "Go to #" glides
-/// it to any episode.
 class EpisodeExplorer extends StatefulWidget {
-  /// A show's [seasons], each season's episodes asked of [source] as it is picked.
   const EpisodeExplorer({super.key, required EpisodeSource this.source, required this.seasons}) : episodes = null, backdrop = null, onPlay = null, marks = null;
 
-  /// One run of episodes with no seasons (anime, numbered straight through), played by [onPlay]
-  /// and marked watched under [marks].
   const EpisodeExplorer.list({super.key, required Future<List<Episode>> this.episodes, this.backdrop, this.onPlay, this.marks})
     : source = null,
       seasons = const [];
@@ -42,10 +35,9 @@ class EpisodeExplorer extends StatefulWidget {
   final Future<List<Episode>>? episodes;
   final void Function(Episode episode)? onPlay;
 
-  /// Shown for episodes without their own still (list mode).
   final String? backdrop;
 
-  /// List mode: the title the episodes are marked watched under (season 0), if they can be.
+  /// List mode: the title the episodes are marked watched under (season 0).
   final Media? marks;
 
   @override
@@ -55,38 +47,33 @@ class EpisodeExplorer extends StatefulWidget {
 class _EpisodeExplorerState extends State<EpisodeExplorer> with SingleTickerProviderStateMixin {
   late Season? _season = widget.seasons.isEmpty ? null : widget.seasons.firstWhere((s) => s.number == 1, orElse: () => widget.seasons.first);
   late Future<List<Episode>> _episodes = widget.episodes ?? _load(_season!);
-  int _picked = 0; // episode index in the season
-  int _start = 0; // first episode shown on the timeline (long seasons are viewed through a window)
-  int _size = 1 << 30; // episodes per window, worked out from the width
+  int _picked = 0;
+  int _start = 0;
+  int _size = 1 << 30;
   final _focus = FocusNode();
   final _goto = TextEditingController();
 
-  // The Play and mark buttons of each preview shown ("3/play": the third shown), so the
-  // explorer's own keys, which change the episode under the ring, can take the ring to the same
-  // button of the next one. A new set for each preview: the one going still fades out (and a
-  // held arrow can come back to an episode before it has).
+  // Keyed "<preview no>/<button>" so the explorer's own keys can carry the ring to the same button of the next
+  // preview; a new set per preview, since the old one fades out and a held arrow can return to it.
   final _buttons = <String, FocusNode>{};
   int _shownNo = 0;
   String? _shownKey;
   FocusNode _button(String which) => _buttons.putIfAbsent('$_shownNo/$which', () => FocusNode(debugLabel: 'episode $which'));
 
-  /// Counts a new preview when the episode shown changes; forgets the buttons of old ones.
   void _counted(String key) {
     if (key == _shownKey) return;
     _shownKey = key;
     _shownNo++;
     _buttons.removeWhere((k, n) {
-      final old = int.parse(k.split('/').first) < _shownNo - 30; // long gone from the screen
+      final old = int.parse(k.split('/').first) < _shownNo - 30;
       if (old) n.dispose();
       return old;
     });
   }
 
-  // the window glides between starts instead of jumping
   late final _slide = AnimationController(vsync: this, duration: const Duration(milliseconds: 520))..addListener(() => setState(() {}));
   double _from = 0, _to = 0;
 
-  /// Where the window is right now, between episodes while it glides.
   double get _shown => _slide.isAnimating ? _from + (_to - _from) * Curves.easeOutCubic.transform(_slide.value) : _start.toDouble();
 
   void _moveTo(int start, {bool glide = true}) {
@@ -101,7 +88,6 @@ class _EpisodeExplorerState extends State<EpisodeExplorer> with SingleTickerProv
     _slide.forward(from: 0);
   }
 
-  /// Pick an episode and slide the window so it's in view.
   void _select(int i, int count) {
     final picked = i.clamp(0, count - 1);
     var start = _start;
@@ -111,8 +97,7 @@ class _EpisodeExplorerState extends State<EpisodeExplorer> with SingleTickerProv
     if (start != _start) _moveTo(start);
   }
 
-  /// A season's episodes, from the show's source (which asks once, and asks again after a
-  /// failure). One that fails shows as a season with none listed; picking it again retries.
+  /// A failed season shows empty; picking it again retries.
   Future<List<Episode>> _load(Season s) => widget.source!.season(s.number).catchError((Object _) => const <Episode>[]);
 
   void _pickSeason(Season s) {
@@ -152,16 +137,14 @@ class _EpisodeExplorerState extends State<EpisodeExplorer> with SingleTickerProv
     return KeyEventResult.handled;
   }
 
-  /// The ring was on the shown episode's Play (or its mark): once the next one is built, it goes
-  /// to the same button there. Left to the kit, it went to whichever was nearest where the old
-  /// one was, and a shorter title moves the buttons up: from Play it landed on the mark.
+  /// Left to the kit, focus went to the nearest button, and a shorter title moved Play's spot onto the mark.
   void _carry() {
     final was = _shownNo;
     final which = [for (final w in const ['play', 'mark']) if (_buttons['$was/$w']?.hasPrimaryFocus ?? false) w].firstOrNull;
     if (which == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _shownNo == was) return;
-      // (an episode not out yet has no mark, and its Play takes no focus: the kit decides then)
+      // An episode not out yet has no mark and its Play takes no focus: the kit decides then.
       for (final w in [which, 'play']) {
         final n = _buttons['$_shownNo/$w'];
         if (n != null && n.context != null && n.canRequestFocus && n.context!.mounted) {
@@ -177,9 +160,7 @@ class _EpisodeExplorerState extends State<EpisodeExplorer> with SingleTickerProv
     final phone = Layout.isPhone(context);
     final seasons = widget.seasons;
 
-    // The seasons are one list to a D-pad, and so is the episode beside them (below them on a
-    // phone): sideways from any season reaches the episode, on its Play button, and back from
-    // there lands on the season showing, not on whichever season happens to be level with it.
+    // Back from the episode lands on the season showing, not whichever season is level with it.
     final index = phone
         ? DpadRail(
             child: SizedBox(
@@ -337,7 +318,7 @@ class _EpisodeExplorerState extends State<EpisodeExplorer> with SingleTickerProv
           ),
         );
             if (title == null || out.isEmpty) return focusBlock;
-            // (outside the explorer's own keys: Left and Right here don't change the episode)
+            // Outside the explorer's own keys: Left and Right here don't change the episode.
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -390,8 +371,6 @@ class _EpisodeExplorerState extends State<EpisodeExplorer> with SingleTickerProv
   }
 }
 
-/// How the show's episodes are split into seasons: TMDB's own way, or one of the others it has
-/// for the show (data/catalog/season_layouts.dart).
 class _LayoutMenu extends StatefulWidget {
   const _LayoutMenu({required this.show});
   final Media show;
@@ -425,7 +404,6 @@ class _LayoutMenuState extends State<_LayoutMenu> {
         ),
         menuChildren: [
           for (final (id, name, detail) in choices)
-            // (a remote opens the menu on the split in use)
             DpadStart(
               start: id == now,
               child: MenuItemButton(
@@ -479,7 +457,6 @@ class _LayoutMenuState extends State<_LayoutMenu> {
   );
 }
 
-/// "03" in big type. Outlined until chosen, then solid with an accent tick and its details.
 class _SeasonNumber extends StatelessWidget {
   const _SeasonNumber({required this.season, required this.selected, required this.onTap, this.horizontal = false});
   final Season season;
@@ -551,7 +528,6 @@ class _SeasonNumber extends StatelessWidget {
   }
 }
 
-/// The chosen episode: still on one side, its details on the other (stacked on phones).
 class _Preview extends StatelessWidget {
   const _Preview({
     super.key,
@@ -569,11 +545,9 @@ class _Preview extends StatelessWidget {
   final Media? show; // null: played by [onPlay] (anime)
   final bool seen;
 
-  /// Its Play's and its mark's focus, kept by the explorer (see _carry).
   final FocusNode? playNode;
   final FocusNode? markNode;
 
-  /// Marks it watched or unwatched (null: it can't be: not out yet, or nothing to mark it under).
   final VoidCallback? onMark;
   final Season? season; // null: numbered straight through
   final Episode episode;
@@ -612,7 +586,6 @@ class _Preview extends StatelessWidget {
                   placeholder: (_, _) => ColoredBox(color: VyseColors.surfaceHi),
                 ),
               ),
-            // big faint episode number in the corner of the frame
             Positioned(
               right: 14,
               bottom: -6,
@@ -683,8 +656,7 @@ class _Preview extends StatelessWidget {
         ),
         if (show != null && s != null) ...[
           const SizedBox(height: 18),
-          // (an episode listed for a later date can still be tried: the dates are sometimes
-          // wrong, two episodes come out together, and the sources may have it already)
+          // Listed dates are sometimes wrong and sources may have it already, so a future episode can still be tried.
           _PlayEpisode(
             focusNode: playNode,
             label: e.upcoming ? 'Try E${e.shownNumber}' : 'Play E${e.shownNumber}',
@@ -699,7 +671,7 @@ class _Preview extends StatelessWidget {
           const SizedBox(height: 18),
           _PlayEpisode(focusNode: playNode, label: e.upcoming ? 'Try E${e.shownNumber}' : 'Play E${e.shownNumber}', enabled: true, onTap: () => onPlay!(e)),
         ],
-        // under Play, not beside it: Left and Right from Play change the episode
+        // Under Play, not beside it: Left and Right from Play change the episode.
         if (onMark != null) ...[
           const SizedBox(height: 10),
           _MarkEpisode(seen: seen, onTap: onMark!, focusNode: markNode),
@@ -721,7 +693,6 @@ class _Preview extends StatelessWidget {
   }
 }
 
-/// "Mark watched" / "Watched" for the episode on show.
 class _MarkEpisode extends StatelessWidget {
   const _MarkEpisode({required this.seen, required this.onTap, this.focusNode});
   final bool seen;
@@ -757,13 +728,12 @@ class _MarkEpisode extends StatelessWidget {
   );
 }
 
-/// Under the timeline: how much of the season is watched, and the whole of it marked at once.
 class _SeasonMarks extends StatelessWidget {
   const _SeasonMarks({required this.seen, required this.out, required this.whole, required this.done, required this.onTap, this.onDownloadBatch});
   final int seen;
-  final int out; // episodes out so far
+  final int out;
   final bool whole; // a season (false: an anime's run, numbered straight through)
-  final bool done; // every one out is watched
+  final bool done;
   final VoidCallback onTap;
   final VoidCallback? onDownloadBatch;
 
@@ -892,7 +862,7 @@ Future<void> _downloadSeasonBatch(
   );
   if (confirmed == null || confirmed.isEmpty || !context.mounted) return;
   showToast(context, Text('Finding streams for ${confirmed.length} episode(s)…', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)), icon: Icons.download_rounded);
-  // (a season of the list can hold episodes of several of TMDB's)
+  // A season of the list can hold episodes of several TMDB seasons.
   var res = (queued: 0, skipped: 0, failed: 0);
   for (final own in {for (final e in confirmed) e.season}) {
     final r = await queueEpisodeDownloads(
@@ -926,7 +896,6 @@ class _PlayEpisode extends StatelessWidget {
   Widget build(BuildContext context) => Pressable(
     onTap: enabled ? onTap : null,
     focusNode: focusNode,
-    // (where a D-pad comes into the episode from the seasons beside it)
     railEntry: true,
     builder: (context, hovered, pressed) => AnimatedScale(
       scale: pressed ? .95 : 1,
@@ -960,24 +929,19 @@ class _PlayEpisode extends StatelessWidget {
   );
 }
 
-/// The season as a seek bar: one stop per episode. Drag (or hover-and-click) along it and the
-/// preview follows the stop under the pointer; a small floating card names the hovered episode.
 class _Timeline extends StatefulWidget {
   const _Timeline({required this.episodes, required this.picked, required this.onPick, this.offset = 0, int? slots, this.shift = 0, this.seen = const {}})
     : slots = slots ?? episodes.length;
 
-  /// The numbers of the episodes watched: their stops are green.
   final Set<int> seen;
 
-  /// The episodes in view; [offset] is the season index of the first one. [picked] and [onPick]
-  /// use season indexes, so the chosen episode may sit outside the window.
+  /// [picked] and [onPick] use season indexes, so the chosen episode may sit outside the window.
   final List<Episode> episodes;
   final int offset;
   final int picked;
   final ValueChanged<int> onPick;
 
-  /// Stops the track has room for, and how far (in stops) they're slid left while the window
-  /// glides; during a glide one extra episode is in [episodes], sliding in from the edge.
+  /// During a glide one extra episode is in [episodes], sliding in from the edge.
   final int slots;
   final double shift;
 
@@ -996,7 +960,6 @@ class _TimelineState extends State<_Timeline> {
 
   static const _pad = 14.0;
 
-  /// 1 on the track, fading to 0 one stop's width past either end.
   static double _edgeFade(double x, double w, int slots) {
     final step = slots <= 1 ? w : (w - _pad * 2) / (slots - 1);
     final out = x < _pad ? _pad - x : (x > w - _pad ? x - (w - _pad) : 0.0);
@@ -1036,14 +999,12 @@ class _TimelineState extends State<_Timeline> {
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
-                  // track
                   Positioned(
                     left: _pad,
                     right: _pad,
                     top: 55,
                     child: Container(height: 2, color: VyseColors.ink.withValues(alpha: .1)),
                   ),
-                  // watched-so-far fill up to the chosen stop
                   AnimatedPositioned(
                     duration: const Duration(milliseconds: 260),
                     curve: Curves.easeOutCubic,
@@ -1064,7 +1025,6 @@ class _TimelineState extends State<_Timeline> {
                         top: 42,
                         width: 28,
                         height: 50,
-                        // stops gliding past the ends of the track fade out (and in)
                         child: Opacity(
                           opacity: _edgeFade(xOf(i), w, slots),
                           child: _Stop(
@@ -1078,7 +1038,6 @@ class _TimelineState extends State<_Timeline> {
                           ),
                         ),
                       ),
-                  // floating name card over the hovered stop
                   if (hover != null && hover >= 0 && hover < n && hover != rel)
                     Positioned(
                       left: (xOf(hover) - 110).clamp(0.0, math.max(0.0, w - 220)),
@@ -1096,9 +1055,6 @@ class _TimelineState extends State<_Timeline> {
   }
 }
 
-/// The whole season in one thin bar, with a glowing window marking the stretch shown on the
-/// timeline below. Drag or tap the bar to move the window; arrows step a window at a time; the
-/// box jumps straight to an episode number.
 class _RangeBar extends StatelessWidget {
   const _RangeBar({
     required this.total,
@@ -1115,8 +1071,8 @@ class _RangeBar extends StatelessWidget {
   final int size;
   final int picked;
   final TextEditingController goto;
-  final ValueChanged<int> onMove; // dragging the bar: follows the pointer
-  final ValueChanged<int> onStep; // the arrows: glides a window along
+  final ValueChanged<int> onMove;
+  final ValueChanged<int> onStep;
   final ValueChanged<int> onJump;
 
   int _clamp(int v) => v.clamp(0, total - size);
@@ -1171,7 +1127,6 @@ class _RangeBar extends StatelessWidget {
                         decoration: BoxDecoration(color: VyseColors.ink.withValues(alpha: .07), borderRadius: BorderRadius.circular(3)),
                       ),
                     ),
-                    // where the chosen episode sits in the whole season
                     Positioned(
                       left: (picked * unit).clamp(0.0, w - 2),
                       top: 6,
@@ -1225,7 +1180,6 @@ class _StepButton extends StatelessWidget {
   );
 }
 
-/// "Go to #" box: type an episode number, press Enter.
 class _JumpBox extends StatelessWidget {
   const _JumpBox({required this.controller, required this.total, required this.onJump});
   final TextEditingController controller;

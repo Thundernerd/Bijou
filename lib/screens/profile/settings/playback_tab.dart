@@ -25,8 +25,6 @@ import 'torrent_section.dart';
 
 typedef _C = SettingsCatalogue;
 
-/// Settings > Playback > Controllers: game controllers drive the app as a remote does
-/// (dpad/gamepad.dart).
 class _ControllersSection extends StatelessWidget {
   const _ControllersSection();
 
@@ -34,8 +32,6 @@ class _ControllersSection extends StatelessWidget {
   Widget build(BuildContext context) => SettingsSection(title: 'Controllers', children: [CatalogueRow(_C.gamepad)]);
 }
 
-/// Settings → Playback. Each part is a thin view: which of the settings catalogue's entries it
-/// shows, in what order; their words, controls and platform rules are the catalogue's.
 class PlaybackTab extends StatelessWidget {
   const PlaybackTab({super.key, this.open});
   final ({String? part, int n})? open;
@@ -66,7 +62,6 @@ class PlaybackTab extends StatelessWidget {
         children: [
           CatalogueRow(_C.preferredQuality),
           CatalogueRow(_C.audioLanguage),
-          // (only with a language picked: with "The video's own" there is nothing to look for)
           ValueListenableBuilder<String>(
             valueListenable: AppSettings.audioLanguage,
             builder: (context, l, _) => l.isEmpty ? const SizedBox.shrink() : CatalogueRow(_C.audioServers),
@@ -93,8 +88,6 @@ class PlaybackTab extends StatelessWidget {
   );
 }
 
-/// Settings → Playback → Player engine (Android TV): Media3 or mpv, from the next video on, and
-/// what goes with the engine.
 class _EngineRow extends StatelessWidget {
   const _EngineRow();
 
@@ -104,7 +97,6 @@ class _EngineRow extends StatelessWidget {
     builder: (context, _) => Column(
       children: [
         CatalogueRow(_C.engine),
-        // (only Media3 hands a video over)
         if (_C.mpvHandOver.available) CatalogueRow(_C.mpvHandOver),
         if (_C.videoDecoding.available) CatalogueRow(_C.videoDecoding),
         CatalogueRow(_C.avoidSoftwareAv1),
@@ -113,10 +105,6 @@ class _EngineRow extends StatelessWidget {
   );
 }
 
-/// Settings → Playback → Recent playbacks: the report cards of the last few videos opened,
-/// kept after the player has closed, so one that never started can still be photographed and
-/// reported after another has been tried (the player's own Stream info shows the same while it
-/// is open).
 class _RecentPlaybacksRow extends StatefulWidget {
   const _RecentPlaybacksRow();
 
@@ -144,9 +132,6 @@ class _RecentPlaybacksRowState extends State<_RecentPlaybacksRow> {
   );
 }
 
-/// Settings → Playback → Skip buttons: which of Skip intro, recap, preview and credits the
-/// player offers, as the catalogue's four switches (SettingsCatalogue.skips) drawn in one row.
-/// Each is on or off by itself; a part whose button is off just plays.
 class _SkipButtons extends StatelessWidget {
   const _SkipButtons();
 
@@ -187,9 +172,6 @@ class _SkipButtons extends StatelessWidget {
   );
 }
 
-/// Settings → Playback: your own order for "Autoplay the best source". Each step says what a
-/// source has to be (a quality, a sound format, its channels; any of them left open), and the
-/// first step your addons have something for is what plays.
 class _AutoplayOrder extends StatelessWidget {
   const _AutoplayOrder();
 
@@ -364,7 +346,6 @@ class _StepRow extends StatelessWidget {
   }
 }
 
-/// One part of a step: a menu of what it can ask for, with "Any" on top.
 class _StepPick extends StatelessWidget {
   const _StepPick({required this.any, required this.value, required this.options, required this.onPick, this.label});
   final String any;

@@ -1,6 +1,5 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
-/// Debrid API keys, in the system keychain: never in plain settings, never synced to the account.
 class DebridKeys {
   static const _storage = FlutterSecureStorage(mOptions: MacOsOptions(usesDataProtectionKeychain: false));
   static final _cache = <String, String?>{};

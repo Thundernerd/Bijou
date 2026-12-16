@@ -5,24 +5,17 @@ import AVFoundation
 import QuartzCore
 import UIKit
 
-/// Core MPV player using AVFoundation sample-buffer rendering for iOS/tvOS.
 class MpvPlayerCore: MpvPlayerCoreBase {
-
   private var containerView: UIView?
   private weak var window: UIWindow?
   private var mainBlankView: UIView?
   private var isVisible = false
-  /// VyseTV: where the video sits when it is smaller than the window (a
-  /// preview tile, the mini player), in points from the window's top left.
-  /// Nil while it fills the window. See `vyseSetVideoRect`.
+  /// In points from the window's top left; nil while the video fills the window.
   var vyseTileRect: CGRect?
   private static var activeDisplayCriteriaKey: String?
   #if os(tvOS)
-    /// A `preferredDisplayCriteria` write (set or clear) not yet consumed by
-    /// `awaitDisplayModeSwitch`. Sticky on purpose: the file's commit lands at
-    /// PLAYBACK_RESTART, and the late observer deliveries that follow it run
-    /// dedup passes before Dart's wait arrives; "last pass wrote nothing" would
-    /// let that wait return before the switch has even started.
+    /// Sticky on purpose: dedup passes after PLAYBACK_RESTART would otherwise let
+    /// `awaitDisplayModeSwitch` return before the switch has even started.
     private var displayCriteriaWritePending = false
     private var displayModeSwitchWaiter: DisplayModeSwitchWaiter?
     private var displayModeSwitchWaiterGeneration = 0
@@ -93,8 +86,7 @@ class MpvPlayerCore: MpvPlayerCoreBase {
   func updateFrame(_ frame: CGRect? = nil) {
     guard let videoLayer, let containerView else { return }
 
-    // VyseTV: a tile keeps its place when anything else asks for a refresh
-    // (visibility, PiP ending), instead of snapping back to the whole window.
+    // A tile keeps its place when anything else asks for a refresh (visibility, PiP ending).
     let tile = vyseTileFrame
     let frame = tile ?? frame
 
@@ -133,18 +125,9 @@ class MpvPlayerCore: MpvPlayerCoreBase {
     layer.position = CGPoint(x: container.bounds.midX, y: container.bounds.midY)
   }
 
-  /// Apply custom viewer zoom by scaling the video layer about its center.
-  ///
-  /// Zoom must never reach mpv's `video-zoom` on this VO: any nonzero zoom
-  /// flips vo_avfoundation into a Core Image re-render of every frame, which
-  /// destroys HDR/Dolby Vision passthrough (DV frames render near-black on
-  /// tvOS). A CALayer transform keeps the sample-buffer scanout path intact.
-  /// The transform must sit on the display layer itself — a
-  /// `sublayerTransform` on the container is ignored by the video plane.
-  /// The layer's bounds never change, so the VO's bounds KVO stays quiet, and
-  /// the inline OSD sibling layer keeps its own geometry. PiP is unaffected:
-  /// the Dart side resets zoom before entry, and the system presents the
-  /// layer's buffers, not its on-screen transform.
+  /// Zoom must never reach mpv's `video-zoom`: it forces a Core Image re-render of every frame,
+  /// breaking HDR/Dolby Vision passthrough. The transform must sit on the display layer itself;
+  /// a `sublayerTransform` on the container is ignored by the video plane.
   func setVideoZoom(_ scale: Double) {
     let clamped = min(max(scale, 0.25), 4.0)
     Self.log("setVideoZoom(\(scale)) -> \(clamped)")
@@ -154,9 +137,8 @@ class MpvPlayerCore: MpvPlayerCoreBase {
       }
       let zoomed = abs(clamped - 1.0) >= 0.0005
       self.withoutLayerAnimations {
-        // Clip only while zoomed: at 100% the layer tree stays identical to a
-        // build without custom zoom, so the unzoomed path cannot regress
-        // (e.g. hardware-plane promotion of the sample-buffer layer).
+        // Clip only while zoomed so the unzoomed layer tree stays identical (e.g. hardware-plane
+        // promotion of the sample-buffer layer).
         container.clipsToBounds = zoomed
         videoLayer.transform =
           zoomed
@@ -337,11 +319,9 @@ class MpvPlayerCore: MpvPlayerCoreBase {
         doviCompatibilityId: doviCompatibilityId
       )
       let sourceRange: DisplayDynamicRange = sourceHasDolbyVision ? .dolbyVision : sourceBaseRange
-      // The HDR toggle (`hdrEnabled`) is authoritative on tvOS: when it's off,
-      // drive the HDMI link in SDR regardless of the source — Dolby Vision
-      // included — so turning HDR off actually leaves DV mode (issue #1262).
-      // This is the only path that gates the HDMI mode on tvOS;
-      // target-colorspace-hint is inert in the avfoundation VO and EDR is iOS.
+      // The HDR toggle is authoritative on tvOS: when off, drive HDMI in SDR even for Dolby Vision.
+      // This is the only path that gates the HDMI mode on tvOS; target-colorspace-hint is inert
+      // in the avfoundation VO and EDR is iOS-only.
       var displayRange: DisplayDynamicRange
       if !hdrEnabled {
         displayRange = .sdr
@@ -404,11 +384,8 @@ class MpvPlayerCore: MpvPlayerCoreBase {
     #endif
   }
 
-  /// Completes once any HDMI mode switch triggered by the decoded stream's
-  /// display criteria has ended, plus settle and `extraDelayMs`. Dart calls
-  /// this after the first video frame of a newly opened file, while paused,
-  /// so playback resumes on the matched mode rather than mid-switch. Main
-  /// thread only; completes exactly once, promptly when nothing is pending.
+  /// Dart calls this after the first frame of a new file, while paused, so playback resumes on
+  /// the matched mode rather than mid-switch. Main thread only; completes exactly once.
   func awaitDisplayModeSwitch(extraDelayMs: Int, completion: @escaping () -> Void) {
     #if os(tvOS)
       waitForDisplayModeSwitchIfNeeded(extraDelayMs: extraDelayMs, completion: completion)
@@ -540,13 +517,8 @@ class MpvPlayerCore: MpvPlayerCoreBase {
         if complete { completeOnce() }
       }
 
-      /// Entered once a switch is known to have begun: the start notification
-      /// arrived, or `isDisplayModeSwitchInProgress` read true. The flag lags
-      /// the start notification (measured 26 ms on tvOS 26 for a 2.5 s
-      /// switch), so it is not read here — doing so finished the wait before
-      /// the switch had begun and resumed playback into the HDMI blank. It is
-      /// trustworthy once settled: still false after the start window means
-      /// the switch ended before its end notification could be observed.
+      /// `isDisplayModeSwitchInProgress` lags the start notification (~26 ms on tvOS 26), so it is
+      /// not read here: doing so resumed playback into the HDMI blank. Once settled it is trustworthy.
       private func beginWaitingForEnd(reason: String) {
         guard !finished else { return }
         startWatchdog?.cancel()
@@ -755,10 +727,7 @@ class MpvPlayerCore: MpvPlayerCoreBase {
       return status == noErr ? fd : nil
     }
 
-    /// Build a synthetic 'dvh1' `CMVideoFormatDescription` from the Dolby Vision
-    /// metadata mpv exposes. Used solely as a hint object for
-    /// `AVDisplayCriteria(refreshRate:formatDescription:)` — it is never
-    /// enqueued onto the sample-buffer layer.
+    /// Used solely as an `AVDisplayCriteria` hint; never enqueued onto the sample-buffer layer.
     private static func makeDolbyVisionFormatDescription(
       width: Int32,
       height: Int32,
@@ -786,8 +755,6 @@ class MpvPlayerCore: MpvPlayerCoreBase {
       dovi[3] = UInt8(flags & 0xff)
       dovi[4] = (compatibility & 0x0f) << 4
 
-      // CoreMedia carries codec-specific boxes under
-      // kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms.
       let recordKey: CFString = (profile > 7 ? "dvvC" : "dvcC") as CFString
       let atoms: [CFString: Any] = [recordKey: Data(dovi) as CFData]
 
@@ -818,14 +785,9 @@ class MpvPlayerCore: MpvPlayerCoreBase {
     guard beginDisposal() else { return }
 
     #if os(tvOS)
-      // Between files the hint is held, not cleared (a torn-down stream says
-      // nothing about the next one), so leaving the player is what resets the
-      // link. Done synchronously while self is still alive and on main: an
-      // async-to-main dispatch here would be drained after dealloc (the plugin
-      // sets playerCore = nil right after this call returns), leaving the link
-      // stuck at the last clip's refresh rate. During video-to-video
-      // replacement, keep the hint so tvOS doesn't renegotiate back to default
-      // before the replacement route can set its next criteria.
+      // Leaving the player is what resets the link (between files the hint is held). Must run
+      // synchronously on main: an async dispatch would drain after dealloc and leave the link stuck.
+      // During video-to-video replacement keep the hint so tvOS doesn't renegotiate in between.
       if preserveDisplayCriteria {
         Self.log("dispose preserving display criteria (key: \(Self.activeDisplayCriteriaKey ?? "nil"))")
       } else if let window = containerView?.window ?? self.window {
@@ -929,16 +891,13 @@ class MpvPlayerCore: MpvPlayerCoreBase {
   #endif
 }
 
-// MARK: - VyseTV: video in a sub-rectangle of the window (a preview tile, the mini player)
-
 extension MpvPlayerCore {
   /// [rect] is in points, top-left origin, relative to the app window. Ignored
   /// while the video is on an external display, which has its own geometry.
   func vyseSetVideoRect(_ rect: CGRect) {
     guard let window else { return }
-    // Full screen: upstream's own path (follow the window), so full-screen playback is
-    // exactly upstream's. Only a smaller rect (a tile) gets an explicit frame, and it is
-    // remembered so later refreshes keep it (see updateFrame).
+    // Full screen follows the window (upstream's path); only a smaller rect gets an explicit,
+    // remembered frame (see updateFrame).
     let full = window.bounds
     let fillsWindow =
       abs(rect.minX - full.minX) < 1 && abs(rect.minY - full.minY) < 1 && abs(rect.width - full.width) < 1
@@ -951,8 +910,6 @@ extension MpvPlayerCore {
     updateFrame()
   }
 
-  /// The tile's frame, while the video is in the app's own window (an external
-  /// display has its own geometry).
   fileprivate var vyseTileFrame: CGRect? {
     guard let rect = vyseTileRect, let window, containerView?.superview === window else { return nil }
     return rect

@@ -1,7 +1,3 @@
-// The settings catalogue (data/settings_catalogue.dart): every setting said once, and the two
-// adapters that draw it, Settings on the TV (CatalogueRow) and Edit on your phone
-// (phoneSections).
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/data/app_settings.dart';
@@ -14,7 +10,6 @@ import 'package:vyse_tv/screens/profile/settings/settings_kit.dart';
 
 typedef C = SettingsCatalogue;
 
-/// What only mpv does: none of it is offered while Media3 is the engine.
 final _mpvOnly = <CatalogueEntry>[
   C.upscaler,
   C.ambientLight,

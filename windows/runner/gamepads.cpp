@@ -16,14 +16,12 @@ using XInputGetStateFn = DWORD(WINAPI*)(DWORD, XINPUT_STATE*);
 using JoyGetPosExFn = MMRESULT(WINAPI*)(UINT, LPJOYINFOEX);
 using JoyGetDevCapsFn = MMRESULT(WINAPI*)(UINT_PTR, LPJOYCAPSW, UINT);
 
-// The buttons, by the names lib/dpad/gamepad.dart knows them by (GamepadButton).
 enum Button { kUp, kDown, kLeft, kRight, kA, kB, kX, kY, kLb, kRb, kLt, kRt, kStart, kSelect, kButtons };
 const char* const kNames[kButtons] = {"up", "down", "left", "right", "a", "b", "x", "y",
                                       "lb", "rb", "lt", "rt", "start", "select"};
 
 constexpr uint32_t Bit(Button b) { return 1u << b; }
 
-// USB makers, as the joystick API reports them
 constexpr WORD kMicrosoft = 0x045E;
 constexpr WORD kSony = 0x054C;
 constexpr WORD kNintendo = 0x057E;
@@ -34,7 +32,6 @@ flutter::EncodableValue Value(const char* text) { return flutter::EncodableValue
 // cannot flicker.
 bool Trigger(bool was, int value, int full) { return was ? value * 4 >= full : value * 2 > full; }
 
-// An axis of the joystick API, from its own range to -1 (left, up) to 1 (right, down).
 double Axis(DWORD value, UINT min, UINT max) {
   if (max <= min) return 0;
   const double t = (static_cast<double>(value) - min) / (static_cast<double>(max) - min);
@@ -98,7 +95,6 @@ void Gamepads::SetOn(bool on) {
   if (on == on_) return;
   on_ = on;
   if (!on) {
-    // (the app lets go of what was held itself)
     KillTimer(window_, kTimerId);
     interval_ = 0;
     in_front_ = false;
@@ -121,7 +117,6 @@ void Gamepads::SetOn(bool on) {
       joy_get_dev_caps_ = GetProcAddress(winmm_, "joyGetDevCapsW");
     }
   }
-  // the controllers connected already are found at once; later ones within two seconds
   Probe(true);
   next_probe_ = GetTickCount64() + 500;
   SetInterval(16);
@@ -169,7 +164,6 @@ bool Gamepads::ProbeJoystick(UINT id) {
   if (!caps_of || !pos_of) return false;
   JOYCAPSW caps = {};
   if (caps_of(id, &caps, static_cast<UINT>(sizeof(caps))) != JOYERR_NOERROR) return false;
-  // an Xbox controller is here too: XInput reads it, with its triggers apart
   if (caps.wMid == kMicrosoft) return false;
   JOYINFOEX info = {};
   info.dwSize = static_cast<DWORD>(sizeof(info));
@@ -212,7 +206,6 @@ void Gamepads::Poll() {
   uint32_t mask = 0;
   double sx = 0, sy = 0;
   const char* name = nullptr;
-  // with several controllers, the stick pushed furthest
   auto stick = [&sx, &sy](double x, double y) {
     if (std::abs(x) + std::abs(y) > std::abs(sx) + std::abs(sy)) {
       sx = x;
@@ -300,7 +293,6 @@ void Gamepads::Poll() {
                    }));
   }
 
-  // the stick once it has moved a little from where it was last sent
   if (std::abs(sx - stick_x_) > 0.02 || std::abs(sy - stick_y_) > 0.02) {
     stick_x_ = sx;
     stick_y_ = sy;

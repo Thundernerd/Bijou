@@ -1,7 +1,3 @@
-// Settings > Playback and Appearance as parts you open one at a time (the user, 2026-12-04: "the
-// playback and apperance settings would be too much, too cluttered, so organize them into
-// sections i can enter"), with a remote. (Who's watching? is in t4_journeys_profiles_test.dart.)
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/core/platform/platform_detector.dart';

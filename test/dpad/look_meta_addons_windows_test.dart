@@ -1,7 +1,3 @@
-// How the metadata addon pages look on desktop windows (the TV and the phone are pictured by
-// t4_journeys_meta_addons_test.dart): Home with TMDB on and off, Discover on an addon's catalog,
-// an addon title's details, search across TMDB and the addons, and Settings > Addons. Each is
-// pictured (docs/dpad/pictures/meta_addons) and must lay out without an overflow.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/data/catalog/meta_addons.dart';
@@ -64,7 +60,6 @@ void main() {
       await Bed.pumpShell(t);
       await Bed.push(t, const DiscoverPage());
       await Bed.picture(t, 'meta_addons/look_discover_tmdb_on');
-      // (Discover lists catalogs by source: Lantern's are under its own tab)
       await t.tap(find.text('Lantern'));
       await Bed.settle(t);
       await t.tap(find.text('Popular · Series'));

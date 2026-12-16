@@ -1,22 +1,14 @@
-// An engine for tests that plays nothing (player_controller_test.dart, subtitle_sync_test.dart,
-// source_recovery_test.dart): it keeps what it was asked, and says what a real one would only
-// when the test says it for it.
 import 'dart:async';
 
 import 'package:vyse_tv/mpv/mpv.dart' as pz;
 import 'package:vyse_tv/mpv/player/player_stream_controllers.dart';
 
-/// An engine that plays nothing and counts what it was asked. What it says (playing, the
-/// position, the end, an error, a line of its second subtitle) the test says for it, through
-/// its stream controllers; what it reports when asked ([state]) the test sets. The properties
-/// it is set are kept, in [props], and each in [sets]; the videos it is handed, in [opened].
 class FakePlayer with PlayerStreamControllersMixin implements pz.Player {
   int stops = 0;
   int disposes = 0;
   final props = <String, String>{};
   final sets = <String>[];
 
-  /// The videos it was handed, in order.
   final opened = <pz.Media>[];
   final secondaryController = StreamController<(double, double)>.broadcast();
 
@@ -56,7 +48,6 @@ class FakePlayer with PlayerStreamControllersMixin implements pz.Player {
   @override
   Future<String?> getProperty(String name) async => props[name];
 
-  // the engine's own calls for the picture and the sound, said in [sets] too
   @override
   Future<void> setVideoZoom(double scale) async => sets.add('zoom=$scale');
 

@@ -1,8 +1,3 @@
-// The settings file on a computer (lib/core/platform/computer_prefs.dart). Two testers on Windows
-// had VyseTV running with no window at all (2026-12-12): shared_preferences' own store there
-// writes the whole file over itself for every change, a file caught half-written no longer
-// reads, and every setting is read before the first page is drawn. Here a temporary folder plays
-// VyseTV's data folder, and the file is damaged the ways a real one gets damaged.
 import 'dart:convert';
 import 'dart:io';
 
@@ -16,8 +11,6 @@ import 'package:shared_preferences_platform_interface/shared_preferences_platfor
 import 'package:shared_preferences_platform_interface/types.dart';
 import 'package:vyse_tv/core/platform/computer_prefs.dart';
 
-/// What the package's own store leaves in the file: one flat list, legacy keys with "flutter."
-/// in front, the other API's as they are.
 const _saved = <String, Object>{
   'flutter.name': 'Sam "the reader" \\ O\'Neil',
   'flutter.count': 3,
@@ -43,7 +36,6 @@ void main() {
   final opened = <ComputerPrefs>[];
 
   tearDown(() async {
-    // (a start's copy of the file is written off to the side: done before the folder goes)
     for (final store in opened) {
       await store.copyMade;
     }
@@ -68,7 +60,6 @@ void main() {
     final store = open();
     expect(await all(store), _saved);
     expect(ComputerPrefs.repair, isNull);
-    // (the legacy API asks for its own keys only)
     final legacy = await store.getAllWithParameters(GetAllParameters(filter: PreferencesFilter(prefix: 'flutter.')));
     expect(legacy.keys, isNot(contains('servers.volume')));
     expect(legacy.length, _saved.length - 1);
@@ -121,10 +112,9 @@ void main() {
     expect(got['flutter.name'], _saved['flutter.name']);
     expect(got['flutter.list'], _saved['flutter.list']);
     expect(got['flutter.ratio'], 1.5);
-    expect(got.keys, isNot(contains('servers.volume'))); // after the cut
+    expect(got.keys, isNot(contains('servers.volume')));
     expect(ComputerPrefs.repair?.kind, PrefsRepairKind.salvaged);
     expect(ComputerPrefs.repair?.kept, got.length);
-    // the file is whole again, and the next start reads it as any other
     expect(onDisk(), got);
     expect(File('${file.path}.damaged').readAsBytesSync(), whole.sublist(0, cut));
     ComputerPrefs.repair = null;
@@ -140,7 +130,6 @@ void main() {
         expect(e.value, _saved[e.key], reason: 'cut at $cut: ${e.key}');
       }
     }
-    // (and the whole of it, through the same reader)
     expect(ComputerPrefs.salvage(whole), _saved);
   });
 
@@ -169,7 +158,6 @@ void main() {
     await all(first);
     await first.copyMade;
     expect(json.decode(File('${file.path}.bak').readAsStringSync()), _saved);
-    // later that day: more is saved, then the power goes
     await first.setValue('String', 'flutter.later', 'lost with the power');
     file.writeAsBytesSync(List<int>.filled(file.lengthSync(), 0));
 
@@ -178,7 +166,6 @@ void main() {
     expect(ComputerPrefs.repair?.kind, PrefsRepairKind.fromCopy);
     expect(onDisk(), _saved);
     await store.copyMade;
-    // (a file that didn't read is never made the copy)
     expect(json.decode(File('${file.path}.bak').readAsStringSync()), _saved);
   });
 
@@ -187,13 +174,13 @@ void main() {
     final first = open();
     await all(first);
     await first.copyMade;
-    await first.setValue('Int', 'flutter.count', 99); // newer than the copy, and before the cut
+    await first.setValue('Int', 'flutter.count', 99);
     final now = file.readAsBytesSync();
     file.writeAsBytesSync(now.sublist(0, now.length - 30));
 
     final got = await all(open());
-    expect(got['flutter.count'], 99); // the file's own, newer value wins
-    expect(got['servers.volume'], 80); // from the copy
+    expect(got['flutter.count'], 99);
+    expect(got['servers.volume'], 80);
     expect(got.length, _saved.length);
     expect(ComputerPrefs.repair?.kind, PrefsRepairKind.salvaged);
   });
@@ -283,19 +270,16 @@ void main() {
     await other.setStringList('servers.order', ['a', 'b']);
     await legacy.setStringList('list', ['changed']);
     await legacy.remove('off');
-    // each sees the other's changes at once, and the file has them all
     expect(await other.getString('flutter.theme'), 'dark');
     expect(await other.getStringList('flutter.list'), ['changed']);
     final expected = {..._saved, 'flutter.theme': 'dark', 'servers.volume': 55, 'servers.order': ['a', 'b'], 'flutter.list': ['changed']}..remove('flutter.off');
     expect(onDisk(), expected);
 
-    // a cache over a few keys clears only its own
     final cached = await SharedPreferencesWithCache.create(cacheOptions: const SharedPreferencesWithCacheOptions(allowList: {'servers.volume', 'servers.order'}));
     expect(cached.getInt('servers.volume'), 55);
     await cached.clear();
     expect(onDisk(), {...expected}..remove('servers.volume')..remove('servers.order'));
 
-    // the next start reads what both saved
     expect(await all(open()), onDisk());
   });
 

@@ -35,7 +35,7 @@ class PageReport {
   final String name;
   late SceneCost scene;
   int restTickers = 0;
-  int restFramesDrawn = 0; // of 30 frames at rest, how many painted anything
+  int restFramesDrawn = 0;
   String restPainters = '';
   final steps = <List<FrameCost>>[];
   String rebuilt = '';
@@ -79,9 +79,7 @@ const lean = bool.fromEnvironment('LEAN', defaultValue: true);
 const weak = bool.fromEnvironment('WEAK');
 const bake = bool.fromEnvironment('BAKE', defaultValue: true);
 
-/// Runs [body] with the interface drawn as a TV draws it. (The app decides that as it starts,
-/// from the device; the bed is a PC, so it is told. Flutter's own switch for short animations
-/// is a debug variable here, and a test must leave those as it found them.)
+/// The bed is a PC, so it is told to draw as a TV; debug variables must be put back as found.
 Future<void> asTv(Future<void> Function() body) async {
   Lean.debugOn = lean;
   Lean.debugWeak = lean && weak;
@@ -95,7 +93,6 @@ Future<void> asTv(Future<void> Function() body) async {
   }
 }
 
-/// Measures the page on screen: the scene at rest, then presses of [keys].
 Future<PageReport> measure(WidgetTester t, String name, {List<LogicalKeyboardKey> keys = const []}) async {
   final r = PageReport(name);
   await Bed.settle(t, rounds: 6);
@@ -133,7 +130,6 @@ Future<PageReport> measure(WidgetTester t, String name, {List<LogicalKeyboardKey
 
 const down = LogicalKeyboardKey.arrowDown, up = LogicalKeyboardKey.arrowUp, left = LogicalKeyboardKey.arrowLeft, right = LogicalKeyboardKey.arrowRight;
 
-/// A walk that crosses rows and moves along them, as a person browsing does.
 const walk = [down, right, right, right, down, right, right, down, down, left, left, up, up, right, down, down, down, up];
 
 void main() {
@@ -156,7 +152,6 @@ void main() {
     }), variant: tv);
   }
 
-  // Home with the rows on screen (the hero scrolled up): the cards and their pictures
   testWidgets('cost: home, rows', (t) => asTv(() async {
     await Bed.pumpShell(t);
     await Bed.dpadMode(t);
@@ -223,11 +218,7 @@ void main() {
       if (s.blurArea / s.screenArea > .5) over.add('${r.name}: blurs over ${(s.blurArea / s.screenArea).toStringAsFixed(2)}x of the screen');
       if (s.overdraw > 6.5) over.add('${r.name}: every pixel drawn ${s.overdraw.toStringAsFixed(2)} times');
       if (s.blended / s.screenArea > 3) over.add('${r.name}: ${(s.blended / s.screenArea).toStringAsFixed(2)}x of the screen blended');
-      // A gradient over a large part of the screen is drawn from a picture of itself on a TV
-      // (lib/core/baked_gradient.dart): what is left live is small (a card's shade, a logo's).
       if (bake && s.gradientArea / s.screenArea > .3) over.add('${r.name}: live gradients over ${(s.gradientArea / s.screenArea).toStringAsFixed(2)}x of the screen');
-      // Every picture decoded at about the size it is shown (an addon's can be 2000 pixels
-      // wide): on every page measured here (Home first, then the rest on 2026-11-29).
       if (r.fullSize.isNotEmpty) over.add('${r.name}: pictures decoded at their full size: ${top(r.fullSize, 8)}');
     }
     expect(over, isEmpty, reason: over.join('\n'));

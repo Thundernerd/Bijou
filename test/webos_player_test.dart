@@ -1,8 +1,3 @@
-// The LG webOS player's Dart side (lib/mpv/player/platform/player_webos.dart), with this test
-// playing the TV: it answers the player's calls and sends the events the TV's media player
-// sends, in the JSON LG's own Flutter video plugin reads them from.
-//
-// What this proves is the logic on this side of the channel. It says nothing about a TV.
 import 'dart:convert';
 import 'dart:io';
 
@@ -16,12 +11,11 @@ import 'package:vyse_tv/mpv/support/header_relay.dart';
 
 const _methods = StandardMethodCodec();
 
-/// The TV's side: what the player asked of it, and its answers.
 class _Tv {
-  final calls = <String>[]; // "0 load", "windows create", …
+  final calls = <String>[];
   final loads = <Map<Object?, Object?>>[];
   final resizes = <Map<Object?, Object?>>[];
-  final placed = <Map<Object?, Object?>>[]; // where the media library was told to put the picture
+  final placed = <Map<Object?, Object?>>[];
   var windows = 0;
   var givesWindows = true; // false: the compositor answers a request for a window with none
   int? position;
@@ -46,7 +40,7 @@ class _Tv {
       }
       final slot = RegExp(r'^vyse/webos_media/(\d)(/events)?$').firstMatch(channel);
       if (slot != null) {
-        if (slot[2] != null) return Future.value(_methods.encodeSuccessEnvelope(null)); // listen / cancel
+        if (slot[2] != null) return Future.value(_methods.encodeSuccessEnvelope(null));
         calls.add('${slot[1]} ${call.method}');
         if (call.method == 'initialize') return Future.value(_methods.encodeSuccessEnvelope(true));
         if (call.method == 'capabilities') return Future.value(_methods.encodeSuccessEnvelope(has));
@@ -59,7 +53,6 @@ class _Tv {
     };
   }
 
-  /// An event of the TV's player, sent the way the native side sends it.
   Future<void> says(WidgetTester t, Object event, {int slot = 0}) async {
     await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.handlePlatformMessage(
       'vyse/webos_media/$slot/events',
@@ -73,7 +66,6 @@ class _Tv {
     await t.pump();
   }
 
-  /// On a TV with one player: the native side saying another slot has just been given it.
   Future<void> took(WidgetTester t, {required int from, required int by}) async {
     await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.handlePlatformMessage(
       'vyse/webos_media/$from/events',
@@ -179,7 +171,6 @@ void main() {
     expect(video.mpvCore, isFalse);
     expect((listener as PlayerWebos).slot, 1);
     expect(listener.audioOnly, isTrue);
-    // two players, two of the TV's slots: the film's is never taken
     expect((video as PlayerWebos).slot, 0);
   });
 
@@ -221,10 +212,9 @@ void main() {
     expect(tv.loads.single['windowId'], 'window-1');
     expect((tv.lastPayload['option']! as Map)['windowId'], 'window-1');
     expect(((tv.lastPayload['option']! as Map)['transmission']! as Map)['playTime'], {'start': 720000});
-    // the page shows "loading" until the TV plays, and the resume point at once
     expect(player.state.buffering, isTrue);
     expect(player.state.position, const Duration(minutes: 12));
-    expect(tv.calls, isNot(contains('0 play'))); // not before the TV has loaded it
+    expect(tv.calls, isNot(contains('0 play')));
   });
 
   tvTest('the TV loads, plays, and reports as it goes', (t) async {
@@ -237,7 +227,6 @@ void main() {
     expect(loaded, hasLength(1));
     expect(tv.calls.last, '0 play');
 
-    // (the TV first sends a sourceInfo with nothing in it)
     await tv.says(t, {
       'sourceInfo': {
         'programInfo': [
@@ -321,7 +310,6 @@ void main() {
     expect(done, [true]);
     expect(player.state.playing, isFalse);
 
-    // Play at the end starts it over
     tv.calls.clear();
     await t.runAsync(player.play);
     expect(tv.calls, ['0 seek', '0 play']);
@@ -345,7 +333,6 @@ void main() {
     await t.runAsync(() => player.selectAudioTrack(player.state.tracks.audio[1]));
     expect(tv.calls, ['0 selectTrack']);
     expect(player.state.track.audio?.language, 'fra');
-    // the TV saying so again changes nothing
     await tv.says(t, {
       'trackSelected': {'type': 'audio', 'index': 1},
     });
@@ -357,7 +344,6 @@ void main() {
     expect(tv.calls, ['0 selectTrack', '0 setSubtitleEnable']);
     expect(player.state.track.subtitle?.id, 'tv:0');
 
-    // if the TV hands the line's text over, it is shown as any other line
     await tv.says(t, {
       'subtitleData': {'subtitleData': 'From inside the file', 'presentationTime': 1000},
     });
@@ -382,14 +368,12 @@ void main() {
     await tv.says(t, {'playing': {}});
     await t.runAsync(() => player.addSubtitleFile(Uri.file(file.path).toString(), title: 'English', language: 'en'));
     await t.pump();
-    // a seek: the TV says it is loading, and never that it is done
     await tv.says(t, {'bufferingStart': {}});
     expect(player.state.buffering, isTrue);
     await tv.says(t, {'currentTime': 59500});
     await tv.says(t, {'currentTime': 60100});
     expect(player.state.buffering, isFalse, reason: 'it moves on: nothing is loading');
     expect(player.currentSubText, 'Short');
-    // between two of its reports the app's own clock runs again: the next line on time
     await t.pump(const Duration(milliseconds: 800));
     expect(player.currentSubText, 'Next');
   });
@@ -420,7 +404,6 @@ void main() {
     expect(player.currentSubText, '');
     await tv.says(t, {'currentTime': 10200});
     expect(player.currentSubText, 'First');
-    // between two reports of the TV the app's own clock takes the line down on time
     await t.pump(const Duration(milliseconds: 1900));
     expect(player.currentSubText, '');
     await tv.says(t, {'currentTime': 13500});
@@ -437,13 +420,11 @@ void main() {
     await tv.says(t, {'currentTime': 15500});
     expect(player.currentSubText, 'Second');
 
-    // hidden and shown again
     await player.setProperty('sub-visibility', 'no');
     expect(player.currentSubText, '');
     await player.setProperty('sub-visibility', 'yes');
     expect(player.currentSubText, 'Second');
 
-    // paused, the clock stands still and so does the line
     await tv.says(t, {'paused': {}});
     await t.pump(const Duration(seconds: 5));
     expect(player.currentSubText, 'Second');
@@ -468,7 +449,7 @@ void main() {
   tvTest('where the picture sits: told once the TV knows its size, in the interface\'s pixels', (t) async {
     final player = await opened(t);
     await player.setVideoRect(left: 0, top: 0, right: 3840, bottom: 2160, devicePixelRatio: 2);
-    expect(tv.resizes, isEmpty); // nothing to cut the plane from yet
+    expect(tv.resizes, isEmpty);
     await tv.says(t, {'loadCompleted': {}});
     await tv.says(t, {
       'videoInfo': {'width': 1920, 'height': 800},
@@ -481,40 +462,30 @@ void main() {
       'srcRect': [0, 0, 1920, 800],
       'dstRect': [0, 140, 1920, 800],
     });
-    // a tile (the minimized player)
     await player.setVideoRect(left: 100, top: 50, right: 740, bottom: 410, devicePixelRatio: 1);
     expect(tv.resizes.last['dstRect'], [100, 96, 640, 267]);
   });
 
   test('the picture in its box: whole, cropped to cover, pulled to it, zoomed, forced to a shape', () {
-    // a 2.4:1 film on a 1920 by 1080 screen
     ({List<int> src, List<int> dst}) on({int fit = 0, double zoom = 1, double? forced, int w = 1920, int h = 800, double par = 1}) =>
         PlayerWebos.plane(x: 0, y: 0, w: 1920, h: 1080, videoW: w, videoH: h, fit: fit, zoom: zoom, forcedAspect: forced, pixelAspect: par)!;
 
-    // Fit: all of it, bars above and below
     expect(on().src, [0, 0, 1920, 800]);
     expect(on().dst, [0, 140, 1920, 800]);
     // Fill: the screen covered, the film's sides cut off (the film would be 2592 wide: 1920 of
     // that is 1422 of its own 1920 across)
     expect(on(fit: 1).dst, [0, 0, 1920, 1080]);
     expect(on(fit: 1).src, [248, 0, 1422, 800]);
-    // Stretch: all of it, pulled to the screen
     expect(on(fit: 2).src, [0, 0, 1920, 800]);
     expect(on(fit: 2).dst, [0, 0, 1920, 1080]);
-    // Zoom in on Fit: wider than the screen, so the sides are cut and the bars get thinner
     final z = on(zoom: 1.25);
     expect(z.dst, [0, 40, 1920, 1000]);
     expect(z.src, [192, 0, 1536, 800]);
-    // Zoom out: smaller, in the middle, nothing cut
     expect(on(zoom: .5).dst, [480, 340, 960, 400]);
     expect(on(zoom: .5).src, [0, 0, 1920, 800]);
-    // an old show squeezed into a wide frame, shown as 4:3
     expect(on(forced: 4 / 3, w: 1920, h: 1080).dst, [240, 0, 1440, 1080]);
-    // pixels that are not square (a DVD's 720 by 576 shown 16:9)
     expect(on(w: 720, h: 576, par: 64 / 45).dst, [0, 0, 1920, 1080]);
-    // a 4:3 picture: bars at the sides
     expect(on(w: 1440, h: 1080).dst, [240, 0, 1440, 1080]);
-    // nothing to place before the TV has said the picture's size
     expect(PlayerWebos.plane(x: 0, y: 0, w: 1920, h: 1080, videoW: 0, videoH: 0), isNull);
   });
 
@@ -528,7 +499,7 @@ void main() {
     await t.runAsync(() => Future<void>.delayed(Duration.zero));
     tv.resizes.clear();
 
-    await player.setBoxFitMode(1); // Fill
+    await player.setBoxFitMode(1);
     expect(tv.resizes.last['srcRect'], [248, 0, 1422, 800]);
     expect(tv.resizes.last['dstRect'], [0, 0, 1920, 1080]);
     await player.setBoxFitMode(0);
@@ -608,16 +579,13 @@ void main() {
     await tv.says(t, {
       'videoInfo': {'width': 1920, 'height': 800},
     });
-    // (the call to the TV is a real one: given real time to be made)
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
     expect(tv.placed.last, {'x': 0, 'y': 140, 'w': 1920, 'h': 800}, reason: 'the whole picture, with its black bars left to the app');
 
-    // the library cannot show a part of the picture: Fill and zooming in show as Fit
     await t.runAsync(() => player.setBoxFitMode(1));
     expect(tv.placed.last, {'x': 0, 'y': 140, 'w': 1920, 'h': 800});
     await t.runAsync(() => player.setVideoZoom(1.5));
     expect(tv.placed.last, {'x': 0, 'y': 140, 'w': 1920, 'h': 800});
-    // smaller and stretched it can do
     await t.runAsync(() => player.setVideoZoom(.5));
     expect(tv.placed.last, {'x': 480, 'y': 340, 'w': 960, 'h': 400});
     await t.runAsync(() => player.setVideoZoom(1));
@@ -640,7 +608,6 @@ void main() {
     await t.runAsync(() => Future<void>.delayed(Duration.zero));
     expect(tv.placed.last, {'x': 0, 'y': 140, 'w': 1920, 'h': 800});
 
-    // a window that is given the next time is used the next time
     tv.givesWindows = true;
     await t.runAsync(() => player.open(const Media('http://127.0.0.1:8090/stream/other.mkv')));
     expect(tv.loads.last['windowId'], 'window-1');
@@ -709,7 +676,6 @@ void main() {
     expect(errors, isEmpty, reason: 'nothing is wrong with it');
     expect(tv.calls.where((c) => c == '1 unload'), isEmpty, reason: 'the native side has unloaded it already');
 
-    // the app coming back to the front does not take the player from the film
     await tv.appIs(t, 'AppLifecycleState.resumed');
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
     expect(tv.loads, hasLength(1));
@@ -738,7 +704,6 @@ void main() {
     await t.runAsync(() => player.open(const Media('https://cdn.example.com/v/film.mp4?t=1', headers: {'Referer': 'https://site.example/'})));
     final given = tv.loads.single['uri']! as String;
     expect(given, matches(RegExp(r'^http://127\.0\.0\.1:\d+/r/\d+/v/film\.mp4$')));
-    // (what is already on this device is left as it is)
     await t.runAsync(() => player.open(const Media('http://127.0.0.1:8090/stream/x.mkv', headers: {'Referer': 'https://site.example/'})));
     expect(tv.loads.last['uri'], 'http://127.0.0.1:8090/stream/x.mkv');
   });
@@ -761,7 +726,6 @@ void main() {
   });
 
   testWidgets('before webOS 26: one window for every video of the app, never taken away', (t) async {
-    // (the media library there is started once with a window and keeps it)
     tv.has = {'initWithWindowId': false, 'players': true, 'exportedWindows': true, 'muteDisplay': true, 'displayWindow': true};
     PlayerWebos.debugForgetWindow();
     addTearDown(PlayerWebos.debugForgetWindow);

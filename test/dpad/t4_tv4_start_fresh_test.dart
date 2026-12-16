@@ -1,10 +1,3 @@
-// T4 for the fourth round of TV feedback (2026-11-17): "for some TVs it's still starting and auto
-// scrolling to the bottom". A TV that has just been switched on, a fresh install (nothing in
-// progress, so no Continue watching row), and TMDB slow to answer: every answer takes four
-// seconds, which a weak TV box on a slow network easily takes. Home shows its placeholders
-// meanwhile, and its only control that is there at once is the Discord link in its footer, at
-// the foot of the page. The bed is told it is a TV, as in phase 11.
-//
 // One test per file: Home's answers are asked for once a run, by the first test that opens it.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -31,7 +24,6 @@ void main() {
     await t.pumpWidget(Bed.app(const AppShell()));
     var furthest = 0.0;
     final seen = <String>[];
-    // seven seconds, a tenth of a second at a time, with no key pressed
     for (var i = 0; i < 70; i++) {
       await Bed.settle(t, rounds: 1, step: const Duration(milliseconds: 100));
       final at = _homeOffset(t);
@@ -44,7 +36,6 @@ void main() {
     expect(Bed.focused(), contains("'Play'"), reason: 'the ring is on the hero’s Play once the hero is there');
     expect(Bed.focusInView(), isTrue);
     expect(_homeOffset(t), lessThan(1));
-    // the hero's logos were asked for when it came, and take as long: let them come back
     await Bed.settle(t, rounds: 10, step: const Duration(seconds: 2));
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 1));

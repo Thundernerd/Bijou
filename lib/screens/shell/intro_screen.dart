@@ -45,8 +45,6 @@ class _IntroScreenState extends State<IntroScreen> with SingleTickerProviderStat
     Navigator.of(context).pushReplacement(
       PageRouteBuilder(
         transitionDuration: const Duration(milliseconds: 650),
-        // The first start of a build without a server: which one, if any. Then Who's watching?,
-        // with two profiles or more (and asking on).
         pageBuilder: (_, _, _) {
           Widget next() => Profiles.askNow ? WhoIsWatchingPage(atStart: true, then: () => const AppShell()) : const AppShell();
           return AccountServer.needsSetup ? ServerSetupPage(then: next) : next();
@@ -76,7 +74,6 @@ class _IntroScreenState extends State<IntroScreen> with SingleTickerProviderStat
 
     return Scaffold(
       backgroundColor: VyseColors.bg,
-      // A tap skips the intro; so does OK, Space or Back on a keyboard, a remote or a controller.
       body: CallbackShortcuts(
         bindings: {
           for (final key in [

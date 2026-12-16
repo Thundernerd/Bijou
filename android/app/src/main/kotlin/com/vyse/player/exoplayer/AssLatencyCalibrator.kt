@@ -10,30 +10,9 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * Auto-calibrates [ExoPlayerCore]'s subtitle/video layer offset by measuring, per device, how much
- * later the codec VIDEO plane reaches the display than the GL subtitle OVERLAY plane — the
- * inter-plane latency (a deep video VPP on TV boxes) that otherwise makes subtitles a frame ahead.
- *
- * Both planes are pinned to the same video-frame target (releaseTimeNs). Measuring BOTH with the
- * same mechanism — [SurfaceTxProbe] + the API-34 previous-release fence — the per-SoC buffer-recycle
- * bias cancels in the difference, leaving the pure offset:
- *
- *   offsetFrames = round( (median(videoReleaseVsTarget) − median(overlayReleaseVsTarget)) / frameMs )
- *
- * This is a MEDIAN-of-each-plane model, NOT a per-frame paired difference: every sample is
- * self-paired to its own frame's target, and the per-plane release-vs-target is a steady hardware
- * constant, so the two medians need not come from the same frames — only from the same (stable)
- * device. Both medians use a recent-sample window so they stay roughly contemporaneous, and a
- * confidence gate refuses to converge on an ambiguous (~half-frame) result.
- *
- * Video samples arrive every few frames from the metadata listener (codec thread); overlay samples
- * from the libass GL thread's pre-swap hook (sparse — only when subtitles swap). Once both planes
- * have enough samples and the result is confident it converges ONCE, applies + persists, and stops
- * all probing (zero steady-state overhead). Re-runs each play to re-confirm.
- *
- * Threads: probeVideo (codec), probeOverlay (libass GL), onResult (probe reader). The lock guards
- * only counter/sample state and is NEVER held across the binder/JNI `applyTransactionToFrame` call
- * (so the GL swap path is never stalled by it). The native slot ring is allocated atomically.
+ * Measures how much later the codec video plane reaches the display than the GL subtitle overlay
+ * plane (deep TV VPPs) and offsets subtitles by that many frames. Medians of each plane, not paired
+ * per-frame differences: the per-SoC buffer-recycle bias cancels out.
  */
 internal class AssLatencyCalibrator(
   private val videoSurface: SurfaceView,
@@ -100,8 +79,7 @@ internal class AssLatencyCalibrator(
     if (doAttach) attach(overlaySurface, releaseTimeNs, SurfaceTxProbe.SOURCE_OVERLAY)
   }
 
-  /** Never called while holding [lock]: applyTransactionToFrame is a binder call and runs on the
-   *  GL swap path. The native slot allocation is atomic, so concurrent callers are safe. */
+  /** Never call while holding [lock]: applyTransactionToFrame is a binder call on the GL swap path. */
   @RequiresApi(34)
   private fun attach(surface: SurfaceView, releaseTimeNs: Long, source: Int) {
     try {
@@ -132,7 +110,7 @@ internal class AssLatencyCalibrator(
       val list = if (source == SurfaceTxProbe.SOURCE_OVERLAY) overlayRel else videoRel
       val window = if (source == SurfaceTxProbe.SOURCE_OVERLAY) OVERLAY_WINDOW else VIDEO_WINDOW
       list.addLast(relMs)
-      while (list.size > window) list.removeFirst() // keep a recent window so medians stay fresh
+      while (list.size > window) list.removeFirst()
       result = tryComputeOffset()
     }
     result?.let {
@@ -150,8 +128,6 @@ internal class AssLatencyCalibrator(
     val offsetMs = medV - medO
     val raw = offsetMs / frameMs
     val frames = raw.roundToInt()
-    // Confidence gate: only trust a measurement that points clearly at an integer frame count.
-    // An ambiguous ~half-frame result (corruption / drift / wrong fps) keeps collecting instead.
     if (abs(raw - frames) > CONFIDENCE_TOL) return null
     val clamped = frames.coerceIn(-2, 2)
     converged = true
@@ -191,10 +167,10 @@ internal class AssLatencyCalibrator(
   companion object {
     private const val FENCE_OK = 3
     private const val VIDEO_EVERY = 2
-    private const val OVERLAY_EVERY = 1 // overlay swaps are already sparse
+    private const val OVERLAY_EVERY = 1
     private const val VIDEO_MIN = 40
     private const val OVERLAY_MIN = 12
-    private const val VIDEO_WINDOW = 60 // recent-sample window for the median
+    private const val VIDEO_WINDOW = 60
     private const val OVERLAY_WINDOW = 40
     private const val VIDEO_ATTEMPT_CAP = 200 // ~16s @24fps/2 of video probing, then the window freezes
     private const val OVERLAY_ATTEMPT_CAP = 60

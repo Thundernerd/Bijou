@@ -2,35 +2,16 @@ package com.vyse.player.exoplayer
 
 import java.nio.ByteBuffer
 /**
- * Packs Dolby TrueHD access units into MAT frames carried in IEC 61937 bursts (#1804).
- *
- * Android will not bitstream raw TrueHD on the TV routes we have measured — the platform reports
- * `ENCODING_DOLBY_TRUEHD` as offload-only while reporting `ENCODING_IEC61937` at 192kHz/7.1 as
- * bitstream-capable. That is also the split Kodi models: it offers an "AudioTrack (IEC)" sink where
- * it packs the carrier itself, and treats handing raw TrueHD to Android as the fallback. Media3 only
- * ever does the latter, and at the stream rate rather than the carrier rate, which is why playback
- * wedges where other players work.
- *
- * The algorithm is a port of FFmpeg's `spdif_header_truehd` (libavformat/spdifenc.c, n8.0). Kodi's
- * `CAEBitstreamPacker` is *not* an equivalent reference: it wraps an already-assembled buffer,
- * whereas the timing-driven padding and MAT code placement live in FFmpeg's stateful packer.
- *
- * Output is a complete IEC 61937 burst per MAT frame:
- *
- *  - 8 byte preamble, little endian: `Pa=0xF872 Pb=0x4E1F Pc=0x0016 Pd=61424`
- *  - 61424 bytes of MAT frame, 16-bit byte-swapped
- *  - 8 bytes of zero padding
- *  - 61440 bytes total, which is 20ms at 192kHz/8ch/16-bit
- *
- * Not thread safe; the sink drives it from the playback thread only.
+ * Packs TrueHD into MAT frames in IEC 61937 bursts (#1804). Port of FFmpeg's `spdif_header_truehd`
+ * (spdifenc.c, n8.0); Kodi's CAEBitstreamPacker is not equivalent (FFmpeg's packer owns the
+ * timing-driven padding). Burst: 8-byte preamble + 61424 MAT bytes byte-swapped + 8 zero bytes = 20ms.
+ * Not thread safe.
  */
 internal class TrueHdMatPacker : IecCarrierPacker {
 
   internal companion object {
-    /** Payload bytes in one MAT frame. */
     const val MAT_FRAME_SIZE = 61424
 
-    /** Bytes from the start of one burst to the next, including preamble and trailing gap. */
     const val MAT_PKT_OFFSET = 61440
 
     private const val BURST_HEADER_SIZE = 8
@@ -38,7 +19,6 @@ internal class TrueHdMatPacker : IecCarrierPacker {
     private const val SYNCWORD2 = 0x4E1F
     private const val IEC61937_TRUEHD = 0x16
 
-    /** Minimum bytes needed to read an access unit header plus its major-sync probe. */
     private const val MIN_ACCESS_UNIT_LENGTH = 10
 
     private val MAT_START_CODE = byteArrayOf(
@@ -58,13 +38,7 @@ internal class TrueHdMatPacker : IecCarrierPacker {
     private val MAT_CODES = arrayOf(MAT_START_CODE, MAT_MIDDLE_CODE, MAT_END_CODE)
     private val MAT_CODE_POSITIONS = intArrayOf(0, 30708, MAT_FRAME_SIZE - MAT_END_CODE.size)
 
-    /**
-     * Length of the access unit starting at [offset], in bytes.
-     *
-     * The first 16-bit big-endian word carries the length in units of 16-bit words in its low 12
-     * bits. Returns 0 when the buffer is too short or the length is nonsensical, which the caller
-     * treats as "stop walking".
-     */
+    /** Low 12 bits of the first BE word are the length in 16-bit words; 0 means stop walking. */
     fun accessUnitLength(data: ByteArray, offset: Int, limit: Int): Int {
       if (offset + 2 > limit) return 0
       val words = ((data[offset].toInt() and 0x0F) shl 8) or (data[offset + 1].toInt() and 0xFF)
@@ -72,7 +46,6 @@ internal class TrueHdMatPacker : IecCarrierPacker {
       return if (length < 4 || offset + length > limit) 0 else length
     }
 
-    /** True when the access unit at [offset] carries a major sync, which announces the rate. */
     private fun hasMajorSync(data: ByteArray, offset: Int, limit: Int): Boolean {
       if (offset + 8 > limit) return false
       return (data[offset + 4].toInt() and 0xFF) == 0xF8 &&
@@ -93,46 +66,28 @@ internal class TrueHdMatPacker : IecCarrierPacker {
   private var previousSize = 0
   private var samplesPerFrame = 0
 
-  /** Drops all carrier state. Call on flush/seek: MAT frames must not straddle a discontinuity. */
+  /** MAT frames must not straddle a discontinuity. */
   override fun reset() {
     matBufferIndex = 0
     matBufferFilled = 0
     previousTiming = 0
     previousSize = 0
     samplesPerFrame = 0
-    // The family is re-learned from the next major sync. Leaving it latched here would make every
-    // later stream on this packer emit nothing.
+    // Leaving the family latched would make every later stream on this packer emit nothing.
     unsupportedStream = false
     java.util.Arrays.fill(matBuffers[0], 0)
     java.util.Arrays.fill(matBuffers[1], 0)
   }
 
-  /**
-   * True when the stream announced a 44.1kHz-family rate.
-   *
-   * That family rides a 176.4kHz carrier rather than 192kHz, which changes the AudioTrack tuple the
-   * whole path is built around. Rather than carry a second carrier configuration for a combination
-   * that is essentially absent from real media, the sink reads this and falls back to decoding.
-   */
+  /** 44.1kHz family needs a 176.4kHz carrier, which isn't built; the sink decodes instead. */
   override var unsupportedStream: Boolean = false
     private set
 
   override fun accessUnitLength(data: ByteArray, offset: Int, limit: Int): Int = Companion.accessUnitLength(data, offset, limit)
 
   /**
-   * Packs one access unit, returning a completed burst when this unit finished a MAT frame.
-   *
-   * The returned buffer is owned by the packer and reused, alternating between two so a burst
-   * handed downstream stays valid while the next frame fills. Callers must submit or copy it before
-   * the second following call. This is the audio path on low-power TV hardware — a fresh 61,440
-   * byte array every 20ms would be roughly 3MB/s of garbage.
-   *
-   * Faithful to `spdif_header_truehd`: padding between units is derived from the delta of their
-   * `input_timing` fields against the previous unit's on-carrier size, so the carrier keeps a fixed
-   * rate even though the source frames vary in length.
-   *
-   * At most one burst can complete per access unit: padding is bounded below half a MAT frame and
-   * an access unit is far smaller, so a single unit cannot span two frame boundaries.
+   * Two alternating owned buffers avoid ~3MB/s of garbage on low-power TVs: submit or copy before the
+   * second following call. Padding follows `input_timing` deltas so the carrier keeps a fixed rate.
    */
   override fun packAccessUnit(data: ByteArray, offset: Int, length: Int): ByteBuffer? {
     if (length < MIN_ACCESS_UNIT_LENGTH) return null
@@ -155,8 +110,7 @@ internal class TrueHdMatPacker : IecCarrierPacker {
     var paddingRemaining = 0
     if (previousSize != 0) {
       val deltaSamples = (inputTiming - previousTiming) and 0xFFFF
-      // One 48kHz-family frame is 1/1200s; the carrier runs at 768000*4 bytes/s, so the nominal
-      // space per frame is 2560 bytes, which divides evenly by samplesPerFrame.
+      // 48kHz-family frame is 1/1200s at 768000*4 bytes/s carrier: 2560 bytes per frame.
       val deltaBytes = deltaSamples * 2560 / samplesPerFrame
       paddingRemaining = deltaBytes - previousSize
       if (paddingRemaining < 0 || paddingRemaining >= MAT_FRAME_SIZE / 2) {
@@ -183,11 +137,9 @@ internal class TrueHdMatPacker : IecCarrierPacker {
 
         if (nextCodeIndex == MAT_CODES.size) {
           nextCodeIndex = 0
-          // Last code of the frame: this buffer is complete, continue filling the other one.
           completed = toIec61937Burst(matBuffers[matBufferIndex])
           matBufferIndex = matBufferIndex xor 1
           matBufferFilled = 0
-          // The inter-frame gap occupies carrier space too.
           codeLengthRemaining += MAT_PKT_OFFSET - MAT_FRAME_SIZE
         }
 
@@ -221,12 +173,6 @@ internal class TrueHdMatPacker : IecCarrierPacker {
     return completed
   }
 
-  /**
-   * Wraps a finished MAT frame in its IEC 61937 burst, into the next reusable buffer.
-   *
-   * Alternating between two keeps a burst already handed downstream intact while the following
-   * frame is assembled.
-   */
   private fun toIec61937Burst(matFrame: ByteArray): ByteBuffer {
     burstIndex = burstIndex xor 1
     val burst = burstBuffers[burstIndex]
@@ -235,7 +181,6 @@ internal class TrueHdMatPacker : IecCarrierPacker {
     putLittleEndianShort(backing, 2, SYNCWORD2)
     putLittleEndianShort(backing, 4, IEC61937_TRUEHD)
     putLittleEndianShort(backing, 6, MAT_FRAME_SIZE)
-    // The carrier is a 16-bit sample stream, so the payload goes out byte-swapped per word.
     var source = 0
     var destination = BURST_HEADER_SIZE
     while (source < MAT_FRAME_SIZE) {
@@ -244,8 +189,7 @@ internal class TrueHdMatPacker : IecCarrierPacker {
       source += 2
       destination += 2
     }
-    // Trailing bytes stay zero for the inter-frame gap; the backing array is never re-dirtied
-    // beyond MAT_FRAME_SIZE, so they remain zero for the life of the packer.
+    // Trailing gap bytes are never re-dirtied, so they stay zero for the packer's life.
     burst.limit(MAT_PKT_OFFSET)
     burst.position(0)
     return burst

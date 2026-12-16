@@ -7,11 +7,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../anime/anilist.dart';
 import 'tmdb.dart';
 
-/// When each title on My List last had something released, for the "Recently released" sort.
 class LatestRelease {
-  /// Looked-up dates by media key: a show's newest aired episode.
   static final dates = ValueNotifier<Map<String, DateTime>>(const {});
-  /// Whether a lookup is running.
   static final busy = ValueNotifier<bool>(false);
 
   static const _key = 'mylist.latest';
@@ -23,7 +20,6 @@ class LatestRelease {
   static bool _again = false;
   static List<Media> _pending = const [];
 
-  /// The looked-up date for [m], else its saved release date or year.
   static DateTime? of(Media m) {
     final known = dates.value[m.key];
     if (known != null) return known;
@@ -33,7 +29,6 @@ class LatestRelease {
     return y == null ? null : DateTime(y);
   }
 
-  /// Looks up the shows among [titles] not checked in the last 12 hours.
   static void refresh(List<Media> titles) {
     _pending = titles;
     if (_running != null) {

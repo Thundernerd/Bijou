@@ -7,11 +7,7 @@ import androidx.media3.extractor.text.CuesWithTiming
 import androidx.media3.extractor.text.SubtitleParser
 import com.vyse.libass.AssTrack
 
-/**
- * Parser for full (non-embedded) ASS documents, e.g. external sidecar files.
- * Feeds the whole document into the libass track; rendering happens on the
- * overlay surface, so no Media3 cues are emitted.
- */
+// Rendering happens on the overlay surface, so no Media3 cues are emitted.
 @UnstableApi
 class AssFullSubtitleParser(private val track: AssTrack) : SubtitleParser {
 

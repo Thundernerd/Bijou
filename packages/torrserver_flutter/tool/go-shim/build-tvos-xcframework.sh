@@ -1,12 +1,6 @@
 #!/usr/bin/env bash
-# Builds TorrServerKit.xcframework for Apple TV: TorrServer linked into the app (an app on an
-# Apple TV, as on an iPhone, may not start a program of its own), with the shim in this folder
-# (StartServer, StopServer, IsRunning). macOS with Xcode only. Used by the tvos-torrent job of
-# .github/workflows/build.yml; the result is committed as
-# packages/torrserver_flutter/binaries/TorrServerKit-tvos.xcframework.zip.
-#
-# Stock gomobile has no Apple TV target. NetBird's fork adds `tvos` and `tvossimulator` and is
-# otherwise golang.org/x/mobile; it is pinned by commit, as TorrServer is by release.
+# Output is committed as packages/torrserver_flutter/binaries/TorrServerKit-tvos.xcframework.zip.
+# Stock gomobile has no tvOS target, hence NetBird's fork.
 #
 #   OUTPUT_DIR   where the .xcframework and its .zip go (default: ../../dist)
 
@@ -35,9 +29,7 @@ if [ ! -d torrserver-src ]; then
 fi
 
 echo "== the shim's module, against this TorrServer and the fork's bind package"
-# gobind-netbird generates code against the fork's own bind packages, so the module must keep
-# them: a build-only file names them (as tools.go names golang.org/x/mobile's), or `go mod tidy`
-# drops the fork again for being unused.
+# Otherwise `go mod tidy` drops the fork's bind packages that gobind-netbird generates against.
 cat > tools_tvos.go <<'GO'
 //go:build tools
 

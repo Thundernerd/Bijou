@@ -7,24 +7,9 @@ import 'package:flutter/widgets.dart';
 import '../../dpad/dpad_traversal.dart';
 import '../../dpad/input_mode_tracker.dart';
 
-/// The Siri Remote, beyond what the engine already turns into keys.
-///
-/// The tvOS engine turns a click on the remote's ring (or a press of the older remote's touch
-/// surface at its edge) into an arrow key, a click in the middle into Select, and Menu/Back into
-/// Escape: the D-pad kit takes those like any remote's. Two things it leaves to the app, both
-/// sent on the channel the engine uses for the remote's touch surface:
-///
-///  * Play/Pause, which tvos/Runner/AppDelegate.swift takes and sends as `play_pause`. It
-///    becomes the media play/pause key every player already answers.
-///  * Swipes on the touch surface (`started`, `move`, `ended`, `cancelled`, in the surface's
-///    points). The first Siri Remote has no ring, only that surface: without this an Apple TV HD
-///    could not be driven at all. A swipe moves the focus one step per [step] points of travel
-///    along its main axis, as many steps as the finger travels, never coasting after it lifts.
-///
-/// The keys go to the focused control and up through its parents, the way a key from the
-/// keyboard does (a [Shortcuts] or a [Focus] with `onKeyEvent` sees them alike), as upstream's
-/// Apple TV remote does it. Such a key never passes [HardwareKeyboard], so the D-pad kit is told
-/// of it by hand: the app is in remote mode, and a key was pressed.
+/// What the tvOS engine leaves to the app: Play/Pause, and touch-surface swipes (the first Siri
+/// Remote has no ring, so an Apple TV HD can't be driven otherwise). These synthesized keys bypass
+/// [HardwareKeyboard], so the D-pad kit is told by hand.
 class AppleTvRemote {
   AppleTvRemote({this.step = 280, @visibleForTesting void Function(LogicalKeyboardKey key)? press})
     : _press = press ?? _pressOnFocus;
@@ -33,7 +18,7 @@ class AppleTvRemote {
 
   static const _channel = BasicMessageChannel<Object?>('flutter/gamepadtouchevent', JSONMessageCodec());
 
-  /// Points of travel on the touch surface for one step of focus.
+  /// Touch-surface points per focus step.
   final double step;
 
   final void Function(LogicalKeyboardKey key) _press;
@@ -51,7 +36,6 @@ class AppleTvRemote {
     });
   }
 
-  /// One message of the engine (or of AppDelegate.swift). Public for the tests.
   @visibleForTesting
   void handle(Object? message) {
     if (message is! Map) return;
@@ -78,8 +62,7 @@ class AppleTvRemote {
     final anchor = _anchor;
     if (at == null || anchor == null) return;
     final d = at - anchor;
-    // The axis is the one the finger set off along, held for the rest of the swipe unless it
-    // clearly turns (half again as far along the other).
+    // Hold the axis the swipe started on unless it clearly turns (1.5x further along the other).
     final along = d.dx.abs() >= d.dy.abs() ? Axis.horizontal : Axis.vertical;
     if (_axis == null || (along != _axis && _mainOf(d, along) > _mainOf(d, _axis!) * 1.5)) _axis = along;
     final axis = _axis!;
@@ -93,7 +76,7 @@ class AppleTvRemote {
     for (var i = 0; i < steps; i++) {
       _press(key);
     }
-    // (what was travelled for these steps is spent; the rest counts toward the next)
+    // Keep the remainder toward the next step.
     final spent = steps * step * (forward ? 1 : -1);
     _anchor = axis == Axis.horizontal ? Offset(anchor.dx + spent, at.dy) : Offset(at.dx, anchor.dy + spent);
   }
@@ -108,7 +91,6 @@ class AppleTvRemote {
     LogicalKeyboardKey.mediaPlayPause: PhysicalKeyboardKey.mediaPlayPause,
   };
 
-  /// A key down and up on the focused control, then each parent until one takes it.
   static void _pressOnFocus(LogicalKeyboardKey key) {
     InputModeTracker.reportNonPointerInput();
     Dpad.keyPressed();

@@ -5,22 +5,8 @@ import android.content.Context
 import android.os.Build
 import android.view.accessibility.AccessibilityManager
 
-/**
- * Reports whether an enabled accessibility service can consume the app's semantics tree.
- *
- * Flutter compiles a semantics tree for every frame while [AccessibilityManager.isEnabled], which
- * Android sets for any bound service. On TV that is routinely a utility that never reads app
- * content (a launcher's foreground-app hook, a key remapper), so Dart gates the tree on this
- * verdict. The verdict errs towards keeping the tree:
- *
- * - touch exploration is a screen reader, full stop;
- * - an empty enabled list while accessibility is on means a [android.app.UiAutomation] client
- *   (instrumentation, Maestro), which is not listed but reads the tree;
- * - on API 33+ a service flagged `isAccessibilityTool`, or one giving spoken, braille, audible or
- *   visual feedback, consumes; a non-tool with only generic/haptic feedback does not;
- * - below 33 only a haptic-only service is treated as not consuming, since `feedbackGeneric` is
- *   what Switch Access-style tools declare.
- */
+// Flutter builds semantics whenever any accessibility service is bound; on TV that is often a non-reading
+// utility (launcher hook, key remapper), so Dart gates the tree on this verdict, which errs towards keeping it.
 class AssistiveTechnologyMonitor(context: Context) {
   private val manager = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
   private var onChanged: (() -> Unit)? = null

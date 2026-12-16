@@ -1,9 +1,4 @@
-// Writes docs/dpad/inventory.md: every tappable, overlay, text box, drag and hover spot in the
-// interface, by file, with the phase of the D-pad plan that deals with the file.
-//
-//   dart run tool/dpad_inventory.dart
-//
-// Run it again at the end of a phase: the "raw tap" list is what is left to convert.
+// Writes docs/dpad/inventory.md: dart run tool/dpad_inventory.dart
 import 'dart:io';
 
 import '../test/dpad/bed/source_scan.dart';

@@ -12,7 +12,6 @@ import '../../widgets/dialogs/p2p_consent.dart';
 import '../../widgets/dialogs/torrent_file_dialog.dart';
 import '../player/player_page.dart';
 
-/// Something pasted into Search that isn't a search: a link to a video, or a magnet link.
 class PastedLink {
   const PastedLink.web(String this.url) : magnet = null;
   const PastedLink.torrent(MagnetLink this.magnet) : url = null;
@@ -22,7 +21,6 @@ class PastedLink {
 
   bool get isMagnet => magnet != null;
 
-  /// Null when [text] is ordinary words.
   static PastedLink? parse(String text) {
     final t = text.trim();
     if (t.isEmpty || t.contains(RegExp(r'\s'))) return null;
@@ -35,12 +33,10 @@ class PastedLink {
     return null;
   }
 
-  /// What plays, in a few words.
   String get what {
     return isMagnet ? (magnet!.name ?? 'Torrent ${magnet!.hash.substring(0, 8)}…') : titleOfLink(url!);
   }
 
-  /// How it will play.
   String get how {
     if (!isMagnet) return Uri.tryParse(url!)?.host ?? 'A link';
     if (Debrid.active) return 'Through ${Debrid.name}';
@@ -48,7 +44,6 @@ class PastedLink {
   }
 }
 
-/// Opens the player on [playback]: a link, a magnet's file, or a download.
 Future<void> playDirect(BuildContext context, DirectPlayback playback) {
   return Navigator.of(context, rootNavigator: true).push(PageRouteBuilder<void>(
     transitionDuration: const Duration(milliseconds: 360),
@@ -58,9 +53,6 @@ Future<void> playDirect(BuildContext context, DirectPlayback playback) {
   ));
 }
 
-/// Plays a pasted link. A magnet link goes through your debrid service when one is on,
-/// otherwise peer to peer (asking first, if P2P streaming hasn't been allowed); either way its
-/// files are listed and the one you pick plays.
 Future<void> playPastedLink(BuildContext context, PastedLink link) async {
   if (!link.isMagnet) {
     return playDirect(context, DirectPlayback(title: titleOfLink(link.url!), url: link.url!));
@@ -102,7 +94,7 @@ Future<void> playPastedLink(BuildContext context, PastedLink link) async {
     showToast(context, const Text("This device can't stream torrents. Turn on a debrid service in Settings to play magnet links.", style: TextStyle(fontSize: 13)), icon: Icons.error_outline_rounded);
     return;
   }
-  if (!await allowP2p(context)) return; // asks only when P2P streaming is off
+  if (!await allowP2p(context)) return;
   if (!root.mounted) return;
   String? chosen;
   var opened = false;
@@ -123,7 +115,7 @@ Future<void> playPastedLink(BuildContext context, PastedLink link) async {
       onCancel: () => calledOff = true,
     );
     if (url == null || !root.mounted) {
-      unawaited(Torrents.release(m.hash)); // called off while it was still looking
+      unawaited(Torrents.release(m.hash));
       return;
     }
     opened = true;
@@ -146,15 +138,12 @@ Future<void> playPastedLink(BuildContext context, PastedLink link) async {
   }
 }
 
-/// The file's own name without its folders or ending, or the torrent's.
 String _titleOf(String file, MagnetLink m) {
   final base = file.replaceAll('\\', '/').split('/').where((s) => s.isNotEmpty).lastOrNull ?? '';
   final name = base.replaceFirst(RegExp(r'\.[A-Za-z0-9]{2,4}$'), '').replaceAll(RegExp(r'[._]+'), ' ').trim();
   return name.isNotEmpty ? name : (m.name ?? 'Torrent');
 }
 
-/// A small "working on it" box over the app while [work] runs, with a way to call it off.
-/// Null when it was called off (the work's answer is then dropped).
 Future<T?> _busy<T>(NavigatorState root, String text, Future<T> Function() work, {VoidCallback? onCancel}) async {
   var open = true;
   Object? error;

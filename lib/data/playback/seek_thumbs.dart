@@ -5,7 +5,6 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
-/// One sprite-sheet frame from a WebVTT thumbnail track (`thumbs.vtt`).
 @immutable
 class SeekThumbCue {
   const SeekThumbCue({required this.start, required this.end, required this.imageUrl, this.crop});
@@ -15,8 +14,6 @@ class SeekThumbCue {
   final Rect? crop;
 }
 
-/// Parses a WebVTT `#xywh=x,y,w,h` thumbnail track (`thumbs.vtt`) and caches sprite images
-/// so scrubbing or hovering the seek bar previews frames smoothly.
 class SeekThumbTrack {
   SeekThumbTrack._(this.cues, this.headers);
 
@@ -39,7 +36,6 @@ class SeekThumbTrack {
     }
   }
 
-  /// Parses WebVTT cue lines with optional `#xywh=x,y,w,h` sprite crop regions.
   static List<SeekThumbCue> parseVtt(String text, Uri base) {
     final cues = <SeekThumbCue>[];
     final lines = text.replaceAll('\r\n', '\n').split('\n');
@@ -96,7 +92,6 @@ class SeekThumbTrack {
     return Duration(hours: h, minutes: min, seconds: sec, milliseconds: ms);
   }
 
-  /// Binary-searches the cue active at [t].
   SeekThumbCue? at(Duration t) {
     if (cues.isEmpty) return null;
     var lo = 0, hi = cues.length - 1;
@@ -153,7 +148,6 @@ class SeekThumbTrack {
   }
 }
 
-/// Draws a single cropped sprite frame (or full image) from a [SeekThumbTrack].
 class SeekThumbPainter extends CustomPainter {
   const SeekThumbPainter({required this.image, this.crop});
   final ui.Image image;

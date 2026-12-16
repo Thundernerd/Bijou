@@ -1,12 +1,5 @@
-// VyseTV on Apple TV: sign-ins and keys in the Keychain, on the channel flutter_secure_storage's
-// Dart side speaks on (plugins.it_nomads.com/flutter_secure_storage).
-//
-// The plugin's own Apple code does not build for tvOS (it uses LocalAuthentication, which tvOS
-// lacks, for options the app never asks for), so this is the part of it the app uses: one
-// generic-password item per key, readable after the first unlock, never synced. The Keychain
-// is the one place on an Apple TV the system never clears to make room, which is why sign-ins
-// go here and not to a file. Should it ever refuse, the Dart side keeps them in a file instead
-// (lib/core/platform/tv_secrets.dart).
+// flutter_secure_storage's Apple code doesn't build for tvOS (LocalAuthentication). The Keychain is
+// the one place tvOS never clears; if it refuses, Dart falls back to a file (tv_secrets.dart).
 
 import Flutter
 import Foundation
@@ -20,7 +13,6 @@ final class KeychainPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
       name: "plugins.it_nomads.com/flutter_secure_storage", binaryMessenger: registrar.messenger())
     let instance = KeychainPlugin()
     registrar.addMethodCallDelegate(instance, channel: channel)
-    // (the Dart side may listen for "protected data" changes; an Apple TV has nothing to say)
     let events = FlutterEventChannel(
       name: "plugins.it_nomads.com/flutter_secure_storage/events", binaryMessenger: registrar.messenger())
     events.setStreamHandler(instance)

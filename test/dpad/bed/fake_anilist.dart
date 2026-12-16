@@ -1,7 +1,5 @@
-// A made-up AniList for the test bed. The app asks AniList one question per request (a GraphQL
-// query in the request's body). The bed's fake network does not read bodies, so every request
-// gets the same answer holding everything any of the app's queries reads: a page of anime, one
-// anime in full, and the genre, tag and streaming-site lists.
+// The fake network doesn't read bodies, so every GraphQL request gets one answer holding everything
+// any query reads.
 const _titles = [
   'Paper Lanterns', 'The Ninth Tide', 'Clockwork Garden', 'Ashfall Academy', 'Moonlit Courier', 'Iron Sparrow',
   'Quiet Thunder', 'Glass Orchard', 'Saltwater Saints', 'Lantern Street', 'Winter Atlas', 'The Hollow Crown',
@@ -44,7 +42,6 @@ Map<String, Object?> _card(int n) => {
   'siteUrl': 'https://anilist.co/anime/${9000 + n}',
 };
 
-/// The one answer every AniList request gets.
 Map<String, Object?> fakeAniList() => {
   'data': {
     'Page': {

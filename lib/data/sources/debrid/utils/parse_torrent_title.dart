@@ -8,73 +8,51 @@ class ParseTorrentTitle {
   }
 
   void _addDefaults() {
-    // Year
     addHandler('year', RegExp(r'[^a-zA-Z0-9](?!^)[([\]]?((?:19[0-9]|20[012])[0-9])[)\]]?'), type: 'integer');
 
-    // Resolution
     addHandler('resolution', RegExp(r'([0-9]{3,4}[pi])', caseSensitive: false), type: 'lowercase');
     addHandler('resolution', RegExp(r'\b(4k)', caseSensitive: false), type: 'lowercase');
     addHandler('resolution', RegExp(r'FHD|\b1080\b', caseSensitive: false), value: '1080p');
     addHandler('resolution', RegExp(r'UHD', caseSensitive: false), value: '4k');
 
-    // Extended
     addHandler('extended', RegExp(r'EXTENDED(?:[\s.]CUT)?', caseSensitive: false), type: 'boolean');
 
-    // Theatrical
     addHandler('theatrical', RegExp(r'Theatrical(?:[. ]Cut)?'), type: 'boolean');
 
-    // Uncut
     addHandler('uncut', RegExp(r'.+\bUNCUT\b', caseSensitive: false), type: 'boolean');
 
-    // Open Matte
     addHandler('openmatte', RegExp(r'OPEN[. ]MATTE', caseSensitive: false), type: 'boolean');
 
-    // Downscaled
     addHandler('downscaled', RegExp(r'\bDS4K\b', caseSensitive: false), value: '4k');
 
-    // Hybrid
     addHandler('hybrid', RegExp(r'\bhybrid(\b|\d)', caseSensitive: false), type: 'boolean');
 
-    // Convert
     addHandler('convert', RegExp(r'CONVERT'), type: 'boolean');
 
-    // Hardcoded
     addHandler('hardcoded', RegExp(r'HC|HARDCODED'), type: 'boolean');
 
-    // Remux
     addHandler('remux', RegExp(r'REMUX', caseSensitive: false), type: 'boolean');
 
-    // Proper
     addHandler('proper', RegExp(r'\b(?:REAL.)?PROPER\b', caseSensitive: false), type: 'boolean');
 
-    // Repack
     addHandler('repack', RegExp(r'REPACK|RERIP', caseSensitive: false), type: 'boolean');
 
-    // Internal
     addHandler('internal', RegExp(r'\b[iI]NTERNAL\b'), type: 'boolean');
 
-    // Retail
     addHandler('retail', RegExp(r'\bRetail\b', caseSensitive: false), type: 'boolean');
 
-    // Remastered
     addHandler('remastered', RegExp(r'\bRemaster(?:ed)?\b', caseSensitive: false), type: 'boolean');
 
-    // Unrated
     addHandler('unrated', RegExp(r'\bunrated|uncensored\b', caseSensitive: false), type: 'boolean');
 
-    // Extras
     addHandler('extras', RegExp(r'(?<=\b[12]\d{3}\b).*(\b|\.)\b(Extras?|Bonus|Extended[ ._-]Clip|Special Feature[s]?)\b', caseSensitive: false), type: 'boolean');
 
-    // Criterion
     addHandler('criterion', RegExp(r'\bCriterion\b'), type: 'boolean');
 
-    // Region
     addHandler('region', RegExp(r'(?:\b|[Dd](?:vd|VD))(R[0-9])'));
 
-    // Container
     addHandler('container', RegExp(r'\b(MKV|AVI|MP4)\b', caseSensitive: false), type: 'lowercase');
 
-    // Source
     addHandler('source', RegExp(r'\b(?:HD-?)?CAM\b'), type: 'lowercase');
     addHandler('source', RegExp(r'\b(?:HD-?)?T(?:ELE)?S(?:YNC)?\b', caseSensitive: false), value: 'telesync');
     addHandler('source', RegExp(r'\bHD-?Rip\b', caseSensitive: false), type: 'lowercase');
@@ -100,7 +78,6 @@ class ParseTorrentTitle {
     addHandler('source', RegExp(r'\bNTSC\b', caseSensitive: false), type: 'lowercase');
     addHandler('source', RegExp(r'\bPAL\b', caseSensitive: false), type: 'lowercase');
 
-    // Service
     addHandler('service', RegExp(r'\bAMZN|Amazon\b', caseSensitive: false), value: 'AMZN');
     addHandler('service', RegExp(r'\bAUBC\b', caseSensitive: false), type: 'uppercase');
     addHandler('service', RegExp(r'\bATVP\b', caseSensitive: false), type: 'uppercase');
@@ -119,7 +96,6 @@ class ParseTorrentTitle {
     addHandler('service', RegExp(r'\bSKST\b', caseSensitive: false), type: 'uppercase');
     addHandler('service', RegExp(r'\bSTAN\b', caseSensitive: false), type: 'uppercase');
 
-    // Codec
     addHandler('codec', RegExp(r'h[-. ]?265|hevc', caseSensitive: false), value: 'h265');
     addHandler('codec', RegExp(r'h[-. ]?264|avc', caseSensitive: false), value: 'h264');
     addHandler('codec', RegExp(r'dvix|mpeg2|divx|xvid|x[-. ]?26[45]', caseSensitive: false), type: 'lowercase');
@@ -130,12 +106,10 @@ class ParseTorrentTitle {
       return null;
     });
 
-    // Color
     addHandler('color', RegExp(r'\bHDR(?:10)?\b', caseSensitive: false), value: 'HDR');
     addHandler('color', RegExp(r'\bSDR\b', caseSensitive: false), type: 'uppercase');
     addHandler('color', RegExp(r'\b(?:DV|DoVi|Dolby\sVision)\b', caseSensitive: false), value: 'DV');
 
-    // Audio
     addHandler('audio', RegExp(r'\bATMOS\b|DA\d', caseSensitive: false), value: 'atmos');
     addHandler('audio', RegExp(r'MD|MP3|mp3|FLAC|TrueHD'), type: 'lowercase');
     addHandler('audio', RegExp(r'\bDD-EX(\b|\d)', caseSensitive: false), value: 'dd-ex');
@@ -147,7 +121,6 @@ class ParseTorrentTitle {
     addHandler('audio', RegExp(r'DTS(?:[- ]?HD)'), value: 'dts-hd', skipIfAlreadyFound: true);
     addHandler('audio', RegExp(r'DTS'), value: 'dts', skipIfAlreadyFound: true);
 
-    // Channels
     addHandler('channels', RegExp(r'\d+[.\s](?:1|0)\b', caseSensitive: false));
     addHandler('channels', RegExp(r'2(?:ch)'), value: 2.0);
     addHandler('channels', RegExp(r'6(?:ch)'), value: 5.1);
@@ -159,19 +132,14 @@ class ParseTorrentTitle {
       return null;
     });
 
-    // Bit depth
     addHandler('bitdepth', RegExp(r'\b(8|10|12|16|24)[-\s.]?bits?\b', caseSensitive: false), type: 'integer');
 
-    // Sample Rate
     addHandler('samplerate', RegExp(r'\b((?:\d+)(?:\.\d+)?)[-\s.]?kHz?\b', caseSensitive: false), type: 'float');
 
-    // Group
     addHandler('group', RegExp(r'-[ ([]*(?:\w+[ \][)]+)?(\w+(?:\.\w+)?(?<!\.mkv|\.mp4))[)\]]?(?:\.(?:mkv|mp4))?$', caseSensitive: false));
 
-    // Encoder
     addHandler('encoder', RegExp(r'-[ ([]*(?:(\w+)[ \][)]+)\w+(?:\.\w+)?(?<!\.mkv|\.mp4)[)\]]?(?:\.(?:mkv|mp4))?$', caseSensitive: false));
 
-    // Season
     addHandler('season', RegExp(r'([0-9]{1,2})[xX×✕✖]all', caseSensitive: false), type: 'integer');
     addHandler('season', RegExp(r'S([0-9]{1,2}) ?E[0-9]{1,2}', caseSensitive: false), type: 'integer');
     addHandler('season', RegExp(r'([0-9]{1,2})[xX×✕✖][0-9]{1,2}', caseSensitive: false), type: 'integer');
@@ -180,7 +148,6 @@ class ParseTorrentTitle {
     addHandler('season', RegExp(r'\[([0-9]{1,2})[._ -]([0-9]{1,2})\]', caseSensitive: false), type: 'integer');
     addHandler('season', RegExp(r'\b0*([0-9]{1,2})\s*-\s*0*[0-9]{1,2}\b'), type: 'integer');
 
-    // Episode
     addHandler('episode', RegExp(r'S[0-9]{1,2} ?E([0-9]{1,5})', caseSensitive: false), type: 'integer');
     addHandler('episode', RegExp(r'[0-9]{1,2}[xX×✕✖]([0-9]{1,5})', caseSensitive: false), type: 'integer');
     addHandler('episode', RegExp(r'[ée]p(?:isode)?[. _-]?([0-9]{1,5})', caseSensitive: false), type: 'integer');
@@ -190,7 +157,6 @@ class ParseTorrentTitle {
     addHandler('episode', RegExp(r'^0*([0-9]{1,4})[ ._-]+[a-zA-Z]'), type: 'integer');
     addHandler('episode', RegExp(r'(?:^|[\\/])0*([0-9]{1,4})\.[a-zA-Z0-9]+$'), type: 'integer');
 
-    // Language
     addHandler('language', RegExp(r'\bMULTi(?:Lang|-audio|-VF2)?\b', caseSensitive: false), value: 'multi');
     addHandler('language', RegExp(r'Dual(?:[- ]Audio)?|[ .]DL[ .]', caseSensitive: false), value: 'dual');
     addHandler('language', RegExp(r'\bRUS\b', caseSensitive: false), type: 'lowercase');
@@ -212,7 +178,6 @@ class ParseTorrentTitle {
   }
 
   void _addTorrServerHandlers() {
-    // Russian episode detection support
     addHandler('episode', RegExp(r'(\d{1,4})[- |. ]серия|серия[- |. ](\d{1,4})', caseSensitive: false), type: 'integer');
     addHandler('season', RegExp(r'sezon[- |. ](\d{1,3})|(\d{1,3})[- |. ]sezon', caseSensitive: false), type: 'integer');
     addHandler('season', RegExp(r'сезон[- |. ](\d{1,3})|(\d{1,3})[- |. ]сезон', caseSensitive: false), type: 'integer');
@@ -308,7 +273,6 @@ class ParseTorrentTitle {
       }
     }
 
-    // Multi-episode range check (e.g. S01E01-E04, S05E03-E04, 01x01-04, 01-04, E01-E04)
     final rangeRegexes = [
       RegExp(r'S[0-9]{1,2}[ ._x-]*E([0-9]{1,4})[ ._x\-\+~]+(?:E|e)?([0-9]{1,4})', caseSensitive: false),
       RegExp(r'[0-9]{1,2}[xX]([0-9]{1,4})[ ._x\-\+~]+(?:[0-9]{1,2}[xX])?([0-9]{1,4})', caseSensitive: false),
@@ -332,8 +296,6 @@ class ParseTorrentTitle {
     return result;
   }
 
-  /// Parses full directory file path (e.g. "Show/Season 05/01 - Episode.mkv")
-  /// merging parent folder season metadata if the filename alone only contains episode numbering.
   Map<String, dynamic> parsePath(String fullPath) {
     final normalized = fullPath.replaceAll('\\', '/');
     final segments = normalized.split('/').where((s) => s.trim().isNotEmpty).toList();
@@ -342,12 +304,10 @@ class ParseTorrentTitle {
     final filename = segments.last;
     final fileResult = parse(filename);
 
-    // If season is already detected in filename, return it
     if (fileResult['season'] != null) {
       return fileResult;
     }
 
-    // Inspect parent directories for season (e.g. "Season 05", "S05", "S5")
     for (int i = segments.length - 2; i >= 0; i--) {
       final folder = segments[i];
       final folderResult = parse(folder);

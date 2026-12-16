@@ -1,8 +1,4 @@
-// VyseTV: hand the stream to another player app. Windows looks for the usual
-// players where they install; Android asks the system (upstream's
-// ExternalPlayerChannel.kt, vyse/external_player). The stream URL is
-// whatever VyseTV is playing — for torrents that's VyseTV's own local stream,
-// so VyseTV has to stay open (paused) while the other app plays.
+// For torrents the URL is VyseTV's own local stream, so VyseTV must stay open (paused) while the other app plays.
 
 import 'dart:async';
 import 'dart:io';
@@ -28,11 +24,9 @@ class ExternalPlayer {
     if (h['Referer'] != null) '--http-referrer=${h['Referer']}',
   ];
 
-  /// The players this device has.
   static Future<List<ExternalPlayer>> available() async {
     if (kIsWeb) return const [];
     if (Platform.isAndroid) return [ExternalPlayer('Another app', null, (_, _, _, _) => const [])];
-    // (an Apple TV: the player apps on it that take a link, VLC and Infuse)
     if (AppleTv.isTv) return [for (final name in await AppleTv.externalPlayers()) ExternalPlayer(name, null, (_, _, _, _) => const [])];
     String? first(List<String> paths) {
       for (final p in paths) {
@@ -68,8 +62,7 @@ class ExternalPlayer {
     final found = <ExternalPlayer>[];
     final vlc = first(['$pf\\VideoLAN\\VLC\\vlc.exe', '$pf86\\VideoLAN\\VLC\\vlc.exe']);
     if (vlc != null) found.add(ExternalPlayer('VLC', vlc, _vlcArgs));
-    // No entry for a separate mpv: VyseTV's own player is mpv. The player's menu has
-    // "Copy link" instead (player_page.dart), which works with any app.
+    // No separate mpv entry: VyseTV's own player is mpv.
     final mpc = first(['$pf\\MPC-HC\\mpc-hc64.exe', '$pf86\\MPC-HC\\mpc-hc.exe', '$pf\\MPC-BE x64\\mpc-be64.exe', '$pf\\MPC-BE\\mpc-be64.exe']);
     if (mpc != null) {
       found.add(ExternalPlayer(mpc.contains('MPC-BE') ? 'MPC-BE' : 'MPC-HC', mpc, (url, start, _, _) => [
@@ -91,8 +84,7 @@ class ExternalPlayer {
   Future<String?> open(String url, {Duration start = Duration.zero, String? title, Map<String, String> headers = const {}}) async {
     try {
       if (AppleTv.isTv) {
-        // (the link alone: neither app takes headers or a start; a torrent's stream ends when
-        // tvOS puts VyseTV to sleep behind the other app)
+        // Neither app takes headers or a start position.
         return await AppleTv.openExternal(name, url) ? null : "Couldn't open $name";
       }
       if (exe == null) {

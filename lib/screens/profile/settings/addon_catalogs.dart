@@ -13,8 +13,6 @@ import '../../../core/theme.dart';
 import '../../../widgets/common.dart';
 import 'settings_kit.dart';
 
-/// What the plugins said on their last runs, newest at the bottom: what they found, their own
-/// lines, what failed.
 Future<void> showPluginLog(BuildContext context) => showDialog<void>(
   context: context,
   builder: (ctx) => AlertDialog(
@@ -31,7 +29,7 @@ Future<void> showPluginLog(BuildContext context) => showDialog<void>(
                 child: Text('Nothing yet. Plugins write here when they look for a title.', textAlign: TextAlign.center, style: TextStyle(color: VyseColors.textDim)),
               )
             : ListView(
-                reverse: true, // (opens on the newest)
+                reverse: true,
                 children: [
                   for (final l in lines.reversed)
                     Padding(
@@ -49,8 +47,6 @@ Future<void> showPluginLog(BuildContext context) => showDialog<void>(
   ),
 );
 
-/// A plugin repository's plugins that list titles to browse, each on or off: those on put their
-/// catalogs on Home, Discover and search, and their titles' pages come from them.
 Future<void> showPluginCatalogs(BuildContext context, Addon a) => showDialog<void>(
   context: context,
   builder: (ctx) => AlertDialog(
@@ -74,14 +70,11 @@ class _PluginCatalogListState extends State<_PluginCatalogList> {
   late final Future<PluginRepoInfo> _info = _read();
   late final Set<String> _on = {...?widget.addon.browse};
 
-  /// The repository as this device has it; read again when the copy here predates its plugins'
-  /// catalogs (a Vega provider's come down again with them).
   Future<PluginRepoInfo> _read() async {
     final url = widget.addon.manifestUrl;
     var info = await PluginRepos.local(url) ?? await PluginRepos.install(url);
     final stale = info.plugins.any((p) => p.stale);
     if (stale) info = await PluginRepos.install(url);
-    // none picked yet (added before catalogs were read): a scraper list's that list titles are on
     final unpicked = widget.addon.browse == null;
     if (unpicked) _on.addAll([for (final p in info.plugins) if (!p.vega && p.catalogs.isNotEmpty) p.id]);
     if (stale || unpicked) await Addons.setBrowse(widget.addon, [..._on]);
@@ -157,8 +150,6 @@ class _PluginCatalogListState extends State<_PluginCatalogList> {
   );
 }
 
-/// One plugin in [_PluginCatalogList]: its name, its catalogs, and whether they show. The whole
-/// row is the switch (one stop for a remote).
 class _PluginBrowseRow extends StatelessWidget {
   const _PluginBrowseRow({required this.plugin, required this.on, required this.first, required this.onTap});
   final PluginEntry plugin;
@@ -196,7 +187,7 @@ class _PluginBrowseRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 12),
-            // (the row is what a press or OK turns: this only shows it)
+            // the row handles the press; this only shows the state
             ExcludeFocus(child: IgnorePointer(child: SettingsSwitch(value: on, onChanged: (_) {}))),
           ],
         ),
@@ -205,10 +196,6 @@ class _PluginBrowseRow extends StatelessWidget {
   }
 }
 
-/// A Stremio addon's catalogs, each on or off: those on are its rows on Home (the first five;
-/// the rest are cards under "More from …") and its lists on Discover. The same as a plugin
-/// repository's "Catalogs to browse", for the user, 2026-11-27: "make the same happen for stremio
-/// addons".
 Future<void> showAddonCatalogs(BuildContext context, Addon a) => showDialog<void>(
   context: context,
   builder: (ctx) => AlertDialog(
@@ -224,7 +211,6 @@ class AddonCatalogList extends StatefulWidget {
   const AddonCatalogList({super.key, required this.addon});
   final Addon addon;
 
-  /// The catalogs of [a] that can be on Home or Discover (not those only a search answers).
   static List<AddonCatalog> listed(Addon a) => [for (final c in a.catalogs) if (c.board || c.browsable) c];
 
   @override
@@ -243,7 +229,6 @@ class _AddonCatalogListState extends State<AddonCatalogList> {
   @override
   Widget build(BuildContext context) {
     final all = AddonCatalogList.listed(widget.addon);
-    // where each one that is on lands: the first rows on Home, then cards
     var rows = 0;
     String where(AddonCatalog c) {
       if (_off.contains(Addon.catalogKey(c))) return 'Off';
@@ -283,8 +268,6 @@ class _AddonCatalogListState extends State<AddonCatalogList> {
   }
 }
 
-/// One catalog in [AddonCatalogList]: its name, where it shows, and the switch. The whole row is
-/// the switch (one stop for a remote), as a plugin's in "Catalogs to browse".
 class _CatalogSwitchRow extends StatelessWidget {
   const _CatalogSwitchRow({required this.name, required this.what, required this.on, required this.first, required this.onTap});
   final String name;
@@ -317,7 +300,7 @@ class _CatalogSwitchRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 12),
-          // (the row is what a press or OK turns: this only shows it)
+          // the row handles the press; this only shows the state
           ExcludeFocus(child: IgnorePointer(child: SettingsSwitch(value: on, onChanged: (_) {}))),
         ],
       ),

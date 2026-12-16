@@ -19,7 +19,6 @@ typedef LanRouteHandler = Future<void> Function(
   String senderDeviceId,
 );
 
-/// Authentication details attached to a verified incoming LAN bubble request.
 class LanVerifiedRequest {
   const LanVerifiedRequest({
     required this.deviceId,
@@ -67,13 +66,7 @@ class _LedgerEntry {
   }
 }
 
-/// Opportunistic local-first household sync node ("LAN Bubble").
-///
-/// Inside the home LAN, paired VyseTV devices discover each other via UDP beacons (plus
-/// manual host:port entries for restricted TV networks) and exchange delta updates over an
-/// HMAC-authenticated HTTP channel. Leaving the home network drops the device cleanly into its
-/// own offline "small bubble", keeping deletions as tombstones and incrementing a causal
-/// Lamport counter so rejoining the LAN converges deterministically without a 24/7 PC server.
+/// UDP beacons (plus manual host:port for restricted TV networks), HMAC-signed HTTP deltas, and Lamport counters with tombstones so offline edits converge on rejoin.
 class LanBubbleNode {
   LanBubbleNode({
     SharedPreferences? prefs,
@@ -108,13 +101,10 @@ class LanBubbleNode {
   final _customRoutes = <String, LanRouteHandler>{};
   final _seenNonces = <String, int>{};
 
-  /// Per profile (`profileId` -> `kind` -> `key` -> `_LedgerEntry`).
   final _ledger = <String, Map<String, Map<String, _LedgerEntry>>>{};
 
-  /// Latest per-device resume hints for `'progress'` when multiple devices watch on one profile.
   final _deviceCursors = <String, Map<String, Map<String, Map<String, Object?>>>>{};
 
-  /// Tracked peer high-water Lamport counters (`deviceId` -> last synced local lamport).
   final _peerWatermarks = <String, int>{};
   final _gossipProbing = <String>{};
 
@@ -153,7 +143,6 @@ class LanBubbleNode {
   String get currentProfileId => _activeProfileProvider();
   List<SyncSource> get attachedSources => _sources.values.toList(growable: false);
 
-  /// Returns active peer resume cursors for [mediaKey] on [profileId] (default: active profile).
   Map<String, Map<String, Object?>> deviceCursorsFor(String mediaKey, {String? profileId}) {
     final pid = profileId ?? currentProfileId;
     final m = _deviceCursors[pid]?[mediaKey];
@@ -161,7 +150,6 @@ class LanBubbleNode {
     return {for (final e in m.entries) e.key: Map<String, Object?>.from(e.value)};
   }
 
-  /// Registers all syncable data sources once at startup.
   Future<void> initialize(List<SyncSource> sources, {int? overridePort}) async {
     _prefs = _prefsOverride ?? await SharedPreferences.getInstance();
     _loadPersisted(overridePort: overridePort);
@@ -181,7 +169,6 @@ class LanBubbleNode {
     }
   }
 
-  /// Registers an authenticated route handler (used by extension modules such as Handoff).
   void registerRoute(String path, LanRouteHandler handler) {
     _customRoutes[path] = handler;
   }
@@ -311,7 +298,6 @@ class LanBubbleNode {
     _prefs?.setString('device.lan.bubble', json.encode(next.toJson()));
   }
 
-  /// Renames this device inside the household bubble.
   Future<void> setDeviceName(String name) async {
     final trimmed = name.trim();
     if (trimmed.isEmpty) return;
@@ -321,7 +307,6 @@ class LanBubbleNode {
     _broadcastBeacon();
   }
 
-  /// Creates a brand new LAN bubble on this device and starts listening.
   Future<LanPairingToken> createBubble({bool enable = true, int? preferredPort}) async {
     final secret = LanSyncCrypto.generateSecretHex();
     final bubbleId = LanSyncCrypto.deriveBubbleId(secret);
@@ -346,7 +331,6 @@ class LanBubbleNode {
     );
   }
 
-  /// Joins an existing LAN bubble from a scanned/pasted [LanPairingToken].
   Future<void> joinBubble(LanPairingToken token, {bool enable = true}) async {
     final manual = [...config.value.manualPeers];
     if (token.host != null && token.host!.isNotEmpty) {
@@ -373,8 +357,6 @@ class LanBubbleNode {
     }
   }
 
-  /// Parses and joins an incoming deep-link URI (for example `vysetv://bubble?...`).
-  /// Returns the joined `bubbleId`, or `null` if [raw] is not a valid bubble invite link.
   Future<String?> handleDeepLinkUri(String raw) async {
     final token = LanPairingToken.parse(raw);
     if (token == null) return null;
@@ -382,10 +364,6 @@ class LanBubbleNode {
     return token.bubbleId;
   }
 
-  /// Handles any QR payload scanned by the in-app camera:
-  /// - `vysetv://bubble?...` (or JSON invite): joins the bubble
-  /// - `http://<host>:<port>/join?c=<pin>`: claims and joins the paired peer's bubble
-  /// - `http://<host>:<port>/pair?c=<code>`: sends our bubble invite to an unpaired TV/device
   Future<String> pairFromScannedQr(String raw) async {
     final clean = raw.trim();
     if (clean.isEmpty) throw const FormatException('Scanned QR code is empty');
@@ -429,7 +407,6 @@ class LanBubbleNode {
     throw const FormatException('Unrecognized Bijou QR code');
   }
 
-  /// Opens a short-lived 6-digit PIN window so a nearby TV or phone can join without typing links.
   Future<LanPairPinSession> openPairPinWindow({Duration ttl = const Duration(minutes: 3)}) async {
     if (!config.value.paired) {
       throw StateError('Create or join a household bubble first');
@@ -449,14 +426,12 @@ class LanBubbleNode {
     return session;
   }
 
-  /// Closes any open 6-digit pairing PIN window immediately.
   void closePairPinWindow() {
     if (activePairPin.value == null) return;
     activePairPin.value = null;
     _broadcastBeacon();
   }
 
-  /// Claims membership from an already-paired peer at [host]:[port] using its 6-digit [pin].
   Future<void> joinWithPin({required String host, required int port, required String pin}) async {
     final cleanHost = host.trim();
     final cleanPin = pin.replaceAll(RegExp(r'\s+'), '');
@@ -508,7 +483,6 @@ class LanBubbleNode {
     }
   }
 
-  /// Pushes a 1-tap household bubble invite directly to an unpaired [target] TV or device on LAN.
   Future<String> sendPairOfferToDevice(UnpairedLanDevice target) async {
     if (!config.value.paired) throw StateError('Create or join a bubble first');
     final token = await buildInviteToken();
@@ -543,7 +517,6 @@ class LanBubbleNode {
     }
   }
 
-  /// Accepts an incoming 1-tap [pendingPairOffer] on this TV/device and joins the household bubble.
   Future<bool> acceptPendingPairOffer() async {
     final offer = pendingPairOffer.value;
     if (offer == null) return false;
@@ -553,12 +526,10 @@ class LanBubbleNode {
     return true;
   }
 
-  /// Dismisses the pending incoming 1-tap bubble invite.
   void declinePendingPairOffer() {
     pendingPairOffer.value = null;
   }
 
-  /// Opens a local phone-camera QR bridge (`http://<tv-ip>:<port>/pair?c=<code>`) on this device.
   Future<WebPairSession> openWebPairSession({Duration ttl = const Duration(minutes: 5)}) async {
     if (!config.value.enabled) {
       await setEnabled(true);
@@ -578,12 +549,10 @@ class LanBubbleNode {
     return session;
   }
 
-  /// Closes the local phone-camera QR web bridge session.
   void closeWebPairSession() {
     activeWebPair.value = null;
   }
 
-  /// Builds a shareable pairing URI for adding another TV, phone, or PC to this bubble.
   Future<LanPairingToken?> buildInviteToken() async {
     final cfg = config.value;
     if (!cfg.paired) return null;
@@ -612,10 +581,8 @@ class LanBubbleNode {
     await _syncLifecycle();
   }
 
-  /// Whether sync source [kind] is currently enabled by the user's category toggles.
   bool isKindEnabled(String kind) => LanSyncCategories.isKindEnabled(kind, config.value.disabledCategories);
 
-  /// Enables or disables syncing for [categoryId] on this device (does not erase local data).
   Future<void> setCategoryEnabled(String categoryId, bool enabled) async {
     final disabled = {...config.value.disabledCategories};
     final changed = enabled ? disabled.remove(categoryId) : disabled.add(categoryId);
@@ -629,7 +596,6 @@ class LanBubbleNode {
     }
   }
 
-  /// Restores portable LAN Sync preferences from a backup without overwriting deviceId or pairing secrets.
   Future<void> applyBackupPreferences({
     Set<String>? disabledCategories,
     List<String>? manualPeers,
@@ -685,7 +651,6 @@ class LanBubbleNode {
     await _syncLifecycle();
   }
 
-  /// Pauses local listeners while switching profiles cleanly.
   void pause() {
     _paused = true;
     for (final t in _debounceTimers.values) {
@@ -694,7 +659,6 @@ class LanBubbleNode {
     _debounceTimers.clear();
   }
 
-  /// Resumes after a profile switch and applies any staged LAN updates for the active profile.
   Future<void> resume() async {
     _paused = false;
     if (!_initialized) return;
@@ -703,7 +667,6 @@ class LanBubbleNode {
     if (isRunning) unawaited(syncAllPeers());
   }
 
-  /// Publishes live presence/status metadata (e.g. active playback) to the bubble.
   void updateLocalStatus(Map<String, dynamic>? nextStatus) {
     _localStatus = nextStatus == null ? null : Map<String, dynamic>.from(nextStatus);
     _broadcastBeacon();
@@ -918,7 +881,6 @@ class LanBubbleNode {
     }
   }
 
-  /// Returns true when this peer is new or advertises a newer Lamport counter.
   bool _upsertPeer(LanPeerInfo info) {
     final list = [...peers.value];
     final idx = list.indexWhere((p) => p.deviceId == info.deviceId || (p.host == info.host && p.port == info.port));
@@ -1558,7 +1520,6 @@ class LanBubbleNode {
     });
   }
 
-  /// Syncs every reachable peer in the bubble now (returns count of succeeded peers).
   Future<int> syncAllPeers() async {
     if (!isRunning) return 0;
     await _captureLocalDiffs(currentProfileId);
@@ -1577,7 +1538,6 @@ class LanBubbleNode {
     return ok;
   }
 
-  /// Performs one bidirectional authenticated delta sync round-trip with [peer].
   Future<bool> syncWithPeer(LanPeerInfo peer) {
     final prev = _syncInFlight[peer.deviceId] ?? Future<void>.value();
     var success = false;
@@ -1653,7 +1613,6 @@ class LanBubbleNode {
     }
   }
 
-  /// Sends an authenticated POST JSON request to [peer] signed with the bubble secret.
   Future<Map<String, dynamic>> signedPost(
     LanPeerInfo peer,
     String path,
@@ -1695,7 +1654,6 @@ class LanBubbleNode {
     }
   }
 
-  /// Builds signed request headers for custom authenticated GET requests (such as file streaming).
   Map<String, String> buildSignedHeaders(String method, String path, {List<int> bodyBytes = const []}) {
     final cfg = config.value;
     final ts = DateTime.now().millisecondsSinceEpoch;
@@ -1734,7 +1692,6 @@ class LanBubbleNode {
     }
   }
 
-  /// Snapshots local sources and updates the Lamport ledger + deletion tombstones.
   Future<int> _captureLocalDiffs(String profileId, {String? onlyKind}) async {
     final byKind = _ledger[profileId] ??= {};
     final now = DateTime.now().millisecondsSinceEpoch;
@@ -2180,8 +2137,7 @@ class LanBubbleNode {
     return (host, port);
   }
 
-  /// Ranks interface addresses so real home Wi-Fi / Ethernet LAN adapters win over
-  /// VirtualBox (`192.168.56.*`), WSL/Docker bridges (`172.17-31.*`), and VPN overlays (`100.*`).
+  /// Prefers real Wi-Fi / Ethernet adapters over VirtualBox, Docker / WSL bridges and VPN overlays.
   static String? pickBestLanIPv4(Iterable<({String name, String address})> candidates) {
     String? bestAddr;
     var bestScore = -9999;
@@ -2244,7 +2200,6 @@ class LanBubbleNode {
   }
 }
 
-/// Global singleton entry point for LAN Bubble Sync across VyseTV.
 abstract final class LanBubbleSync {
   static final LanBubbleNode instance = LanBubbleNode();
 

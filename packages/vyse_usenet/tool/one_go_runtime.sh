@@ -1,14 +1,5 @@
 #!/usr/bin/env bash
-# Checks a built iPhone or Apple TV app (its Runner.app folder) holds exactly ONE Go runtime, and
-# that the torrent engine and the Usenet engine are both in it. Run by the ios and tvos jobs of
-# .github/workflows/build.yml after the build.
-#
-# Each Go program carries its own runtime. Two in one app is not supported by Go: in 1.0.4 the
-# Apple TV app linked two (the torrent engine's and the Usenet engine's) into its one program,
-# where they shared the C helpers a runtime starts its threads with, and the app died at launch.
-# Both engines are now one Go program (packages/vyse_usenet/apple).
-#
-#   bash one_go_runtime.sh <path to Runner.app>
+# Fails unless Runner.app holds exactly one Go runtime with both engines: two runtimes crash at launch.
 set -euo pipefail
 
 APP="${1:?give the path of Runner.app}"
@@ -17,10 +8,9 @@ helpers=0
 torrent=""
 usenet=""
 while IFS= read -r -d '' f; do
-  # (Mach-O files only: the program and every framework's binary)
   case "$(file -b "$f")" in *Mach-O*) ;; *) continue ;; esac
   symbols="$(nm -a "$f" 2>/dev/null || true)"
-  # (here-strings, not pipes: with pipefail, a grep that stops early fails the pipe on a long list)
+  # Here-strings, not pipes: with pipefail, a grep that stops early fails the pipe.
   r=$(grep -c ' __rt0_arm64_ios_lib$' <<<"$symbols" || true)
   h=$(grep -c ' T _x_cgo_init$' <<<"$symbols" || true)
   if [ "$r" -gt 0 ] || [ "$h" -gt 0 ]; then

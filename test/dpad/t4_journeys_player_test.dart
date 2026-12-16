@@ -1,7 +1,3 @@
-// T2, T3, T4 and T7 for the video player, on the real player page with a stand-in for the
-// video engine (the native side answers "started" and then does nothing; see harness.dart).
-// The page is as it is while a title's sources are still being looked for: every control and
-// menu is there, nothing plays. Real playback is on the by-hand list.
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -24,12 +20,10 @@ import 'harness.dart';
 Future<void> _open(WidgetTester t, {bool series = false}) => Bed.openPlayer(t, series: series);
 Future<void> _close(WidgetTester t) => Bed.closePlayer(t);
 
-/// Whether the player's controls are up (they take taps and focus only then).
 bool _controlsUp(WidgetTester t) => !t.widget<ExcludeFocus>(find.ancestor(of: find.byType(PlayerDock), matching: find.byType(ExcludeFocus)).first).excluding;
 bool _onPicture() => FocusManager.instance.primaryFocus?.debugLabel == 'player';
 bool _panelOpen(WidgetTester t) => t.widget<PlayerPanel>(find.byType(PlayerPanel)).open;
 
-/// The focus node of the dock's tool with this tooltip, and a walk along the dock to it.
 FocusNode _tool(WidgetTester t, String tip) => Bed.nodeOf(t, find.byWidgetPredicate((w) => w is Pressable && w.tooltip == tip));
 
 Future<FocusNode> _goToTool(WidgetTester t, String tip) async {
@@ -63,7 +57,6 @@ void main() {
     expect(_onPicture(), isTrue);
     expect(InputModeTracker.currentMode, InputMode.pointer, reason: 'seeking with the arrows is not navigating: no ring, the mouse cursor stays');
     expect(_controlsUp(t), isFalse);
-    // Space still pauses, with a mouse in charge as before
     final calls = Bed.videoCalls.length;
     await t.sendKeyEvent(LogicalKeyboardKey.space);
     await t.pump(const Duration(milliseconds: 100));
@@ -116,16 +109,11 @@ void main() {
     expect(Bed.focused(), isNot('nothing'), reason: 'and the page underneath has focus again');
   }, variant: screen);
 
-  // A TV tester, 2026-12-12: "There are a lot of instances where hitting the back button exits
-  // the video instead of closing the HUD ... if you enter a video and just want to close it
-  // quicker it backs out. If you hit the left or right arrow to seek and hit back to close the
-  // HUD it backs out of the video". With a remote in charge, Back puts the controls away
-  // whenever they are up, and leaves only once they are away.
   testWidgets('with a remote, Back puts the controls away first, also when focus never went onto them', (t) async {
     PlayerPage.debugStarted = true;
     addTearDown(() => PlayerPage.debugStarted = null);
     await _open(t);
-    InputModeTracker.reportNonPointerInput(); // (a remote, as on a TV: no pointer)
+    InputModeTracker.reportNonPointerInput();
     await t.pump(const Duration(milliseconds: 100));
     expect(_controlsUp(t), isTrue, reason: 'the controls are up as the video opens');
     expect(_onPicture(), isTrue, reason: 'and focus rests on the picture');
@@ -135,7 +123,6 @@ void main() {
     expect(_controlsUp(t), isFalse);
     expect(_onPicture(), isTrue);
 
-    // a seek brings the bar up for a moment, focus still on the picture: Back puts it away
     await Bed.right(t);
     expect(_onPicture(), isTrue);
     if (_controlsUp(t)) {
@@ -144,7 +131,6 @@ void main() {
       expect(_controlsUp(t), isFalse);
     }
 
-    // from a control, as before: back to the picture, controls away
     await Bed.down(t);
     expect(_controlsUp(t), isTrue);
     expect(_onPicture(), isFalse);
@@ -166,7 +152,6 @@ void main() {
     await Bed.back(t);
     expect(find.byType(PlayerPage), findsNothing, reason: 'nothing plays yet (the bed never starts a video): nobody waits out a loading screen');
 
-    // a mouse in charge, the video playing: Escape leaves as before (the controls follow the mouse)
     PlayerPage.debugStarted = true;
     addTearDown(() => PlayerPage.debugStarted = null);
     await _open(t);
@@ -184,13 +169,11 @@ void main() {
   testWidgets('OK on the picture also brings the controls up; left alone they hide and focus goes back to the picture', (t) async {
     await _open(t);
     await _idle(t);
-    // Enter with a mouse in charge: the controls show, nothing takes focus (no ring to show)
     await Bed.ok(t);
     expect(_controlsUp(t), isTrue);
     expect(_onPicture(), isTrue);
     await _idle(t);
     expect(_controlsUp(t), isFalse);
-    // with a D-pad
     await Bed.up(t);
     expect(Bed.focused(), contains('PlayKey'));
     await _idle(t);
@@ -280,7 +263,6 @@ void main() {
     walk.expectClean();
     expect(walk.where('_Nudge').length, 4);
     expect(_scope(), 'subtitle sync');
-    // the panel has a text box: Back steps off it first if the walk ended there
     for (var i = 0; i < 2 && _scope() == 'subtitle sync'; i++) {
       await Bed.back(t);
     }
@@ -360,7 +342,6 @@ void main() {
     await t.pump(const Duration(milliseconds: 400));
     expect(buttons(), 0, reason: 'and its buttons go');
 
-    // back in, to "Back to full size"
     await Bed.ok(t);
     final restore = Bed.nodeOf(t, find.descendant(of: find.byTooltip('Back to full size'), matching: find.byType(Pressable)));
     for (var i = 0; i < 6 && !restore.hasPrimaryFocus; i++) {
@@ -420,7 +401,6 @@ void main() {
     expect(report.where('PlayerRail'), isNotEmpty);
     expect(report.where('_Tool').length, greaterThanOrEqualTo(4));
 
-    // into the settings menu, and the same there
     await Bed.down(t);
     await _goToTool(t, 'Settings (S)');
     await Bed.ok(t);
@@ -441,7 +421,6 @@ void main() {
     await Bed.right(t, times: 3);
     await Bed.ok(t);
     expect(_panelOpen(t), isTrue);
-    // held: closes the menu, and no more
     await t.sendKeyDownEvent(LogicalKeyboardKey.escape);
     for (var i = 0; i < 15; i++) {
       await t.sendKeyRepeatEvent(LogicalKeyboardKey.escape);
@@ -452,7 +431,6 @@ void main() {
     expect(_panelOpen(t), isFalse);
     expect(find.byType(PlayerPage), findsOneWidget, reason: 'a held Back closed the menu and stopped there');
     expect(_controlsUp(t), isTrue);
-    // hammered: controls, then out, then nothing more than the shell's own steps
     for (var i = 0; i < 6; i++) {
       await t.sendKeyEvent(LogicalKeyboardKey.escape);
       await t.pump(const Duration(milliseconds: 60));
@@ -522,7 +500,6 @@ void main() {
       expect(seeks.last, const Duration(minutes: 29, seconds: 50));
       expect(node.hasPrimaryFocus, isTrue);
 
-      // held: thirty repeats travel much further than thirty single steps
       seeks.clear();
       await t.pump(const Duration(seconds: 1));
       await t.sendKeyDownEvent(LogicalKeyboardKey.arrowRight);
@@ -534,7 +511,6 @@ void main() {
       await t.pump(const Duration(seconds: 1));
       expect(seeks.length, 31, reason: 'every repeat seeks: the bar does not use the page-moving pace');
       expect(seeks.last - const Duration(minutes: 30), greaterThan(const Duration(minutes: 10)));
-      // never past the ends
       await t.sendKeyDownEvent(LogicalKeyboardKey.arrowLeft);
       for (var i = 0; i < 200; i++) {
         await t.sendKeyRepeatEvent(LogicalKeyboardKey.arrowLeft);
@@ -569,7 +545,6 @@ void main() {
   });
 
   group('desktop mouse and narrow window controls', () {
-    /// A mouse moved over the picture: the controls come up (a computer's way).
     Future<void> controlsUp(WidgetTester t) async {
       final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
       await mouse.addPointer(location: const Offset(200, 200));
@@ -583,7 +558,6 @@ void main() {
       expect(find.byType(PlayerDock), findsOneWidget);
       expect(find.byType(PhoneTools), findsNothing);
 
-      // (the fork made a click pause; the user wanted the controls back, 2026-12-11)
       final beforeClick = Bed.videoCalls.length;
       await t.tapAt(const Offset(640, 320));
       await t.pump(const Duration(milliseconds: 350));

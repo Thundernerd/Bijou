@@ -18,9 +18,6 @@ import 'player_menus.dart';
 import 'player_page.dart' show PlayerEpisode;
 import 'tv_menus.dart';
 
-// ───────────────────────── Episodes panel ─────────────────────────
-
-/// Right-hand season and episode picker, in the same rail style as subtitle sync.
 class EpisodesPanel extends StatefulWidget {
   const EpisodesPanel({super.key, required this.store, required this.current, required this.onPick, required this.onClose, this.onPrevious});
   final EpisodeSource store;
@@ -38,7 +35,6 @@ class _EpisodesPanelState extends State<EpisodesPanel> {
   int get _season => _looking ?? _playing.$1;
   set _season(int s) => _looking = s;
 
-  /// Where the episode playing is in the list.
   EpisodeSpot get _playing => SeasonLayouts.shown(widget.store.show, widget.current.season, widget.current.number);
   final _currentKey = GlobalKey();
 
@@ -69,7 +65,6 @@ class _EpisodesPanelState extends State<EpisodesPanel> {
 
   bool _seen(Episode e) => WatchProgress.isSeen(widget.store.show, season: e.season, episode: e.number);
 
-  /// Marks [e] watched, or unwatched when it is.
   void _mark(Episode e) => setEpisodesWatched(context, widget.store.show, [e.toMark()], watched: !_seen(e));
 
   Widget _prev(double size) => Pressable(
@@ -125,9 +120,6 @@ class _EpisodesPanelState extends State<EpisodesPanel> {
     },
   );
 
-  // ── On a TV: the whole screen ──
-
-  /// Tells when the ring comes onto [child].
   static Widget _onRing(VoidCallback arrived, Widget child) => Focus(
     canRequestFocus: false,
     skipTraversal: true,
@@ -137,13 +129,8 @@ class _EpisodesPanelState extends State<EpisodesPanel> {
     child: child,
   );
 
-  /// How tall an episode's row is on a TV: its picture (148 wide, 16:9), 8 round it and 2
-  /// between rows.
   static const _tvRow = 104.0;
 
-  /// On a TV the episodes are a screen like the player's menus (tv_menus.dart): the seasons in
-  /// one column and, beside it, the episodes of the season the ring is on. OK on a season goes
-  /// on into its episodes.
   Widget _tv(BuildContext context) => TvMenuScreen(
         child: TvMenuScope(
           child: TvMenuFrame(
@@ -169,7 +156,7 @@ class _EpisodesPanelState extends State<EpisodesPanel> {
                               title: s.label,
                               detail: s.number == _playing.$1 ? 'Playing' : null,
                               selected: s.number == _season,
-                              start: false, // (the screen opens on an episode, in the next column)
+                              start: false,
                               entry: s.number == _season,
                               onTap: () {
                                 setState(() => _season = s.number);
@@ -200,12 +187,10 @@ class _EpisodesPanelState extends State<EpisodesPanel> {
       }
       final eps = snap.data;
       if (eps == null) return TvRail(title: title, width: width, children: const [TvNote('Loading…', busy: true)]);
-      // (as in the panel: it opens on the episode after the one playing)
       final at = eps.indexWhere((e) => e.season == widget.current.season && e.number == widget.current.number);
       final start = at < 0 ? null : (at + 1 < eps.length && !eps[at + 1].upcoming ? eps[at + 1] : (at > 0 ? eps[at - 1] : null));
       final into = start ?? eps.where((e) => !e.upcoming).firstOrNull;
-      // (only the rows on screen are built: a season can run to hundreds of episodes. It opens
-      // with the one playing at the top and the next, where the ring starts, under it.)
+      // Only the rows on screen are built: a season can run to hundreds of episodes.
       return ValueListenableBuilder<List<WatchEntry>>(
         valueListenable: WatchProgress.entries,
         builder: (context, _, _) => TvRail.lazy(
@@ -214,7 +199,6 @@ class _EpisodesPanelState extends State<EpisodesPanel> {
           count: eps.length,
           itemCount: eps.length,
           itemExtent: _tvRow,
-          // (the one before it above it: Up goes back through the season from there)
           startAt: at - 1,
           itemBuilder: (context, i) {
             final e = eps[i];
@@ -226,7 +210,6 @@ class _EpisodesPanelState extends State<EpisodesPanel> {
               playing: playing,
               start: identical(e, start),
               entry: identical(e, into),
-              // (listed for a later date: still yours to try)
               onTap: () => widget.onPick(e),
               seen: _seen(e),
               onMark: e.upcoming ? null : () => _mark(e),
@@ -242,8 +225,8 @@ class _EpisodesPanelState extends State<EpisodesPanel> {
     builder: (context, box) {
       final top = Layout.windowChrome(context);
       final safe = MediaQuery.paddingOf(context);
-      final full = box.maxWidth >= MediaQuery.sizeOf(context).width - 1; // the whole screen: no fade at its edge
-      final short = MediaQuery.sizeOf(context).height < 520; // a phone on its side
+      final full = box.maxWidth >= MediaQuery.sizeOf(context).width - 1;
+      final short = MediaQuery.sizeOf(context).height < 520;
       final compact = short || box.maxWidth < 470;
       return DecoratedBox(
         decoration: BoxDecoration(
@@ -321,13 +304,11 @@ class _EpisodesPanelState extends State<EpisodesPanel> {
                           child: SizedBox.square(dimension: 26, child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.white)),
                         );
                       }
-                      // With a D-pad the list opens on the episode after the one playing (the
-                      // one before it at a season's end): the playing row does nothing, so it
-                      // is not a stop, and the next episode is what the list is mostly opened for.
+                      // With a D-pad the list opens on the episode after the one playing: the playing row does nothing, so it's not a
+                      // stop, and the next episode is what the list is mostly opened for.
                       final at = eps.indexWhere((e) => e.season == widget.current.season && e.number == widget.current.number);
                       final start = at < 0 ? null : (at + 1 < eps.length && !eps[at + 1].upcoming ? eps[at + 1] : (at > 0 ? eps[at - 1] : null));
                       final k = '$_season/${widget.current.season}/${widget.current.number}';
-                      // (a row is its picture, 16:9, and the room round it: see _EpisodeRow)
                       final thumb = short ? 100.0 : (compact ? 116.0 : 148.0);
                       final extent = thumb * 9 / 16 + (short ? 12 : 16) + (short ? 2 : 4);
                       return EdgeFade(
@@ -340,13 +321,10 @@ class _EpisodesPanelState extends State<EpisodesPanel> {
                         child: ValueListenableBuilder<List<WatchEntry>>(
                           valueListenable: WatchProgress.entries,
                           builder: (context, _, _) => _EpisodeList(
-                            // (a new list, at its place, for another season or episode)
                             key: ValueKey(k),
                             padding: EdgeInsets.only(top: short ? 4 : 6, bottom: (short ? 14 : 30) + safe.bottom),
                             extent: extent,
                             count: eps.length,
-                            // the one before the playing episode at the top: the playing one
-                            // shows, and Up goes on back through the earlier ones from there
                             startAt: at - 1,
                             itemBuilder: (context, i) {
                               final e = eps[i];
@@ -378,8 +356,6 @@ class _EpisodesPanelState extends State<EpisodesPanel> {
   );
 }
 
-/// The panel's list of episodes: rows of one height, built as they scroll into view (an anime
-/// can run to hundreds), opening with row [startAt] at its top.
 class _EpisodeList extends StatefulWidget {
   const _EpisodeList({super.key, required this.padding, required this.extent, required this.count, required this.startAt, required this.itemBuilder});
   final EdgeInsets padding;
@@ -467,15 +443,11 @@ class _EpisodeRow extends StatelessWidget {
   final Episode episode;
   final bool playing;
 
-  /// Watched: a green tick at its end. [onMark] marks it watched or unwatched: the tick under a
-  /// pointer, holding OK with a D-pad.
   final bool seen;
   final VoidCallback? onMark;
 
-  /// A TV's column of episodes: where a D-pad lands coming into it from the seasons.
   final bool entry;
 
-  /// Where a D-pad lands when the list opens.
   final bool start;
   final bool compact;
   final bool short;
@@ -493,7 +465,7 @@ class _EpisodeRow extends StatelessWidget {
       opacity: onTap == null && !playing ? .45 : 1,
       child: Pressable(
         onTap: playing ? null : onTap,
-        // (only on a row that is a stop already: the playing row and ones not out yet stay passed over)
+        // Only on a row that is a stop already: the playing row and ones not out yet are passed over.
         onLongPress: playing || onTap == null ? null : onMark,
         autofocus: start,
         railEntry: entry,
@@ -585,7 +557,7 @@ class _EpisodeRow extends StatelessWidget {
                   Pressable(
                     tooltip: seen ? 'Mark as unwatched' : 'Mark as watched',
                     onTap: onMark,
-                    // a pointer's button; with a D-pad, holding OK on the row does it
+                    // A pointer's button; with a D-pad, holding OK on the row does it.
                     focusable: false,
                     builder: (context, h, _) => Padding(
                       padding: EdgeInsets.fromLTRB(8, compact ? 2 : 4, 4, 4),
@@ -601,15 +573,9 @@ class _EpisodeRow extends StatelessWidget {
   }
 }
 
-// ───────────────────────── Up next ─────────────────────────
-
-/// How long Up next waits at the end of an episode, with Auto next on, before the next one plays
-/// by itself (the card, and the small window's pill): Settings > Playback > Episodes, 5 to 60
-/// seconds, 10 to start with. Three seconds was too quick to react to.
+/// Three seconds was too quick to react to.
 Duration get upNextWait => Duration(seconds: AppSettings.autoNextSeconds.value.clamp(5, 60));
 
-/// "Up next" card. With autoplay on, a light runs round its edge for [countdown] and then the
-/// next episode starts; clicking plays it now, × dismisses it. With autoplay off it just waits.
 class UpNextCard extends StatefulWidget {
   const UpNextCard({
     super.key,
@@ -632,7 +598,7 @@ class UpNextCard extends StatefulWidget {
 }
 
 class _UpNextCardState extends State<UpNextCard> with SingleTickerProviderStateMixin {
-  // a clock, not a flourish: it keeps its length where animations are cut short (core/lean.dart)
+  // A clock, not a flourish: it keeps its length where core/lean.dart cuts animations short.
   late final _timer = AnimationController(vsync: this, duration: widget.countdown, animationBehavior: AnimationBehavior.preserve);
 
   @override
@@ -647,7 +613,6 @@ class _UpNextCardState extends State<UpNextCard> with SingleTickerProviderStateM
   @override
   void didUpdateWidget(UpNextCard old) {
     super.didUpdateWidget(old);
-    // (the episode ended while it was showing: the countdown starts now)
     if (widget.auto && !old.auto) _timer.forward(from: 0);
     if (!widget.auto && old.auto) _timer.reset();
   }
@@ -761,7 +726,6 @@ class _UpNextCardState extends State<UpNextCard> with SingleTickerProviderStateM
   }
 }
 
-/// A glowing line that runs once round the card's rounded edge as the countdown goes.
 class _EdgeTrace extends CustomPainter {
   _EdgeTrace({required this.progress, required this.radius});
   final double progress;

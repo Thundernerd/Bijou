@@ -61,11 +61,10 @@ dependencies {
 
 import java.security.MessageDigest
 
-// Custom Gradle task to download TorrServer Android NDK binaries per ABI
 task downloadTorrServerBinaries {
     doLast {
         def version = "0.0.8"
-        // VyseTV: the release archives ship inside the package (binaries/), so builds never download
+        // the release archives ship in binaries/, so builds never download
         def localBin = System.getenv("TORRSERVER_FLUTTER_LOCAL_BINARIES") ?: file("../binaries").absolutePath
         def jniDir = file("src/main/jniLibs")
         def versionMarker = file("${jniDir}/.version")
@@ -74,13 +73,11 @@ task downloadTorrServerBinaries {
                     "armeabi-v7a": "torrserver-android-arm7",
                     "x86": "torrserver-android-386"]
 
-        // If version changed, clean out stale binaries
         if (versionMarker.exists() && versionMarker.text.trim() != version) {
             println "TorrServer plugin version changed to ${version}. Cleaning stale jniLibs..."
             jniDir.deleteDir()
         }
 
-        // Fetch release checksums if downloading remotely
         def checksumMap = [:]
         if (localBin == null) {
             try {
@@ -126,7 +123,6 @@ task downloadTorrServerBinaries {
                     def tempZip = file("${abiFolder}/temp_${zipName}")
                     new URL(url).withInputStream { i -> tempZip.withOutputStream { it << i } }
 
-                    // Checksum verification before extraction
                     if (checksumMap.containsKey(zipName)) {
                         def expectedHash = checksumMap[zipName]
                         def digest = MessageDigest.getInstance("SHA-256")

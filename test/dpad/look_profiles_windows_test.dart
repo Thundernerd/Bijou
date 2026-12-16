@@ -1,4 +1,3 @@
-// Who's watching? as a computer and a phone draw it (pictures in docs/dpad/pictures/profiles).
 import 'dart:async';
 import 'dart:io';
 

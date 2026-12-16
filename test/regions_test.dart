@@ -1,4 +1,3 @@
-// "Servers in your language" (lib/data/sources/regions.dart).
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/data/sources/regions.dart';
 
@@ -10,9 +9,9 @@ void main() {
     expect(languageOf('Castellano'), 'Spanish');
     expect(languageOf('ko'), 'Korean');
     expect(languageOf('cn'), 'Chinese');
-    expect(languageOf('English sub'), isNull); // subtitles aren't the sound
+    expect(languageOf('English sub'), isNull);
     expect(languageOf('Original'), isNull);
-    expect(languageOf('Swahili'), isNull); // not one it knows
+    expect(languageOf('Swahili'), isNull);
   });
 
   test('the same language, whatever way it is written; Hindi is not Tamil', () {

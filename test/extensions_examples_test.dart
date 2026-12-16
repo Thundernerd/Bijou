@@ -1,18 +1,5 @@
-// The examples of the public "Vyse Extensions" guide, run through the app's own code: each list
-// read the way Settings > Addons reads it, each script run in the real JavaScript engine, and the
-// static Stremio addon read by the addon readers. The guide's examples are found next to this
-// repository (../vyse-extensions/examples) or at VYSE_EXAMPLES_DIR; without them these skip.
-//
-// The examples are served by a local server under a made-up web address (http://examples.vyse.test),
-// so every list and script is downloaded the way it would be from a real host.
-//
-// * Always (no network): the lists parse; the static addon's catalog, details and streams read.
-// * With the engine library from a build of the app: each repository installs, the Vega provider's
-//   catalogs are read.
-// * With VYSE_EXAMPLES_LIVE set as well: every script asks its real site (Internet Archive,
-//   Wikimedia Commons, NASA) and every link they give is checked.
-//
-//   VYSE_EXAMPLES_LIVE=1 PATH="<a Windows build's folder>:$PATH" flutter test test/extensions_examples_test.dart
+// Needs the guide's examples (../vyse-extensions/examples or VYSE_EXAMPLES_DIR), else skips; script
+// runs need the engine library from an app build; VYSE_EXAMPLES_LIVE=1 also hits the real sites.
 import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
@@ -25,8 +12,6 @@ import 'package:vyse_tv/data/sources/plugins/js_plugins.dart';
 import 'package:vyse_tv/data/sources/plugins/plugin_catalogs.dart';
 
 const _host = 'examples.vyse.test';
-/// VYSE_EXAMPLES_BASE: the examples where they are published (the folder's raw link, ending in
-/// `examples/`), instead of the local server: what users paste is what is tested.
 final _published = Platform.environment['VYSE_EXAMPLES_BASE'];
 String _url(String path) => _published != null ? '$_published$path' : 'http://$_host/$path';
 
@@ -50,8 +35,6 @@ bool _engineHere() {
   }
 }
 
-/// Every client the app makes sends requests for [_host] to the local server (as a proxy would);
-/// everything else goes out as usual.
 class _ToExamples extends HttpOverrides {
   _ToExamples(this.port);
   final int port;
@@ -61,7 +44,6 @@ class _ToExamples extends HttpOverrides {
       super.createHttpClient(context)..findProxy = (uri) => uri.host == _host ? 'PROXY 127.0.0.1:$port' : 'DIRECT';
 }
 
-/// What the local server was asked for.
 final _served = <String>[];
 
 Future<void> _serve(Directory root, HttpRequest rq) async {
@@ -77,7 +59,6 @@ Future<void> _serve(Directory root, HttpRequest rq) async {
   await rq.response.close();
 }
 
-/// The first bytes of [url] (redirects followed): its status and its type.
 Future<(int, String)> _probe(String url) async {
   final c = HttpClient()..connectionTimeout = const Duration(seconds: 20);
   try {
@@ -118,7 +99,7 @@ Map<String, Object?> _filmQuery({required int tmdb, required String imdb, requir
 String _log() => PluginLog.lines.value.join('\n');
 
 void main() {
-  TestWidgetsFlutterBinding.ensureInitialized(); // (the engine reads its helpers from the app's assets)
+  TestWidgetsFlutterBinding.ensureInitialized();
   final dir = _examplesDir();
   final engine = _engineHere();
   final live = Platform.environment['VYSE_EXAMPLES_LIVE'] != null;
@@ -146,8 +127,6 @@ void main() {
   });
 
   String read(String path) => File('${dir!.path}/$path').readAsStringSync();
-
-  // ── every list, as Settings > Addons reads it ──
 
   group('lists', () {
     test('every JSON file of the examples is valid JSON', () {
@@ -182,7 +161,6 @@ void main() {
         ('silent', 'movie', false, false),
         ('search', 'movie', true, true),
       ]);
-      // as an addon: its catalogs are on as soon as it is added, its streams are for films
       final a = Addon.ofPlugins(PluginRepoInfo(url: _url('scraper-list/manifest.json'), name: r.name, plugins: r.plugins));
       expect((a.plugins, a.streams, a.meta, a.isAdult), (true, true, true, false));
       expect(a.streamTypes, ['movie']);
@@ -204,8 +182,6 @@ void main() {
       }
     });
   }, skip: noExamples ?? false);
-
-  // ── the static Stremio addon, through the addon readers (served locally: no network) ──
 
   group('static Stremio addon', () {
     late Addon addon;
@@ -273,8 +249,6 @@ void main() {
     }, timeout: const Timeout(Duration(minutes: 5)), skip: noExamples ?? (live ? false : 'set VYSE_EXAMPLES_LIVE (asks the real sites)'));
   }, skip: noExamples ?? false);
 
-  // ── installed as the app installs them, run in the real engine ──
-
   group('installed', () {
     test('every repository installs from its link, scripts downloaded and put together', () async {
       for (final (list, ids) in const [
@@ -285,8 +259,6 @@ void main() {
         final info = await PluginRepos.install(_url(list));
         expect([for (final p in info.plugins) p.id], ids, reason: list);
       }
-      // a Vega provider's modules (episodes.js is optional: this one has none)
-      // (what the local server was asked for: not when the published copy is tested)
       if (_published == null) expect(_served, containsAll(['/vega-provider/dist/nasa/posts.js', '/vega-provider/dist/nasa/meta.js', '/vega-provider/dist/nasa/stream.js', '/vega-provider/dist/nasa/catalog.js']));
     });
 
@@ -295,15 +267,12 @@ void main() {
       expect(p.details, isTrue);
       expect([for (final c in p.catalogs) c.name], ['Apollo program', 'Mars exploration', 'Hubble Space Telescope', 'International Space Station', 'Genres', 'Search']);
       expect(p.catalogs.firstWhere((c) => c.id == 'genre').genres, ['Earth', 'Moon', 'Sun']);
-      // off until picked in Catalogs to browse; on when picked
       final info = await PluginRepos.install(_url('vega-provider/manifest.json'));
       expect(Addon.ofPlugins(info).catalogs, isEmpty);
       expect(Addon.ofPlugins(info, browse: ['vega-nasa']).catalogs, hasLength(6));
     });
 
   }, skip: noEngine);
-
-  // ── live: each script asks its real site ──
 
   group('live', () {
     test('repo.json plugin: Wikimedia Commons has Night of the Living Dead', () async {
@@ -315,7 +284,6 @@ void main() {
       print('Commons: ${[for (final h in hits) '${h.stream.quality} ${h.stream.url.split('/').last}'].join(', ')}');
       expect(hits.first.stream.url, startsWith('https://upload.wikimedia.org/'));
       await _expectPlayable(hits.first.stream.url);
-      // a film Commons doesn't have: nothing, not an error
       final none = await PluginRepos.find(url, _filmQuery(tmdb: 872585, imdb: 'tt15398776', title: 'Oppenheimer', year: 2023));
       expect(none, isEmpty, reason: _log());
     }, timeout: const Timeout(Duration(minutes: 3)));
@@ -323,7 +291,6 @@ void main() {
     test('scraper list: streams for a TMDB film, catalogs, paging, search, details, its own titles', () async {
       final url = _url('scraper-list/manifest.json');
       final info = await PluginRepos.install(url);
-      // a film from VyseTV's own catalog (TMDB): found on the Archive by title and year
       final hits = await PluginRepos.find(url, _filmQuery(tmdb: 3085, imdb: 'tt0032599', title: 'His Girl Friday', year: 1940));
       expect(hits, isNotEmpty, reason: _log());
       expect(hits.first.stream.url, startsWith('https://archive.org/download/'));
@@ -340,7 +307,6 @@ void main() {
       final found = await MetaAddons.page(a, a.catalogs.firstWhere((c) => c.searchOnly), search: 'Detour');
       expect(found.map((m) => m.title), contains('Detour'), reason: _log());
 
-      // one of its own titles: its details from getMeta, its streams by its own id
       final m = page1.first;
       final x = await MetaAddons.meta(m);
       expect(x.details.media.overview, isNotEmpty, reason: _log());

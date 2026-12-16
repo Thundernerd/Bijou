@@ -30,7 +30,6 @@
 
 import 'dart:typed_data';
 
-/// Speech in [pcm] (16 kHz mono, 16-bit), 10 ms at a time: 1 where someone speaks.
 Uint8List detectSpeech(Int16List pcm) {
   final vad = VoiceDetector();
   final out = Uint8List(pcm.length ~/ 160);
@@ -60,18 +59,15 @@ const _minStd = 384;
 const _minEnergy = 10;
 // the most aggressive mode, 10 ms frames (80 samples at 8 kHz)
 const _overHangMax1 = 6, _overHangMax2 = 9, _individual = 94, _total = 1100;
-// filter bank
 const _logConst = 24660; // 160*log10(2) in Q9
 const _logEnergyIntPart = 14336; // 14 in Q10
 const _hpZeroCoefs = [6631, -13262, 6631]; // Q14
 const _hpPoleCoefs = [16384, -7756, 5620]; // Q14
 const _allPassCoefsQ15 = [20972, 5571];
 const _offsetVector = [368, 368, 272, 176, 176, 176];
-// downsampling, smoothing
 const _allPassCoefsQ13 = [5243, 1392];
 const _smoothingDown = 6553; // 0.2 in Q15
 const _smoothingUp = 32439; // 0.99 in Q15
-// Gaussians
 const _compVar = 22005;
 const _log2Exp = 5909; // log2(e) in Q12
 
@@ -94,7 +90,6 @@ int _normU32(int a) => a == 0 ? 0 : _clz32(a);
 int _sizeInBits(int n) => 32 - _clz32(n);
 int _divW32W16(int num, int den) => den != 0 ? _s32(num ~/ den) : 0x7FFFFFFF;
 
-/// One detector's running state: feed it a film's sound in order, 10 ms at a time.
 class VoiceDetector {
   final _down = Int32List(2);
   final _noiseMeans = List<int>.of(_noiseDataMeans);
@@ -116,7 +111,6 @@ class VoiceDetector {
   final _hp60 = List<int>.filled(20, 0), _lp60 = List<int>.filled(20, 0);
   final _features = List<int>.filled(6, 0);
 
-  /// Whether someone speaks in the 160 samples of [pcm] from [at].
   bool frame(Int16List pcm, int at) {
     // 16 kHz to 8 kHz: two all-pass branches
     var t1 = _down[0], t2 = _down[1];
@@ -171,8 +165,6 @@ class VoiceDetector {
     }
   }
 
-  /// Every other sample of [data] from [at], [n] of them, through an all-pass filter into
-  /// [out]; returns the filter's new state.
   static int _allPassFilter(List<int> data, int at, int n, int coef, int state, List<int> out) {
     var state32 = _s32(state * 65536);
     var p = at;
@@ -202,7 +194,6 @@ class VoiceDetector {
     }
   }
 
-  /// The band's log energy in Q4 (with its offset); adds to [total] while it is small.
   static int _logOfEnergy(List<int> data, int n, int offset, List<int> total) {
     // the energy, scaled down so it can't overflow
     final nbits = _sizeInBits(n);
@@ -234,8 +225,6 @@ class VoiceDetector {
     return logEnergy;
   }
 
-  /// A Gaussian's probability for [input] (Q4) with [mean] and [std] (Q7), in Q20; [delta]
-  /// gets (x - m) / s² in Q11.
   static int _gaussian(int input, int mean, int std, List<int> delta, int i) {
     final invStd = _s16(_divW32W16(131072 + (std >> 1), std)); // Q10
     var tmp16 = invStd >> 2; // Q8
@@ -271,7 +260,6 @@ class VoiceDetector {
   int _findMinimum(int feature, int ch) {
     final offset = ch << 4;
     final age = _indexVector, smallest = _lowValueVector;
-    // every value is a frame older; the oldest are let go
     for (var i = 0; i < 16; i++) {
       if (age[offset + i] != 100) {
         age[offset + i]++;
@@ -354,7 +342,6 @@ class VoiceDetector {
       }
       if (sumLlr >= _total) vadflag |= 1;
 
-      // the models follow what was just heard
       var maxspe = 12800;
       for (var ch = 0; ch < 6; ch++) {
         final featureMinimum = _findMinimum(_features[ch], ch);
@@ -410,7 +397,6 @@ class VoiceDetector {
             _noiseStds[g] = nsk;
           }
         }
-        // the two models kept apart
         noiseGlobalMean = _weightedAverage(_noiseMeans, ch, 0, _noiseDataWeights);
         var speechGlobalMean = _weightedAverage(_speechMeans, ch, 0, _speechDataWeights);
         final diff = _s16(_s16(speechGlobalMean >> 9) - _s16(noiseGlobalMean >> 9));
@@ -420,7 +406,6 @@ class VoiceDetector {
           speechGlobalMean = _weightedAverage(_speechMeans, ch, up, _speechDataWeights);
           noiseGlobalMean = _weightedAverage(_noiseMeans, ch, -down, _noiseDataWeights);
         }
-        // and from drifting too far
         maxspe = _maximumSpeech[ch];
         var t2 = _s16(speechGlobalMean >> 7);
         if (t2 > maxspe) {
@@ -439,7 +424,6 @@ class VoiceDetector {
       }
       _frameCounter++;
     }
-    // a little speech is held on after it stops
     if (vadflag == 0) {
       if (_overHang > 0) {
         vadflag = 2 + _overHang;

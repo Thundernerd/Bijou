@@ -1,5 +1,3 @@
-// The account sync's live side (lib/data/account/account_sync.dart): what it does with the
-// account's news of a change while this device is still changing the same thing.
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -8,7 +6,7 @@ import 'package:vyse_tv/data/account/account_sync.dart';
 
 void main() {
   late ValueNotifier<int> value;
-  late List<(int, int, Completer<void>)> sent; // what went out: the value, its time, its answer
+  late List<(int, int, Completer<void>)> sent;
 
   setUp(() {
     value = ValueNotifier<int>(12);
@@ -33,10 +31,6 @@ void main() {
 
   Future<void> wait([int ms = 400]) => Future<void>.delayed(Duration(milliseconds: ms));
 
-  // A tester stepped a number up to 14% and watched it drop to 13% by itself. Each step is sent
-  // to the account, and the account tells every device about it, this one included. That news
-  // of 13 can arrive before the answer to the request that sent it, and by then the number
-  // here was 14.
   test("the account's news of this device's own change is never put back over a newer one", () async {
     value.value = 13;
     await wait();
@@ -78,16 +72,12 @@ void main() {
     await wait();
     expect(sent.map((s) => s.$1), [13, 14]);
     sent[1].$3.complete();
-    // and had 13 been taken for sent, its news would have been ignored for good: it is not
     value.value = 15;
     await wait();
     expect(sent.map((s) => s.$1), [13, 14, 15]);
     sent[2].$3.complete();
   });
 
-  // Watch progress combines (each episode's watched mark from whichever device made it last):
-  // a copy from the account that is older than this device's may still hold a mark this device
-  // lacks. It used to be ignored, and the mark was lost on both.
   group('a kind that combines', () {
     Map<String, dynamic> both(Map<String, dynamic> a, Map<String, dynamic> b) => {
       'eps': ({...(a['eps'] as List), ...(b['eps'] as List)}.toList()..sort()),

@@ -1,7 +1,3 @@
-// Who's watching? with a remote on a TV (the user, 2026-12-04: "on tv it better show a pretty
-// who's watching", "i can't delete profiles", "can we make it not restart and smooth"). A
-// profile is made, OK on it puts it in place while the app runs and Home opens for it; a profile
-// is removed from Manage profiles, the one in use too (another is put in place first).
 import 'dart:async';
 import 'dart:io';
 
@@ -30,7 +26,6 @@ Future<void> _until(WidgetTester t, bool Function() done, {int turns = 40}) asyn
 }
 
 Future<void> _open(WidgetTester t) async {
-  // (as Settings opens it: over the whole app, on the top navigator)
   unawaited(openProfiles(t.element(find.byType(Navigator).first)));
   await Bed.settle(t, rounds: 4);
   expect(find.byType(WhoIsWatchingPage), findsOneWidget);
@@ -83,7 +78,6 @@ void main() {
   });
 
   testWidgets('a profile is made; OK on it puts it in place while the app runs, and Home opens for it', (t) async {
-    // something Ayman is watching
     final film = Bed.freshTitle();
     WatchProgress.record(film, position: const Duration(minutes: 20), duration: const Duration(minutes: 100));
     expect(WatchProgress.find(film), isNotNull);
@@ -99,7 +93,6 @@ void main() {
     expect(find.text('Kid'), findsOneWidget);
     await Bed.picture(t, 'profiles/2_two_tv');
 
-    // Kid, with OK: no restart, the data changes hands and Home opens
     for (var i = 0; i < 4 && _tip() != 'Kid'; i++) {
       await Bed.left(t);
     }
@@ -120,7 +113,6 @@ void main() {
     expect(prefs.getString('vyse.profiles.next'), isNull, reason: 'nothing waits for a restart');
     await Bed.picture(t, 'profiles/5_home_as_kid_tv');
 
-    // and back to Ayman: his film is there again
     await _open(t);
     expect(_tip(), 'Kid', reason: 'the ring starts on the profile in use');
     for (var i = 0; i < 4 && _tip() != 'Ayman'; i++) {
@@ -140,7 +132,6 @@ void main() {
     await _addProfile(t, 'Kid');
     await _addProfile(t, 'Sam');
     expect(Profiles.list.value.length, 3);
-    // Down to Manage profiles, OK
     for (var i = 0; i < 4 && _tip() != 'Manage profiles' && !Bed.focused().contains('Manage profiles'); i++) {
       await Bed.down(t);
     }
@@ -170,8 +161,8 @@ void main() {
     await _until(t, () => Profiles.list.value.length == 2);
     expect([for (final p in Profiles.list.value) p.name], ['Ayman', 'Kid'], reason: 'Sam is gone');
     expect(find.text('Sam'), findsNothing);
-    await Bed.back(t); // out of Manage profiles
-    await Bed.back(t); // and back to Settings' place
+    await Bed.back(t);
+    await Bed.back(t);
     await Bed.settle(t, rounds: 2);
     expect(find.byType(WhoIsWatchingPage), findsNothing);
   }, variant: tv);

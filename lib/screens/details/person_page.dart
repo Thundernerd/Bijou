@@ -19,8 +19,6 @@ import '../../widgets/tv.dart' show TvCard;
 import '../../widgets/page_scrollbar.dart';
 import '../../widgets/section_chrome.dart' show NetImage;
 
-/// A person: portrait, bio, facts, socials, Known for, Photos and a filmography by department.
-/// Renders immediately from what the caller knows (name, photo) and fills in from TMDB.
 class PersonPage extends StatefulWidget {
   const PersonPage({super.key, required this.id, required this.name, this.profilePath, this.heroTag});
   final int id;
@@ -153,8 +151,6 @@ class _PersonPageState extends State<PersonPage> {
       };
 }
 
-// ───────────────────────── Backdrop ─────────────────────────
-
 class _Backdrop extends StatelessWidget {
   const _Backdrop({required this.media, required this.scroll});
   final Media? media;
@@ -178,14 +174,12 @@ class _Backdrop extends StatelessWidget {
                 alignment: const Alignment(.4, -.3),
                 memCacheWidth: screenDecodeWidth(context),
                 fadeInDuration: const Duration(milliseconds: 600),
-                // the even dim, painted with the picture rather than as a layer over the screen
-                // (and lean, the darkening as the page scrolls too: ScrollVeil)
+                // Dimmed through the picture's colour filter rather than one more full-screen layer to blend.
                 color: dim,
                 colorBlendMode: BlendMode.srcOver,
               ),
       ),
       ),
-      // (each laid only as far as it reaches: Scrim)
       Scrim.left(alphas: [.8, .25, 0], stops: [0, .5, .85]),
       Scrim.bottom(alphas: [1, .6, 0], stops: [0, .35, .7]),
       if (!Lean.on)
@@ -201,8 +195,6 @@ class _Backdrop extends StatelessWidget {
     ]);
   }
 }
-
-// ───────────────────────── Header ─────────────────────────
 
 class _Header extends StatelessWidget {
   const _Header({required this.person, required this.details, required this.heroTag});
@@ -278,7 +270,7 @@ class _Portrait extends StatelessWidget {
               fit: BoxFit.cover,
               memCacheWidth: decodeWidth(context, width),
               fadeInDuration: Duration.zero,
-              // the search / cast tile already cached the small copy
+              // The search / cast tile already cached the small copy.
               placeholder: (_, _) => small == null ? const SizedBox() : Image(image: NetImage.copyFor(context, small, width), fit: BoxFit.cover),
             ),
     );
@@ -386,7 +378,6 @@ class _Stat extends StatelessWidget {
       );
 }
 
-/// Biography clamped to a few lines, with a smooth Read more.
 class _Bio extends StatefulWidget {
   const _Bio({required this.details});
   final PersonDetails? details;
@@ -435,7 +426,7 @@ class _BioState extends State<_Bio> {
             if (long)
               Pressable(
                 onTap: () => setState(() => _open = !_open),
-                // the ring round the words, evenly: not round the gap above them
+                // The ring round the words evenly, not round the gap above them.
                 focusInset: const EdgeInsets.fromLTRB(-8, 2, -6, -4),
                 builder: (context, hovered, _) => Padding(
                   padding: const EdgeInsets.only(top: 6),
@@ -593,8 +584,6 @@ class _Facts extends StatelessWidget {
   }
 }
 
-// ───────────────────────── Photos ─────────────────────────
-
 class _PhotoTile extends StatelessWidget {
   const _PhotoTile({required this.url, required this.onTap});
   final String url;
@@ -608,8 +597,7 @@ class _PhotoTile extends StatelessWidget {
           scale: hovered ? 1.05 : 1,
           duration: const Duration(milliseconds: 400),
           curve: Curves.easeOutCubic,
-          // Decoded as it is: TMDB's 632-tall copy, about the tile's own size, and the very copy
-          // the lightbox shows, so that it opens with the photo already there.
+          // Decoded as is: TMDB's 632-tall copy is about the tile's size and is what the lightbox shows, so it opens loaded.
           child: CachedNetworkImage(
             imageUrl: url,
             fit: BoxFit.cover,
@@ -667,7 +655,7 @@ class _LightboxState extends State<_Lightbox> {
         bindings: {
           const SingleActivator(LogicalKeyboardKey.arrowRight): () => _go(_index + 1),
           const SingleActivator(LogicalKeyboardKey.arrowLeft): () => _go(_index - 1),
-          ...backBindings(() => Navigator.pop(context)), // Escape, a remote's Back, a controller's B
+          ...backBindings(() => Navigator.pop(context)),
         },
         child: Focus(
           autofocus: true,
@@ -759,8 +747,6 @@ class _RoundButton extends StatelessWidget {
         ),
       );
 }
-
-// ───────────────────────── Filmography ─────────────────────────
 
 class _Filmography extends StatefulWidget {
   const _Filmography({required this.credits});

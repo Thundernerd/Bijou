@@ -1,6 +1,3 @@
-// Edit on your phone, on a TV: Settings shows a QR code, a phone changes settings through the
-// account server, and the TV applies them at once. The server is FakeRelay (bed/fake_relay.dart,
-// the same rules as the real one); the phone is FakePhone, which does what the phone page does.
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -20,14 +17,12 @@ import 'harness.dart';
 
 final relay = FakeRelay();
 
-/// The code the TV is showing.
 String shownCode(WidgetTester t) {
   final code = find.byWidgetPredicate((w) => w is Text && RegExp(r'^[0-9A-Z]{4}(-[0-9A-Z]{4}){3}$').hasMatch(w.data ?? ''));
   expect(code, findsOneWidget, reason: 'the code shows under the QR code');
   return (t.widget<Text>(code).data!).replaceAll('-', '');
 }
 
-/// Lets the TV ask the server a few times.
 Future<void> ticks(WidgetTester t, [int n = 3]) async {
   for (var i = 0; i < n; i++) {
     await t.pump(const Duration(seconds: 1));
@@ -50,7 +45,6 @@ void main() {
   final tv = OnScreens([Screens.tv]);
 
   test('the code and its key are the ones the phone page works out with WebCrypto', () {
-    // Made in a browser with the page's own code (crypto.subtle): a box the TV must open.
     final code = PhoneCode.of('0123456789ABCDEF');
     expect(code.id, '409b3f756921c36aa8ed6b2e3d914c943d9bc94c999993ac13cd9ccaa42c62cc');
     expect(code.open('change', 'AQIDBAUGBwgJCgsM.Iy3PEfK4-oU0wdn2z6HXWRc1brdVr5XF73lmeZCG546z51F7mY5Hsw4'), {'id': 'subs.size', 'v': 30});
@@ -81,9 +75,6 @@ void main() {
     await ticks(t, 2);
     expect(AppSettings.subtitleSize.value, size + 2, reason: 'the change applies on the TV');
     expect(find.text('Last change: Text size: ${size + 2}'), findsOneWidget, reason: 'and the TV says what changed');
-    // The box grew by those lines and Close moved down with it, with no scroll and no move of
-    // focus: the ring goes with it (it stayed where Close had been, before the kit looked after
-    // each frame).
     final ring = DpadRoot.debugRingRect;
     final close = t.getRect(find.widgetWithText(TextButton, 'Close'));
     expect(ring, isNotNull);
@@ -92,13 +83,11 @@ void main() {
     expect(phone.acked, greaterThanOrEqualTo(seq));
     expect(phone.item('subs.size')['value'], size + 2, reason: 'the phone hears back');
 
-    // a change made on the TV reaches the phone too
     AppSettings.subtitleBold.set(!bold);
     await ticks(t, 2);
     await phone.poll();
     expect(phone.item('subs.bold')['value'], !bold);
 
-    // what the TV doesn't offer changes nothing
     await phone.send({'id': 'subs.size', 'v': 999});
     await phone.send({'id': 'device.update.skipped', 'v': '9.9.9'});
     await ticks(t, 2);
@@ -131,7 +120,7 @@ void main() {
   testWidgets('a code nobody uses ends; New code makes another', (t) async {
     await openPhoneEdit(t);
     final first = shownCode(t);
-    relay.sessions.clear(); // what the server does with a session left unused
+    relay.sessions.clear();
     await ticks(t, 2);
     expect(find.textContaining('This code has ended'), findsOneWidget);
     expect(Bed.focused(), contains('New code'));

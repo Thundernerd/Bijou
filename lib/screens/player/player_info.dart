@@ -11,29 +11,16 @@ import '../../widgets/common.dart' show Pressable;
 import 'player_menus.dart';
 import 'tv_menus.dart';
 
-/// Stream info, and the report card.
-///
-/// What is playing (its source, the engine, the picture, the sound, the subtitle) and a card
-/// to photograph when something won't play: what the device has, what was decided about Dolby
-/// Vision, and how it went. Both are read from one [PlaybackReport].
-///
-/// On a TV it is one of the player's full-screen menus (tv_menus.dart): a column of the two
-/// views, and the view the ring is on beside it, in columns. On a desktop and a phone it is a
-/// list in the menu's card, opened from More.
-
-/// The two views.
 enum _View { stream, card }
 
 class InfoPane extends StatefulWidget {
   const InfoPane({super.key, required this.report, this.onRefresh, this.onBack});
 
-  /// The report of what is playing. Null: nothing has been opened yet.
   final ValueListenable<PlaybackReport?> report;
 
-  /// Asked every couple of seconds while this shows: read the player again.
+  /// Polled every couple of seconds while this shows.
   final VoidCallback? onRefresh;
 
-  /// In the card: back to More.
   final VoidCallback? onBack;
 
   @override
@@ -67,9 +54,6 @@ class _InfoPaneState extends State<InfoPane> {
     builder: (context, report, _) => TvMenuScope.isIn(context) ? _tv(report) : _list(report),
   );
 
-  // ── On a TV: the views, and the one the ring is on in columns beside them ──
-
-  /// Tells when the ring comes onto [child].
   static Widget _onRing(VoidCallback arrived, Widget child) => Focus(
     canRequestFocus: false,
     skipTraversal: true,
@@ -98,8 +82,6 @@ class _InfoPaneState extends State<InfoPane> {
     ],
   ]);
 
-  /// Stream info in three columns: where it is from and what plays it, the picture, the sound
-  /// and the subtitle.
   static List<List<ReportSection>> _streamColumns(PlaybackReport r) {
     final s = r.stream;
     return [
@@ -108,8 +90,6 @@ class _InfoPaneState extends State<InfoPane> {
       [s[3], s[4]],
     ];
   }
-
-  // ── In the card (a desktop, a phone): a list ──
 
   Widget _list(PlaybackReport? report) => MenuScroll(
     children: [
@@ -129,8 +109,7 @@ class _InfoPaneState extends State<InfoPane> {
       else ...[
         for (final section in [...report.stream, ...report.card])
           if (section.facts.isNotEmpty)
-            // A stop for the arrow keys, so the list can be read down with them (there is
-            // nothing to press: OK does nothing here, and a pointer sees plain text).
+            // A stop for the arrow keys so the list can be read down with them; OK does nothing here.
             Pressable(
               onLongPress: () {},
               focusRadius: 13,
@@ -156,7 +135,6 @@ class _InfoPaneState extends State<InfoPane> {
   );
 }
 
-/// A column of facts under their captions: each fact's name, small, over what it says.
 class FactColumn extends StatelessWidget {
   const FactColumn({super.key, required this.sections, required this.width});
   final List<ReportSection> sections;
@@ -165,7 +143,6 @@ class FactColumn extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox(
     width: width,
-    // (a TV shows it whole; anything smaller can scroll it by touch)
     child: SingleChildScrollView(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -174,7 +151,6 @@ class FactColumn extends StatelessWidget {
           for (final (i, section) in sections.indexed)
             if (section.facts.isNotEmpty) ...[
               Padding(
-                // (level with the columns' own names beside it)
                 padding: EdgeInsets.fromLTRB(13, i == 0 ? 0 : 8, 12, 6),
                 child: Text(
                   section.title.toUpperCase(),
@@ -191,7 +167,6 @@ class FactColumn extends StatelessWidget {
   );
 }
 
-/// One fact in a column: its name over what it says.
 class _Fact extends StatelessWidget {
   const _Fact(this.fact);
   final ReportFact fact;
@@ -215,7 +190,6 @@ class _Fact extends StatelessWidget {
   );
 }
 
-/// The result's colour says how it went, as the rest of the app's notices do.
 Color _ink(ReportFact f) {
   if (f.label != 'Result') return MenuInk.title;
   if (f.value.startsWith('Played')) return const Color(0xFF6EDC8C);
@@ -223,7 +197,6 @@ Color _ink(ReportFact f) {
   return VyseColors.accent;
 }
 
-/// One fact in the card's list: its name on the left, what it says on the right.
 class _FactLine extends StatelessWidget {
   const _FactLine(this.fact);
   final ReportFact fact;
@@ -244,8 +217,6 @@ class _FactLine extends StatelessWidget {
   );
 }
 
-/// The report card by itself, in a box over the page: Settings shows the last playback's with
-/// it, after the player has closed (a film that never started can still be reported).
 Future<void> showReportCard(BuildContext context, PlaybackReport report) => showDialog<void>(
   context: context,
   useRootNavigator: true,
@@ -278,7 +249,6 @@ Future<void> showReportCard(BuildContext context, PlaybackReport report) => show
               child: LayoutBuilder(
                 builder: (context, box) {
                   final card = report.card;
-                  // side by side where there is room for three columns; one under another on a phone
                   if (box.maxWidth < 560) {
                     return SingleChildScrollView(child: FactColumn(sections: card, width: box.maxWidth));
                   }

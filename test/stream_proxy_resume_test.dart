@@ -1,13 +1,3 @@
-// The app's HLS relay (lib/data/playback/stream_proxy.dart) as mpv meets it on a TV, 2026-11-29:
-//  - a piece whose transfer breaks off (the host cuts it halfway, or stops sending) is asked for
-//    again from the byte it got to and carried on in the same answer, so mpv never sees a short
-//    piece (FFmpeg drops the rest of one and goes on to the next);
-//  - a master's qualities keep their CODECS and frame rate, and qualities that give no size are
-//    kept apart instead of folded into one "Auto";
-//  - a master narrowed to one quality keeps only the sound and subtitles that quality names;
-//  - DecodeCheck leaves out a 4K quality this device's decoders don't take, marks a doubtful one,
-//    and never leaves nothing.
-// A made-up video host on this machine stands in for the real ones.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -22,7 +12,7 @@ void main() {
   late String base;
   final piece = List<int>.generate(300000, (i) => (i * 7 + 3) & 0xff);
   var mode = 'whole'; // how the host sends the piece's first ask: whole, cut, stall, chunked
-  final asked = <String>[]; // the Range of every ask for the piece ('' for none)
+  final asked = <String>[];
   final held = <Socket>[];
 
   setUp(() async {
@@ -76,7 +66,7 @@ void main() {
             if (mode == 'cut') {
               socket.destroy();
             } else {
-              held.add(socket); // and sends nothing more
+              held.add(socket);
             }
             return;
           }
@@ -101,7 +91,6 @@ void main() {
     await StreamProxy.instance.close();
   });
 
-  /// The relay's address for [url] as a piece.
   Future<String> seg(String url) async {
     final wrapped = await StreamProxy.instance.wrap('$base/master.m3u8');
     return wrapped.replaceFirst(RegExp(r'/hls/[^.]+\.m3u8'), '/seg/${base64Url.encode(utf8.encode(url)).replaceAll('=', '')}');
@@ -155,8 +144,6 @@ void main() {
       final client = HttpClient();
       try {
         final res = await (await client.getUrl(Uri.parse(await seg('$base/piece')))).close();
-        // the player reads all the host sent before it stalled, then seeks out of the piece and
-        // drops it (nothing more is written to it, so the relay cannot tell it has gone)
         var got = 0;
         final all = Completer<void>();
         final sub = res.listen((c) {

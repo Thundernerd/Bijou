@@ -6,7 +6,6 @@ import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 
-/** Owns the identical MethodChannel/EventChannel lifecycle for native players. */
 internal class PlayerChannelBinding(
   private val channelBase: String,
   private val methodCallHandler: MethodChannel.MethodCallHandler,

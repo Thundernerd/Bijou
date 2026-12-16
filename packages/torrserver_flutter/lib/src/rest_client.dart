@@ -5,7 +5,6 @@ import 'exceptions.dart';
 import 'models/torrent_info.dart';
 import 'models/torrserver_settings.dart';
 
-/// Typed HTTP client for interacting with TorrServer's REST / Swagger API.
 class TorrServerRestClient {
   final Uri baseUrl;
   final http.Client _client;
@@ -13,13 +12,10 @@ class TorrServerRestClient {
   TorrServerRestClient(this.baseUrl, {http.Client? client})
       : _client = client ?? http.Client();
 
-  /// Closes the underlying HTTP client.
   void close() {
     _client.close();
   }
 
-  /// Sends a health-check request to `/echo` to verify server responsiveness.
-  /// Returns the server version string on success.
   Future<String> echo({Duration timeout = const Duration(seconds: 5)}) async {
     try {
       final uri = baseUrl.replace(path: '/echo');
@@ -41,7 +37,6 @@ class TorrServerRestClient {
     }
   }
 
-  /// Sends a shutdown request to `/shutdown` to trigger graceful server termination.
   Future<void> shutdown({Duration timeout = const Duration(seconds: 2)}) async {
     try {
       final uri = baseUrl.replace(path: '/shutdown');
@@ -49,7 +44,6 @@ class TorrServerRestClient {
     } catch (_) {}
   }
 
-  /// Adds a torrent via magnet link or hash.
   Future<TorrentInfo> addTorrent({
     required String link,
     String? title,
@@ -78,7 +72,6 @@ class TorrServerRestClient {
     );
   }
 
-  /// Uploads raw `.torrent` file bytes via `/torrent/upload` (multipart/form-data).
   Future<TorrentInfo> uploadTorrentFile({
     required Uint8List torrentBytes,
     String filename = 'torrent.torrent',
@@ -149,7 +142,6 @@ class TorrServerRestClient {
     }
   }
 
-  /// Lists all active/stored torrents on the server.
   Future<List<TorrentInfo>> listTorrents() async {
     final body = {'action': 'list'};
     final jsonResponse = await _postJson('/torrents', body);
@@ -163,7 +155,6 @@ class TorrServerRestClient {
     return <TorrentInfo>[];
   }
 
-  /// Gets status and details for a single torrent by its infohash.
   Future<TorrentInfo> getTorrent(String hash) async {
     final body = {'action': 'get', 'hash': hash};
     final jsonResponse = await _postJson('/torrents', body);
@@ -174,19 +165,16 @@ class TorrServerRestClient {
     throw TorrServerHttpException('Torrent with hash "$hash" not found', 404);
   }
 
-  /// Removes a torrent and its cached data from memory/database.
   Future<void> removeTorrent(String hash) async {
     final body = {'action': 'rem', 'hash': hash};
     await _postJson('/torrents', body);
   }
 
-  /// Drops a torrent from active memory (frees RAM).
   Future<void> dropTorrent(String hash) async {
     final body = {'action': 'drop', 'hash': hash};
     await _postJson('/torrents', body);
   }
 
-  /// Updates metadata (title, poster, category, data) for an existing torrent.
   Future<void> setTorrent(
     String hash, {
     String? title,
@@ -205,7 +193,6 @@ class TorrServerRestClient {
     await _postJson('/torrents', body);
   }
 
-  /// Retrieves server configuration settings (`BTSets`).
   Future<TorrServerSettings> getSettings() async {
     final body = {'action': 'get'};
     final jsonResponse = await _postJson('/settings', body);
@@ -217,7 +204,6 @@ class TorrServerRestClient {
         'Failed to parse TorrServer settings', 200);
   }
 
-  /// Updates server configuration settings (`BTSets`).
   Future<void> setSettings(TorrServerSettings settings) async {
     final body = {
       'action': 'set',
@@ -226,17 +212,13 @@ class TorrServerRestClient {
     await _postJson('/settings', body);
   }
 
-  /// Resets server configuration settings to defaults.
   Future<void> setDefaultSettings() async {
     final body = {'action': 'def'};
     await _postJson('/settings', body);
   }
 
-  /// Constructs the playable HTTP streaming URL for a given torrent and file index.
-  ///
-  /// VyseTV: [name], the file's name, goes in the path (`/stream/<name>`, which the engine
-  /// answers the same as `/stream`): a player that tells a file's kind by its address (a Samsung
-  /// TV's) sees `.mkv` or `.mp4` there.
+  /// [name] goes in the path (the engine treats `/stream/<name>` as `/stream`) so players that
+  /// sniff the extension from the URL, like Samsung TVs, see it.
   Uri streamUrl(String hash, {int fileIndex = 0, String? name}) {
     final index = fileIndex > 0 ? fileIndex : 1;
     final base = name?.split(RegExp(r'[\\/]')).last.trim() ?? '';
@@ -250,7 +232,6 @@ class TorrServerRestClient {
     );
   }
 
-  /// Sends a POST request with JSON payload to the specified endpoint.
   Future<dynamic> _postJson(String endpoint, Map<String, dynamic> body) async {
     try {
       final uri = baseUrl.replace(path: endpoint);

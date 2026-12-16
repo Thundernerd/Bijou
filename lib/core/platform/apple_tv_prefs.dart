@@ -6,8 +6,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:path_provider/path_provider.dart';
-// shared_preferences' own platform interface (the store behind SharedPreferences and
-// SharedPreferencesAsync). It comes with shared_preferences, at the version pubspec.lock pins.
 // ignore: depend_on_referenced_packages
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 // ignore: depend_on_referenced_packages
@@ -15,33 +13,14 @@ import 'package:shared_preferences_platform_interface/shared_preferences_platfor
 // ignore: depend_on_referenced_packages
 import 'package:shared_preferences_platform_interface/types.dart';
 
-/// The app's saved preferences on an Apple TV.
-///
-/// shared_preferences keeps them in UserDefaults there, as on an iPhone. But tvOS gives an app
-/// one megabyte of UserDefaults: it warns at 512 KB, and "the system terminates your app when
-/// the database reaches or exceeds 1 megabyte" (Apple, `UserDefaults.sizeLimitExceededNotification`).
-/// VyseTV saves its long lists as preferences too (Continue watching, My List), and
-/// signing in brings an account's whole history down into
-/// them at once (AccountSync). Past a megabyte the Apple TV ended the app, and at every start
-/// after that, since each start writes to them again; only reinstalling got it to open. A guest's
-/// lists stayed small.
-///
-/// So on an Apple TV every preference is kept in a file in the app's folder (which on an Apple
-/// TV is in Caches: tvOS gives an app no other), and UserDefaults keeps a copy of the small ones
-/// only, a quarter of a megabyte at most: the settings, the sign-in, the profiles. The system
-/// never clears UserDefaults; it may clear Caches when the Apple TV runs short of space while
-/// the app is not running. The app then starts with what UserDefaults kept, signed in, and the
-/// account brings the rest back.
-///
-/// Everything is read from memory once loaded. The file is written a second after a change, at
-/// once when the app leaves the screen, and before UserDefaults lets go of a value.
+/// tvOS terminates an app whose UserDefaults reach 1 MB (signing in pulled whole lists in, and the
+/// app then died at every start). So every preference lives in a file in Caches, and UserDefaults
+/// keeps only small values (settings, sign-in, profiles) to survive the system clearing Caches.
 class AppleTvPrefs extends SharedPreferencesStorePlatform {
   AppleTvPrefs(SharedPreferencesStorePlatform defaults, {Future<Directory> Function()? folder, this.flushDelay = const Duration(seconds: 1)})
     : _defaults = defaults,
       _folder = folder ?? getApplicationSupportDirectory;
 
-  /// Puts this in front of the store shared_preferences registered (UserDefaults), for both of
-  /// its APIs. Called once, as the app starts on an Apple TV (core/platform/apple_tv.dart).
   static void install() {
     final current = SharedPreferencesStorePlatform.instance;
     if (current is AppleTvPrefs) return;
@@ -52,25 +31,20 @@ class AppleTvPrefs extends SharedPreferencesStorePlatform {
     AppLifecycleListener(onInactive: now, onHide: now, onPause: now, onDetach: now);
   }
 
-  /// The file's name, in the app's own folder.
   static const fileName = 'preferences.json';
 
-  /// The most UserDefaults is given in all (as [costOf] counts it): half of what tvOS warns at.
+  /// Half of tvOS's 512 KB warning level, as [costOf] counts it.
   static const budget = 256 * 1024;
 
-  /// The biggest single value UserDefaults keeps a copy of.
   static const largest = 16 * 1024;
 
-  /// Kept in the file only, never in UserDefaults: what the account sync knows the account holds,
-  /// item by item. It is only true together with the lists it describes, which are in the file;
-  /// were it kept after the file was cleared, the next sync would take every item missing here
-  /// for one removed here, and remove it from the account.
+  /// File only: kept after the file was cleared, the next sync would take every missing item for one
+  /// removed, and remove it from the account.
   static const fileOnly = ['sync.known.'];
 
   final SharedPreferencesStorePlatform _defaults;
   final Future<Directory> Function() _folder;
 
-  /// How long after a change the file is written.
   final Duration flushDelay;
 
   final _data = <String, Object>{};
@@ -80,19 +54,15 @@ class AppleTvPrefs extends SharedPreferencesStorePlatform {
   File? _file;
   var _dirty = false;
   Timer? _flushTimer;
-  Future<void> _defaultsTurn = Future<void>.value(); // one change of UserDefaults at a time
-  Future<void> _fileTurn = Future<void>.value(); // one write of the file at a time
+  Future<void> _defaultsTurn = Future<void>.value();
+  Future<void> _fileTurn = Future<void>.value();
 
-  /// What UserDefaults holds a copy of now, by key, and their cost (tests, the report).
   @visibleForTesting
   Map<String, int> get keptInDefaults => Map.unmodifiable(_kept);
 
-  /// UserDefaults' share, as [costOf] counts it.
   int get defaultsCost => _keptCost;
 
-  /// About what [value] under [key] takes in UserDefaults' file. A property list keeps text
-  /// with anything beyond ASCII in it as UTF-16, two bytes a character, so such text counts
-  /// twice; the rest is a generous allowance for the list's own bookkeeping.
+  /// A property list stores non-ASCII text as UTF-16, so such text counts twice.
   static int costOf(String key, Object value) =>
       32 +
       _text(key) +
@@ -113,8 +83,6 @@ class AppleTvPrefs extends SharedPreferencesStorePlatform {
 
   static bool _mayKeep(String key, int cost) => cost <= largest && !fileOnly.any(_bare(key).startsWith);
 
-  /// The value as the store keeps it: a bool, int, double, String or `List<String>` (null: none
-  /// of those).
   static Object? _plain(Object? v) => switch (v) {
     bool() || int() || double() || String() => v,
     List l => [for (final x in l) '$x'],
@@ -131,8 +99,6 @@ class AppleTvPrefs extends SharedPreferencesStorePlatform {
 
   static bool _same(Object? a, Object? b) => a is List && b is List ? listEquals(a, b) : a == b;
 
-  // ── loading ──
-
   Future<void> _ready() => _loaded ??= _load();
 
   Future<void> _load() async {
@@ -148,11 +114,11 @@ class AppleTvPrefs extends SharedPreferencesStorePlatform {
       final file = _file = File('${dir.path}${Platform.pathSeparator}$fileName');
       if (await file.exists()) saved = _decode(await file.readAsString());
     } catch (e) {
-      // no folder, or a damaged file: what UserDefaults kept is what there is
+      // No folder, or a damaged file: what UserDefaults kept is what there is.
       debugPrint('Apple TV preferences: the file could not be read: $e');
     }
     if (saved != null) _data.addAll(saved);
-    // UserDefaults' copy of a value is never older than the file's: it is written first
+    // UserDefaults' copy is never older than the file's: it is written first.
     for (final e in defaults.entries) {
       final v = _plain(e.value);
       if (v == null) continue;
@@ -161,8 +127,7 @@ class AppleTvPrefs extends SharedPreferencesStorePlatform {
       _kept[e.key] = cost;
       _keptCost += cost;
     }
-    // What the file lacks (this version's first start, or Caches cleared) goes in it before
-    // UserDefaults lets go of anything
+    // Fill the file before UserDefaults lets go of anything (first start, or Caches cleared).
     if (saved == null ? defaults.isNotEmpty : defaults.entries.any((e) => !_same(saved![e.key], _plain(e.value)))) {
       _dirty = true;
       await flush();
@@ -170,8 +135,6 @@ class AppleTvPrefs extends SharedPreferencesStorePlatform {
     await _trim();
   }
 
-  /// Lets UserDefaults go of what it may not keep, biggest first (on a store already near tvOS's
-  /// limit, the first ones take it furthest below).
   Future<void> _trim() async {
     final biggestFirst = _kept.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
     for (final e in biggestFirst) {
@@ -180,7 +143,6 @@ class AppleTvPrefs extends SharedPreferencesStorePlatform {
     }
   }
 
-  /// Takes [key] out of UserDefaults (the file already has it).
   Future<void> _letGo(String key) async {
     final had = _kept.remove(key);
     if (had == null) return;
@@ -189,8 +151,6 @@ class AppleTvPrefs extends SharedPreferencesStorePlatform {
       await _defaults.remove(key);
     } catch (_) {}
   }
-
-  // ── the file ──
 
   static Object _encodable(Object v) => v is double && !v.isFinite ? {'double': '$v'} : v;
 
@@ -221,8 +181,6 @@ class AppleTvPrefs extends SharedPreferencesStorePlatform {
     }
   }
 
-  /// Writes the file now, if anything changed since it was last written; done once it is
-  /// written.
   Future<void> flush() {
     _flushTimer?.cancel();
     _flushTimer = null;
@@ -246,17 +204,12 @@ class AppleTvPrefs extends SharedPreferencesStorePlatform {
     }
   }
 
-  // ── UserDefaults' copy ──
-
   Future<void> _inTurn(Future<void> Function() step) {
     final done = _defaultsTurn.then((_) => step());
     _defaultsTurn = done.then((_) {}, onError: (Object _) {});
     return done;
   }
 
-  /// Keeps UserDefaults' copy of [key] in step with [value]: a copy when it may keep one and
-  /// there is room (made by letting go of bigger values: a setting before a list), none
-  /// otherwise.
   Future<void> _keep(String key, Object value) => _inTurn(() async {
     final cost = costOf(key, value);
     final had = _kept.remove(key);
@@ -277,12 +230,12 @@ class AppleTvPrefs extends SharedPreferencesStorePlatform {
           _keptCost += cost;
           return;
         } catch (_) {
-          // (not kept there: taken out below, so an older copy never wins over the file's)
+          // Taken out below, so an older copy never wins over the file's.
         }
       }
     }
     if (had == null) return;
-    // UserDefaults has an older copy, and keeps none now: the file has the value first
+    // Flush first so the file has the value before UserDefaults drops its older copy.
     await flush();
     try {
       await _defaults.remove(key);
@@ -299,8 +252,6 @@ class AppleTvPrefs extends SharedPreferencesStorePlatform {
       }
     });
   }
-
-  // ── what both APIs ask ──
 
   Future<Object?> read(String key) async {
     await _ready();
@@ -325,7 +276,7 @@ class AppleTvPrefs extends SharedPreferencesStorePlatform {
     await _keep(key, v);
   }
 
-  // ── SharedPreferences (the legacy API: keys come with its "flutter." in front) ──
+  // Legacy SharedPreferences API: keys carry its "flutter." prefix.
 
   @override
   Future<bool> setValue(String valueType, String key, Object value) async {
@@ -367,9 +318,6 @@ class AppleTvPrefs extends SharedPreferencesStorePlatform {
   }
 }
 
-/// SharedPreferencesAsync and SharedPreferencesWithCache on an Apple TV:
-/// the same store as [AppleTvPrefs], keys as they are given. On an iPhone the
-/// two APIs share UserDefaults the same way.
 final class AppleTvPrefsAsync extends SharedPreferencesAsyncPlatform {
   AppleTvPrefsAsync(this._store);
   final AppleTvPrefs _store;
@@ -389,7 +337,7 @@ final class AppleTvPrefsAsync extends SharedPreferencesAsyncPlatform {
   @override
   Future<void> setStringList(String key, List<String> value, SharedPreferencesOptions options) => _store._set('StringList', key, value);
 
-  // (a value of another type is an error, as on an iPhone)
+  // A value of another type is an error, as on iOS.
   @override
   Future<String?> getString(String key, SharedPreferencesOptions options) async => await _store.read(key) as String?;
 

@@ -1,8 +1,3 @@
-// The plugin index: every public repository of scraper plugins that works today, for Settings >
-// Addons > Find plugins. Built once a day on VyseTV's own server (it searches the public code
-// hosts and reads each repository's manifest), so a device downloads one small file instead of
-// asking hundreds of places. Kept on the device, so the page opens at once and offline too.
-
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -14,7 +9,6 @@ import '../../account/account_server.dart';
 import '../../net.dart';
 import 'plugin_types.dart';
 
-/// A repository in the index.
 @immutable
 class PluginListing {
   const PluginListing({
@@ -34,32 +28,25 @@ class PluginListing {
     this.adult = false,
   });
 
-  /// Its link: what Install adds (as pasting it in Settings > Addons does).
   final String url;
   final String name;
 
-  /// 'scrapers' (a scraper list), 'vega' (Vega providers) or 'plugins' (a repo.json).
   final String kind;
   final String author;
   final String description;
 
-  /// How many plugins it has turned on, and their names (the first forty).
   final int plugins;
   final List<String> names;
 
-  /// The languages its plugins say they're in ('en', 'tr'…), and 'movie' and/or 'tv'.
   final List<String> languages;
   final List<String> types;
 
-  /// When its repository last changed.
   final DateTime? updated;
   final int stars;
   final String? icon;
 
-  /// Hand-picked by people who list these (shown first, with their description).
   final bool featured;
 
-  /// For adults: shown only with adult content allowed (Settings > Anime).
   final bool adult;
 
   static PluginListing? fromJson(Object? j) {
@@ -87,7 +74,6 @@ class PluginListing {
     );
   }
 
-  /// Whether it matches [query]: its name, author, description or a plugin's name, any case.
   bool matches(String query) {
     final q = query.trim().toLowerCase();
     if (q.isEmpty) return true;
@@ -98,7 +84,6 @@ class PluginListing {
   }
 }
 
-/// The index as last downloaded: when it was built, and its repositories.
 @immutable
 class PluginIndexData {
   const PluginIndexData(this.built, this.repos);
@@ -113,11 +98,9 @@ class PluginIndexData {
 }
 
 abstract final class PluginIndex {
-  /// Where the index is (a test's own); the app: on its server.
   @visibleForTesting
   static String? debugUrl;
 
-  /// Where a test keeps the device's copy (the app: its support folder).
   @visibleForTesting
   static Directory? debugDir;
 
@@ -139,15 +122,12 @@ abstract final class PluginIndex {
     return File('${dir.path}${Platform.pathSeparator}plugin_index.json');
   }
 
-  /// The index: this device's copy while it is fresh (a few hours), else downloaded again; the
-  /// copy when the server can't be reached. Throws a message fit to show when there's neither.
   static Future<PluginIndexData> load({bool fresh = false}) {
     final m = _memory, at = _fetched;
     if (!fresh && m != null && at != null && DateTime.now().difference(at) < const Duration(hours: 6)) return Future.value(m);
     return _loading ??= _load().whenComplete(() => _loading = null);
   }
 
-  /// This device's copy, at once, with no download (null when there's none yet).
   static Future<PluginIndexData?> kept() async {
     if (_memory case final m?) return m;
     try {

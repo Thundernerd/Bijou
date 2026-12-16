@@ -1,8 +1,3 @@
-// Stream info and the report card on a TV (lib/screens/player/player_info.dart), drawn at a
-// TV's size over a made-up picture, for the pictures in docs/dpad/pictures/tvinfo, and walked
-// with a remote. The values are the ones a tester photographed in another app on a TCL TV
-// (docs/dpad/PLAN.md note 95). The menu is the player's own (PlayerPanel, InfoPane); only the
-// player behind it is left out. The real page's journey is in t4_journeys_tv9_test.dart.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/core/platform/platform_detector.dart';
@@ -81,7 +76,6 @@ void main() {
 
   String ring() => FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<MenuRow>()?.title ?? Bed.focused();
 
-  /// The captions of the fact columns showing, left to right.
   List<String> captions(WidgetTester t) => [
     for (final c in t.widgetList<FactColumn>(find.byType(FactColumn)))
       for (final s in c.sections)
@@ -145,7 +139,6 @@ void main() {
       await Bed.picture(t, 'tvinfo/card_handed_over');
     });
     expect(errors, isEmpty);
-    // the tallest card there is: every fact that can be there, the longest words for each
     final card = t.getRect(find.byType(FactColumn).last);
     expect(card.bottom, lessThanOrEqualTo(540 - TvMenuFrame.edge.bottom + 1), reason: 'it ends above the strip the film\'s subtitles are in');
     await t.pumpWidget(const SizedBox());

@@ -10,15 +10,11 @@ sealed class BufferRange with _$BufferRange {
 
 final RegExp _httpStatusPattern = RegExp(r'\b(?:HTTP error |Response code: )(\d{3})\b');
 
-/// Server statuses that end playback outright: nothing client-side recovers a
-/// refusal of this account or connection, a transcoding-limit rejection, or a
-/// file the server cannot read. Everything else is transient — notably 503,
-/// which the reconnect path retries mid-stream (#1520) and the player screen's
-/// open-phase watchdog bounds at open time instead of latching here (#1830).
+/// Everything else is transient, notably 503, which reconnects mid-stream (#1520) and is bounded at open by the
+/// player screen's watchdog (#1830).
 const Set<int> fatalPlaybackHttpStatuses = {403, 404, 500};
 
-/// The native player core failed to come up. Carries no message: the UI
-/// owns the wording so `lib/mpv` stays free of user-facing copy.
+/// No message: the UI owns the wording so `lib/mpv` stays free of user-facing copy.
 class PlayerInitializationException implements Exception {
   const PlayerInitializationException();
 
@@ -26,58 +22,27 @@ class PlayerInitializationException implements Exception {
   String toString() => 'PlayerInitializationException';
 }
 
-/// [cause] is an optional machine-readable tag (e.g. `server-http-500`),
-/// letting the UI branch without parsing [message].
 @Freezed(toStringOverride: false)
 sealed class PlayerError with _$PlayerError {
   const PlayerError._();
 
   const factory PlayerError(String message, {String? cause}) = _PlayerError;
 
-  /// Cause tag for a server-side HTTP 500 — shared-user bandwidth or
-  /// transcoding limit rejection set by the server owner.
   static const String serverHttp500 = 'server-http-500';
 
-  /// Cause tag for a server-side HTTP 404 on the media stream. The server
-  /// resolved the item but cannot read the file behind it (moved, deleted, or
-  /// on unavailable storage), so no retry or backend switch can recover it.
   static const String serverHttp404 = 'server-http-404';
 
-  /// Cause tag for a persistent HTTP 503 on the media stream during the open
-  /// phase. Mid-stream 503 is transient — ffmpeg reconnects through server
-  /// restarts (#1520) — so this tag is never derived from a raw status: only
-  /// the player screen's open-phase watchdog synthesizes it, after a refused
-  /// open has produced no frame for the whole patience window (#1830).
+  /// Never derived from a raw status: only the open-phase watchdog synthesizes it (#1830).
   static const String serverHttp503 = 'server-http-503';
 
-  /// VyseTV: cause tag for a server that kept saying it is busy (HTTP 429, "too many
-  /// requests"). Media3 waited as long as it asked (its Retry-After) before giving up, and does
-  /// not hand such a video to mpv, which would ask again at once (ServerBusyPolicy on Android).
   static const String serverHttp429 = 'server-http-429';
 
-  /// VyseTV: cause tag for a picture bigger than 1080p that this device's decoder would not
-  /// play, said by Media3 only when the app has a smaller quality of the same video to go to
-  /// (the player opens that one instead, at the same spot).
   static const String videoTooBig = 'video-too-big';
 
-  /// Cause tag for a failed native core start. The accompanying [message] is
-  /// the raw thrown error, kept for diagnostics only; the UI picks localized
-  /// copy from this tag instead of parsing it.
   static const String playerInitFailed = 'player-init-failed';
 
-  /// Cause tag for an open the backend started and then stopped moving on —
-  /// no load, failure, death, or demuxer progress within the attempt's
-  /// deadline. Synthesized by the player screen; the backend raised nothing,
-  /// so the localized copy is the headline and the last error line mpv
-  /// logged, if any, is the detail.
   static const String openTimedOut = 'open-timed-out';
 
-  /// Cause tag for a stream mpv gave up on while opening: its `error_on_track`
-  /// deselected the audio or video track after the chain failed to initialize
-  /// (decoder, filter output conversion, `--vo`). The other stream may keep the
-  /// file alive, so no `end-file` follows; the player screen synthesizes this
-  /// from the log line mpv emits just before deselecting, and that line is the
-  /// error's message.
   static const String streamInitFailed = 'stream-init-failed';
 
   /// Cause tag for an audio device that stopped taking audio (or never
@@ -87,13 +52,7 @@ sealed class PlayerError with _$PlayerError {
   /// MpvEndFileDiagnostics.CAUSE_AUDIO_OUTPUT_FAILED on Android.
   static const String audioOutputFailed = 'audio-output-failed';
 
-  /// HTTP status [logText] reports, or null when it names none.
-  ///
-  /// A [PlayerError] carries no status field: mpv only ever tells us the
-  /// end-file reason. ffmpeg does log the status, one warn-level line ahead of
-  /// the error-level failure (`http: HTTP error 404 Not Found`), and media3's
-  /// exception chain stringifies it as `Response code: 404`, so scanning the
-  /// player's own log stream is the only way to recover it.
+  /// mpv reports no status, but ffmpeg logs `HTTP error 404` and media3 `Response code: 404`.
   static int? httpStatusFromLog(String logText) {
     final match = _httpStatusPattern.firstMatch(logText);
     return match == null ? null : int.tryParse(match.group(1)!);
@@ -115,9 +74,6 @@ sealed class AudioTrack with _$AudioTrack {
     String? language,
     String? codec,
 
-    /// mpv's `codec-profile` (ffmpeg's profile name, e.g. `DTS-HD MA`). The
-    /// patched demuxer publishes it for every DTS track at load; a decoder
-    /// fills or replaces it for the selected track.
     String? codecProfile,
     int? channels,
     int? sampleRate,

@@ -30,14 +30,12 @@ class _Character {
   final String photo;
 }
 
-/// A show's Netflix profile icons (bundled list).
 class _NetflixSet {
   const _NetflixSet(this.title, this.icons);
   final String title;
   final List<_Character> icons;
 }
 
-/// Pick an avatar: Netflix's profile icons, a character from a show via TMDB, or any image link.
 Future<void> showAvatarPicker(BuildContext context) =>
     showDialog<void>(context: context, barrierColor: Colors.black.withValues(alpha: .6), builder: (_) => const _AvatarPicker());
 
@@ -55,7 +53,7 @@ class _AvatarPickerState extends State<_AvatarPicker> {
 
   int _source = 0; // 0 Netflix, 1 TMDB, 2 image link
   bool get _netflix => _source == 0;
-  String? _link; // a link that loaded, ready to use
+  String? _link;
   bool _saving = false;
   late final Future<List<_NetflixSet>> _netflixAll = _netflixSets ??= _loadNetflix();
 
@@ -67,7 +65,6 @@ class _AvatarPickerState extends State<_AvatarPicker> {
     ];
   }
 
-  /// A show title match keeps the whole set; otherwise only the matching characters.
   List<_NetflixSet> _filterNetflix(List<_NetflixSet> all) {
     final q = _query.toLowerCase();
     if (q.isEmpty) return all;
@@ -123,7 +120,6 @@ class _AvatarPickerState extends State<_AvatarPicker> {
   static Future<List<_Show>> _loadPopular() async {
     final res = await Future.wait([Tmdb.get('/trending/tv/week'), Tmdb.get('/trending/movie/week')]);
     final tv = _parse(res[0], tv: true), movies = _parse(res[1], tv: false);
-    // Interleave: two shows, one film.
     final out = <_Show>[];
     for (var i = 0; out.length < 18 && (i < tv.length || i < movies.length); i++) {
       if (i < tv.length) out.add(tv[i]);
@@ -142,7 +138,6 @@ class _AvatarPickerState extends State<_AvatarPicker> {
     ].take(16).toList();
   });
 
-  /// "Wednesday Addams / Narrator" -> "Wednesday Addams"; the actor's name when TMDB has no role.
   static String _characterName(Map<String, dynamic> c) {
     final role = (c['character'] as String? ?? '').split('/').first.trim();
     return role.isEmpty ? c['name'] as String : role;
@@ -397,7 +392,6 @@ class _ShowCast extends StatelessWidget {
   }
 }
 
-/// Netflix | TMDB | Link.
 class _SourceSwitch extends StatelessWidget {
   const _SourceSwitch({required this.source, required this.onChanged});
   final int source;
@@ -456,7 +450,6 @@ class _SourceSwitch extends StatelessWidget {
   );
 }
 
-/// A titled set of avatar tiles.
 class _AvatarGroup extends StatelessWidget {
   const _AvatarGroup({super.key, required this.title, required this.icons, required this.onPick, this.rounded = 10});
   final String title;
@@ -516,10 +509,6 @@ class _AvatarGroup extends StatelessWidget {
   }
 }
 
-// ───────────────────────── Image links ─────────────────────────
-
-/// Paste an image link and see it as it will appear: checked locally, then loaded through the
-/// same proxy it is shown through. [onValid] gets the link once it loads, null otherwise.
 class _ImageLinkEditor extends StatefulWidget {
   const _ImageLinkEditor({this.initial = '', required this.onValid});
   final String initial;

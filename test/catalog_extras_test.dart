@@ -1,6 +1,3 @@
-// The catalog extras of 2026-12-04: a film's Complete franchise (release order, other cuts of the
-// series, crossovers), the Unreleased titles filter, and the random episode. All from made-up
-// TMDB answers: nothing here goes on the network.
 import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
@@ -23,7 +20,6 @@ Map<String, dynamic> _film(int id, String title, String date, {List<int> genres 
 
 Media _media(Map<String, dynamic> j) => Media.fromJson(j, tv: false);
 
-// TMDB's Friday the 13th Collection, its films out of order, as collections often list them
 final _friday = {
   'id': 9735,
   'name': 'Friday the 13th Collection',
@@ -43,7 +39,6 @@ final _friday = {
   ],
 };
 
-// what a search for "Jason" finds: the crossover, and things that only look like one
 final _jasonSearch = [
   _media(_film(6466, 'Freddy vs. Jason', '2003-08-15', genres: [27, 53, 14], votes: 3400)),
   _media(_film(70001, 'Jason Bourne', '2016-07-27', genres: [28, 53], votes: 9000)),
@@ -158,7 +153,6 @@ void main() {
       ]);
       expect(f.crossovers, {'movie/6466'});
       expect(f.indexOf(Media(id: 4488, title: '', isTv: false)), 0);
-      // one collection, one search for other cuts, and a search by name and by recurring name
       expect(asked, ['collection/9735', 'search/collection Friday the 13th', 'search/movie Friday the 13th', 'search/movie jason']);
     });
 
@@ -253,7 +247,6 @@ void main() {
 
   group('Random episode', () {
     final seasons = [const Season(1, 'Season 1', 10, '2020', null), const Season(2, 'Season 2', 10, '2021', null), const Season(3, 'Season 3', 10, '2022', null)];
-    // season 3 is airing: only its first two episodes are out
     Future<List<(int, bool)>> episodes(int s) async => [for (var e = 1; e <= 10; e++) (e, s < 3 || e <= 2)];
 
     test('only episodes that are out, every one about as likely', () async {

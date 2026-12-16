@@ -64,15 +64,12 @@ void main() {
     final groups = DiscoverCatalogGroup.group(refs);
     expect(groups.map((g) => g.label), equals(['HStream', 'HentaiMama', 'KissAsian']));
 
-    // HStream: Popular ranks ahead of Recently Uploaded, no redundant self-note.
     expect(groups[0].feeds.map((f) => f.label), equals(['Popular', 'Recently Uploaded']));
     expect(groups[0].defaultCatalog.catalog.id, equals('hstream/popular'));
     expect(groups[0].note, isNull);
 
-    // HentaiMama: Latest ranks ahead of Uncensored.
     expect(groups[1].feeds.map((f) => f.label), equals(['Latest', 'Uncensored']));
 
-    // KissAsian: Duplicate feed names across Movie/Series are disambiguated, distinct repo note kept.
     expect(groups[2].feeds.map((f) => f.label), equals(['Popular · Movies', 'Popular · Series']));
     expect(groups[2].note, equals('CineRepo'));
   });
@@ -117,13 +114,11 @@ void main() {
     );
     await tester.pump();
 
-    // Feed pills sit in Row 2 (sort bar slot), genres are NOT dumped inline on Row 2.
     expect(find.text('Popular'), findsOneWidget);
     expect(find.text('Recently Uploaded'), findsOneWidget);
     expect(find.text('Filters'), findsOneWidget);
     expect(find.text('Comedy'), findsNothing);
 
-    // Tapping Filters opens the extension Filter sheet/drawer containing Feed and Genres.
     await tester.tap(find.text('Filters'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
@@ -133,7 +128,6 @@ void main() {
     expect(find.text('Action'), findsOneWidget);
     expect(find.text('Comedy'), findsOneWidget);
 
-    // Picking a genre inside the panel shows it as an active filter pill with badge count 1.
     await tester.tap(find.text('Comedy'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));

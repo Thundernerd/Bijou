@@ -1,9 +1,3 @@
-// The ring the kit draws for a control it doesn't wrap (the update box's Material buttons) at
-// other interface sizes (2026-12-04, from a TV: "when i have the scale under or over 100%, the
-// focus effect on some buttons gets fucked up, like on the update modal"). Its painter is inside
-// Settings > Appearance > Interface size's scaling; the ring was placed by the control's place
-// in the window, so the scaling moved it a second time: up and to the left of Update at 85%,
-// down and to the right at 115%. Now it goes round the button at every size.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -49,7 +43,6 @@ void main() {
       final s = size / 100;
       for (final label in ['Update', 'Later', 'Skip this version']) {
         if (label != 'Update') await Bed.left(t);
-        // (the focused control, wherever it is in the window)
         final box = FocusManager.instance.primaryFocus!.context!.findRenderObject()! as RenderBox;
         final button = MatrixUtils.transformRect(box.getTransformTo(null), Offset.zero & box.size);
         expect(find.descendant(of: find.byWidget(FocusManager.instance.primaryFocus!.context!.widget), matching: find.text(label)), findsOneWidget, reason: 'on $label');

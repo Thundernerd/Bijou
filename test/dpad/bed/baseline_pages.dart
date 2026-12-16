@@ -1,5 +1,3 @@
-// The pages photographed for the pointer-mode baseline, shared by the Windows and the Android
-// baseline files. Each entry gets the shell on Home and leaves the page to photograph on screen.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/screens/details/details_page.dart';
@@ -21,7 +19,6 @@ Future<void> _openProfile(WidgetTester t) async {
   final phone = OnScreens.current.size.width < 640;
   if (phone) {
     final item = find.descendant(of: find.byType(BottomBar), matching: find.text('Profile'));
-    // (the sliding bar: slid along to it; the bar with More has it in view)
     final bar = find.descendant(of: find.byType(BottomBar), matching: find.byType(Scrollable));
     if (bar.evaluate().isNotEmpty) await t.scrollUntilVisible(item, 200, scrollable: bar);
     await t.tap(item);

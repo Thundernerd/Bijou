@@ -26,95 +26,45 @@ import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.locks.LockSupport
 
-/**
- * Atlas-rendering pipeline behind [AssSubtitleSurfaceView].
- * Runs libass on its own [HandlerThread] into a packed ALPHA_8 atlas of one or more
- * pages plus a vertex stream, and a GL thread that uploads both and issues one
- * `glDrawArrays` per atlas page. Each timed swap is pinned to the corresponding
- * video frame via [EGLExt.eglPresentationTimeANDROID].
- */
 @UnstableApi
 internal object AssAtlasPipelineConfig {
-  /** Flip to `true` for `adb logcat -s AssSurfaceGlThread:D AssLibassThread:D` traces. */
   internal const val TIMING_LOGS = false
 
-  /** Fallback atlas row width when GL caps are unknown (EGL init failed/slow). */
   internal const val FALLBACK_ATLAS_W = 2048
 
-  /** Fallback atlas height; 2048 × 4096 = 8 MB matches the long-proven default. */
   internal const val FALLBACK_ATLAS_H = 4096
 
-  /**
-   * Pixel budget per atlas slot once GL caps are known: 4096×4096 or 2048×8192
-   * (16 MB ALPHA_8). Sized so heavy typesetting (full-screen gradients/blurs)
-   * fits where the old fixed 2048×4096 overflowed and dropped frames.
-   */
+  // 4096×4096 or 2048×8192 ALPHA_8: the old fixed 2048×4096 overflowed on full-screen typesetting.
   internal const val ATLAS_PIXEL_BUDGET = 16 * 1024 * 1024
 
-  /** Preallocated vertex-stream capacity (192 bytes × 16384 = 3 MB per buffer). */
+  // 192 bytes × 16384 = 3 MB per buffer.
   internal const val MAX_QUADS = 16384
 
-  /**
-   * Hard cap on vertically-stacked atlas pages per slot. A frame whose packed
-   * sub-pixels exceed one [ATLAS_PIXEL_BUDGET] texture (a 4K-rendered full-screen
-   * typeset sign) spills into extra pages so nothing is dropped (#1436); the atlas
-   * buffer grows on demand toward this cap. 4 covers the worst frame measured for
-   * ordinary typesetting (a 4K letter needs 3); frames too dense even for that
-   * (overlapping paint-stroke signs, #1868) flatten into a single RGBA composite
-   * ([AssAtlasFrame.MODE_COMPOSITE]) instead of dropping tiles. Must match
-   * ASS_PACK_MAX_PAGES in AssPack.h.
-   */
+  // Must match ASS_PACK_MAX_PAGES in AssPack.h. Frames needing more pages flatten into one RGBA composite.
   internal const val MAX_ATLAS_PAGES = 4
 
   /** Must match the byte layout produced by `nativeAssRenderFrameAtlas` in AssKt.c. */
   internal const val BYTES_PER_VERTEX = 32
   internal const val BYTES_PER_QUAD = BYTES_PER_VERTEX * 6
 
-  /**
-   * Kill switch for speculative render-ahead (see [SpecRenderEngine]) and the
-   * event prefetch. With it off (or on low-RAM devices, which stay at 2 slots)
-   * every request renders on-demand inside the video frame's release deadline —
-   * the pre-speculation behavior.
-   *
-   * Only pays off when typical changed renders fit the speculation coverage
-   * window (~frame interval + release budget): with the un-optimized (-O0)
-   * native core's 90ms+ renders it could only add overhead; with the -O3/NEON
-   * core's ~35-50ms renders it converts near-misses into on-time latches.
-   */
+  // Only pays off with the -O3/NEON native core; at -O0 renders are too slow and it only adds overhead.
   internal const val SPECULATION_ENABLED = true
 
-  /**
-   * Disabled by default: queueing subtitles one predicted video frame ahead made
-   * Android playback often look one frame early. Keep the estimator behind a flag
-   * in case a device-specific compositor path later proves it needs this again.
-   */
+  // Off: queueing one predicted frame ahead made Android playback look one frame early.
   internal const val COMPOSITOR_PHASE_LEAD_ENABLED = false
 
-  /**
-   * Internal raster resolution for the libass overlay, as a fraction of the
-   * physical surface (1.0 = full, off). Lowering it shrinks the libass frame so
-   * heavy/animated signs rasterize over fewer pixels (raster cost ∝ area; layout
-   * cost unchanged) and the GL upscales the result to the full surface — a
-   * quality-for-throughput trade for render-bound low-end TVs. Applied
-   * consistently to the libass frame size, the mpv-style margins ([AssHandler])
-   * and the GL `u_SurfaceSize` ([AtlasRenderer]); at 1.0 it is an exact no-op.
-   * Runtime-settable from the user's "Render Resolution" subtitle setting (Android exposes
-   * Full / ¾ / ½ / ⅓ / ¼) via [AssHandler.setRenderScale]; 1.0 = exact no-op (the default).
-   */
+  // Must be applied consistently to the libass frame size, margins ([AssHandler]) and GL u_SurfaceSize.
   @Volatile
   internal var renderScale = 1.0f
 
-  /** Scales a physical-pixel extent to the libass render resolution; identity at 1.0. */
   internal fun scaledForRender(px: Int): Int = if (renderScale == 1.0f) px else Math.round(px * renderScale)
 }
 
 internal class AtlasPayload(
   val slotIndex: Int,
-  /** Vertically-stacked atlas pages (page p at byte offset p·atlasW·atlasH). Starts
-   *  one page; [growAtlas] reallocates it larger when a dense frame needs more. */
+  // Pages stacked at byte offset p·atlasW·atlasH; grown by [growAtlas].
   var atlasBuf: ByteBuffer,
   val vertexBuf: ByteBuffer,
-  /** How many pages [atlasBuf] currently holds — the high-water mark for this slot. */
   var pageCapacity: Int,
   var frame: AssAtlasFrame,
   var presentationTimeUs: Long,
@@ -126,8 +76,7 @@ internal class AtlasPayload(
   var requestSeq: Long = 0L,
   var stateGeneration: Long = 0L
 ) {
-  /** Reallocates [atlasBuf] to hold [pages] stacked atlasW×atlasH pages. Runs on the
-   *  libass thread before hand-off, so no GL reader can be looking at the old buffer. */
+  // Runs on the libass thread before hand-off, so no GL reader can see the old buffer.
   fun growAtlas(pages: Int, atlasW: Int, atlasH: Int) {
     atlasBuf = ByteBuffer.allocateDirect(atlasW * atlasH * pages).order(ByteOrder.nativeOrder())
     pageCapacity = pages
@@ -160,18 +109,12 @@ private fun AtlasPayload.snapshot(): AtlasDrawSnapshot = AtlasDrawSnapshot(
   stateGeneration = stateGeneration
 )
 
-/** Payload slots plus the atlas dims their buffers were sized for. */
 internal class AtlasSlots(
   val payloads: Array<AtlasPayload>,
   val atlasW: Int,
   val atlasH: Int
 )
 
-/**
- * Owns both the libass worker and the GL thread. The two talk via a single-slot
- * atomic — a newer payload always replaces a pending one so the GL thread never
- * falls behind.
- */
 @UnstableApi
 internal class AssAtlasPipeline(
   surface: Surface,
@@ -191,20 +134,13 @@ internal class AssAtlasPipeline(
       glThread.preSwapProbe = value
     }
 
-  // Present-error buckets need to stay meaningful across display modes.
   private val vsyncNs = (1_000_000_000.0 / (if (refreshRateHz >= 1f) refreshRateHz else 60f)).toLong()
 
-  // 3 slots give the render-ahead engine a writable target while one slot is
-  // posted and another is in GL's hands; low-RAM devices stay at 2 slots with
-  // speculation off (the legacy on-demand behavior, ~19 MB less in buffers).
+  // 3 slots: one writable for render-ahead, one posted, one in GL. Low-RAM: 2 slots, no speculation.
   private val slotCount = if (lowRamDevice) 2 else 3
   private val speculationEnabled = AssAtlasPipelineConfig.SPECULATION_ENABLED && slotCount >= 3
 
-  // Atlas dims, resolved exactly once (first-wins): normally by the GL thread from
-  // GL_MAX_TEXTURE_SIZE right after EGL init; by the libass thread's 1 s fallback
-  // if GL never comes up. Both threads then agree on the dims, which matters
-  // because the C side bakes UV denominators = these dims into the vertex stream
-  // and the GL side allocates each atlas-page texture at these dims.
+  // Resolved once (first-wins) so both threads agree: C bakes UV denominators from these dims and GL sizes textures by them.
   private val dimsResolved = java.util.concurrent.atomic.AtomicBoolean(false)
   private val dimsLatch = java.util.concurrent.CountDownLatch(1)
 
@@ -215,7 +151,6 @@ internal class AssAtlasPipeline(
   private fun resolveAtlasDims(maxTextureSize: Int): Pair<Int, Int> {
     if (dimsResolved.compareAndSet(false, true)) {
       if (maxTextureSize < 4096) {
-        // Query failed (or an ancient GPU): keep the long-proven fixed size.
         atlasW = AssAtlasPipelineConfig.FALLBACK_ATLAS_W
         atlasH = AssAtlasPipelineConfig.FALLBACK_ATLAS_H
       } else {
@@ -231,9 +166,7 @@ internal class AssAtlasPipeline(
     return atlasW to atlasH
   }
 
-  // Lazily allocated on the libass thread once atlas dims are known; ~19 MB of
-  // direct buffers per slot at the full budget, so don't pay it before the
-  // first actual render. Confined to the libass thread after creation.
+  // Lazy: ~19 MB per slot, not worth paying for non-ASS playback. Libass-thread confined.
   private var slots: AtlasSlots? = null
 
   private fun rendererStateGeneration(): Long = assHandler.render?.let {
@@ -243,14 +176,13 @@ internal class AssAtlasPipeline(
   private fun acquireSlots(): AtlasSlots {
     slots?.let { return it }
     if (!dimsLatch.await(1, java.util.concurrent.TimeUnit.SECONDS)) {
-      resolveAtlasDims(0) // first-wins: no-op if the GL thread resolved meanwhile
+      resolveAtlasDims(0)
     }
     val w = atlasW
     val h = atlasH
     val payloads = Array(slotCount) { index ->
       AtlasPayload(
         slotIndex = index,
-        // One page up front (the common case); grows on demand for dense frames.
         atlasBuf = ByteBuffer.allocateDirect(w * h).order(ByteOrder.nativeOrder()),
         vertexBuf = ByteBuffer.allocateDirect(
           AssAtlasPipelineConfig.MAX_QUADS * AssAtlasPipelineConfig.BYTES_PER_QUAD
@@ -264,8 +196,7 @@ internal class AssAtlasPipeline(
     return AtlasSlots(payloads, w, h).also { slots = it }
   }
 
-  /** Slot index the GL thread most recently took for drawing; the libass side
-   *  never writes it. Written only inside [takePending] on the GL thread. */
+  // Written only in [takePending] on the GL thread.
   @Volatile private var glLastTakenSlot = -1
 
   private val pendingPayload = AtomicReference<AtlasPayload?>(null)
@@ -311,12 +242,7 @@ internal class AssAtlasPipeline(
     libassThread.enqueue(presentationTimeUs, releaseTimeNs)
   }
 
-  /**
-   * Re-renders the last requested position — for renderer state changes (margins,
-   * use-margins, a disabled track) that must become visible while playback is
-   * paused. Safe during playback: the next video frame's [requestRender]
-   * supersedes it (latest-wins).
-   */
+  // Makes state changes visible while paused; during playback the next [requestRender] supersedes it.
   fun invalidate() {
     libassThread.invalidate()
   }
@@ -325,106 +251,72 @@ internal class AssAtlasPipeline(
     glThread.onSurfaceSizeChanged(width, height)
   }
 
-  /** Vsync-pinned swaps performed (excludes untimed invalidate repaints). */
   val swapCount: Long get() = glThread.swapCount
 
-  /** Pinned swaps that finished past the swap-time budget (possible missed vsync). */
   val lateSwapCount: Long get() = glThread.lateSwapCount
 
-  /** Worst observed swap lateness past the target release time, in milliseconds. */
   val maxLateMs: Long get() = glThread.maxLateMs
 
-  /** Total libass renders performed (one per serviced request). */
   val renderCount: Long get() = libassThread.renderCount
 
-  /** Renders where libass reported changed content (atlas/vertex rewritten). */
   val changedRenderCount: Long get() = libassThread.changedRenderCount
 
-  /** Renders that overflowed the atlas/vertex capacity (frame content incomplete). */
   val overflowCount: Long get() = libassThread.overflowCount
 
-  /** Duration of the most recent libass render, in milliseconds. */
   val lastLibassMs: Long get() = libassThread.lastLibassMs
 
-  /** Worst observed libass render duration, in milliseconds. */
   val maxLibassMs: Long get() = libassThread.maxLibassMs
 
-  /** Changed-render duration histogram: [≤10ms, ≤25ms, ≤42ms, ≤84ms, >84ms]. */
+  // Buckets: [≤10ms, ≤25ms, ≤42ms, ≤84ms, >84ms].
   val libassMsHistogram: List<Long> get() = libassThread.histogramSnapshot()
 
-  /** Requests served from a pre-rendered (speculative) frame — GL-only hot path. */
   val specHits: Long get() = libassThread.specHits
 
-  /** Requests where a speculative frame existed but didn't match (seek, state change). */
   val specMisses: Long get() = libassThread.specMisses
 
-  /** Speculation rounds skipped (paused, pending request, no confident cadence). */
   val specSkips: Long get() = libassThread.specSkips
 
-  /** changed==0/no-output renders forced into explicit transparent swaps. */
   val blankClearCount: Long get() = libassThread.blankClearCount
 
-  /** Cache-warming prefetch renders of upcoming events. */
   val prefetchCount: Long get() = libassThread.prefetchCount
 
-  /** Frame requests replaced before the libass worker serviced them. */
   val coalescedRequestCount: Long get() = libassThread.coalescedRequestCount
 
-  /** Completed libass results discarded because renderer state changed before handoff. */
   val staleGenerationCount: Long get() = libassThread.staleGenerationCount
 
-  /** Completed overlay snapshots skipped because a newer completed request superseded them before swap. */
   val supersededBeforeSwapCount: Long get() = glThread.supersededBeforeSwapCount
 
-  /** Completed overlay snapshots skipped because renderer state changed before swap. */
   val staleBeforeSwapCount: Long get() = glThread.staleBeforeSwapCount
 
-  /** Worst (minimum) lead of a changed-content pinned swap vs its target release
-   *  time, in ms; negative = the new content was queued after the video frame's
-   *  vsync. Long.MAX_VALUE until a changed pinned swap happened. */
+  // ms; negative = queued after the video frame's vsync. Long.MAX_VALUE until the first changed pinned swap.
   val minLeadChangedMs: Long get() = glThread.minLeadChangedMs
 
-  /** Current steady-state compositor phase lead, in ms. */
   val phaseLeadMs: Long get() = libassThread.phaseLeadUs / 1000
 
-  /** Most recent pinned swap lead vs its target release time, in ms. */
   val lastSwapLeadMs: Long get() = glThread.lastSwapLeadMs
 
-  /** Most recent pinned swap headroom when GL work started, in ms. */
   val lastSwapHeadroomMs: Long get() = glThread.lastSwapHeadroomMs
 
-  /** Most recent phase-led wait before swap, in ms. */
   val lastScheduledSleepMs: Long get() = glThread.lastScheduledSleepMs
 
-  /** Adaptive swap lead actually in effect (half the measured refresh), in ms. */
   val swapLeadMs: Long get() = glThread.swapLeadNs / 1_000_000
 
-  /** True once the EGL frame-timestamp extension is probed and capturing. */
   val presentTimingEnabled: Boolean get() = glThread.presentTimingEnabled
 
-  /** Active present-time source, or why it's off (present/comp-start/comp-latch/off:…). */
   val presentSource: String get() = glThread.presentSource
 
-  /** Actual on-screen present time of the most recent measured swap minus its
-   *  target release time, in ms (negative = presented before the video frame's
-   *  vsync, positive = after). The frame-perfection ground truth. */
+  // ms; negative = presented before the video frame's vsync.
   val lastPresentErrorMs: Long get() = glThread.lastPresentErrorMs
 
-  /** Largest-magnitude present error observed, in ms. */
   val worstPresentErrorMs: Long get() = glThread.worstPresentErrorMs
 
-  /** Pinned swaps whose actual present time was read back from SurfaceFlinger. */
   val presentMeasuredCount: Long get() = glThread.presentMeasuredCount
 
-  /** Swaps SurfaceFlinger reported as dropped/never-presented. */
   val presentInvalidCount: Long get() = glThread.presentInvalidCount
 
-  /** Pending present-time reads evicted unread because the ring filled. */
   val presentDroppedCount: Long get() = glThread.presentDroppedCount
 
-  /** Present-error distribution in vsync-interval units:
-   *  [≤−1.5, (−1.5,−0.5), (−0.5,+0.5), [+0.5,+1.5), ≥+1.5]. A clean spike in the
-   *  middle bucket = frame-perfect; a spike at [+0.5,+1.5) = a 1-vsync late latch. */
+  // Vsync units: [≤−1.5, (−1.5,−0.5), (−0.5,+0.5), [+0.5,+1.5), ≥+1.5]; a spike at [+0.5,+1.5) = 1-vsync late latch.
   val presentErrorHistogram: List<Long> get() = glThread.presentErrorHistogram
 
   fun releaseAndWait() {
@@ -433,10 +325,6 @@ internal class AssAtlasPipeline(
   }
 }
 
-/**
- * Stops a [Handler] synchronously: posts [releaseWhat] with an [Ack], waits up to 1 s
- * for the handler to invoke [onReleased] (on its own looper) and signal the latch.
- */
 private fun postShutdownAndWait(
   handler: Handler,
   releaseWhat: Int,
@@ -453,7 +341,6 @@ private fun postShutdownAndWait(
   }
 }
 
-/** Transport for [postShutdownAndWait] — the handler callback calls [release] then notifies. */
 private class Ack(val latch: Any, val release: () -> Unit)
 
 private class PhaseAdjustedFrame(
@@ -464,12 +351,7 @@ private class PhaseAdjustedFrame(
   val releaseLeadNs: Long
 )
 
-/**
- * Predicts the next video frame from the callback cadence. Media3 gives us the
- * frame currently being released, but a separate subtitle SurfaceView may not latch
- * in the same composition phase. Once cadence is stable, callback N renders and
- * timestamps the ASS layer for predicted frame N+1.
- */
+// A separate subtitle SurfaceView may latch a composition phase later than the video, so predict frame N+1.
 private class SubtitleFramePhaseEstimator {
   private val ptsDeltasUs = LongArray(DELTA_SAMPLES)
   private val releaseDeltasNs = LongArray(DELTA_SAMPLES)
@@ -542,12 +424,6 @@ private class SubtitleFramePhaseEstimator {
   }
 }
 
-/**
- * Runs libass off the GL thread into a packed atlas + vertex stream. Latest-wins:
- * older pending renders are dropped when a newer one arrives. Slot choice, the
- * changed-flag bookkeeping and speculative render-ahead live in [SpecRenderEngine];
- * this thread owns the buffers, the timing/stat accounting and the GL handoff.
- */
 @UnstableApi
 private class AtlasLibassThread(
   private val assHandler: AssHandler,
@@ -558,12 +434,7 @@ private class AtlasLibassThread(
   private val onFrameReady: (AtlasPayload) -> Unit
 ) : HandlerThread(TAG, Process.THREAD_PRIORITY_DISPLAY) {
 
-  /** Immutable frame request — handed off through a single atomic so a concurrent
-   *  enqueue can neither be lost by drain's consume nor torn in half. [ptsUs] is
-   *  the libass render timestamp after any phase lead; [sourcePtsUs] is the video
-   *  callback PTS after user subtitle delay but before the compositor lead.
-   *  [sequence] is the selected-video-frame request identity, and [enqueueNs]
-   *  timestamps the handoff so drain can report queue wait. */
+  // Single atomic handoff so a concurrent enqueue is neither lost nor torn. [ptsUs] includes the phase lead; [sourcePtsUs] doesn't.
   private class PendingFrame(
     val sourcePtsUs: Long,
     val ptsUs: Long,
@@ -583,10 +454,9 @@ private class AtlasLibassThread(
   @Volatile private var lastRequestedPtsUs = UNSET
   private var contentSeqCounter = 0L
 
-  /** True once any payload reached the GL thread — the overlay may be showing content. */
   private var hasEverPosted = false
 
-  /** State generation a trackless blank clear was posted for; MIN_VALUE = none pending. */
+  // MIN_VALUE = none pending.
   private var tracklessClearedGeneration = Long.MIN_VALUE
 
   // Thread-confined; created on first render so non-ASS playback never allocates.
@@ -608,7 +478,6 @@ private class AtlasLibassThread(
   @Volatile var phaseLeadUs = 0L
     private set
 
-  // Telemetry; single-writer (this thread), read from the stats path.
   @Volatile var renderCount = 0L
     private set
 
@@ -624,7 +493,6 @@ private class AtlasLibassThread(
   @Volatile var maxLibassMs = 0L
     private set
 
-  /** Changed-render durations bucketed at ≤10 / ≤25 / ≤42 / ≤84 / >84 ms. */
   private val histogram = java.util.concurrent.atomic.AtomicLongArray(5)
 
   fun histogramSnapshot(): List<Long> = List(histogram.length()) { histogram.get(it) }
@@ -674,8 +542,6 @@ private class AtlasLibassThread(
     if (dropped != null) {
       coalescedRequestCount++
       if (AssAtlasPipelineConfig.TIMING_LOGS) {
-        // A request was coalesced away — the renderer is behind by at least one
-        // frame. agedMs = how long the dropped request had been waiting.
         Log.d(
           TAG,
           "drop seq=${dropped.sequence} src=${dropped.sourcePtsUs / 1000}ms pts=${dropped.ptsUs / 1000}ms " +
@@ -688,7 +554,6 @@ private class AtlasLibassThread(
     handler.sendEmptyMessage(MSG_RENDER)
   }
 
-  /** Re-enqueues the last requested PTS (renderer state changed, possibly while paused). */
   fun invalidate() {
     val pts = lastRequestedPtsUs
     if (pts == UNSET) return
@@ -714,23 +579,15 @@ private class AtlasLibassThread(
     ).also { engine = it }
   }
 
-  /** Consecutive renders that reported no content change — a static screen.
-   *  Reset by any changed render (dialogue flips, karaoke, animated signs). */
   private var unchangedStreak = 0
 
-  /** Renders into [slot]'s buffers, owning the per-render timing/stat accounting
-   *  for both on-demand and speculative renders. */
   private fun timedRender(timeMs: Long, slots: AtlasSlots, slot: Int): AssAtlasFrame? {
     val render = assHandler.render ?: return null
     val payload = slots.payloads[slot]
     val t0 = System.nanoTime()
     var frame = render.renderFrameAtlas(timeMs, payload.atlasBuf, slots.atlasW, slots.atlasH, payload.vertexBuf)
       ?: return null
-    // A frame overflows one atlas page only on dense full-screen typesetting. When it
-    // does — multi-page atlas or an RGBA composite rect needing more than one page —
-    // grow this slot's buffer to the pages it needs (capped) and render once more:
-    // libass's caches make the re-render cheap, and the slot keeps the larger buffer
-    // so the same density never re-grows. The truncated first result is never handed off.
+    // Dense frames overflow one page: grow the slot (capped) and re-render; libass caches make it cheap.
     if (frame.requiredPages > payload.pageCapacity && payload.pageCapacity < AssAtlasPipelineConfig.MAX_ATLAS_PAGES) {
       payload.growAtlas(
         minOf(frame.requiredPages, AssAtlasPipelineConfig.MAX_ATLAS_PAGES),
@@ -762,19 +619,11 @@ private class AtlasLibassThread(
     val releaseNs = request.releaseNs
     lastRequestedPtsUs = sourcePts
     val tDrain = System.nanoTime()
-    // How long the request sat in the handoff (behind an in-flight on-demand or
-    // speculative render) — the queue-wait component of any subtitle lag.
     val waitMs = (tDrain - request.enqueueNs) / 1_000_000
-    // Before any ASS render exists (SRT/VTT or no subs) do nothing — this also
-    // keeps the slot buffers unallocated for non-ASS playback.
+    // Also keeps slot buffers unallocated for non-ASS playback.
     val render = assHandler.render ?: return
     if (!render.hasTrack) {
-      // Subtitles were disabled mid-cue: every render now returns null, so no
-      // payload would ever reach the GL thread again and the last swapped cue
-      // would sit on the overlay until playback ends (#1884). Swap one explicit
-      // blank frame instead. Keyed on the state generation ([AssRender.setTrack]
-      // bumped it) so a clear the GL thread drops as stale is retried by the
-      // next request; reset below once a track is live again.
+      // Track disabled mid-cue: no payload would reach GL again, so swap an explicit blank. Keyed on state generation so a stale-dropped clear is retried.
       val tracklessGeneration = stateGeneration()
       if (hasEverPosted && tracklessClearedGeneration != tracklessGeneration) {
         tracklessClearedGeneration = tracklessGeneration
@@ -787,7 +636,6 @@ private class AtlasLibassThread(
     val generation = stateGeneration()
     val engine = ensureEngine(slots, generation)
     val pinned = releaseNs != C.TIME_UNSET
-    // Budget left until the video frame's vsync when we START servicing.
     val budgetMs = if (pinned) (releaseNs - tDrain) / 1_000_000 else -1L
 
     when (val outcome = engine.service(pts, pinned)) {
@@ -832,8 +680,7 @@ private class AtlasLibassThread(
       }
     }
 
-    // Pre-render the predicted next frame in the dead time between requests so the
-    // next service is (usually) a GL-only hit. Never delays a waiting request.
+    // Never delays a waiting request.
     if (stateGeneration() != generation) return
     engine.speculateAfter(pts, pinned, hasPending = pending.get() != null)?.let { write ->
       val payload = slots.payloads[write.slot]
@@ -851,11 +698,6 @@ private class AtlasLibassThread(
     maybePrefetch(engine, slots, pts, pinned)
   }
 
-  /**
-   * Hands the GL thread a zero-quad payload — [AtlasRenderer.onDrawFrame] clears
-   * and draws nothing — so a cue still on screen when its track is disabled goes
-   * away immediately instead of outliving the selection (#1884).
-   */
   private fun postBlankClear(request: PendingFrame, generation: Long) {
     val slots = acquireSlots()
     // Never rewrite the slot the GL thread may still be reading (slotCount >= 2).
@@ -874,29 +716,11 @@ private class AtlasLibassThread(
     }
   }
 
-  /** Start time of the last event boundary we cache-warmed (libass/track ms). */
   private var lastPrefetchedStartMs = Long.MIN_VALUE
 
-  /** Wall time of the last prefetch render, for the cooldown. */
   private var lastPrefetchNs = Long.MIN_VALUE / 2
 
-  /**
-   * Cache-warms the next upcoming subtitle event so heavy typesetting pays its
-   * cache-cold rasterization (seconds on weak devices) before the sign appears
-   * instead of at appearance.
-   *
-   * The render blocks this thread, and during playback a new request is never
-   * more than one frame interval away — so a prefetch is only allowed when its
-   * delay cannot be SEEN, not merely when the queue is momentarily empty
-   * (the v1 mistake, which thrashed on densely-authored per-frame events and
-   * stalled visible dialogue):
-   *  - the screen must be static ([unchangedStreak]): requests delayed behind
-   *    the prefetch re-render identical content, so their lateness is invisible;
-   *  - the warmed event must be the NEXT on-screen change (no other event start
-   *    or end before it) — this also kills dense per-frame event sections,
-   *    where the next change is always ≤ one frame away;
-   *  - a cooldown bounds the worst-case overhead to one render per window.
-   */
+  // Only prefetch when the delay can't be seen: static screen, the warmed event is the next on-screen change, and a cooldown.
   private fun maybePrefetch(engine: SpecRenderEngine, slots: AtlasSlots, ptsUs: Long, pinned: Boolean) {
     if (!speculationEnabled) return
     if (!pinned) return
@@ -911,13 +735,7 @@ private class AtlasLibassThread(
     val targetMs = track.nextEventStartMs(nowMs + PREFETCH_MIN_AHEAD_MS)
     if (targetMs < 0 || targetMs == lastPrefetchedStartMs) return
     if (targetMs > nowMs + PREFETCH_HORIZON_MS) return
-    // Invisibility gate, time-budgeted: a prefetch is invisible as long as it
-    // finishes before anything on screen is due to change (the screen is static
-    // per the streak gate, so requests delayed behind it re-render identical
-    // content). Estimate the cost from the worst render seen this session —
-    // an overestimate only skips warming; an underestimate delays one boundary
-    // by the shortfall. nextEventChangeMs also sees ends, so a dialogue line
-    // due to disappear inside the budget skips the prefetch.
+    // Cost estimated from the worst render seen; an overestimate only skips warming.
     val nextChangeMs = track.nextEventChangeMs(nowMs)
     if (nextChangeMs in 0 until targetMs) {
       val runwayMs = nextChangeMs - nowMs
@@ -954,34 +772,21 @@ private class AtlasLibassThread(
     private const val MSG_RELEASE = 2
     private const val UNSET = Long.MIN_VALUE
 
-    /** Don't prefetch events the per-frame speculation will reach imminently. */
     private const val PREFETCH_MIN_AHEAD_MS = 1_000L
 
-    /** Don't warm caches so early that the bitmaps could be evicted again. */
     private const val PREFETCH_HORIZON_MS = 15_000L
 
-    /** Static-screen requirement before a prefetch may block this thread. */
     private const val PREFETCH_STATIC_STREAK = 3
 
-    /** Minimum spacing between prefetch renders. */
     private const val PREFETCH_COOLDOWN_NS = 2_000_000_000L
 
-    /** Cost-estimate clamp for the time-budgeted invisibility gate: never
-     *  assume a prefetch cheaper than the floor (estimator may not have seen a
-     *  heavy frame yet) nor pointlessly demand more runway than the ceiling. */
     private const val PREFETCH_COST_FLOOR_MS = 250L
     private const val PREFETCH_COST_CEIL_MS = 1_500L
 
-    /** Slack added to the cost estimate when checking the static runway. */
     private const val PREFETCH_SAFETY_MS = 150L
   }
 }
 
-/**
- * Owns the EGL surface, uploads the atlas + vertex stream and issues a single
- * `glDrawArrays` per frame. Timed swaps are queued close to the target video
- * release time and stamped via [EGLExt.eglPresentationTimeANDROID].
- */
 @UnstableApi
 private class AtlasGlThread(
   private val surface: Surface,
@@ -995,20 +800,14 @@ private class AtlasGlThread(
   private val resolveAtlasDims: (maxTextureSize: Int) -> Pair<Int, Int>
 ) : HandlerThread(TAG, Process.THREAD_PRIORITY_DISPLAY) {
 
-  // Calibration hook invoked just before each pinned eglSwapBuffers (see AssAtlasPipeline).
   @Volatile var preSwapProbe: ((releaseTimeNs: Long) -> Unit)? = null
 
-  // Swap lead = half the refresh interval, clamped. Measured live from the actual
-  // gap between video-frame release targets rather than display.refreshRate, which
-  // can still read the pre-switch rate when a pre-open mode change hasn't settled
-  // (the bug that pinned the lead at ~8 ms while the panel was really at 24 Hz).
+  // Measured from release-target gaps, not display.refreshRate, which can still read the pre-switch rate after a mode change.
   private val releaseDeltasNs = LongArray(8)
   private var releaseDeltaCount = 0
   private var releaseDeltaIndex = 0
   private var lastCadenceReleaseNs = C.TIME_UNSET
 
-  // Median gap between successive video-frame release targets (≈ one refresh at
-  // matched cadence). Drives both the swap lead and the present offset.
   @Volatile private var measuredIntervalNs: Long = vsyncNs
 
   @Volatile var swapLeadNs: Long =
@@ -1049,7 +848,6 @@ private class AtlasGlThread(
   private var lastUploadedSeq = -1L
   private var lastSwappedSeq = -1L
 
-  // Lateness telemetry; single-writer (this thread), read from the stats path.
   @Volatile var swapCount = 0L
     private set
 
@@ -1059,8 +857,7 @@ private class AtlasGlThread(
   @Volatile var maxLateMs = 0L
     private set
 
-  /** Minimum lead (release target − swap completion) over changed-content pinned
-   *  swaps; negative = content queued after the video frame's vsync. */
+  // Negative = content queued after the video frame's vsync.
   @Volatile var minLeadChangedMs = Long.MAX_VALUE
     private set
 
@@ -1079,14 +876,10 @@ private class AtlasGlThread(
   @Volatile var staleBeforeSwapCount = 0L
     private set
 
-  // --- Present-time ground truth (EGL_ANDROID_get_frame_timestamps) ---
-  // The actual on-screen present time is reported a few swaps after eglSwapBuffers,
-  // so swapped frame ids are recorded here and resolved lazily. Confined to this
-  // (single) GL thread; telemetry fields are @Volatile for the stats reader.
+  // Present time is reported a few swaps after eglSwapBuffers, so frame ids are resolved lazily.
   @Volatile var presentTimingEnabled = false
     private set
 
-  /** Which timestamp source the probe settled on, or why it's off (for diagnosis). */
   @Volatile var presentSource = "off:uninit"
     private set
 
@@ -1168,9 +961,7 @@ private class AtlasGlThread(
       eglSurface = GlUtil.createEglSurface(eglDisplay, surface, C.COLOR_TRANSFER_SDR, false)
       EGL14.eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext)
       renderer.onSurfaceCreated()
-      // Resolve atlas dims from real GL caps (first-wins against the libass
-      // thread's fallback) and allocate the page-0 texture at those dims (extra
-      // pages lazily) — uploads are glTexSubImage2D of the packed rows from then on.
+      // First-wins against the libass thread's fallback.
       val maxTexture = IntArray(1)
       GLES20.glGetIntegerv(GLES20.GL_MAX_TEXTURE_SIZE, maxTexture, 0)
       val (atlasW, atlasH) = resolveAtlasDims(maxTexture[0])
@@ -1182,11 +973,7 @@ private class AtlasGlThread(
     }
   }
 
-  /** Probes the EGL frame-timestamp extension on the freshly-current surface.
-   *  EGL_ANDROID_get_frame_timestamps exists from Android 8.0 (entry points are
-   *  resolved at runtime via eglGetProcAddress), so gate at O and let the native
-   *  probe disable itself where the driver/emulator reports it unsupported — that
-   *  "unsupported" result is itself the signal that present time can't be measured. */
+  // The native probe disables itself where unsupported, which itself means present time can't be measured.
   private fun initPresentTiming() {
     ptHead = 0
     ptCount = 0
@@ -1235,7 +1022,6 @@ private class AtlasGlThread(
     val latestReadySeq = latestReadyRequestSeq()
     val currentGeneration = currentStateGeneration()
     if (currentGeneration != lastGenerationSeen) {
-      // Seek/track/size churn should not poison the worst-case lead signal.
       lastGenerationSeen = currentGeneration
       minLeadChangedMs = Long.MAX_VALUE
     }
@@ -1418,22 +1204,11 @@ private class AtlasGlThread(
     private const val PRESENT_RING = 16
     private const val PRESENT_BUCKETS = 5
 
-    /**
-     * Swaps finishing this far past the target release time arrived after the
-     * buffer should already have been queued and may miss the frame's vsync —
-     * actual slack depends on the display's vsync offset from the release time.
-     */
+    // Swaps finishing this far past the target may miss the frame's vsync.
     private const val LATE_THRESHOLD_NS = 4_000_000L
   }
 }
 
-/**
- * GL-side work for the atlas-based path. Maintains one ALPHA_8 atlas texture per
- * page (allocated lazily, up to MAX_ATLAS_PAGES) plus a single vertex buffer;
- * uploads them per frame (unless the payload identity matches the last upload) and
- * issues one `glDrawArrays` per page, drawing pages in turn to reproduce libass's
- * blend order.
- */
 @UnstableApi
 private class AtlasRenderer(private val assHandler: AssHandler) {
 
@@ -1472,13 +1247,10 @@ private class AtlasRenderer(private val assHandler: AssHandler) {
   private var surfaceSize = Size.ZERO
   private lateinit var glProgram: GlProgram
 
-  // One texture per atlas page; allocated lazily as the page count grows.
   private val atlasTexIds = IntArray(AssAtlasPipelineConfig.MAX_ATLAS_PAGES)
   private var allocatedPages = 0
   private var vertexBufferId = 0
 
-  // Texture for MODE_COMPOSITE frames (premultiplied RGBA rect); allocated lazily on
-  // the first composite frame and re-specced when the rect outgrows it.
   private var rgbaTexId = 0
   private var rgbaAllocW = 0
   private var rgbaAllocH = 0
@@ -1493,13 +1265,7 @@ private class AtlasRenderer(private val assHandler: AssHandler) {
   private var atlasAllocatedW = 0
   private var atlasAllocatedH = 0
 
-  /**
-   * Records the per-page texture dims and allocates the first page's texture. The C
-   * side bakes UV denominators = these dims into the vertex stream and stacks pages
-   * at byte multiples of width×height, so per-frame uploads stay partial
-   * ([uploadPage]) — drivers keep stable texture allocations instead of churning on
-   * packed-height changes — and extra pages allocate lazily ([ensurePageTexture]).
-   */
+  // C bakes UV denominators from these dims, so uploads stay partial and drivers keep stable allocations.
   fun allocateAtlasTexture(width: Int, height: Int) {
     atlasAllocatedW = width
     atlasAllocatedH = height
@@ -1507,7 +1273,6 @@ private class AtlasRenderer(private val assHandler: AssHandler) {
     ensurePageTexture(0)
   }
 
-  /** Lazily allocates atlas-page textures through [page] at the recorded dims. */
   private fun ensurePageTexture(page: Int) {
     while (allocatedPages <= page && allocatedPages < atlasTexIds.size) {
       val p = allocatedPages
@@ -1542,7 +1307,6 @@ private class AtlasRenderer(private val assHandler: AssHandler) {
 
     GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
     GLES20.glUniform1i(uTexture, 0)
-    // Atlas-page textures are generated lazily in allocateAtlasTexture/ensurePageTexture.
 
     val buf = IntArray(1)
     GLES20.glGenBuffers(1, buf, 0)
@@ -1562,10 +1326,7 @@ private class AtlasRenderer(private val assHandler: AssHandler) {
 
   fun onSurfaceChanged(width: Int, height: Int) {
     surfaceSize = Size(width, height)
-    // Render libass at RENDER_SCALE of the physical surface; the viewport stays
-    // full-size so the GL upscales the lower-res atlas to fill the surface. The
-    // u_SurfaceSize denominator must match the (scaled) libass frame so vertices,
-    // baked in frame-space, still map across the whole surface.
+    // Viewport stays full-size so GL upscales; u_SurfaceSize must match the scaled libass frame.
     val frameW = AssAtlasPipelineConfig.scaledForRender(width)
     val frameH = AssAtlasPipelineConfig.scaledForRender(height)
     assHandler.render?.setFrameSize(frameW, frameH)
@@ -1592,8 +1353,6 @@ private class AtlasRenderer(private val assHandler: AssHandler) {
     GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
 
     if (frame.mode == AssAtlasFrame.MODE_COMPOSITE) {
-      // The whole frame is one premultiplied RGBA rect (atlasWidth × pageHeights[0])
-      // at the start of the atlas buffer, drawn as the single emitted quad.
       GLES20.glUniform1f(uRgba, 1f)
       bindCompositeTexture()
       if (!reuseUploads) uploadComposite(payload.atlasBuf, frame.atlasWidth, frame.pageHeights[0])
@@ -1602,9 +1361,7 @@ private class AtlasRenderer(private val assHandler: AssHandler) {
     }
 
     GLES20.glUniform1f(uRgba, 0f)
-    // Each atlas page is its own texture; its quads are one contiguous run in the
-    // stream (page assignment is monotonic in painter order). Upload + draw each in
-    // turn, which reproduces the libass blend order across pages.
+    // Drawing pages in order reproduces libass's blend order.
     var quadOffset = 0
     for (p in 0 until frame.pageCount) {
       val pageQuads = frame.pageQuadCounts[p]
@@ -1618,7 +1375,6 @@ private class AtlasRenderer(private val assHandler: AssHandler) {
     }
   }
 
-  /** Generates (once) and binds the RGBA composite texture. */
   private fun bindCompositeTexture() {
     if (rgbaTexId == 0) {
       val tex = IntArray(1)
@@ -1636,9 +1392,7 @@ private class AtlasRenderer(private val assHandler: AssHandler) {
     }
   }
 
-  /** Uploads the composite RGBA rect from the start of the stacked atlas buffer into
-   *  the bound composite texture. GLES2 has no UNPACK_ROW_LENGTH, so a sub-image
-   *  update is only stride-correct at the allocated width; otherwise re-spec. */
+  // GLES2 has no UNPACK_ROW_LENGTH, so a sub-image update is only stride-correct at the allocated width.
   private fun uploadComposite(atlasBuf: ByteBuffer, width: Int, height: Int) {
     if (width <= 0 || height <= 0) return
     atlasBuf.clear()
@@ -1660,13 +1414,9 @@ private class AtlasRenderer(private val assHandler: AssHandler) {
     }
   }
 
-  /** Uploads page [page]'s packed rows from the stacked atlas buffer into the
-   *  currently-bound page texture. */
   private fun uploadPage(atlasBuf: ByteBuffer, page: Int, atlasW: Int, pageH: Int) {
     if (pageH <= 0) return
     if (atlasW != atlasAllocatedW || pageH > atlasAllocatedH) {
-      // Defensive: dims disagree with the allocation (shouldn't happen — both sides
-      // resolve dims through the same first-wins gate).
       Log.w("AssAtlasRenderer", "page upload ${atlasW}x$pageH outside allocation ${atlasAllocatedW}x$atlasAllocatedH")
       return
     }

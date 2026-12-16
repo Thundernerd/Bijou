@@ -5,13 +5,6 @@ import androidx.media3.extractor.TrackOutput
 import java.util.zip.DataFormatException
 import java.util.zip.Inflater
 
-/**
- * TrackOutput wrapper that inflates zlib-compressed sample data (MKV ContentCompAlgo 0).
- * Each MKV block is independently zlib-compressed; this wrapper decompresses per-sample
- * between sampleData() and sampleMetadata() calls.
- *
- * All buffers are reused across samples to minimize GC pressure on the hot path.
- */
 class ZlibInflatingTrackOutput(
   delegate: TrackOutput
 ) : BufferedTransformingTrackOutput(
@@ -73,8 +66,7 @@ class ZlibInflatingTrackOutput(
         if (count == 0) throw stalledInflate()
       }
     } catch (_: DataFormatException) {
-      // Preserve playback for corrupt subtitle blocks; the raw sample remains bounded
-      // by MAX_COMPRESSED_SAMPLE_SIZE and matches the pre-hardening fallback.
+      // Corrupt subtitle blocks keep playing raw; bounded by MAX_COMPRESSED_SAMPLE_SIZE.
       if (inflateBuf.size < inputLength) inflateBuf = inflateBuf.copyOf(inputLength)
       inputBuffer.copyInto(inflateBuf, endIndex = inputLength)
       return inputLength

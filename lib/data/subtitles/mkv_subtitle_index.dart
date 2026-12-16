@@ -1,8 +1,4 @@
-// The subtitle tracks inside a Matroska file (MKV, WebM), with when each of their lines shows,
-// read from the file's index (its Cues) without reading the film itself: a few small range
-// requests at its start and end. Muxers index every subtitle line (MKVToolNix by default, and
-// FFmpeg), so the timing of the video's own subtitles for the whole film is known before it
-// plays, whichever engine plays it: the reference for automatic subtitle sync (auto_sync.dart).
+// Relies on muxers indexing every subtitle line in the Cues (MKVToolNix by default, and FFmpeg).
 
 import 'dart:async';
 import 'dart:io';
@@ -25,24 +21,18 @@ class MkvSubtitleTrack {
     required this.timed,
   });
 
-  /// The track's number in the file.
   final int number;
 
-  /// Matroska's codec id: S_TEXT/UTF8 (SRT), S_TEXT/ASS, S_TEXT/WEBVTT, S_HDMV/PGS, S_VOBSUB…
   final String codec;
 
-  /// The language as the file has it ('eng', 'en-US'…).
   final String lang;
   final String name;
   final bool forced;
   final bool hearingImpaired;
 
-  /// Each line's start and end, in seconds of the film, in order. [timed] false: the index
-  /// gave no durations, so each end is a guess (until the next line, at most 4 s).
   final List<(double, double)> lines;
   final bool timed;
 
-  /// Text, not pictures.
   bool get text => codec.startsWith('S_TEXT');
 
   @override
@@ -50,8 +40,6 @@ class MkvSubtitleTrack {
 }
 
 abstract final class MkvSubtitleIndex {
-  /// The subtitle tracks of the file at [url] (http, https, file, or a path), with their
-  /// lines; null when it isn't a Matroska file, can't be read, or keeps no index of them.
   static Future<List<MkvSubtitleTrack>?> read(String url, {Map<String, String> headers = const {}, http.Client? client}) async {
     final uri = Uri.tryParse(url);
     final _Reader reader;
@@ -71,9 +59,6 @@ abstract final class MkvSubtitleIndex {
     }
   }
 
-  /// The audio tracks of the Matroska file at [url]: each one's language and name, from the
-  /// track list near its start (a request or two, nothing of the film); null when it isn't a
-  /// Matroska file or can't be read.
   static Future<List<({String lang, String name})>?> audioTracks(String url, {Map<String, String> headers = const {}, http.Client? client}) async {
     final uri = Uri.tryParse(url);
     if (uri == null || !(uri.isScheme('http') || uri.isScheme('https'))) return null;
@@ -110,7 +95,6 @@ abstract final class MkvSubtitleIndex {
     }
   }
 
-  /// The file's track list and (with [cues]) its index, and how long its timestamps count.
   static Future<({Uint8List tracks, Uint8List? cues, int scale})?> _sections(_Reader r, {required bool cues}) async {
     // (the seek table, the tracks and their settings sit in the first few KB; past that, the
     // seek table says where)
@@ -130,7 +114,7 @@ abstract final class MkvSubtitleIndex {
     var scale = 1000000; // nanoseconds a timestamp counts (Matroska's default)
     Uint8List? tracks;
     Uint8List? index;
-    final seeks = <int, int>{}; // element id -> its position
+    final seeks = <int, int>{};
     Future<void> seekHead(Uint8List b, _Element e) async {
       for (final s in _children(b, e)) {
         if (s.id != 0x4DBB) continue;
@@ -143,7 +127,6 @@ abstract final class MkvSubtitleIndex {
       }
     }
 
-    // what is in the first part of the file, up to the film itself
     var at = segment.data;
     while (at < head.length) {
       final e = _Element.at(head, at);
@@ -193,7 +176,6 @@ abstract final class MkvSubtitleIndex {
     if (found == null) return null;
     final tracks = found.tracks, cues = found.cues!, scale = found.scale;
 
-    // the subtitle tracks
     final subs = <int, Map<String, Object>>{};
     for (final t in _all(tracks)) {
       if (t.id != 0xAE) continue;
@@ -225,8 +207,7 @@ abstract final class MkvSubtitleIndex {
     }
     if (subs.isEmpty) return const [];
 
-    // every index entry: when, which track, and for how long
-    final times = <int, Map<int, int?>>{}; // track -> time -> duration
+    final times = <int, Map<int, int?>>{};
     var first = -1;
     for (final p in _all(cues)) {
       if (p.id != 0xBB) continue;
@@ -279,8 +260,6 @@ abstract final class MkvSubtitleIndex {
     ];
   }
 
-  /// The element at [pos] of the file, whole (up to [max] bytes): the bytes read, and where it
-  /// is in them.
   static Future<(Uint8List, _Element)?> _element(_Reader r, int pos, int max) async {
     final top = await r.read(pos, 16);
     final e = _Element.at(top, 0);
@@ -303,7 +282,6 @@ abstract final class MkvSubtitleIndex {
   static Iterable<_Element> _all(Uint8List b) => _children(b, _Element(0, 0, b.length));
 }
 
-/// An EBML element: its id, where its data starts, and how long it is (null: not said).
 class _Element {
   const _Element(this.id, this.data, this.size);
   final int id;
@@ -332,7 +310,6 @@ class _Element {
     return _Element(id, sp + sizeLen, unknown ? null : size);
   }
 
-  /// How many bytes a variable-length number starting with [first] takes (0: not one).
   static int _length(int first) {
     for (var n = 1; n <= 8; n++) {
       if (first & (0x80 >> (n - 1)) != 0) return n;
@@ -352,7 +329,6 @@ class _Element {
 }
 
 abstract class _Reader {
-  /// Up to [length] bytes from [start] (fewer at the end of the file).
   Future<Uint8List> read(int start, int length);
   Future<void> close();
 }

@@ -47,8 +47,6 @@ REPO = Path(__file__).resolve().parents[2]
 
 API_VERSIONS = ("6.0", "6.5", "10.0")
 
-# The Tizen sides of the plugins the app uses on a TV, from flutter-tizen's own plugins
-# (github.com/flutter-tizen/plugins, on pub.dev). Each registers itself for its plugin.
 TIZEN_PLUGINS = {
     "path_provider_tizen": "where the app's files live",
     "shared_preferences_tizen": "settings",
@@ -63,17 +61,14 @@ TIZEN_PLUGINS = {
 #  video_player_tizen            the app plays through Samsung's TV player plugin,
 #                                video_player_avplay, which is in the repository's own pubspec
 
-# The app's own path packages (the pubspec names them by path).
 OWN_PACKAGES = ["torrserver_flutter", "screen_brightness_windows", "vyse_usenet", "mobile_scanner_stub"]
 
-# Samsung's player plugin as published, and VyseTV's native files over it (tool/tizen/avplay).
 AVPLAY_VERSION = "0.8.23"
 AVPLAY_SHA256 = "4854c8cda0af405ac96f9ba177334e58fde7e50019a87b6cbb7b3e343e49dd27"
 AVPLAY_URL = f"https://pub.dev/api/archives/video_player_avplay-{AVPLAY_VERSION}.tar.gz"
 
 
 def tizen_pubspec(text: str) -> str:
-    """The repository's pubspec.yaml, with the Tizen sides of the plugins added."""
     text = text.replace("\r\n", "\n")
     extra = ["  # Samsung TVs, Tizen (added by tool/tizen/stage.py)"]
     for name in TIZEN_PLUGINS:
@@ -82,7 +77,6 @@ def tizen_pubspec(text: str) -> str:
     if marker not in text:
         raise SystemExit("pubspec.yaml: the start of the dependencies block was not found")
     text = text.replace(marker, marker + "\n".join(extra) + "\n", 1)
-    # Non-camera TV target: swap mobile_scanner for a no-op Dart stub.
     text, n = re.subn(
         r"(?m)^dependency_overrides:\n",
         "dependency_overrides:\n  mobile_scanner:\n    path: packages/mobile_scanner_stub\n",
@@ -91,10 +85,8 @@ def tizen_pubspec(text: str) -> str:
     )
     if n != 1:
         raise SystemExit("pubspec.yaml: the dependency_overrides block was not found")
-    # nothing to make launcher icons for (the TV's is tizen/shared/res/ic_launcher.png)
     text = re.sub(r"(?ms)^flutter_launcher_icons:\n.*?(?=^\S)", "", text, count=1)
     text = re.sub(r"(?m)^  flutter_launcher_icons: .*\n", "", text, count=1)
-    # Samsung's player plugin: the copy's own, with VyseTV's changes (avplay_package)
     pinned = f"  video_player_avplay: {AVPLAY_VERSION}\n"
     if pinned not in text:
         raise SystemExit(f"pubspec.yaml: video_player_avplay is not pinned at {AVPLAY_VERSION} (tool/tizen/stage.py patches that release)")
@@ -103,7 +95,6 @@ def tizen_pubspec(text: str) -> str:
 
 
 def avplay_archive() -> Path:
-    """video_player_avplay's release archive, downloaded once into build/ and checked."""
     cached = REPO / "build" / "tizen_stage" / "_downloads" / f"video_player_avplay-{AVPLAY_VERSION}.tar.gz"
     if not cached.exists() or hashlib.sha256(cached.read_bytes()).hexdigest() != AVPLAY_SHA256:
         cached.parent.mkdir(parents=True, exist_ok=True)
@@ -116,7 +107,6 @@ def avplay_archive() -> Path:
 
 
 def avplay_package(dest: Path) -> int:
-    """Lays out Samsung's player plugin at [dest]: the release, then VyseTV's files over it."""
     marker = dest / ".vyse-avplay"
     patch = REPO / "tool" / "tizen" / "avplay"
     stamp = AVPLAY_SHA256 + "".join(
@@ -154,7 +144,6 @@ def app_version(pubspec_text: str) -> str:
 
 
 def manifest_for(text: str, api: str, version: str) -> str:
-    """tizen-manifest.xml for one package: its api-version, and the app's version."""
     text, n = re.subn(r'(<manifest\b[^>]*?\bapi-version=")[^"]*(")', rf"\g<1>{api}\g<2>", text, count=1)
     if n != 1:
         raise SystemExit("tizen/tizen-manifest.xml: no api-version on <manifest>")

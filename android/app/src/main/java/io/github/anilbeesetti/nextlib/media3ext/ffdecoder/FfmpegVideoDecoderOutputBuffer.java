@@ -3,7 +3,6 @@ package io.github.anilbeesetti.nextlib.media3ext.ffdecoder;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.decoder.VideoDecoderOutputBuffer;
 
-/** FFmpeg video output with field metadata from the decoded frame before rotation. */
 @UnstableApi
 public final class FfmpegVideoDecoderOutputBuffer extends VideoDecoderOutputBuffer {
     private boolean interlaced;
@@ -13,12 +12,10 @@ public final class FfmpegVideoDecoderOutputBuffer extends VideoDecoderOutputBuff
         super(owner);
     }
 
-    /** Returns whether the decoded frame is interlaced. */
     public boolean isInterlaced() {
         return interlaced;
     }
 
-    /** Returns the decoded frame's field order. Only meaningful for interlaced frames. */
     public boolean isTopFieldFirst() {
         return topFieldFirst;
     }

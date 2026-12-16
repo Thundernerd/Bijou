@@ -1,6 +1,3 @@
-// Stremio metadata addons, the data side: what VyseTV reads from a manifest (catalogs, details),
-// the addresses it asks, the titles it makes of what comes back, and the ids the stream addons
-// are asked for. The addons are made up (bed/fake_addons.dart); nothing is fetched here.
 import 'dart:convert';
 import 'dart:io';
 
@@ -41,7 +38,6 @@ void main() {
     expect(cats.firstWhere((c) => c.id == 'last-videos').otherRequired, isTrue, reason: 'it needs ids Bijou has none of');
     expect(kite.catalogs.firstWhere((c) => c.id == 'kite-search').searchOnly, isTrue);
 
-    // the older way of writing it
     final old = AddonCatalog.fromManifest({
       'type': 'movie',
       'id': 'old',
@@ -52,7 +48,6 @@ void main() {
     expect(old.genres, ['A', 'B']);
     expect((old.genreRequired, old.skip, old.name), (true, true, 'old'));
 
-    // kept in the synced list as it was read
     final back = Addon.fromJson(jsonDecode(jsonEncode(lantern.toJson())) as Map<String, dynamic>)!;
     expect(back.catalogs.map((c) => c.toJson()), lantern.catalogs.map((c) => c.toJson()));
     expect(back.metaPrefixes, ['tt']);
@@ -98,7 +93,6 @@ void main() {
     final show = MetaAddons.media(kiteShow(2), type: 'anime')!;
     expect((show.addonType, show.isTv, show.kind), ('series', true, 'Series'));
 
-    // the copies My List and progress keep go through Media.fromJson
     final json = {'id': film.id, 'title': film.title, 'tv': false, 'release_date': film.date, ...film.addonFields};
     final read = Media.fromJson(jsonDecode(jsonEncode(json)) as Map<String, dynamic>, tv: false);
     expect((read.key, read.addonType, read.isAddon), (film.key, 'movie', true));

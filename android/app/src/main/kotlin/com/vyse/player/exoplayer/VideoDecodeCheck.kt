@@ -12,29 +12,15 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
 import java.util.Locale
 
-/**
- * VyseTV addition (not in upstream).
- *
- * What this device's video decoders say about a picture, in words a tester's photo of the report
- * card can carry: Media3's verdict on each video track of the stream (handled, beyond what the
- * decoder lists, not supported), and what the decoders for its codec take (their largest size,
- * whether they list its profile and level).
- *
- * A tester's "4K won't play" used to leave nothing to go on: whether the TV's decoder had refused
- * the 4K picture, or the link had. And the app asks it before playing ([verdict]), so a 4K quality
- * no decoder here takes at that size is left out of the Quality menu.
- */
 @OptIn(UnstableApi::class)
 object VideoDecodeCheck {
 
-  /** 1080p, with the 8 lines a codec rounds 1080 up to, and the width of a 1080p picture. */
+  /** 1080 rounded up to 1088 by codecs. */
   private const val HD_LINES = 1088
   private const val HD_WIDTH = 1920
 
-  /** The most tracks the report names (an adaptive stream may list a dozen). */
   private const val MAX_TRACKS = 6
 
-  /** Bigger than 1080p (a 1440p or 4K picture): the size TVs' decoders differ about. */
   fun biggerThanHd(format: Format?): Boolean {
     if (format == null) return false
     val w = format.width
@@ -44,7 +30,6 @@ object VideoDecodeCheck {
     return maxOf(w, h) > HD_WIDTH + 128 || minOf(w, h) > HD_LINES
   }
 
-  /** One line per video track: its size, codec and rate, Media3's verdict, and which is playing. */
   fun trackLines(tracks: Tracks): String? {
     val lines = mutableListOf<String>()
     for (group in tracks.groups) {
@@ -60,7 +45,6 @@ object VideoDecodeCheck {
     return lines.takeIf { it.isNotEmpty() }?.joinToString("\n")
   }
 
-  /** Media3's verdict on a track (C.FORMAT_*), in plain words, with its own name for it. */
   fun supportWords(support: Int): String = when (support) {
     C.FORMAT_HANDLED -> "the decoder takes it"
     C.FORMAT_EXCEEDS_CAPABILITIES -> "beyond what the decoder lists (EXCEEDS_CAPABILITIES)"
@@ -70,17 +54,12 @@ object VideoDecodeCheck {
     else -> runCatching { Util.getFormatSupportString(support) }.getOrDefault("not known")
   }
 
-  /** "3840×2160 avc1.640033 23.976 fps", as much of it as the stream says. */
   fun describe(f: Format): String = listOfNotNull(
     if (f.width > 0 && f.height > 0) "${f.width}×${f.height}" else null,
     f.codecs?.takeIf { it.isNotBlank() } ?: f.sampleMimeType,
     f.frameRate.takeIf { it > 0f }?.let { "${String.format(Locale.US, "%.3f", it).trimEnd('0').trimEnd('.')} fps" }
   ).joinToString(" ").ifEmpty { "video" }
 
-  /**
-   * What the decoders for [format]'s codec say about it, the hardware ones first, up to three:
-   * "c2.amlogic.avc.decoder: up to 4096×2176, takes it" or "…, not its profile or level".
-   */
   fun decoderLimit(context: Context, format: Format?): String? {
     if (format == null) return null
     val mime = format.sampleMimeType ?: return null
@@ -113,7 +92,6 @@ object VideoDecodeCheck {
     return if (sized) Judgement.NOT_THIS_LEVEL else Judgement.NOT_THIS_SIZE
   }
 
-  /** The device's decoders for [format], hardware first (Dolby Vision: its base layer's too). */
   private fun decodersFor(format: Format): List<MediaCodecInfo> {
     val mime = format.sampleMimeType ?: return emptyList()
     val alternative = MediaCodecUtil.getAlternativeCodecMimeType(format)
@@ -122,15 +100,7 @@ object VideoDecodeCheck {
     return all.sortedBy { if (it.hardwareAccelerated) 0 else 1 }
   }
 
-  /**
-   * Whether a stream's quality, as its playlist describes it ([codecs] as in CODECS, which may
-   * name the sound too; its size and rate), can be decoded here:
-   *  - "yes": a decoder takes it as it is;
-   *  - "level": a decoder takes the size, but none lists its profile and level (TVs under-report
-   *    those: Media3 still tries it, so it is kept, and marked);
-   *  - "no": no decoder for the codec, or none at that size and rate (it is left out);
-   *  - "unknown": the playlist does not say enough, or the device could not be asked.
-   */
+  /** "yes", "level" (TVs under-report profile/level, so kept and marked), "no" (left out), or "unknown". */
   fun verdict(context: Context, codecs: String?, width: Int, height: Int, frameRate: Double): String {
     if (width <= 0 || height <= 0) return "unknown"
     val video = codecs?.let { Util.getCodecsOfType(it, C.TRACK_TYPE_VIDEO) }?.takeIf { it.isNotBlank() } ?: return "unknown"
@@ -154,7 +124,6 @@ object VideoDecodeCheck {
     }.getOrDefault("unknown")
   }
 
-  /** Whether this device has at least one hardware-accelerated decoder for [mime] (e.g. `video/av01`). */
   fun hasHardwareDecoder(mime: String): Boolean = runCatching {
     MediaCodecUtil.getDecoderInfos(mime, false, false).any { it.hardwareAccelerated && !it.softwareOnly }
   }.getOrDefault(false)

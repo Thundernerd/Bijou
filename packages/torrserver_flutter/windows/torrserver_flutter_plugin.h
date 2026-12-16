@@ -16,7 +16,6 @@ class TorrserverFlutterPlugin : public flutter::Plugin {
 
   virtual ~TorrserverFlutterPlugin();
 
-  // Disallow copy and assign.
   TorrserverFlutterPlugin(const TorrserverFlutterPlugin&) = delete;
   TorrserverFlutterPlugin& operator=(const TorrserverFlutterPlugin&) = delete;
 

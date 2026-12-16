@@ -1,21 +1,13 @@
-# VyseTV: the engine for an LG webOS TV.
-#
-# Nothing is compiled here. LG's Flutter tool includes this folder for a package that says
-# `webos: ffiPlugin: true`, and ships whatever it lists in <package>_bundled_libraries in the
-# app's lib/ folder, next to the runner. That is how the engine gets into the .ipk; the app
-# starts it as a program of its own, as on a desktop (lib/src/binary_locator.dart looks in
-# lib/ beside the executable).
-#
-# The engine is TorrServer's own `TorrServer-linux-arm7` build of the release the other
-# platforms ship: a static program (no C library, so it does not care which glibc a TV has)
-# for 32-bit ARM, which is what every webOS TV runs, 64-bit kernel or not.
+# Nothing is compiled: LG's Flutter tool ships whatever <package>_bundled_libraries lists into the
+# app's lib/, where BinaryLocator finds the engine. The arm7 build is static, so the TV's glibc
+# doesn't matter, and every webOS TV runs 32-bit ARM userland.
 
 cmake_minimum_required(VERSION 3.18)
 project(torrserver_flutter LANGUAGES CXX)
 
 set(TORRSERVER_ARCHIVE "${CMAKE_CURRENT_SOURCE_DIR}/../binaries/torrserver-linux-arm7.tar.gz")
 set(TORRSERVER_NAME "torrserver-linux-arm7")
-# (MatriX.147's TorrServer-linux-arm7, as GitHub serves it)
+# MatriX.147's TorrServer-linux-arm7
 set(TORRSERVER_SHA256 "2c70daa57ebbc390024ef5276bdf2dda905ea1cb6e61eb791ba2c706b1505f16")
 set(TORRSERVER_DIR "${CMAKE_CURRENT_BINARY_DIR}/engine")
 set(TORRSERVER_BIN "${TORRSERVER_DIR}/${TORRSERVER_NAME}")

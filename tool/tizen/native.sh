@@ -1,23 +1,6 @@
 #!/usr/bin/env bash
-# Builds the two libraries a Samsung TV package carries besides Flutter's, after
-# tool/tizen/setup.sh, into the folder given (tool/tizen/build.sh puts them in each package's
-# lib/, through tizen/Runner.csproj):
-#
-#  * libquickjs_c_bridge_plugin.so: the JavaScript engine scraper plugins run in. flutter_js
-#    calls it by that name; it ships it for desktop PCs only. Built from the same source and
-#    commit the LG build uses (packages/vyse_webos/webos/CMakeLists.txt), with the one function
-#    it lacks (quickjs_memory_limit.cc), by the Tizen SDK's own `tizen build-native`, as
-#    flutter-tizen builds plugins' C++.
-#  * libtorrserver.so: the torrent engine, inside the app's process
-#    (packages/torrserver_flutter/tool/go-shim/build-tizen-so.sh).
-#  * libvyse_tvconv.so: the TV converter, FFmpeg inside it (native/tvconv): a film file the TV's
-#    player can't take as it is goes to it as HLS from 127.0.0.1. Built here from its source
-#    (native/tvconv/build.py, FFmpeg and zlib fetched and checked against their SHA-256; cached
-#    in native/tvconv/build/cache).
-#
-# Both are built for 32-bit ARM against Tizen 6.0, which every newer TV runs too.
-#
-#   bash tool/tizen/native.sh <output folder>
+# Builds the native libraries a Samsung TV package carries (QuickJS bridge, torrserver, tvconv) for
+# 32-bit ARM against Tizen 6.0: bash tool/tizen/native.sh <output folder>
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -53,7 +36,6 @@ mkdir -p "$proj/src/quickjs"
 cp "$src"/cxx/quickjs/*.c "$src"/cxx/quickjs/*.h "$proj/src/quickjs/"
 cp "$src/cxx/libfastdev_quickjs_runtime.cpp" "$proj/src/"
 cp "$REPO/packages/vyse_webos/webos/quickjs_memory_limit.cc" "$proj/src/"
-# (the version QuickJS reports, which its build gives it as a define: here at the top of its file)
 version="$(tr -d '\r\n' < "$src/cxx/quickjs/VERSION")"
 { printf '#define CONFIG_VERSION "%s"\n' "$version"; cat "$src/cxx/quickjs/quickjs.c"; } > "$proj/src/quickjs/quickjs.c"
 cat > "$proj/project_def.prop" <<'PROP'
@@ -83,9 +65,8 @@ for lib in "$OUT"/*.so; do
   file "$lib"
   readelf -d "$lib" | grep -E 'SONAME|NEEDED' || true
 done
-# (what flutter_js and the app look up in each; a name missing here fails every plugin or torrent.
-# The symbol tables are read whole first: `grep -q` in a pipe ends it early, which pipefail calls
-# a failure.)
+# Symbol tables are read whole first: `grep -q` in a pipe ends it early, which pipefail calls a
+# failure.
 qjs_syms="$(readelf --dyn-syms -W "$OUT/libquickjs_c_bridge_plugin.so" | grep -v ' UND ')"
 for sym in jsSetMemoryLimit jsNewRuntime jsNewContext jsEval jsFreeRuntime jsCall jsNewString; do
   grep -qw "$sym" <<<"$qjs_syms" || { echo "libquickjs_c_bridge_plugin.so has no $sym"; exit 1; }

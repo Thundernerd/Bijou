@@ -117,9 +117,8 @@ class VideoPlayer {
   std::unique_ptr<flutter::EventSink<flutter::EncodableValue>> event_sink_;
   guint sink_event_source_ = 0;
 
-  // VyseTV: after a video is opened, the player is looked at every 400 ms for 20 s. Some TVs
-  // (Tizen 6) reach READY without ever calling back that preparation is done, and an error
-  // from before the app listened was lost: the app then waited for ever.
+  // VyseTV: polls the player every 400 ms for 20 s after open: some Tizen 6 TVs reach READY without
+  // calling back, and errors from before the app listened were lost.
   void StartReadyWatch();
   void StopReadyWatch();
   static gboolean OnReadyWatch(gpointer data);

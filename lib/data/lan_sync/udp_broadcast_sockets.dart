@@ -29,8 +29,6 @@ class UdpBroadcastSocketSet {
     }
   }
 
-  /// Broadcasts [data] on every bound NIC socket to both 255.255.255.255 and its /24 subnet
-  /// directed broadcast (`a.b.c.255`), falling back to `0.0.0.0` only when no NIC socket exists.
   void broadcastAll(List<int> data, int port) {
     final nicSockets = [
       for (final s in _sockets)

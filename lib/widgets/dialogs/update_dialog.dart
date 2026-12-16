@@ -10,17 +10,8 @@ import '../../dpad/dpad_traversal.dart' show DpadStart;
 import '../../core/platform/platform_detector.dart';
 import 'torrent_file_dialog.dart' show bytesLabel;
 
-/// The update box: what's new, then the download and what happens after it. Sits over the whole
-/// app and fits a phone as well as a desktop window.
-///
-/// There is only ever one: asked for while it's already up (Settings' own button and the
-/// automatic check can both want it at the same moment), the second request does nothing.
-///
-/// With a remote (a TV) it takes focus the moment it comes up, on the button that moves things
-/// on (Update, Try again, Done); Left and Right go between its buttons and never out of it; Up
-/// and Down scroll the release notes when there is more of them than fits; Back is Later while
-/// nothing is under way. Nothing behind it moves, and when it closes focus is where it was.
-/// test/dpad/t4_journeys_update_test.dart holds it to all of that.
+/// Only ever one: a second request while it's up does nothing.
+/// D-pad behaviour is pinned by test/dpad/t4_journeys_update_test.dart.
 Future<void> showUpdateDialog(BuildContext context) async {
   if (_open) return;
   _open = true;
@@ -56,9 +47,6 @@ class _UpdateDialogState extends State<_UpdateDialog> {
     super.dispose();
   }
 
-  /// Up and Down scroll the release notes when there is more of them than fits: with a remote
-  /// there is no other way to read the rest. The buttons share one line, so the two keys mean
-  /// nothing else here; with the notes at that end (or none), they go on as usual.
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     final key = event.logicalKey;
     if (event is KeyUpEvent || (key != LogicalKeyboardKey.arrowDown && key != LogicalKeyboardKey.arrowUp) || !_notes.hasClients) {
@@ -172,7 +160,6 @@ class _UpdateDialogState extends State<_UpdateDialog> {
               ],
               const SizedBox(height: 12),
               if (Updater.byPhone && up.phoneLink != null) ...[
-                // A TV that can't install it: the code takes a phone to it (see Updater.byPhone)
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
@@ -218,7 +205,6 @@ class _UpdateDialogState extends State<_UpdateDialog> {
         }
 
         return PopScope(
-          // while it's fetching or installing there's nothing behind the box to go back to
           canPop: !up.busy || stage == UpdateStage.checking,
           child: Dialog(
             backgroundColor: VyseColors.surface,
@@ -267,9 +253,8 @@ class _UpdateDialogState extends State<_UpdateDialog> {
     );
   }
 
-  /// The button that moves things on. A remote lands on it when the box comes up, and when the
-  /// box changes (each button has a key of its own, so the ring never stays on a slot that has
-  /// become another button: Cancel turning into "Skip this version").
+  /// The button that moves things on. Each button has its own key, so the ring never stays on a slot
+  /// that has become another button.
   static Widget _primary(String label, VoidCallback onTap) => Padding(
     key: ValueKey(label),
     padding: const EdgeInsets.only(left: 4),
@@ -282,12 +267,9 @@ class _UpdateDialogState extends State<_UpdateDialog> {
     ),
   );
 
-  /// On a TV the notes show a scrollbar when there is more of them than fits (a remote can't
-  /// feel for it); a phone and a desktop are left as they were.
   Widget _scrollbarOnTv(bool tv, Widget notes) => tv ? Scrollbar(controller: _notes, thumbVisibility: true, child: notes) : notes;
 }
 
-/// The QR code a TV shows for an update it can't install itself: a phone opens the release.
 class _PhoneCode extends StatelessWidget {
   const _PhoneCode(this.url);
   final String url;

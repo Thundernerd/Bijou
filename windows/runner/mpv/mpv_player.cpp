@@ -28,26 +28,10 @@ struct InnerWindowSubclassState {
 
 namespace {
 
-// Whether any GPU on this system is a Qualcomm Adreno.
-//
-// libplacebo regenerates its tone-mapping shader LUT whenever the tone-map
-// parameters change, and the reuse key (pl_tone_map_params_equal) includes the
-// frame's raw HDR metadata by exact float comparison. Two sources move it
-// every frame: dynamic peak detection (hdr-compute-peak), and HDR10+
-// per-scene metadata (scene_max/scene_avg/ootf), which mpv maps from decoder
-// side data on every frame. Qualcomm's D3D11 driver has no host-visible
-// upload path (its libplacebo caps report buf_transfer and max_mapped_size as
-// zero), so each regeneration costs tens of milliseconds: 4K HDR→SDR playback
-// starves to single-digit fps and the swinging tone curve reads as brightness
-// flicker (#2191). Initialize therefore silences both dynamic sources on this
-// GPU; tone mapping falls back to the static HDR10 mastering metadata and the
-// LUT is generated once.
-//
-// The whole adapter list is scanned rather than predicting mpv's choice: mpv
-// takes the DXGI default adapter, and no supported machine pairs an Adreno
-// with another GPU, so presence is equivalent to use. This also covers the
-// x64 build running emulated on Windows-on-ARM, which an architecture check
-// would miss.
+// Adreno: libplacebo regenerates its tone-map LUT whenever the HDR metadata changes, and Qualcomm's
+// D3D11 driver makes each regeneration cost tens of ms (#2191), so Initialize silences the dynamic
+// sources. Any Adreno in the list counts: mpv uses the default adapter, and no supported machine
+// pairs one with another GPU.
 bool SystemHasQualcommGpu() {
   // Qualcomm's Windows driver reports the FourCC 'QCOM' as its DXGI vendor
   // id (seen in the wild on the Adreno X1-85); 0x5143 is Qualcomm's PCI-SIG
@@ -70,7 +54,6 @@ bool SystemHasQualcommGpu() {
   return found;
 }
 
-// Adapts the shared, bounded mpv_node walk onto Flutter's encodable values.
 struct EncodableNodeBuilder {
   using Value = flutter::EncodableValue;
   using ListBuilder = flutter::EncodableList;
@@ -98,24 +81,10 @@ flutter::EncodableValue NodeToEncodableValue(const mpv_node* node) {
   return vyse::mpv_common::ConvertNode<EncodableNodeBuilder>(node);
 }
 
-// Input ownership for the DComp video child.
-//
-// The video host window is created disabled (WS_DISABLED). A disabled window
-// and — implicitly — its children are skipped when the system picks the window
-// that owns a contact, and the input is handed to the parent instead, so mouse,
-// touch, and pen over the video land on the Flutter view itself, on the
-// platform thread, with their real device kind. That is the only hit-test
-// opt-out that works across threads: WS_EX_TRANSPARENT and an HTTRANSPARENT
-// WM_NCHITTEST reply are both documented as same-thread-only, and mpv's inner
-// window lives on mpv's own thread.
-//
-// The subclass below is the fallback for input that still reaches mpv's window.
-// It uses the common-controls subclass chain with per-window reference data.
-// Mouse messages can be posted straight through, but a WM_POINTER message
-// cannot be forwarded as-is: Flutter resolves it with GetPointerInfo, which
-// only answers for a pointer message the calling thread retrieved itself, and
-// silently drops the event when that lookup fails. The primary contact is
-// therefore translated into mouse input.
+// The video host is WS_DISABLED so input over the video reaches the Flutter view (the only
+// cross-thread hit-test opt-out). This subclass is the fallback; WM_POINTER can't be forwarded
+// (GetPointerInfo only answers on the retrieving thread), so the primary contact becomes mouse
+// input.
 constexpr bool IsForwardedPointerMessage(UINT message) {
   switch (message) {
     case WM_POINTERDOWN:
@@ -556,12 +525,11 @@ void MpvPlayer::DetachMpvInnerSubclass() {
 
 bool MpvPlayer::Initialize(HWND view) {
   if (mpv_) {
-    return true;  // Already initialized.
+    return true;
   }
   active_source_id_ = 0;
   has_active_source_id_ = false;
 
-  // Create mpv instance.
   mpv_ = mpv_create();
   if (!mpv_) {
     return false;
@@ -570,17 +538,8 @@ bool MpvPlayer::Initialize(HWND view) {
   vyse::mpv_common::ApplyCommonStartupOptions(mpv_, audio_only_);
 
   if (!audio_only_) {
-    // Create a child window for mpv to render into, parented to the Flutter
-    // |view|. The video child then sits in the view's own per-window layer
-    // stack, above the view's (never-painted) layer-1 content and below the
-    // engine's topmost DComp visual carrying the UI. WS_CLIPSIBLINGS keeps it
-    // from painting over neighboring view children.
-    //
-    // WS_DISABLED takes the host — and the inner window mpv creates inside it,
-    // which a disabled parent disables implicitly — out of input targeting, so
-    // mouse, touch, and pen over the video are delivered to the parent Flutter
-    // view instead of to mpv's thread. mpv never consumes input here anyway
-    // (input-vo-keyboard=no, and the forwarding subclass swallows the rest).
+    // Child of the Flutter view: above its never-painted content, below the engine's topmost DComp
+    // UI. WS_DISABLED keeps input off mpv's thread.
     hwnd_ = ::CreateWindowExW(
         WS_EX_NOPARENTNOTIFY, L"STATIC", L"", kVideoHostWindowStyle, 0, 0, 100, 100, view, nullptr,
         GetModuleHandle(nullptr), nullptr);
@@ -614,13 +573,11 @@ bool MpvPlayer::Initialize(HWND view) {
         0x56484F53 /* 'VHOS' */, 0);
     forward_target_view_ = view;
 
-    // Set the wid option to embed mpv in our window.
     int64_t wid = reinterpret_cast<int64_t>(hwnd_);
     mpv_set_option(mpv_, "wid", MPV_FORMAT_INT64, &wid);
 
     mpv_set_option_string(mpv_, "vo", "gpu-next");
     mpv_set_option_string(mpv_, "gpu-api", "auto");
-    // hwdec is set from Flutter via setProperty based on user preference
   }
 
   // Hardware media keys are owned by the SMTC integration (os_media_controls);
@@ -628,25 +585,14 @@ bool MpvPlayer::Initialize(HWND view) {
   mpv_set_option_string(mpv_, "input-media-keys", "no");
 
   if (!audio_only_) {
-    // Let mpv use display/context detection instead of forcing HDR signaling.
     mpv_set_option_string(mpv_, "target-colorspace-hint", vyse::mpv_common::TargetColorspaceHint(hdr_enabled_));
 
-    // Keep the display black point at absolute black. Under target-contrast=auto
-    // mpv's d3d11 context takes the black level Windows reports for the display
-    // (DXGI MinLuminance) as the target's, and libplacebo master (b915882d)
-    // now honors that for PQ output instead of forcing zero nits. TVs whose
-    // reported floor sits above what they render then show every video with
-    // lifted blacks (#2803). HDR10 sinks map PQ themselves, so send it absolute
-    // as released libplacebo does. A user mpv.conf line still overrides this.
+    // Absolute black: with target-contrast=auto, TVs reporting a raised DXGI MinLuminance showed
+    // lifted blacks (#2803). A user mpv.conf still overrides.
     mpv_set_option_string(mpv_, "target-contrast", "inf");
 
-    // Fallback tone mapping when display doesn't support HDR. On Adreno,
-    // per-frame tone-map LUT regeneration is pathological — see
-    // SystemHasQualcommGpu — so both dynamic inputs to the LUT key are
-    // silenced: the peak detector, and HDR10+ per-scene metadata, which
-    // vf=format:hdr10plus=no zeroes before it reaches the renderer. Dolby
-    // Vision L1 metadata could still churn the LUT, but stripping it
-    // (dovi=no) would break profile-5 rendering outright, so it stays.
+    // On Adreno both dynamic LUT inputs are silenced (see SystemHasQualcommGpu); Dolby Vision L1
+    // can still churn it, but dovi=no would break profile 5.
     mpv_set_option_string(mpv_, "tone-mapping", "auto");
     adreno_tone_map_workaround_ = SystemHasQualcommGpu();
     mpv_set_option_string(mpv_, "hdr-compute-peak", adreno_tone_map_workaround_ ? "no" : "auto");
@@ -655,10 +601,8 @@ bool MpvPlayer::Initialize(HWND view) {
     }
   }
 
-  // Default to warn-level logging; Dart side can raise to "v" if debug logging is enabled.
   mpv_request_log_messages(mpv_, "warn");
 
-  // Initialize mpv.
   int err = mpv_initialize(mpv_);
   if (err < 0) {
     if (hwnd_) {
@@ -677,7 +621,6 @@ bool MpvPlayer::Initialize(HWND view) {
   // choosing to observe the device list.
   mpv_observe_property(mpv_, 0, "audio-device-list", MPV_FORMAT_NONE);
 
-  // Start event loop.
   StartEventLoop();
 
   return true;
@@ -742,7 +685,6 @@ void MpvPlayer::SetPropertyAsync(const std::string& name, const std::string& val
     return;
   }
 
-  // Handle custom HDR toggle property (same pattern as iOS/macOS)
   if (name == "hdr-enabled") {
     SetHDREnabled(vyse::mpv_common::ParseEnabledFlag(value), std::move(callback));
     return;
@@ -876,7 +818,6 @@ void MpvPlayer::StartEventLoop() {
 void MpvPlayer::StopEventLoop() {
   running_ = false;
   if (event_thread_.joinable()) {
-    // Wake up the event loop.
     if (mpv_) {
       mpv_wakeup(mpv_);
     }
@@ -930,10 +871,6 @@ void MpvPlayer::HandleMpvEvent(mpv_event* event) {
   switch (event->event_id) {
     case MPV_EVENT_LOG_MESSAGE: {
       auto* msg = static_cast<mpv_event_log_message*>(event->data);
-      // No OutputDebugStringA mirror here: the record is forwarded to Dart
-      // below, where LogRedactionManager scrubs tokens and server URLs. The
-      // duplicate also cost a 512-byte stack buffer and an snprintf per mpv
-      // log record, on the event loop.
 
       flutter::EncodableMap data;
       data[flutter::EncodableValue("prefix")] = flutter::EncodableValue(SanitizeUtf8(msg->prefix));

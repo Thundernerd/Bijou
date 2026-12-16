@@ -61,8 +61,6 @@ abstract final class VyseBackupScopes {
     ...extra,
   ];
 
-  /// A LAN Sync category's words for a backup: what it holds ("Syncs favorites, …" is
-  /// "Favorites, …"), as a backup copies and does not sync.
   static String _what(String s) => s.startsWith('Syncs ') && s.length > 7 ? '${s[6].toUpperCase()}${s.substring(7)}' : s;
 
   static String titleFor(String id) {
@@ -521,7 +519,6 @@ async function uploadBackup() {
   }
 }
 
-/// Manages exporting, inspecting, saving, transferring, and restoring VyseTV backups.
 class VyseBackupService {
   VyseBackupService._();
 
@@ -540,7 +537,6 @@ class VyseBackupService {
     _testFolder = dir;
   }
 
-  /// Resolves a writable local folder for `.json` backup snapshots across desktop & mobile.
   Future<Directory> backupDirectory() async {
     if (_testFolder != null) {
       await _testFolder!.create(recursive: true);
@@ -575,11 +571,8 @@ class VyseBackupService {
         Directory.systemTemp;
   }
 
-  /// What is backed up: [override] (tests), else every registered store that syncs
-  /// (data/profiles/profile_stores.dart), whether LAN sync has started or not.
   List<SyncSource> _resolveSources(List<SyncSource>? override) => override ?? ProfileStores.syncSources;
 
-  /// Snapshots the requested [scopes] into a portable [VyseBackupDocument].
   Future<VyseBackupDocument> exportDocument({
     required Set<String> scopes,
     List<SyncSource>? sources,
@@ -664,7 +657,6 @@ class VyseBackupService {
     return out;
   }
 
-  /// Restores selected [scopes] from [doc], optionally creating a local safety snapshot first.
   Future<VyseBackupApplyResult> applyDocument(
     VyseBackupDocument doc, {
     required Set<String> scopes,
@@ -818,7 +810,6 @@ class VyseBackupService {
     return count;
   }
 
-  /// Writes [doc] to [customPath] or inside [backupDirectory].
   Future<File> saveToFile(
     VyseBackupDocument doc, {
     String? customPath,
@@ -865,7 +856,6 @@ class VyseBackupService {
     }
   }
 
-  /// Scans [backupDirectory] (and the user's Downloads folder on real devices) for `.json` backups.
   Future<List<VyseBackupFileInfo>> listLocalBackups() async {
     final dirs = <Directory>[await backupDirectory()];
     if (_testFolder == null) {

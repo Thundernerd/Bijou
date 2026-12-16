@@ -17,18 +17,8 @@ struct MpvLifecycleUnavailableError: LocalizedError {
   }
 }
 
-/// Runtime gate for the player's native debug logging.
-///
-/// Swift `print`/`NSLog` are not compiled out of a release build, and the
-/// caller builds the interpolated string before the call runs, so an ungated
-/// trace on a frame, layout, or surface callback costs real work on every
-/// user's device. Debug traces go through `MpvLog.debug`, whose `@autoclosure`
-/// message is never evaluated while the gate is shut.
-///
-/// The gate follows the app's "Debug Logging" setting: Dart pushes the mpv log
-/// level over `setLogLevel`, and a verbose level opens this too. DEBUG builds
-/// start open and release builds start silent, matching the `defaultLogLevel`
-/// that `createMpvContext` requests from mpv.
+/// Gates debug traces: `print` is not compiled out of release builds, and the `@autoclosure`
+/// message is never built while the gate is shut. Opened by a verbose `setLogLevel`.
 enum MpvLog {
   #if DEBUG
     static var isDebugEnabled = true
@@ -36,19 +26,15 @@ enum MpvLog {
     static var isDebugEnabled = false
   #endif
 
-  /// Whether `level` - an mpv log level as delivered by `setLogLevel` - means
-  /// the user asked for verbose diagnostics.
   static func isVerbose(_ level: String) -> Bool {
     level == "v" || level == "debug" || level == "trace"
   }
 
-  /// A diagnostic trace. Dropped - argument unevaluated - while the gate is shut.
   static func debug(_ message: @autoclosure () -> String) {
     guard isDebugEnabled else { return }
     print(message())
   }
 
-  /// A failure worth keeping in a release device log. Always emitted.
   static func error(_ message: String) {
     print(message)
   }
@@ -57,9 +43,7 @@ enum MpvLog {
 protocol MpvPlayerDelegate: AnyObject {
   func onPropertyChange(name: String, value: Any?, sourceId: Int64?)
   func onEvent(name: String, data: [String: Any]?)
-  /// VyseTV: the player's window went out of sight (covered by another app's window,
-  /// minimised, hidden, on another Space). The player hides its video right after this: a
-  /// delegate that moves the video into picture-in-picture does it here.
+  /// The player hides its video right after this; a delegate that moves it into PiP must do it here.
   func playerWindowHidden()
 }
 
@@ -69,10 +53,8 @@ extension MpvPlayerDelegate {
 
 class MpvVideoLayer: AVSampleBufferDisplayLayer {}
 
-/// Safely convert a C string to Swift String with UTF-8 validation.
-/// Falls back to Latin-1 decoding if the bytes are not valid UTF-8.
-/// mpv does not guarantee UTF-8 for log messages, error strings, or
-/// system-encoded paths and Flutter codecs reject invalid UTF-8.
+/// mpv does not guarantee UTF-8 (log messages, error strings, paths) and Flutter codecs reject
+/// invalid UTF-8, so this falls back to Latin-1.
 func safeString(_ cstr: UnsafePointer<CChar>) -> String {
   if let string = String(validatingUTF8: cstr) {
     return string
@@ -108,21 +90,9 @@ final class MpvWakeupCallbackContext {
 }
 
 #if os(iOS)
-  /// Activates the audio session for a video core while the core is created,
-  /// instead of leaving it to mpv's audio output.
-  ///
-  /// The output activates `AVAudioSession` when it opens, on mpv's core thread,
-  /// and the first decoded frame waits behind that. Asked for here, the same
-  /// calls overlap mpv's creation and the app resolving what to play, and the
-  /// output finds the session active. They block on the audio server, so they
-  /// run on a queue of their own and never on the main thread.
-  ///
-  /// Otherwise only an output that opened deactivates the session, so a core
-  /// that never opened one (a failed open, a file without audio) would leave
-  /// other apps' audio stopped. Once no mpv context is left, what a video core
-  /// activated is therefore deactivated here too. Audio cores count as
-  /// contexts, so that their audio is never cut, but activate nothing: one can
-  /// exist long before it plays.
+  /// Activates the audio session while a video core is created so the first frame doesn't wait on
+  /// the audio output doing it on mpv's thread (blocking, so off the main thread). Deactivates once no
+  /// context is left, since a core whose output never opened would leave other apps' audio stopped.
   final class MpvAudioSessionActivation {
     struct Session {
       var activate: () throws -> Void
@@ -152,8 +122,7 @@ final class MpvWakeupCallbackContext {
     /// whose own output may already have activated the session.
     private let contextsLock = NSLock()
     private var liveContexts = 0
-    /// Whether `activate` succeeded and nothing has deactivated since. Only
-    /// touched on `queue`.
+    /// Only touched on `queue`.
     private var activated = false
 
     init(session: Session) {
@@ -225,19 +194,15 @@ class MpvPlayerCoreBase: NSObject {
   private var cachedIvtcActive = false
   private var cachedEstimatedFps: Double = 0
   private var displayCriteriaUpdateScheduled = false
-  /// No stream is being presented: between a file's END_FILE (or START_FILE)
-  /// and the next PLAYBACK_RESTART, and before the first file. While held,
-  /// `applyDisplayCriteriaFromCaches` commits nothing, so the previous
-  /// file's criteria stay on the HDMI link until the next file's first frame
-  /// proves whether they need to change.
+  /// Held between files so the previous file's criteria stay on the HDMI link until the next
+  /// file's first frame; `applyDisplayCriteriaFromCaches` commits nothing while held.
   private var displayCriteriaHeld = true
   private var cachedVideoGamma: String?
   private var cachedVideoPrimaries: String?
   private var cachedVideoColorMatrix: String?
   private var cachedDvConversionMode = "auto"
   private var cachedDvConversionLogEnabled = false
-  /// False while the user has Dolby Vision disabled (#2543); see
-  /// `applyDisplayCriteriaFromCaches`.
+  /// "Disable Dolby Vision" (#2543); see `applyDisplayCriteriaFromCaches`.
   private var cachedDolbyVisionOutputAllowed = true
   var hdrEnabled: Bool {
     cacheLock.lock()
@@ -265,20 +230,15 @@ class MpvPlayerCoreBase: NSObject {
     return cachedContainerFps
   }
 
-  /// Properties that must still flow to Dart while backgrounded (state-critical).
-  /// The track properties change about once per file, and Dart's track
-  /// selection for an episode that auto-advances in PiP or background playback
-  /// waits on them; dropped, that episode loses its audio/subtitle choice.
+  /// Still forwarded while backgrounded: track selection for an episode that auto-advances in
+  /// PiP or background playback waits on the track properties.
   private static let criticalProperties: Set<String> = [
     "pause", "eof-reached", "paused-for-cache", "time-pos", "duration", "seekable",
     "track-list", "aid", "sid", "secondary-sid",
   ]
 
-  /// Latest value of each other property dropped while backgrounded, replayed
-  /// when the core leaves the background: mpv reports a property again only
-  /// when it changes, so a dropped update would otherwise stay lost (e.g. the
-  /// initial audio-device-list of a macOS core that starts hidden). Accessed
-  /// only on `queue`.
+  /// mpv re-reports a property only when it changes, so values dropped while backgrounded are
+  /// replayed on return. Accessed only on `queue`.
   private var backgroundedPropertyChanges: [String: (value: Any?, sourceId: Int64?)] = [:]
 
   private static let internalSigPeakObserverId: UInt64 = UInt64.max - 1
@@ -308,25 +268,15 @@ class MpvPlayerCoreBase: NSObject {
 
   let queue = DispatchQueue(label: "mpv", qos: .userInitiated)
   private let queueKey = DispatchSpecificKey<Void>()
-  /// The most recent playlist entry announced by START_FILE. Event dequeue
-  /// runs serially on `queue`; pass this value into delegate dispatch rather
-  /// than reading it later on the main queue.
+  /// Set on `queue`; pass it into delegate dispatch rather than reading it later on the main queue.
   private var activeSourceId: Int64?
-  /// Delegate deliveries deferred behind a failed file's END_FILE until the
-  /// drain that dequeued it runs dry or reaches `errorEndFileDrainLimit`; nil
-  /// otherwise. See the END_FILE case of `handleEvent`. Accessed only on
+  /// Deliveries deferred behind a failed file's END_FILE (see `handleEvent`). Accessed only on
   /// `queue`, as is `eventsDequeuedWhileDeferring`.
   private var deferredDeliveries: [DeferredDelivery]?
   private var eventsDequeuedWhileDeferring = 0
 
-  /// The most events a deferral waits through after the error END_FILE that
-  /// began it: a full verbose client log buffer (mpv keeps 10000 lines per
-  /// client at `v` and above, 1000 below; player/client.c) plus the notice
-  /// mpv reads out ahead of them once it overflowed (common/msg.c). A full
-  /// buffer drops its oldest line for each new one, so the lines explaining
-  /// the failure are the newest. A core that keeps producing events at least
-  /// as fast as they drain would otherwise hold back every other delivery for
-  /// as long as it does.
+  /// A full verbose client log buffer (10000 lines, player/client.c) plus mpv's overflow notice
+  /// (common/msg.c); caps how long a deferral can hold back other deliveries.
   private static let errorEndFileDrainLimit = 10_000 + 1
 
   private enum DeferredDelivery {
@@ -433,11 +383,8 @@ class MpvPlayerCoreBase: NSObject {
 
   func updateEDRMode(sigPeak: Double) {}
 
-  /// Platform hook fed by `scheduleDisplayCriteriaUpdate` with the decoded
-  /// stream's properties (mpv is the only source — no server metadata). The
-  /// tvOS core drives `AVDisplayManager.preferredDisplayCriteria` from it;
-  /// other platforms ignore it. Always called on the main thread. Returns
-  /// whether criteria were applied.
+  /// tvOS drives `AVDisplayManager.preferredDisplayCriteria` from this; other platforms ignore it.
+  /// Always called on the main thread.
   @discardableResult
   func updateDisplayCriteria(
     doviProfile: Int64,
@@ -452,18 +399,9 @@ class MpvPlayerCoreBase: NSObject {
     colorMatrix: String?
   ) -> Bool { false }
 
-  /// Re-evaluate the display criteria from the cached mpv properties. Every
-  /// observer feeding those caches calls this, as does the tvOS HDR toggle:
-  /// there the toggle only reaches the HDMI link through this path, so it
-  /// switches DV/HDR ⇄ SDR without reloading.
-  ///
-  /// Coalesced: a video reconfig delivers fps, dimensions, and every color
-  /// tag as separate notifications; one main-thread pass snapshots the
-  /// caches instead of applying each partial delivery. Coalescing is best
-  /// effort — the main thread can run between two deliveries — so it is not
-  /// what keeps the snapshot coherent. That is `displayCriteriaHeld` plus
-  /// the synchronous PLAYBACK_RESTART read: no commit happens between files,
-  /// and the first commit for a file comes from one authoritative snapshot.
+  /// Coalesced, but coherence comes from `displayCriteriaHeld` plus the synchronous
+  /// PLAYBACK_RESTART read, not from the coalescing. Also the only path by which the tvOS HDR
+  /// toggle reaches the HDMI link.
   func scheduleDisplayCriteriaUpdate() {
     cacheLock.lock()
     let alreadyScheduled = displayCriteriaUpdateScheduled
@@ -554,13 +492,8 @@ class MpvPlayerCoreBase: NSObject {
     )
   }
 
-  /// Whether the measured output cadence (`estimated-vf-fps`, one sample
-  /// already at the first shown frame) is the container rate doubled. The
-  /// band absorbs Matroska's millisecond timestamp rounding (a 16.68 ms
-  /// field reads as 16 or 17 ms) and one duplicated timestamp in a ten-frame
-  /// window (2.22) while rejecting duplicate-every-frame, dropped, or
-  /// telecined cadences (3.0, 0.5, 1.25). Mirrors Dart's
-  /// `PlayerOutputFormat.presentsFields`.
+  /// The band absorbs Matroska's millisecond timestamp rounding and one duplicated timestamp per
+  /// ten frames while rejecting 3.0, 0.5 and 1.25 cadences. Mirrors Dart's `PlayerOutputFormat.presentsFields`.
   static func presentsFields(container: Double, presented: Double) -> Bool {
     guard container > 0, presented > 0 else { return false }
     let ratio = presented / container
@@ -572,15 +505,8 @@ class MpvPlayerCoreBase: NSObject {
     23.976, 24, 25, 29.97, 30, 48, 50, 59.94, 60, 100, 119.88, 120,
   ]
 
-  /// The rate to ask AVDisplayManager for: the nearest nominal rate when the
-  /// presented rate is within 1% of one (FFmpeg's own band for rounding a
-  /// guessed frame rate to a standard one), otherwise `fps` unchanged.
-  /// Container rates are declared or averaged, never measured — a 29.97i
-  /// capture reads 29.95784, an MKV with a 42 ms DefaultDuration 23.8095 —
-  /// and the TV only has modes for the nominal rates. Android and Windows
-  /// tolerate the raw rate because they pick the mode themselves
-  /// (`DisplayModeSelector`, `DisplayModeService`); tvOS delegates the pick
-  /// to the display manager, so the request itself has to be nominal.
+  /// Snaps to a nominal rate within 1% (FFmpeg's band): container rates are declared or averaged,
+  /// and tvOS lets AVDisplayManager pick the mode, which only exists for nominal rates.
   static func nominalRefreshRate(_ fps: Double) -> Double {
     guard fps > 0 else { return 0 }
     guard let nearest = nominalRefreshRates.min(by: { abs($0 - fps) < abs($1 - fps) }) else { return fps }
@@ -627,13 +553,6 @@ class MpvPlayerCoreBase: NSObject {
     return observed != nil
   }
 
-  /// Create the mpv context, apply pre-init options via `configure`, run
-  /// `mpv_initialize`, and install the wakeup callback. Everything here is
-  /// instance-scoped (per-instance dispatch queue, request table, and retained
-  /// wakeup context), so the video core and the audio-only core can each own
-  /// an independent context and be created/destroyed at any time.
-  /// `activatingAudioSession` starts the audio session's activation alongside
-  /// on iPhone and iPad; see `MpvAudioSessionActivation`.
   func createMpvContext(activatingAudioSession: Bool = false, configure: (OpaquePointer) -> Void) -> Bool {
     #if os(iOS)
       MpvAudioSessionActivation.shared.contextWillBeCreated(activating: activatingAudioSession)
@@ -655,21 +574,11 @@ class MpvPlayerCoreBase: NSObject {
     checkError(mpv_request_log_messages(mpv, defaultLogLevel))
 
     #if os(macOS)
-      // Every URL upstream opens is a media-server stream or a local file, never
-      // a site mpv's bundled ytdl_hook could resolve. On a failed open the
-      // hook spawns yt-dlp, when one is on PATH, with the full stream URL —
-      // access token included — in its argv, where other processes can read
-      // it, and its own error lines bury the one explaining the failure. mpv
-      // decides whether to load the builtin script during mpv_initialize, so
-      // it has to be an option here. The iOS and tvOS libmpv is built without
-      // Lua, so neither the hook nor this option exists there.
+      // Disable ytdl_hook: on a failed open it spawns yt-dlp with the full stream URL (access token
+      // included) in its argv. Must be set before mpv_initialize; iOS/tvOS libmpv has no Lua.
       checkError(mpv_set_option_string(mpv, "ytdl", "no"))
     #else
-      // mpv re-expands `title` on every OSD update to name its window and its
-      // audio stream, and the default is a property expansion of
-      // `media-title`. iPhone, iPad and Apple TV have neither: the video and
-      // audio outputs used here drop the title, and Now Playing is published
-      // from Dart. A constant spares the core thread that expansion.
+      // A constant spares the core thread re-expanding `media-title` on every OSD update; nothing here shows it.
       checkError(mpv_set_option_string(mpv, "title", "mpv"))
     #endif
 
@@ -716,9 +625,6 @@ class MpvPlayerCoreBase: NSObject {
     return true
   }
 
-  /// The `audio-spdif` codecs for Audio Passthrough on iPhone, iPad and Apple
-  /// TV: Dolby Digital (Plus) for the system decoder and, from 26, TrueHD and
-  /// DTS-HD for mpv-build's spatial output.
   static var audioSpdifCodecs: String {
     #if os(iOS) || os(tvOS)
       if #available(iOS 26, tvOS 26, *) { return "ac3,eac3,truehd,dts-hd" }
@@ -726,41 +632,21 @@ class MpvPlayerCoreBase: NSObject {
     return "ac3,eac3"
   }
 
-  /// The audio output mpv probes, applied to every context so the video and
-  /// audio cores render the same way. Runs before `configure`, so a core can
-  /// still narrow it.
-  ///
-  /// From iOS and tvOS 26, mpv-build's ao_spatial comes first. It takes only
-  /// TrueHD and DTS-HD passthrough and renders TrueHD Atmos and DTS:X as Apple
-  /// spatial audio; it refuses every other format before touching the audio
-  /// session, and a track its renderer cannot play (plain TrueHD, DTS-HD MA
-  /// without DTS:X) reloads the output so mpv decodes it to PCM.
+  /// Runs before `configure`, so a core can still narrow it. ao_spatial (iOS/tvOS 26) takes only
+  /// TrueHD/DTS-HD passthrough and refuses other formats before touching the audio session.
   private func applyPlatformAudioOutput(mpv: OpaquePointer) {
     #if os(iOS)
-      // AVFoundation first: ao_audiounit (RemoteIO) sizes its output from the
-      // route's hardware channels, and AirPods report 2 even with Spatial
-      // Audio, so it remixed every 5.1/7.1 source to stereo (#2264).
-      // AVSampleBufferAudioRenderer takes the decoder's full layout, which the
-      // system spatializes on AirPods and multichannel routes, and its AC3/EAC3
-      // sink is the system Dolby decoder that renders Atmos. audiounit stays
-      // as the fallback when the renderer fails to open.
+      // AVFoundation first: ao_audiounit sizes its output from the route's channels and AirPods report
+      // 2, which remixed 5.1/7.1 to stereo (#2264). audiounit stays as the fallback.
       if #available(iOS 26, *) {
         checkError(mpv_set_option_string(mpv, "ao", "spatial,avfoundation,audiounit"))
       } else {
         checkError(mpv_set_option_string(mpv, "ao", "avfoundation,audiounit"))
       }
     #elseif os(macOS)
-      // CoreAudio first: PCM plays through the one HAL-backed timing path,
-      // deliberately giving up AVFoundation spatialization of multichannel PCM.
-      // AVFoundation is still reached for two cases: Dolby passthrough, where
-      // CoreAudio redirects the bitstream to coreaudio_exclusive and that
-      // declines on outputs without IEC 61937 substreams, so the AC3/EAC3 lands
-      // on the system decoder (Dolby Atmos on AirPods and built-in speakers,
-      // #2477); and a CoreAudio init that fails outright, which a single-entry
-      // ao list would turn into playback with no audio at all (#1964). Until
-      // mpv-build patch 0037, macOS 27 failed that init with paramErr (-50) for
-      // every planar or mono format, so most video audio played through here.
-      // mpv-build does not build ao_spatial for macOS.
+      // CoreAudio first for its HAL timing path. AVFoundation remains for Dolby passthrough on outputs
+      // without IEC 61937 substreams (#2477) and for CoreAudio init failures, which would otherwise
+      // mean no audio at all (#1964).
       checkError(mpv_set_option_string(mpv, "ao", "coreaudio,avfoundation"))
     #elseif os(tvOS)
       // The trailing comma keeps mpv's default outputs after ao_spatial.
@@ -852,17 +738,9 @@ class MpvPlayerCoreBase: NSObject {
     setRawStringPropertyAsync(name, value: value, completion: completion)
   }
 
-  /// mpv applies a new `speed` only to audio it filters after the write, and
-  /// ao_avfoundation holds about four seconds already filtered: mpv's buffer
-  /// plus what AVSampleBufferAudioRenderer reads ahead. That audio plays out
-  /// at the old speed, the video follows its clock, and playback lands
-  /// (old - new) x four seconds away from where the new speed puts it: a Watch
-  /// Together room's pause, rate change and play left the player 1.8 s ahead or 2 s
-  /// behind. Seeking back to the position read before the write flushes that
-  /// audio, so playback continues at the new speed from where it was. The
-  /// position is read first because mpv's audio clock is the queued audio
-  /// times the speed, so it jumps the moment the write lands. Other AOs keep
-  /// a short buffer and need no flush.
+  /// ao_avfoundation holds ~4 s already filtered at the old speed, leaving playback (old - new) x 4 s
+  /// off; seeking back to the position read before the write flushes it. Read first because the
+  /// audio clock jumps the moment the write lands. Other AOs need no flush.
   private func setSpeedAsync(_ value: String, completion: @escaping (Result<Void, Error>) -> Void) {
     getPropertyAsync("current-ao") { [weak self] ao in
       guard let self else { return completion(.failure(MpvLifecycleUnavailableError("Player disposed"))) }
@@ -957,8 +835,6 @@ class MpvPlayerCoreBase: NSObject {
     return cachedDvConversionLogEnabled
   }
 
-  /// "Disable Dolby Vision" (#2543): `false` asks the TV for the base layer's
-  /// range instead of Dolby Vision; see `applyDisplayCriteriaFromCaches`.
   func setDolbyVisionOutputAllowed(_ allowed: Bool) {
     cacheLock.lock()
     cachedDolbyVisionOutputAllowed = allowed
@@ -1007,9 +883,8 @@ class MpvPlayerCoreBase: NSObject {
     #endif
   }
 
-  /// iOS PiP presents the AVSampleBufferDisplayLayer directly, so subtitles
-  /// must be composited into the video samples instead of the inline OSD
-  /// layer. macOS PiP hosts the OSD layer itself and never composites.
+  /// iOS PiP presents the display layer directly, so subtitles must be composited into the
+  /// samples; macOS PiP hosts the OSD layer itself.
   func setPipSubtitleCompositing(_ enabled: Bool) {
     #if os(iOS)
       let value = enabled ? "yes" : "no"
@@ -1070,10 +945,6 @@ class MpvPlayerCoreBase: NSObject {
     commandAsync(args) { _ in }
   }
 
-  /// Runs an mpv command. `loadfile` completes with the id of the playlist
-  /// entry it created — the `sourceId` of that source's start-file,
-  /// playback-restart and end-file events — so a caller can bind the load to
-  /// its source; every other command completes with nil.
   func commandAsync(_ args: [String], completion: @escaping (Result<Int64?, Error>) -> Void) {
     guard !args.isEmpty else {
       completeOnMain { completion(.success(nil)) }
@@ -1193,20 +1064,10 @@ class MpvPlayerCoreBase: NSObject {
 
   private func applySharedMpvOptions(mpv: OpaquePointer) {
     checkError(mpv_set_option_string(mpv, "vo", "avfoundation"))
-    // Host-clock presentation: samples carry mpv's scheduled display time
-    // against a free-running timebase, so audio-clock drift never
-    // accumulates in the VO (#1776), and seeks and stops never move the
-    // layer's timebase. With media time it jumps back on every backward seek
-    // and to 0 on stop; on macOS 27 that can leave frames already taken for
-    // display stamped ahead of the clock, and WindowServer stops updating the
-    // screen until the clock reaches them, or its watchdog panics the Mac
-    // first (#2823). iOS PiP maps the timebase to the playback position
-    // itself (MpvPipController.playbackTimeRange); macOS PiP moves the layers
-    // into PIP.framework's window and never reads it.
+    // Host-clock presentation: a media-time timebase jumps on backward seeks and stops, which on
+    // macOS 27 can stall WindowServer or panic the Mac (#2823); it also avoids drift (#1776).
     checkError(mpv_set_option_string(mpv, "avfoundation-presentation", "host"))
-    // No per-frame CI composite of the OSD. tvOS HDR is HDMI mode switching,
-    // not EDR - an SDR sibling layer doesn't dim the video, so the composite,
-    // which round-trips BT.2020/PQ through linear P3, buys nothing there.
+    // No per-frame CI composite of the OSD: tvOS HDR is HDMI mode switching, not EDR, so it buys nothing.
     checkError(mpv_set_option_string(mpv, "avfoundation-composite-osd", "no"))
     #if targetEnvironment(simulator)
       checkError(mpv_set_option_string(mpv, "hwdec", "no"))
@@ -1216,8 +1077,7 @@ class MpvPlayerCoreBase: NSObject {
     checkError(mpv_set_option_string(mpv, "hwdec-codecs", "all"))
     checkError(mpv_set_option_string(mpv, "hwdec-software-fallback", "yes"))
     checkError(mpv_set_option_string(mpv, "target-colorspace-hint", "auto"))
-    // Pause on the last frame at EOF instead of unloading the file, so seeking
-    // back after the video ends still works (matches Linux/Windows).
+    // Seeking back after the video ends still works (matches Linux/Windows).
     checkError(mpv_set_option_string(mpv, "keep-open", "yes"))
   }
 
@@ -1363,8 +1223,6 @@ class MpvPlayerCoreBase: NSObject {
     }
   }
 
-  /// The `playlist_entry_id` of a `loadfile` result map; nil for any other
-  /// command result.
   private static func playlistEntryId(in result: mpv_node) -> Int64? {
     guard result.format == MPV_FORMAT_NODE_MAP, let list = result.u.list else { return nil }
     let map = list.pointee
@@ -1429,10 +1287,7 @@ class MpvPlayerCoreBase: NSObject {
     }
   }
 
-  /// Posts what an error END_FILE deferred: the end-file, then everything the
-  /// drain dequeued after it, in mpv order. The log lines the drain reached
-  /// were posted as they came, so they precede the end-file. Whatever the
-  /// drain dequeues after this is delivered as it comes.
+  /// Posts the deferred end-file, then everything dequeued after it, in mpv order.
   private func postDeferredDeliveries() {
     guard let deferred = deferredDeliveries else { return }
     deferredDeliveries = nil
@@ -1447,8 +1302,6 @@ class MpvPlayerCoreBase: NSObject {
     }
   }
 
-  /// Posts a delegate event to the main queue or, while an error END_FILE
-  /// defers deliveries, queues it behind that end-file.
   func dispatchDelegateEvent(name: String, data: [String: Any]?, sourceId: Int64? = nil) {
     var sourcedData = data
     if let sourceId {
@@ -1533,22 +1386,10 @@ class MpvPlayerCoreBase: NSObject {
         if endFile.reason == MPV_END_FILE_REASON_ERROR {
           data["error"] = Int(endFile.error)
           data["message"] = safeString(mpv_error_string(endFile.error))
-          // mpv hands a client its queued events, then its pending property
-          // changes, and only then its log lines. When this queue runs behind
-          // the core, END_FILE comes out ahead of the lines explaining the
-          // failure — the HTTP status and `Failed to open` line Dart
-          // classifies it by when the end-file arrives. mpv buffers a line
-          // for this client as it is logged, so every line logged before the
-          // failure is pending now: defer every delivery but log lines until
-          // this drain runs dry or `errorEndFileDrainLimit` more events have
-          // come out, then post the end-file and what followed it in order.
-          // Side effects still run in mpv order. A line the next playlist
-          // entry logs meanwhile comes ahead too, which a diagnostic can
-          // take. Only failures defer: a stop's END_FILE precedes the
-          // replacement's START_FILE, and that file's lines pulled ahead of
-          // it would be dropped by Dart's per-file reset. Request completions
-          // post directly; Dart already takes them in either order against
-          // events, as Android completes them off its event path.
+          // mpv hands out queued events before pending property changes and log lines, so END_FILE
+          // can arrive ahead of the lines Dart classifies the failure by. Defer every delivery but log
+          // lines until this drain runs dry or `errorEndFileDrainLimit` events pass. Only failures defer:
+          // a stop's END_FILE must precede the replacement's lines, which Dart's per-file reset drops.
           if deferredDeliveries == nil { deferredDeliveries = [] }
         }
         dispatchDelegateEvent(
@@ -1564,18 +1405,9 @@ class MpvPlayerCoreBase: NSObject {
       MpvLog.debug("[MpvPlayerCore] MPV shutdown event")
 
     case MPV_EVENT_PLAYBACK_RESTART:
-      // The first shown frame after a load or seek: the moment the presented
-      // cadence is known (mpv decodes two frames before showing one).
-      // `estimated-vf-fps` changes every frame, so it is read here instead
-      // of observed. Every other display-criteria input is read with it and
-      // taken as authoritative — unavailable means the stream lacks it. mpv
-      // delivers queued events before pending property changes and replaces
-      // an undelivered value with a later read, so the observer caches can
-      // hold the previous file's values or its teardown nils here; criteria
-      // built from that mix would start one mode switch and then another,
-      // or clear and re-set the mode already on the link. This snapshot
-      // releases `displayCriteriaHeld`, making it the file's first commit;
-      // scheduling it before the delegate dispatch keeps it ahead of the
+      // The first shown frame: the presented cadence is known now. Read every display-criteria input
+      // synchronously as authoritative, since observer caches may still hold the previous file's
+      // values or teardown nils. Scheduled before the delegate dispatch to stay ahead of the
       // `playback-restart` Dart gates its mode-switch wait on.
       let estimatedFps = readDoubleProperty("estimated-vf-fps") ?? 0
       let containerFps = readDoubleProperty("container-fps") ?? 0
@@ -1612,11 +1444,8 @@ class MpvPlayerCoreBase: NSObject {
     case MPV_EVENT_LOG_MESSAGE:
       if let messagePointer = event.data?.assumingMemoryBound(to: mpv_event_log_message.self) {
         let message = messagePointer.pointee
-        // Backgrounded, only warnings and errors reach Dart: they are rare,
-        // and they carry the HTTP status, open failure and transport faults
-        // its failure handling reads — dropped, a failure while hidden loses
-        // its explanation. Chattier levels would keep waking the main thread
-        // of a hidden or paused player for nothing.
+        // Backgrounded, only warnings and errors reach Dart: they carry the failure details it needs,
+        // and chattier levels would keep waking a hidden player's main thread.
         if message.log_level.rawValue > MPV_LOG_LEVEL_WARN.rawValue, isLifecycleBackgrounded { break }
         let prefix = message.prefix.map { safeString($0) } ?? ""
         let level = message.level.map { safeString($0) } ?? ""
@@ -1633,12 +1462,9 @@ class MpvPlayerCoreBase: NSObject {
     }
   }
 
-  /// Synchronous double read for PLAYBACK_RESTART. `mpv_get_property` round-trips
-  /// through the core, which on iOS/tvOS can be blocked behind the avfoundation VO
-  /// waiting on the main thread; the main thread in turn takes `lifecycleLock` in
-  /// `isLifecycleActive`. Snapshot the handle under the lock, then query without it.
-  /// Must run on `queue`: destruction is serialized on the same queue, so the handle
-  /// cannot be torn down between the snapshot and the read.
+  /// `mpv_get_property` can block behind the avfoundation VO waiting on the main thread, which
+  /// takes `lifecycleLock`; so snapshot the handle under the lock and query without it. Must run on
+  /// `queue`, where destruction is serialized.
   private func readDoubleProperty(_ name: String) -> Double? {
     dispatchPrecondition(condition: .onQueue(queue))
     guard let mpv = withActiveMpv({ $0 }) else { return nil }
@@ -1648,8 +1474,7 @@ class MpvPlayerCoreBase: NSObject {
     return value
   }
 
-  /// Synchronous flag read for PLAYBACK_RESTART; same constraints as
-  /// `readDoubleProperty`. Nil when the property is unavailable.
+  /// Same constraints as `readDoubleProperty`.
   private func readFlagProperty(_ name: String) -> Bool? {
     dispatchPrecondition(condition: .onQueue(queue))
     guard let mpv = withActiveMpv({ $0 }) else { return nil }
@@ -1659,9 +1484,7 @@ class MpvPlayerCoreBase: NSObject {
     return value != 0
   }
 
-  /// Synchronous node-map read for PLAYBACK_RESTART; same constraints as
-  /// `readDoubleProperty`. Nil when the property is unavailable. One read of
-  /// `video-params` or a track entry replaces a core round-trip per field.
+  /// Same constraints as `readDoubleProperty`.
   private func readMapProperty(_ name: String) -> [String: Any]? {
     dispatchPrecondition(condition: .onQueue(queue))
     guard let mpv = withActiveMpv({ $0 }) else { return nil }
@@ -1724,12 +1547,8 @@ class MpvPlayerCoreBase: NSObject {
       scheduleDisplayCriteriaUpdate()
     }
 
-    // Display-criteria caches take only available values from observers. An
-    // unavailable delivery is ambiguous — the file being torn down, a stale
-    // read superseded before delivery, or genuinely absent — and only the
-    // synchronous PLAYBACK_RESTART snapshot can tell; it writes the defaults
-    // itself. Committing on nil here is what cleared the link between two
-    // files of the same mode.
+    // Observers cache only available values: an unavailable delivery is ambiguous (teardown, stale
+    // read, or absent) and only the PLAYBACK_RESTART snapshot can tell.
     switch name {
     case "current-tracks/video/dolby-vision-profile":
       guard let profile = value as? Int64 else { break }
@@ -1824,9 +1643,7 @@ class MpvPlayerCoreBase: NSObject {
       updateCachedProperty(name: "pause", value: paused)
     }
 
-    /// Another client of this core's mpv instance. It receives the broadcast
-    /// events on its own, so a test can wait for one while `queue` is held.
-    /// The caller owns it and releases it with `mpv_destroy`.
+    /// The caller releases it with `mpv_destroy`.
     func createClientForTesting() -> OpaquePointer? {
       withActiveMpv { mpv_create_client($0, "test") } ?? nil
     }

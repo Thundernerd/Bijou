@@ -107,7 +107,6 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    // List mode (`widget.show == null`) hides season batch dialog while TV `EpisodeExplorer(show: ...)` enables it.
     expect(find.text('Download episodes…'), findsNothing);
     expect(find.text('Mark all watched'), findsOneWidget);
   });

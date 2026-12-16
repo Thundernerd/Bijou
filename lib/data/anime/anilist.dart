@@ -9,14 +9,11 @@ import '../catalog/tmdb.dart' show Media;
 
 export '../catalog/genre_mode.dart' show GenreMode;
 
-/// Anime from AniList (https://anilist.co): browsing with all of its filters, and full details.
-/// Adult titles come only when the query asks for them (the app keeps that behind an 18+ switch).
-/// AniList allows ~30 requests a minute, so lists are cached
-/// and a "slow down" answer is waited out and retried.
+/// AniList allows ~30 requests a minute: lists are cached and rate-limit answers are waited out and retried.
 class AniList {
   static const _url = 'https://graphql.anilist.co';
 
-  /// [pages]: how many pages the request asks for at once. AniList counts each against its limit.
+  /// [pages] each count against AniList's rate limit.
   static Future<Map<String, dynamic>> query(String query, [Map<String, dynamic> variables = const {}, int pages = 1]) async {
     for (var attempt = 0;; attempt++) {
       // (a page past the first takes a turn at the gate of its own, as a request of its own would)
@@ -49,14 +46,11 @@ class AniList {
     }
   }
 
-  /// One page of anime matching [q] (30 a page; with several any-of genres, 30 for each).
   static Future<AnimeResults> browse(AnimeQuery q, {int page = 1}) async {
     final r = browseRequest(q, page);
     return browseResults(q, await query(r.query, r.variables, r.pages));
   }
 
-  /// What [browse] sends: a page, or with several any-of genres a page for each as aliases of
-  /// one request (`p0`, `p1`…), each with its own `genre_in` ([AnimeQuery.genrePlan]).
   static ({String query, Map<String, dynamic> variables, int pages}) browseRequest(AnimeQuery q, int page) {
     final plan = q.genrePlan;
     final args = q.arguments(genreIn: plan.pages.length == 1 ? plan.pages.single : const {});
@@ -83,8 +77,6 @@ class AniList {
     );
   }
 
-  /// [browse]'s answer [d] as one list: its pages merged ([AnimeQuery.merge]), and the any-ofs
-  /// checked when AniList wasn't asked for them.
   static AnimeResults browseResults(AnimeQuery q, Map<String, dynamic> d) {
     final plan = q.genrePlan;
     final lists = <List<Anime>>[];
@@ -109,7 +101,6 @@ class AniList {
     return AnimeResults(items, hasMore: hasMore, total: total);
   }
 
-  /// Anime by AniList id, 50 to a request (titles brought in from a tracker).
   static Future<List<Anime>> byIds(List<int> ids) async {
     final out = <Anime>[];
     for (var i = 0; i < ids.length; i += 50) {
@@ -122,7 +113,6 @@ class AniList {
     return out;
   }
 
-  /// AniList ids for MyAnimeList ones, 50 to a request. Ones AniList doesn't know are left out.
   static Future<Map<int, int>> idsForMal(Iterable<int> malIds) async {
     final ids = malIds.toSet().toList(), out = <int, int>{};
     for (var i = 0; i < ids.length; i += 50) {
@@ -139,8 +129,6 @@ class AniList {
 
   static final _details = <int, Future<Anime>>{};
 
-  /// Everything about one title: description, studios, tags, relations, recommendations and
-  /// episode titles.
   static Future<Anime> details(int id) => _details[id] ??= query(_detailsQuery, {'id': id})
       .then((d) => Anime.fromJson(d['Media'] as Map<String, dynamic>))
       .catchError((Object e) {
@@ -169,7 +157,6 @@ class AniList {
 
   static Future<List<StreamingSite>>? _sites;
 
-  /// Where anime is licensed to stream (one entry per service; regional versions share it).
   static Future<List<StreamingSite>> streamingSites() => _sites ??= query(
         '{ ExternalLinkSourceCollection(mediaType: ANIME, type: STREAMING) { id site color icon } }',
       ).then((d) {
@@ -205,13 +192,11 @@ class AnimeTag {
   final String name;
   final String category;
   final String description;
-  final bool adult; // only shown with adult titles switched on
+  final bool adult;
 }
 
-/// The genre AniList keeps for adult titles.
 const adultGenres = {'Hentai'};
 
-/// Adult titles in the results: left out, mixed in, or nothing else.
 enum AdultFilter { hide, include, only }
 
 class StreamingSite {
@@ -221,7 +206,6 @@ class StreamingSite {
   final String? icon;
 }
 
-/// A character and the Japanese voice actor playing them.
 class AnimeCharacter {
   const AnimeCharacter({required this.name, required this.role, this.image, this.actor, this.url});
   final String name;
@@ -250,7 +234,6 @@ class AnimeCharacter {
       };
 }
 
-/// One episode, with whatever's known about it.
 class AnimeEpisode {
   const AnimeEpisode(
     this.number, {
@@ -275,19 +258,17 @@ class AnimeEpisode {
   final double rating; // out of 10
   final bool upcoming;
 
-  /// The same episode on TheTVDB (its own id, and its number counted from the show's start):
-  /// how Trakt, which has no anime ids, finds it.
+  /// TheTVDB episode id: how Trakt, which has no anime ids, finds it.
   final int? tvdbId;
   final int? absolute;
 
-  /// Its season and number in that season on TheTVDB, whose seasons TMDB's mostly follow: where
-  /// anime_tmdb.dart looks when air dates don't settle it.
+  /// TheTVDB season, which TMDB's mostly follow: anime_tmdb.dart's fallback when air dates don't settle it.
   final int? tvdbSeason;
   final int? tvdbEpisode;
 }
 
-/// What AniList doesn't keep: every episode's title, synopsis and still, plus 16:9 fan art for
-/// the backdrop. From ani.zip (the anime databases AniDB and TheTVDB, by AniList id).
+/// From ani.zip (AniDB and TheTVDB, by AniList id): what AniList lacks, every episode's title, synopsis,
+/// still, and 16:9 fan art.
 class AnimeExtras {
   const AnimeExtras({this.episodes = const {}, this.fanart, this.kitsuId, this.imdbId, this.malId, this.tvdbId, this.tmdbId});
   final Map<int, AnimeEpisode> episodes;
@@ -300,7 +281,6 @@ class AnimeExtras {
   /// MyAnimeList's id, for list sync when AniList has none (it only puts it on a series' first part).
   final int? malId;
 
-  /// The show on TheTVDB / TMDB (a cour is part of a longer show there), for Trakt.
   final int? tvdbId;
   final int? tmdbId;
 
@@ -351,13 +331,11 @@ class AnimeExtras {
           );
         } catch (_) {
           // ignore: unawaited_futures (drops a cached future; nothing to wait for)
-          _cache.remove(anilistId); // try again next time
+          _cache.remove(anilistId);
           return const AnimeExtras();
         }
       }();
 
-  /// Every episode of [a] (One Piece: all of them, not just what a streaming service lists),
-  /// numbered from 1; AniList's own episode titles fill in where the databases have none.
   static Future<List<AnimeEpisode>> episodesOf(Anime a) async {
     final x = await of(a.id);
     final known = x.episodes.keys.fold(0, (m, n) => n > m ? n : m);
@@ -381,7 +359,6 @@ class AnimeExtras {
   }
 }
 
-/// How AniList relates two titles (prequel, sequel, side story…), with the other title.
 class AnimeRelation {
   const AnimeRelation(this.type, this.anime);
   final String type;
@@ -470,15 +447,13 @@ class Anime {
   final String? trailer; // YouTube id
   final List<({String title, String? thumbnail})> episodeTitles;
   final String? siteUrl;
-  final bool isAdult; // AniList marks it 18+
+  final bool isAdult;
   final List<AnimeCharacter> characters;
   final DateTime? started;
   final DateTime? ended;
 
   String get title => english.isNotEmpty ? english : (romaji.isNotEmpty ? romaji : native);
 
-  /// What a saved title knows (from My List, Continue watching), for opening
-  /// its page right away; the rest loads in.
   factory Anime.fromMedia(Media m) => Anime(
     id: m.id,
     english: m.title,
@@ -489,8 +464,6 @@ class Anime {
     year: int.tryParse(m.year ?? ''),
   );
 
-  /// This anime as a title for My List, Continue watching and History
-  /// (key `anime/<id>`; synced with the account like any other).
   Media get media => Media(
     id: id,
     title: title,
@@ -506,7 +479,6 @@ class Anime {
   );
   bool get isMovie => format == 'MOVIE';
 
-  /// Episodes out so far (all of them once it's finished).
   int? get aired => nextEpisode != null ? nextEpisode! - 1 : episodes;
 
   String get formatLabel => animeFormats[format] ?? format;
@@ -577,7 +549,6 @@ class Anime {
     return DateTime((d['year'] as num).toInt(), (d['month'] as num?)?.toInt() ?? 1, (d['day'] as num?)?.toInt() ?? 1);
   }
 
-  /// The title AniList's streaming partners gave episode [n] ("Episode 3 - The Promise" → "The Promise").
   String? episodeTitle(int n) {
     for (final e in episodeTitles) {
       final m = RegExp(r'^Episode\s+(\d+)\s*[-–:]\s*(.+)$', caseSensitive: false).firstMatch(e.title);
@@ -595,7 +566,6 @@ class Anime {
   }
 }
 
-/// AniList descriptions carry a little HTML (<br>, <i>, links); this keeps the words and breaks.
 String _plain(String html) => html
     .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
     .replaceAll(RegExp(r'<[^>]+>'), '')
@@ -606,8 +576,6 @@ String _plain(String html) => html
     .replaceAll('&gt;', '>')
     .replaceAll(RegExp(r'\n{3,}'), '\n\n')
     .trim();
-
-// ───────────────────────── Filters ─────────────────────────
 
 const animeFormats = {
   'TV': 'TV',
@@ -665,7 +633,6 @@ enum AnimeSort {
 
 const _keep = Object();
 
-/// Everything AniList's own browse page filters by (minus the ones that need an AniList login).
 /// Ranges use the slider ends to mean "no limit".
 class AnimeQuery {
   const AnimeQuery({
@@ -698,8 +665,6 @@ class AnimeQuery {
   final String search;
   final AnimeSort sort;
 
-  /// Genres a title has any of (OR; one picked is the plain "this genre"), every one of (AND),
-  /// and none of (NOT).
   final Set<String> genres;
   final Set<String> genresAnd;
   final Set<String> genresNot;
@@ -778,10 +743,8 @@ class AnimeQuery {
         tagRank: identical(tagRank, _keep) ? this.tagRank : tagRank as int?,
       );
 
-  /// No filters (the search, the sort and how adult titles are treated stay).
   AnimeQuery cleared() => AnimeQuery(search: search, sort: sort, adult: adult);
 
-  /// Adult titles and their genre and tags taken out (the 18+ switch is off).
   AnimeQuery withoutAdult(Set<String> adultTags) => copyWith(
         adult: AdultFilter.hide,
         genres: genres.difference(adultGenres),
@@ -795,35 +758,26 @@ class AnimeQuery {
 
   GenreMode genreMode(String name) => genreModeIn(_genreSets, name);
 
-  /// [name] set to [mode] (off: it no longer narrows anything).
   AnimeQuery withGenre(String name, GenreMode mode) {
     final s = withGenreMode(_genreSets, name, mode);
     return copyWith(genres: s.or, genresAnd: s.and, genresNot: s.not);
   }
 
-  /// A tap on [name]'s chip: off, any of, must have, not, off again.
   AnimeQuery cycleGenre(String name) => withGenre(name, genreMode(name).next);
 
-  /// Whether a title with these genres passes the picked ones.
   bool matchesGenres(Iterable<String> has) => genresMatch(has.toSet(), or: genres, and: genresAnd, not: genresNot);
 
-  /// The most any-of genres asked of AniList as a page each (it counts each page against its
-  /// limit of about 30 a minute); past that only the must-haves are asked (see [genrePlan]).
+  /// Each any-of genre costs a page against AniList's ~30/min limit; past this they're checked locally.
   static const maxGenrePages = 5;
 
-  /// How [AniList.browse] asks for the genres: the `genre_in` of each page it asks for, and
-  /// whether the any-ofs are checked here on what comes back. AniList's `genre_in` is all of
-  /// them and it has no any-of: one any-of is asked as a must-have, two or more as a page each
-  /// (with the must-haves), and past [maxGenrePages] they are checked here.
+  /// AniList's `genre_in` is AND-only: one any-of is sent as a must-have, several as a page each, and
+  /// past [maxGenrePages] they are checked locally.
   ({List<Set<String>> pages, bool check}) get genrePlan {
     if (genres.length <= 1) return (pages: [{...genresAnd, ...genres}], check: false);
     if (genres.length > maxGenrePages) return (pages: [genresAnd], check: true);
     return (pages: [for (final g in genres) {...genresAnd, g}], check: false);
   }
 
-  /// Pages asked side by side ([genrePlan]) as one list, each title once: in the query's order
-  /// where the titles carry it (popularity, score, favourites, newest added, A–Z), otherwise
-  /// (trending, best match, start date) a title from each page in turn.
   List<Anime> merge(List<List<Anime>> pages) {
     final seen = <int>{};
     final longest = pages.fold(0, (n, p) => math.max(n, p.length));
@@ -865,12 +819,9 @@ class AnimeQuery {
         if (tagRank != null) 1,
       ].fold(0, (a, b) => a + b);
 
-  /// AniList's ids for the picked streaming services, filled in by the filter panel.
   static final streamingIds = <String, List<int>>{};
 
-  /// The filters that are set, as (AniList argument, GraphQL type, value), with [genreIn] the
-  /// genres a title must have (a page of [genrePlan]). Only these go into the query: AniList
-  /// fails on several of its arguments when they're sent empty.
+  /// Only set filters are sent: AniList fails on several of its arguments when they're empty.
   List<(String, String, Object)> arguments({Set<String> genreIn = const {}}) {
     final out = <(String, String, Object)>[];
     void add(String arg, String type, Object? v) {
@@ -881,7 +832,6 @@ class AnimeQuery {
     final single = yearFrom != null && yearFrom == yearTo;
     // the _greater/_lesser arguments leave out the number itself, so the ends move out by one
     add('search', 'String', search.trim().isEmpty ? null : search.trim());
-    // best match first while searching, unless another order was picked
     add('sort', '[MediaSort]', search.trim().isNotEmpty && sort == AnimeSort.trending ? const ['SEARCH_MATCH'] : sort.keys);
     add('genre_in', '[String]', genreIn);
     add('genre_not_in', '[String]', genresNot);
@@ -941,7 +891,6 @@ query (\$id: Int) {
 }
 ''';
 
-/// An anime in the player: the title, how many episodes are out (for "next") and their names.
 class AnimeTarget {
   const AnimeTarget(this.anime, {this.episodes, this.names = const {}});
   final Anime anime;

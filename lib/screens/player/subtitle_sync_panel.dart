@@ -14,7 +14,6 @@ class SyncCue {
   final String text;
 }
 
-/// Cues from an SRT or WebVTT file, tags stripped.
 List<SyncCue> parseCues(String text) {
   final time = RegExp(r'((?:\d{1,2}:)?\d{1,2}:\d{2}[,.]\d{1,3})\s*-->\s*((?:\d{1,2}:)?\d{1,2}:\d{2}[,.]\d{1,3})');
   double secs(String t) {
@@ -50,9 +49,6 @@ String _stamp(double s) {
 
 String _signed(double s) => '${s >= 0 ? '+' : '−'}${s.abs().toStringAsFixed(1)}s';
 
-/// Right-hand panel for lining subtitles up with the dialogue: play, listen, then tap the line
-/// you just heard and the offset is set so that line starts now. Styled after the side rail: a
-/// dark fade from the edge with the gliding lit capsule on the line being spoken.
 class SubtitleSyncPanel extends StatefulWidget {
   const SubtitleSyncPanel({
     super.key,
@@ -67,7 +63,6 @@ class SubtitleSyncPanel extends StatefulWidget {
     required this.onClose,
   });
 
-  /// Lines of the subtitle file in use; empty when none is picked.
   final List<SyncCue> cues;
   final ValueListenable<Duration> position;
   final ValueListenable<Duration> duration;
@@ -85,14 +80,14 @@ class SubtitleSyncPanel extends StatefulWidget {
 }
 
 class _SubtitleSyncPanelState extends State<SubtitleSyncPanel> {
-  double _rowExtent = 84; // less on a phone
-  bool _finding = false; // a phone keeps the search box behind a button
+  double _rowExtent = 84;
+  bool _finding = false;
   final _query = TextEditingController();
   final _scroll = ScrollController();
   bool _follow = true;
   int _active = -1;
-  String? _flash; // "Synced" confirmation
-  bool _browsing = false; // a TV: the ring is in the lines, so the spoken line isn't chased
+  String? _flash;
+  bool _browsing = false;
 
   double get _clock => widget.position.value.inMilliseconds / 1000;
 
@@ -128,7 +123,6 @@ class _SubtitleSyncPanelState extends State<SubtitleSyncPanel> {
     if (!mounted) return;
     final t = _clock - widget.offset;
     final cues = widget.cues;
-    // binary search for the last cue starting at or before t
     var lo = 0, hi = cues.length - 1, a = -1;
     while (lo <= hi) {
       final mid = (lo + hi) >> 1;
@@ -178,7 +172,7 @@ class _SubtitleSyncPanelState extends State<SubtitleSyncPanel> {
   Widget _playKey(double size) => Pressable(
     tooltip: widget.playing ? 'Pause' : 'Play',
     onTap: widget.onPlayPause,
-    autofocus: true, // with a D-pad the panel opens here
+    autofocus: true,
     builder: (context, hovered, pressed) => AnimatedScale(
       scale: pressed ? .92 : 1,
       duration: const Duration(milliseconds: 120),
@@ -282,7 +276,6 @@ class _SubtitleSyncPanelState extends State<SubtitleSyncPanel> {
           },
         );
 
-  /// Everything a phone needs in two slim rows, so the lines get the screen.
   List<Widget> _phone(List<SyncCue> cues, List<int> shown, {required bool narrow}) => [
     Row(children: [
       _RoundBtn(icon: Icons.replay_5_rounded, tooltip: 'Back 5s', size: 36, onTap: () => widget.onSeekBy(-5)),
@@ -348,9 +341,7 @@ class _SubtitleSyncPanelState extends State<SubtitleSyncPanel> {
     ),
   );
 
-  /// A TV: the lines on the left, where the ring browses them (the spoken line isn't chased
-  /// while it is there, so Up goes up), and the tools on the right, one press of Right from any
-  /// line: play and pause, five seconds back and on, the offset and its steps, Follow, Find.
+  /// The spoken line isn't chased while the ring is in the lines, so Up goes up.
   Widget _tv(List<SyncCue> cues, List<int> shown) => Row(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
@@ -407,7 +398,6 @@ class _SubtitleSyncPanelState extends State<SubtitleSyncPanel> {
   );
 
   List<Widget> _roomy(List<SyncCue> cues, List<int> shown) => [
-    // Header
     Row(children: [
       Icon(Icons.subtitles_outlined, size: 26, color: VyseColors.accent),
       const SizedBox(width: 12),
@@ -419,7 +409,6 @@ class _SubtitleSyncPanelState extends State<SubtitleSyncPanel> {
     const SizedBox(height: 6),
     _hint(cues, 13),
     const SizedBox(height: 20),
-    // Transport
     Row(children: [
       _RoundBtn(icon: Icons.replay_5_rounded, tooltip: 'Back 5s', onTap: () => widget.onSeekBy(-5)),
       const SizedBox(width: 6),
@@ -430,7 +419,6 @@ class _SubtitleSyncPanelState extends State<SubtitleSyncPanel> {
       Expanded(child: _time(17)),
     ]),
     const SizedBox(height: 16),
-    // Offset
     Row(children: [
       const Text('OFFSET', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.3, color: VyseDark.textFaint)),
       const SizedBox(width: 10),
@@ -439,14 +427,12 @@ class _SubtitleSyncPanelState extends State<SubtitleSyncPanel> {
       ..._nudges(),
     ]),
     const SizedBox(height: 16),
-    // Search + follow
     Row(children: [
       Expanded(child: SizedBox(height: 40, child: _findBox())),
       const SizedBox(width: 8),
       _followPill(),
     ]),
     const SizedBox(height: 12),
-    // Lines
     Expanded(child: _lines(cues, shown, false)),
   ];
 
@@ -456,9 +442,9 @@ class _SubtitleSyncPanelState extends State<SubtitleSyncPanel> {
       final top = Layout.windowChrome(context);
       final safe = MediaQuery.paddingOf(context);
       final screen = MediaQuery.sizeOf(context);
-      final short = screen.height < 520; // a phone on its side
+      final short = screen.height < 520;
       final compact = short || box.maxWidth < 470;
-      final full = box.maxWidth >= screen.width - 1; // the whole screen: no fade at its edge
+      final full = box.maxWidth >= screen.width - 1;
       _rowExtent = compact ? 54 : 84;
       final q = _query.text.trim().toLowerCase();
       final cues = widget.cues;
@@ -466,8 +452,6 @@ class _SubtitleSyncPanelState extends State<SubtitleSyncPanel> {
         for (var i = 0; i < cues.length; i++)
           if (q.isEmpty || cues[i].text.toLowerCase().contains(q)) i,
       ];
-      // On a TV it is the whole screen, like the player's menus (tv_menus.dart): the picture
-      // shows through the shade, the lines at the left and the tools at the right.
       if (tvMenus) {
         _rowExtent = 84;
         return TvMenuScreen(
@@ -508,10 +492,9 @@ class _CueRow extends StatelessWidget {
   final bool active;
   final bool past;
 
-  /// The offset tapping this line would set.
   final double delta;
   final VoidCallback onSync;
-  final bool compact; // a phone: one tight row, and nothing that needs a mouse to show
+  final bool compact;
 
   @override
   Widget build(BuildContext context) => Pressable(
@@ -526,7 +509,6 @@ class _CueRow extends StatelessWidget {
         padding: compact ? const EdgeInsets.fromLTRB(10, 4, 8, 4) : const EdgeInsets.fromLTRB(16, 11, 12, 11),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(14),
-          // the rail's lit capsule on the spoken line
           gradient: active
               ? LinearGradient(colors: [VyseColors.accent.withValues(alpha: .2), VyseColors.accent.withValues(alpha: .04)])
               : null,

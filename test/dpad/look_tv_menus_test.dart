@@ -1,7 +1,3 @@
-// A TV's player menus (lib/screens/player/tv_menus.dart): each one drawn at a TV's size over a
-// made-up picture with made-up contents, for the pictures in docs/dpad/pictures/tvmenus, and
-// walked with a remote. The menus are the panel's own (PlayerPanel and its panes); only the
-// player behind them is left out, so a menu can be full of subtitles, tracks and links.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/core/platform/platform_detector.dart';
@@ -30,8 +26,6 @@ final _tracks = [
   _track('de1', 'German', 'German', translated: true),
 ];
 
-/// What stands for the film: something bright, with a line of subtitles on it, to see how much
-/// of the picture a menu leaves.
 class _Picture extends StatelessWidget {
   const _Picture();
 
@@ -124,7 +118,6 @@ void main() {
         ('OPEN', [MenuRow(title: 'Copy link', detail: 'The stream address, to paste into another app', onTap: () {})]),
       ],
     ),
-    // (Stream info is drawn in look_tv_info_test.dart)
     MenuTab.info => const SizedBox.shrink(),
   };
 
@@ -171,7 +164,6 @@ void main() {
     await Bed.settle(t, rounds: 2);
   }
 
-  /// The row the ring is on (its title), or the tooltip of a smaller control.
   String ring() {
     final context = FocusManager.instance.primaryFocus?.context;
     if (context == null) return '';
@@ -179,7 +171,6 @@ void main() {
     return row?.title ?? Bed.focused();
   }
 
-  /// The column the ring is in, by its name.
   String rail() {
     final context = FocusManager.instance.primaryFocus?.context;
     return context?.findAncestorWidgetOfExactType<TvRail>()?.title ?? '';
@@ -209,7 +200,7 @@ void main() {
       expect(find.textContaining('Ulysse'), findsOneWidget);
       await Bed.picture(t, 'tvmenus/subtitles_2_another_language');
 
-      await Bed.ok(t); // OK on a language goes on into its subtitles
+      await Bed.ok(t);
       await Bed.settle(t, rounds: 2);
       expect(rail(), 'French');
       expect(ring(), contains('Ulysse'));
@@ -278,7 +269,6 @@ void main() {
       expect((rail(), ring()), ('Speed', 'Normal'));
       await Bed.down(t);
       await Bed.ok(t);
-      // (the fine steps came with the fork, 2026-12-09: 1.05× is next after Normal)
       expect(speed, 1.05);
 
       await show(t, MenuTab.quality);

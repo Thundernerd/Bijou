@@ -1,10 +1,3 @@
-// Play videos sideways (2026-11-23). The user: "add an option in the settings appearance for
-// mobiles only: auto play horizontally, and when the user goes into player, automatically make
-// it horizontal; if he turns it off, then just play it based on the phone's orientation".
-//
-// Booted as Android on a phone; the player's requests to turn the screen are what the page asks
-// of the phone (SystemChrome), heard here. A TV and a computer don't offer it.
-
 import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -38,7 +31,6 @@ void main() {
   final phone = OnScreens([Screens.phone]);
   const landscape = ['landscapeLeft', 'landscapeRight'];
 
-  /// What the pages asked of the phone's orientation, oldest first.
   final turns = <List<String>>[];
   void listenForTurns(WidgetTester t) {
     turns.clear();
@@ -53,7 +45,6 @@ void main() {
 
   Finder sidewaysRow() => find.text('Play videos sideways');
 
-  /// The switch on the row of [title].
   Finder switchOf(String title) => find.descendant(
     of: find.ancestor(of: find.text(title), matching: find.byWidgetPredicate((w) => w.runtimeType.toString() == 'SettingsRow')).first,
     matching: find.byWidgetPredicate((w) => w.runtimeType.toString() == 'SettingsSwitch'),
@@ -77,7 +68,7 @@ void main() {
     listenForTurns(t);
     await Bed.openPlayer(t);
     expect(turns.first, landscape, reason: 'sideways as it opens, whatever the rotation lock says');
-    t.view.physicalSize = const Size(568, 320); // the phone turns
+    t.view.physicalSize = const Size(568, 320);
     await Bed.settle(t, rounds: 3);
     await t.tap(find.byTooltip('Turn upright'));
     await Bed.settle(t, rounds: 2);
@@ -98,7 +89,6 @@ void main() {
     expect(turns, isEmpty);
   }, variant: phone);
 
-  /// Settings > Appearance, and its Player part where this device has one.
   Future<void> appearancePlayer(WidgetTester t) async {
     await openSettings(t, 'Appearance');
     final part = find.descendant(of: find.byType(ProfilePage), matching: find.widgetWithText(Pressable, 'Player'));

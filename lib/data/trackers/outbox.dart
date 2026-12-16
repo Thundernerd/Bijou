@@ -6,15 +6,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'tracker.dart';
 
-/// One update waiting to reach a service. It holds the state we want there, not a log of
-/// calls: a later episode replaces an earlier one, and removing a title from My List cancels
-/// a waiting add.
-///
-/// Kinds: `anime` (furthest finished episode: `a` AniList id, `m` MAL id, `e` episode,
-/// `t` title), `watched` (an episode or film watched to the end, or marked watched: `ref`,
-/// `at`), `unwatched` (marked unwatched: `ref`, and `undo`, a `watched` it replaced before that
-/// went out), `listAdd` / `listRemove` (My List: `ref`), `historyRemove` (removed from History:
-/// `ref`).
+/// Holds the state wanted on the service, not a log of calls: a later update replaces or cancels a waiting one.
 class OutboxItem {
   OutboxItem({
     required this.service,
@@ -35,7 +27,7 @@ class OutboxItem {
   final DateTime created;
   DateTime nextAt;
   int attempts;
-  bool waitingAuth; // held until the service is signed in again
+  bool waitingAuth;
 
   String get id => '${service.name}:$kind:$key';
 
@@ -68,8 +60,6 @@ class OutboxItem {
   }
 }
 
-/// Updates waiting to be sent, kept in a file so going offline or closing the app loses
-/// nothing. Written atomically (a temp file, then a rename). Anything older than 30 days goes.
 class Outbox {
   static const _keep = Duration(days: 30);
   static final _items = <String, OutboxItem>{};
@@ -79,7 +69,6 @@ class Outbox {
   static int count(TrackerId s) => _items.values.where((i) => i.service == s).length;
   static OutboxItem? find(TrackerId s, String kind, String key) => _items['${s.name}:$kind:$key'];
 
-  /// Reads the file again (another profile's is in place).
   static Future<void> reload() async {
     _items.clear();
     await load();
@@ -87,13 +76,11 @@ class Outbox {
 
   static Future<File> _where() async => File('${(await getApplicationSupportDirectory()).path}${Platform.pathSeparator}tracker_outbox.json');
 
-  /// The file as it is now (null: there is none), to set aside with a profile.
   static Future<String?> takeFile() async {
     final f = await _where();
     return await f.exists() ? await f.readAsString() : null;
   }
 
-  /// Puts a profile's file in place ([saved] null: it had none). [reload] reads it.
   static Future<void> putFile(Object? saved) async {
     final f = await _where();
     if (saved is String) {
@@ -116,14 +103,7 @@ class Outbox {
     } catch (_) {}
   }
 
-  /// Adds [item]. An anime update only moves the waiting one on to a later episode; a My List
-  /// add and remove of the same title cancel each other out.
-  ///
-  /// Watched and unwatched marks of one episode (or film) leave only the last word: unwatched
-  /// replaces a waiting watched (and still goes: the service may have it from elsewhere), and
-  /// watched after a waiting unwatched cancels it, so a play the service already has isn't sent
-  /// a second time. If that unwatched had replaced a watched that never went, the watched is
-  /// back as it was.
+  /// Watched/unwatched marks of one item keep only the last word, so a play the service already has isn't sent twice.
   static void put(OutboxItem item) {
     final had = _items[item.id];
     if (item.kind == 'anime' && had != null && ((had.data['e'] as num?) ?? 0) >= ((item.data['e'] as num?) ?? 0)) return;
@@ -166,14 +146,11 @@ class Outbox {
     _save();
   }
 
-  /// Send it now (a write-ahead record whose live call failed).
   static void now(OutboxItem item) {
     item.nextAt = DateTime.now();
     _save();
   }
 
-  /// Try again later: 30 s, 1, 2, 4… minutes up to an hour, with a little jitter (or when the
-  /// service said).
   static void later(OutboxItem item, {Duration? after}) {
     item.attempts++;
     final backoff = Duration(seconds: min(3600, 30 * pow(2, min(item.attempts - 1, 7)).toInt()));

@@ -1,5 +1,3 @@
-// T3 for phase 8 at a TV's size and on a phone: every group of Profile and settings walked
-// with arrows only.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

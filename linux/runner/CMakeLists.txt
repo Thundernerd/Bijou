@@ -1,33 +1,22 @@
 cmake_minimum_required(VERSION 3.13)
 project(runner LANGUAGES CXX)
 
-# Define the application target. To change its name, change BINARY_NAME in the
-# top-level CMakeLists.txt, not the value here, or `flutter run` will no longer
-# work.
-#
-# Any new source files that you add to the application should be added here.
 add_executable(${BINARY_NAME}
   "main.cc"
   "my_application.cc"
-  # VyseTV: game controllers (lib/dpad/gamepad.dart)
   "gamepads.cc"
-  # The player (linux/runner/mpv)
   "mpv/mpv_player.cc"
   "mpv/mpv_plugin.cc"
   "mpv/plane_render_executor.cc"
   "mpv/screensaver_inhibit.cc"
   "mpv/wayland_video_surface.cc"
-  # VyseTV: X11 sessions, where upstream's Wayland plane is refused
   "mpv/vyse_texture_fallback.cc"
   "${FLUTTER_MANAGED_DIR}/generated_plugin_registrant.cc"
 )
 
-# Apply the standard set of build settings. This can be removed for applications
-# that need different build settings.
 apply_standard_settings(${BINARY_NAME})
 target_compile_features(${BINARY_NAME} PRIVATE cxx_std_17)
 
-# Add preprocessor definitions for the application ID.
 add_definitions(-DAPPLICATION_ID="${APPLICATION_ID}")
 
 # libmpv comes from the mpv-build release (scripts/fetch_linux_libmpv.py);
@@ -51,7 +40,6 @@ target_include_directories(simdutf PUBLIC "${simdutf_SOURCE_DIR}")
 target_compile_features(simdutf PUBLIC cxx_std_14)
 target_compile_options(simdutf PRIVATE -w)
 
-# Add dependency libraries. Add any application-specific dependencies here.
 target_link_libraries(${BINARY_NAME} PRIVATE flutter)
 target_link_libraries(${BINARY_NAME} PRIVATE PkgConfig::GTK)
 target_link_libraries(${BINARY_NAME} PRIVATE PkgConfig::MPV)
@@ -63,7 +51,5 @@ target_link_libraries(${BINARY_NAME} PRIVATE PkgConfig::DBUS)
 target_link_libraries(${BINARY_NAME} PRIVATE wayland_protocols)
 target_link_libraries(${BINARY_NAME} PRIVATE simdutf)
 
-# Add dependency include directories. Add any application-specific include
-# directories here.
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}/../shared/cpp")

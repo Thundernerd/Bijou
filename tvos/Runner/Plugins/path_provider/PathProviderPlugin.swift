@@ -1,6 +1,5 @@
-// Pure-Swift tvOS implementation of the legacy plugins.flutter.io/path_provider
-// channel. Replaces path_provider_foundation's FFI-based Dart impl, which
-// requires the objective_c package's dylib and isn't linked on tvOS.
+// Replaces path_provider_foundation's FFI implementation, whose objective_c dylib isn't linked on
+// tvOS.
 
 import Foundation
 

@@ -1,5 +1,3 @@
-// T5 for phase 2: real pages with focus put on a control from code (arrows do not move focus
-// between regions until phase 3), saved to docs/dpad/pictures/phase2 to be looked at.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/screens/details/details_page.dart';

@@ -92,7 +92,6 @@ class AllDebridService {
     }
     final headers = {'Authorization': 'Bearer $apiKey'};
 
-    // 1. Upload magnet
     final upRes = await http.post(
       Uri.parse('https://api.alldebrid.com/v4/magnet/upload'),
       headers: headers,
@@ -111,7 +110,6 @@ class AllDebridService {
     final magnetId = m['id'];
     if (magnetId == null) throw Exception('AllDebrid: no magnet id returned');
 
-    // 2. Poll status
     int attempts = 0;
     while (attempts < 40) {
       final stRes = await http.post(
@@ -138,7 +136,6 @@ class AllDebridService {
       attempts++;
     }
 
-    // 3. Get files
     final filesRes = await http.post(
       Uri.parse('https://api.alldebrid.com/v4/magnet/files'),
       headers: headers,
@@ -161,7 +158,6 @@ class AllDebridService {
       throw Exception('AllDebrid: no files in magnet');
     }
 
-    // 4. Pick file
     final picked = await DebridMediaMatcher.pickOrAsk<Map<String, dynamic>>(
       ask,
       flat,
@@ -183,7 +179,6 @@ class AllDebridService {
       throw Exception('AllDebrid: picked file has no unlock link');
     }
 
-    // 5. Unlock link
     final unRes = await http.post(
       Uri.parse('https://api.alldebrid.com/v4/link/unlock'),
       headers: headers,

@@ -1,13 +1,5 @@
-// VyseTV addition (not in upstream).
-//
-// The TV converter (native/tvconv, libvyse_tvconv.so in a Samsung package's lib/): FFmpeg inside
-// the app's process, serving a film file again from 127.0.0.1 as HLS for a TV whose own player
-// can't take the file as it is. What it does and why is in native/tvconv/src/vtc.h; when the app
-// uses it is decided in mpv/player/platform/tizen_film_plan.dart.
-//
-// Every call is made off the interface's thread (Isolate.run): reading a film's head can take as
-// long as a torrent takes to find it. The library is the same in every isolate (one process),
-// so what one isolate opens another can close.
+// Every call runs off the UI thread (Isolate.run): reading a film's head can take as long as a
+// torrent takes to find it. All isolates share the one library, so one can close what another opened.
 
 import 'dart:convert';
 import 'dart:ffi';
@@ -19,7 +11,6 @@ import 'package:flutter/foundation.dart';
 import '../../data/app_settings.dart';
 import 'tizen_tv.dart';
 
-/// What the converter said went wrong, in its own words.
 class TvConverterError implements Exception {
   TvConverterError(this.message);
   final String message;
@@ -28,7 +19,6 @@ class TvConverterError implements Exception {
   String toString() => 'TV converter: $message';
 }
 
-/// A film the converter serves: its playlists on this device, and what it made of it.
 class ConvertedFilm {
   const ConvertedFilm({required this.id, required this.master, required this.media, required this.segments, required this.duration, required this.indexed});
 
@@ -43,7 +33,6 @@ class ConvertedFilm {
 
   final String id;
 
-  /// The master playlist, and the one playlist it names (what the TV is given).
   final String master;
   final String media;
   final int segments;
@@ -51,15 +40,10 @@ class ConvertedFilm {
   /// Seconds.
   final double duration;
 
-  /// Cut at the film's own keyframes (from its index), rather than by the clock.
   final bool indexed;
 }
 
-/// The converter, as the player uses it. [forThisTv] is the library in a Samsung package; a test
-/// puts a stand-in in [debugInstance].
 abstract class TvConverter {
-  /// The converter on this TV, or null: not a Samsung TV, a package without the library, or
-  /// turned off in Settings (Playback > Convert films for the TV).
   static TvConverter? get forThisTv {
     if (!AppSettings.tvConverter.value) return null;
     if (debugInstance != null) return debugInstance;
@@ -76,23 +60,16 @@ abstract class TvConverter {
   @visibleForTesting
   static TvConverter? debugInstance;
 
-  /// What the film at [url] (http on this device) holds: the converter's JSON (vtc.h). Throws a
-  /// [TvConverterError] when it can't be read in [timeout].
   Future<Map<String, Object?>> probe(String url, {String name = '', Duration timeout = const Duration(seconds: 30)});
 
-  /// Opens the film at [url] for the TV with [plan] (vtc.h).
   Future<ConvertedFilm> open(String url, Map<String, Object?> plan);
 
-  /// Ends a film: its pieces stop being made, its memory is freed.
   Future<void> close(String id);
 
-  /// What the converter has done with a film (vtc.h's vtc_status).
   Future<Map<String, Object?>> status(String id);
 
-  /// The subtitle lines of track [stream] read so far, from [sinceMs] of the film on.
   Future<Map<String, Object?>> subtitles(String id, int stream, {required int sinceMs, int max = 60});
 
-  /// The converter's recent log lines.
   Future<List<String>> log();
 }
 
@@ -118,7 +95,7 @@ class _FfiTvConverter extends TvConverter {
   @override
   Future<void> close(String id) {
     final path = this.path;
-    // (stopping a film waits for its producer to put down what it reads: a second or so)
+    // Waits for the producer to finish its read: a second or so.
     return Isolate.run(() => _Vtc(path).close(id));
   }
 
@@ -131,7 +108,7 @@ class _FfiTvConverter extends TvConverter {
   @override
   Future<Map<String, Object?>> subtitles(String id, int stream, {required int sinceMs, int max = 60}) async {
     final path = this.path;
-    // (decoded where it was read: a line of pictures is base64 the isolate hands over whole)
+    // Decoded inside the isolate: picture subtitles are base64 handed over whole.
     return _ok(await Isolate.run(() => _Vtc(path).subtitles(id, stream, sinceMs, max)));
   }
 
@@ -151,7 +128,6 @@ class _FfiTvConverter extends TvConverter {
 typedef _Str1 = Pointer<Utf8> Function(Pointer<Utf8>);
 typedef _Str2 = Pointer<Utf8> Function(Pointer<Utf8>, Pointer<Utf8>);
 
-/// libvyse_tvconv.so's functions (vtc.h), in whichever isolate asks.
 class _Vtc {
   _Vtc(String path) : _lib = DynamicLibrary.open(path);
 

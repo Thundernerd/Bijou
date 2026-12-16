@@ -1,14 +1,3 @@
-// Android TV playback with addon streams.
-//  - a picture too big for the TV's decoder, with a smaller quality of the same video to go to:
-//    Media3 says so (video-too-big) instead of handing it to mpv, and the player opens the smaller
-//    one at the same spot, with a line saying so. Media3 is told with each open whether there is
-//    one to go to;
-//  - a server that says it is busy (HTTP 429): said on screen while Media3 waits as it asks, and
-//    once it has given up, the rest of that source's links are passed over;
-//  - an addon's own captions come first in the subtitle list, and the automatic pick
-//    goes on to the next file in your language when the first one won't load.
-// As the engine tests are: the real player page, the bed standing in for the Media3 plugin, and
-// made-up addon streams. No TV: what its decoder does is not something these can show.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/core/platform/platform_detector.dart';
@@ -38,7 +27,6 @@ void main() {
       if (uri.host == 'subs.test') {
         if (uri.path.endsWith('dead.vtt')) return FakeReply.notFound;
         final sent = Bed.http.sent['$method $uri'] ?? const {};
-        // (a Test host: only with Test's Referer)
         if (sent['referer'] != 'https://example.test/') return FakeReply.notFound;
         return const FakeReply(200, [87, 69, 66, 86, 84, 84, 10, 10, 48, 48, 58, 48, 49, 46, 48, 48, 48, 32, 45, 45, 62, 32, 48, 48, 58, 48, 50, 46, 48, 48, 48, 10, 72, 105, 10], type: 'text/vtt');
       }
@@ -55,7 +43,6 @@ void main() {
   });
   final tv = OnScreens([Screens.tv]);
 
-  /// What the player asked Media3 to open, oldest first.
   List<String> opens() => [for (final c in Bed.exoCalls) if (c.startsWith('open ')) c];
   String? file(String open) => RegExp(r'files\.test/([\w-]+)\.mp4').firstMatch(open)?[1];
 
@@ -65,7 +52,6 @@ void main() {
     }
   }
 
-  /// Media3 ends the video with an error, as its plugin reports it.
   Future<void> ended(WidgetTester t, String message, {String? cause}) async {
     await Bed.exoProperty(t, 'paused-for-cache', false);
     await Bed.exoEvent(t, 'end-file', {'reason': 'error', 'message': message, 'cause': ?cause});
@@ -91,7 +77,7 @@ void main() {
     await waitForOpens(t, 2);
     expect(opens().map(file), ['film-4k', 'film-1080'], reason: 'the same link, a size smaller: no mpv, no other source');
     expect(opens().last, isNot(contains('lowerQuality')), reason: 'nothing smaller than 1080p to go to');
-    await Bed.exoProperty(t, 'paused-for-cache', true); // (loading: the line under the spinner)
+    await Bed.exoProperty(t, 'paused-for-cache', true);
     await Bed.settle(t, rounds: 1);
     expect(find.textContaining("This TV can't decode 4K here · playing 1080p"), findsWidgets);
     final card = PlaybackReport.last.value!.card.expand((s) => s.facts);

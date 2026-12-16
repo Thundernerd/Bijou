@@ -18,28 +18,17 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 /**
- * VyseTV addition (not in upstream).
- *
- * Settings > Playback > Network > Encrypted DNS, for Media3. With a DNS-over-HTTPS server chosen
- * in the app (told before each open: [url]), a video's host is looked up with that server and the
- * video is fetched with OkHttp ([EncryptedDnsHttpFactory]). This network's own names (a NAS, a
- * `.local` name), names the server has no answer for and a server that can't be reached are
- * looked up by the system, so a video never fails for the setting. Off ([url] empty, the
- * default): nothing here is built or used, and Media3 fetches as it always did.
- *
- * Cronet can't be given a DNS server (its DnsOptions only switch its own resolver), hence OkHttp,
- * which still speaks HTTP/2 (not QUIC).
+ * Local names, unanswered names and an unreachable server fall back to system DNS, so a video never
+ * fails for the setting. OkHttp because Cronet can't be given a DNS server.
  */
 internal object EncryptedDns {
   private const val TAG = "EncryptedDns"
 
-  /** The DoH server's address, or "" for the network's own DNS. */
   @Volatile var url: String = ""
 
   private var builtFor: String? = null
   private var client: OkHttpClient? = null
 
-  /** The client for [url]; null when the setting is off, or its address can't be used. */
   @Synchronized
   fun client(): OkHttpClient? {
     val u = url
@@ -53,8 +42,6 @@ internal object EncryptedDns {
   }
 
   private fun build(u: String): OkHttpClient {
-    // The DoH server's own connections: to its number, or to the number the system gives its
-    // name (asked once)
     val toServer = OkHttpClient.Builder()
       .dns(OnceBySystem())
       .connectTimeout(5, TimeUnit.SECONDS)
@@ -72,10 +59,8 @@ internal object EncryptedDns {
       .connectTimeout(15, TimeUnit.SECONDS)
       .readTimeout(10, TimeUnit.SECONDS)
       .callTimeout(0, TimeUnit.SECONDS)
-      // stream hosts and TV providers redirect between http and https
       .followRedirects(true)
       .followSslRedirects(true)
-      // the user agent Media3's own HTTP stack sends (Android's), unless the video's headers say one
       .addInterceptor { chain ->
         val rq = chain.request()
         if (agent.isNullOrEmpty() || rq.header("User-Agent") != null) {
@@ -87,7 +72,6 @@ internal object EncryptedDns {
       .build()
   }
 
-  /** A name home networks keep to themselves: a single word, or one of their endings. */
   fun isLocalName(host: String): Boolean {
     val h = host.lowercase()
     if (!h.contains('.')) return true
@@ -98,7 +82,6 @@ internal object EncryptedDns {
     ".local", ".lan", ".home", ".internal", ".intranet", ".localdomain", ".localhost", ".home.arpa", ".corp", ".private"
   )
 
-  /** The server's answer, IPv4 first; the system's for a local name, no answer, or no server. */
   private class ServerThenSystem(private val server: Dns) : Dns {
     @Volatile private var downUntil = 0L
     private val answers = ConcurrentHashMap<String, Pair<Long, List<InetAddress>>>()
@@ -110,8 +93,7 @@ internal object EncryptedDns {
       val answer = try {
         server.lookup(hostname)
       } catch (e: Exception) {
-        // OkHttp says "no such name" (or no address) without a cause, and a server it couldn't
-        // reach with one: that server is left alone for half a minute
+        // A server OkHttp couldn't reach (cause set) is left alone for 30s.
         if (e.cause != null) downUntil = now + 30_000
         emptyList()
       }
@@ -124,7 +106,6 @@ internal object EncryptedDns {
     }
   }
 
-  /** The DoH server's name looked up by the system, once (a server given by number never is). */
   private class OnceBySystem : Dns {
     @Volatile private var known: Pair<String, List<InetAddress>>? = null
 
@@ -135,14 +116,6 @@ internal object EncryptedDns {
   }
 }
 
-/**
- * VyseTV addition (not in upstream).
- *
- * Media3's HTTP stack with Encrypted DNS: at each open ([useFor]) a video fetched from its host
- * goes to OkHttp with the chosen server ([EncryptedDns]), and everything else, or everything with
- * the setting off, to [inner] (Cronet and DirectFileHttpFactory) as before. A video file asked of
- * its host straight stays on HTTP/1.1, for the reason DirectFileHttpFactory gives.
- */
 @OptIn(UnstableApi::class)
 internal class EncryptedDnsHttpFactory(private val inner: HttpDataSource.Factory) : HttpDataSource.Factory {
 
@@ -152,7 +125,6 @@ internal class EncryptedDnsHttpFactory(private val inner: HttpDataSource.Factory
   private var direct: OkHttpDataSource.Factory? = null
   private var streams: OkHttpDataSource.Factory? = null
 
-  /** The stack in use now, for the report card. */
   val label: String
     get() = when {
       routed != null -> "OkHttp, encrypted DNS"
@@ -161,7 +133,6 @@ internal class EncryptedDnsHttpFactory(private val inner: HttpDataSource.Factory
       else -> "HTTP/1.1"
     }
 
-  /** Picks the stack for the video at [uri], about to be opened. */
   fun useFor(uri: String, isLive: Boolean) {
     (inner as? DirectFileHttpFactory)?.useFor(uri, isLive)
     val client = if (fromItsHost(uri)) EncryptedDns.client() else null
@@ -194,7 +165,6 @@ internal class EncryptedDnsHttpFactory(private val inner: HttpDataSource.Factory
   companion object {
     private val LOCAL_HOSTS = setOf("127.0.0.1", "localhost", "::1", "[::1]")
 
-    /** http(s) from a host elsewhere: not this device (the relay, a torrent's server). */
     fun fromItsHost(uri: String): Boolean {
       val parsed = runCatching { Uri.parse(uri) }.getOrNull() ?: return false
       val scheme = parsed.scheme?.lowercase() ?: return false

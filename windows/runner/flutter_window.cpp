@@ -22,7 +22,6 @@ namespace {
 constexpr UINT_PTR kShowAnywayTimerId = 0x5651;
 constexpr UINT kShowAnywayAfterMs = 15000;
 
-// Every installed font family, sorted, without the vertical-writing "@" twins.
 int CALLBACK CollectFontFamily(const LOGFONTW* lf, const TEXTMETRICW*, DWORD, LPARAM param) {
   if (lf->lfFaceName[0] != L'@') reinterpret_cast<std::set<std::wstring>*>(param)->insert(lf->lfFaceName);
   return 1;
@@ -71,28 +70,23 @@ bool FlutterWindow::OnCreate() {
   // creation / destruction in the startup path.
   flutter_controller_ = std::make_unique<flutter::FlutterViewController>(
       frame.right - frame.left, frame.bottom - frame.top, project_);
-  // Ensure that basic setup of the controller was successful.
   if (!flutter_controller_->engine() || !flutter_controller_->view()) {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
 
-  // The mpv player (video, and the subtitle sync core), see windows/runner/mpv/.
   MpvPlayerPluginRegisterWithRegistrar(flutter_controller_->engine()->GetRegistrarForPlugin("MpvPlayerPlugin"));
   MpvAudioListenerPluginRegisterWithRegistrar(
       flutter_controller_->engine()->GetRegistrarForPlugin("MpvAudioListenerPlugin"));
 
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
-  // helper processes that live and die with VyseTV
   process_channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
       flutter_controller_->engine()->messenger(), "vyse/process",
       &flutter::StandardMethodCodec::GetInstance());
   process_channel_->SetMethodCallHandler(
       [this](const flutter::MethodCall<flutter::EncodableValue>& call,
              std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
-        // "startHidden": a command line run with no window at all, outliving VyseTV (the updater's
-        // script: started the usual way, each tool it ran opened a console window of its own)
         if (call.method_name() == "startHidden") {
           const auto* line = std::get_if<std::string>(call.arguments());
           if (!line || line->empty()) return result->Error("bad-args", "startHidden takes a command line");
@@ -138,7 +132,6 @@ bool FlutterWindow::OnCreate() {
         result->Success(flutter::EncodableValue(ok));
       });
 
-  // Settings > Subtitles: the fonts libass can use here
   fonts_channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
       flutter_controller_->engine()->messenger(), "vyse/fonts",
       &flutter::StandardMethodCodec::GetInstance());
@@ -149,16 +142,13 @@ bool FlutterWindow::OnCreate() {
         result->Success(flutter::EncodableValue(InstalledFontFamilies()));
       });
 
-  // Settings > Downloads > Folder: Windows' own "Select Folder" dialog, over VyseTV's window.
-  // "pick" takes {title, start} (both optional) and answers the folder's path, or null.
   folders_channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
       flutter_controller_->engine()->messenger(), "vyse/folders",
       &flutter::StandardMethodCodec::GetInstance());
   folders_channel_->SetMethodCallHandler(
       [this](const flutter::MethodCall<flutter::EncodableValue>& call,
              std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
-        // "pick": a folder (where downloads go). "pickFile": a subtitle file to load in the player,
-        // in the same dialog owned by this window, so it opens in front of the app (full screen too)
+        // Owned by this window so it opens in front of the app, even full screen.
         const bool pickFile = call.method_name() == "pickFile";
         if (!pickFile && call.method_name() != "pick") return result->NotImplemented();
         std::wstring title, start;
@@ -218,10 +208,8 @@ bool FlutterWindow::OnCreate() {
         result->Success();
       });
 
-  // Game controllers: read once the app turns them on (Settings can turn them off)
   gamepads_ = std::make_unique<Gamepads>(flutter_controller_->engine()->messenger(), GetHandle());
 
-  // The colour behind the app: dark until the app sends its theme's (lib/core/platform/window_background.dart)
   SetBackground(RGB(0, 0, 0));
   window_channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
       flutter_controller_->engine()->messenger(), "vyse/window",
@@ -252,10 +240,8 @@ bool FlutterWindow::OnCreate() {
   // window is shown. It is a no-op if the first frame hasn't completed yet.
   flutter_controller_->ForceRedraw();
 
-  // A start that never draws a frame must not leave VyseTV running with no window: nothing to
-  // see, nothing to close, and one more copy in Task Manager with every try (two testers,
-  // 2026-12-12). After a while the window is shown as it is, and its close button ends the
-  // program. (A start that draws has shown the window long before, and this does nothing.)
+  // A start that never draws must not leave a windowless process behind: show the window anyway
+  // after a while.
   ::SetTimer(GetHandle(), kShowAnywayTimerId, kShowAnywayAfterMs, nullptr);
 
   return true;
@@ -317,14 +303,12 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     if (gamepads_) gamepads_->Poll();
     return 0;
   }
-  // no frame was ever drawn (see OnCreate): the window shows all the same
   if (message == WM_TIMER && wparam == kShowAnywayTimerId) {
     ::KillTimer(hwnd, kShowAnywayTimerId);
     if (!::IsWindowVisible(hwnd)) Show();
     return 0;
   }
 
-  // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
     std::optional<LRESULT> result =
         flutter_controller_->HandleTopLevelWindowProc(hwnd, message, wparam,
@@ -343,7 +327,6 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       flutter_controller_->engine()->ReloadSystemFonts();
       break;
     case WM_DWMCOLORIZATIONCOLORCHANGED: {
-      // (Windows' own light or dark setting changed: the frame stays the app's)
       const LRESULT done = Win32Window::MessageHandler(hwnd, message, wparam, lparam);
       ApplyDarkFrame();
       return done;

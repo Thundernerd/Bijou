@@ -15,12 +15,7 @@ export 'src/rest_client.dart';
 export 'src/torrserver_controller.dart';
 export 'src/torrserver_controller_subprocess.dart' show TorrServerControllerSubprocess;
 
-/// Factory creating a platform-appropriate [TorrServerController] instance.
-///
-/// On iOS, returns an in-process controller ([TorrServerControllerIos]).
-/// With [inProcessLibrary] (the path of libtorrserver.so, tool/go-shim/build-tizen-so.sh), the
-/// engine runs inside the app from that library, listening on this device only.
-/// On Windows, Linux, macOS, and Android, returns a subprocess controller ([TorrServerControllerSubprocess]).
+/// [inProcessLibrary]: path of libtorrserver.so (tool/go-shim/build-tizen-so.sh) to run in-process.
 TorrServerController createTorrServerController({String? inProcessLibrary}) {
   if (inProcessLibrary != null) {
     return torrServerControllerFfi(inProcessLibrary);

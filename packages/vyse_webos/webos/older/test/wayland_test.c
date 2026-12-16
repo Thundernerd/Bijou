@@ -1,10 +1,4 @@
-// Tries vyse_wayland.c without a TV: this program plays the app (it listens to what the
-// compositor offers, binds, sends requests) and, through the stand-in library, the compositor
-// and the TV's Wayland library. tool/webos/older.sh runs it in an emulator as the package is
-// made, once against an older TV's shape of that library and once against a newer one's
-// ("old" or "new" as the one argument), with the very libvyse_wayland.so that is packaged.
-//
-// It says each thing it checked, and ends with 1 if any did not hold.
+// Usage: vyse_wayland_test old|new. Exits 1 if any check fails.
 
 #include <stdint.h>
 #include <stdio.h>
@@ -24,11 +18,9 @@ static int failed;
     }                                                              \
   } while (0)
 
-// wl_registry as Wayland has it: its first request is bind(name, interface, version, new id).
 static const struct wl_message registry_requests[] = {{"bind", "usun", NULL}};
 static const struct wl_interface registry_interface = {"wl_registry", 1, 1, registry_requests, 0, NULL};
 
-// An interface made up for this test, with a request of every kind of argument.
 static const struct wl_message thing_requests[] = {
     {"destroy", "", NULL},
     {"mixed", "2iuf?so?oah", NULL},
@@ -38,13 +30,11 @@ static const struct wl_interface thing_interface = {"vyse_thing", 3, 3, thing_re
 
 static const struct wl_interface shell_interface = {"wl_webos_shell", 2, 0, NULL, 0, NULL};
 
-// A seat and its pointer, as Wayland has them: a seat's first request makes its pointer.
 static const struct wl_message seat_requests[] = {{"get_pointer", "n", NULL}};
 static const struct wl_interface seat_interface = {"wl_seat", 5, 1, seat_requests, 0, NULL};
 static const struct wl_message pointer_requests[] = {{"set_cursor", "u?oii", NULL}, {"release", "5", NULL}};
 static const struct wl_interface pointer_interface = {"wl_pointer", 5, 2, pointer_requests, 0, NULL};
 
-// What the app heard from the compositor.
 static struct {
   int offers;
   int withdrawn;
@@ -92,7 +82,7 @@ int main(int argc, char **argv) {
   CHECK("the app hears each offer, as it was made",
         heard.offers == 3 && heard.data == &mine && heard.name == 13 && heard.version == 1 && strcmp(heard.interface, "wl_webos_foreign") == 0);
 
-  // The case this is all for: version 2 of the shell asked of a compositor that has 1.
+  // The real bug: shell v2 requested from a compositor that only offers v1.
   struct wl_proxy *shell = wl_proxy_marshal_flags(registry, 0, &shell_interface, 2, 0, 12u, shell_interface.name, 2u, NULL);
   CHECK("binding asks for no more than the compositor has", shell != NULL && fake_last.version == 1 && fake_last.args[2].u == 1);
   CHECK("  with the rest of the request as the app sent it",
@@ -115,7 +105,6 @@ int main(int argc, char **argv) {
   wl_proxy_marshal_flags(registry, 0, &shell_interface, 2, 0, 12u, shell_interface.name, 2u, NULL);
   CHECK("  nor is an older offer, once a newer one is made", fake_last.version == 2);
 
-  // A second list of offers keeps its own numbers.
   struct wl_proxy *second = fake_proxy(&registry_interface);
   wl_proxy_add_listener(second, registry_listener, &mine);
   fake_offer(second, 12, "something_else", 5);
@@ -124,7 +113,6 @@ int main(int argc, char **argv) {
   wl_proxy_marshal_flags(registry, 0, &shell_interface, 2, 0, 12u, shell_interface.name, 2u, NULL);
   CHECK("  both ways", fake_last.version == 2);
 
-  // Everything else goes through as it is.
   struct wl_proxy *thing = fake_proxy(&thing_interface);
   struct wl_proxy *other = fake_proxy(&thing_interface);
   struct wl_array *array = (struct wl_array *)&heard;
@@ -152,7 +140,7 @@ int main(int argc, char **argv) {
         wl_proxy_add_listener(thing, plain_listener, &mine) == 0 && ((struct fake_proxy *)thing)->listener == plain_listener &&
             ((struct fake_proxy *)thing)->data == &mine);
 
-  // The Magic Remote: the embedder makes a pointer on every seat and listens to the first.
+  // Magic Remote: the embedder makes a pointer on every seat but only listens to the first.
   struct wl_proxy *seat_a = fake_proxy(&seat_interface);
   struct wl_proxy *seat_b = fake_proxy(&seat_interface);
   struct wl_proxy *pointer_a = wl_proxy_marshal_flags(seat_a, 0, &pointer_interface, 5, 0, NULL);
@@ -173,7 +161,7 @@ int main(int argc, char **argv) {
   CHECK("  while a pointer listened to twice by the embedder is still refused the second time",
         wl_proxy_add_listener(pointer_a, plain_listener, &window) == -1);
 
-  // Setting the cursor breaks the pointer on webOS: never sent. Anything else on a pointer is.
+  // set_cursor breaks the pointer on webOS, so it is dropped.
   wl_proxy_marshal_flags(thing, 1, NULL, 3, 0, 1, 2u, 3, text, NULL, NULL, array, 4);
   CHECK("a pointer's set_cursor is not sent on",
         wl_proxy_marshal_flags(pointer_a, 0, NULL, 5, 0, 7u, NULL, 0, 0) == NULL && fake_last.proxy == thing);

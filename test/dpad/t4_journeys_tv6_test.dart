@@ -1,5 +1,3 @@
-// The sixth round of feedback from testers' TVs (2026-11-19), item by item. docs/dpad/PLAN.md
-// note 91 has the round.
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/material.dart';
@@ -14,8 +12,6 @@ import 'package:vyse_tv/widgets/section_chrome.dart';
 
 import 'harness.dart';
 
-/// A card that opens something and has buttons of its own (a copy and a star), drawn as the
-/// app's outlined cards are.
 class InfoTile extends StatelessWidget {
   const InfoTile({super.key, required this.title, required this.lines, required this.onTap, this.trailing});
   final String title;
@@ -54,7 +50,6 @@ void main() {
   var starred = 0;
   var opened = 0;
 
-  /// Two cards side by side: each opens on OK, and each has two buttons of its own.
   Widget cards() => Bed.app(Scaffold(
     body: Center(
       child: SizedBox(
@@ -89,18 +84,13 @@ void main() {
   RenderFocusChrome chromeOf(WidgetTester t, String name) =>
       t.renderObject<RenderFocusChrome>(find.descendant(of: find.widgetWithText(InfoTile, name), matching: find.byType(FocusChrome)).first);
 
-  /// Whether the card draws itself as under a pointer (its outline goes white).
   bool lit(WidgetTester t, String name) {
     final box = t.widget<AnimatedContainer>(find.descendant(of: find.widgetWithText(InfoTile, name), matching: find.byType(AnimatedContainer)).first);
     return ((box.foregroundDecoration! as BoxDecoration).border! as Border).top.color == Colors.white;
   }
 
-  // "my green border is highlighted over my selection, but a white border selection shows
-  // across from it like a shadow? And it hovers favorite when not hovered/selected". A remote
-  // with a touchpad leaves a mouse pointer on the screen; the card under it stayed lit and
-  // its button's tooltip stayed up, beside the card the remote was on.
   testWidgets('a TV: a pointer parked on the screen lights nothing up and opens no tooltip; a click still lands', (t) async {
-    PlatformDetector.debugSetIsDesktopOSOverride(false); // a TV box, not the PC the tests run on
+    PlatformDetector.debugSetIsDesktopOSOverride(false);
     addTearDown(() => PlatformDetector.debugSetIsDesktopOSOverride(null));
     await t.pumpWidget(cards());
     await Bed.settle(t, rounds: 2);
@@ -127,7 +117,6 @@ void main() {
     await t.pumpWidget(const SizedBox());
   }, variant: tv);
 
-  // On a PC the arrow keys put the D-pad in charge until the mouse moves again.
   testWidgets('a PC: the control under a still mouse is not lit while the arrows are in charge, and is again when the mouse moves', (t) async {
     await t.pumpWidget(cards());
     await Bed.settle(t, rounds: 2);
@@ -137,7 +126,7 @@ void main() {
     await mouse.moveTo(card);
     await t.pump(const Duration(milliseconds: 300));
     expect(lit(t, '521112044872436'), isTrue, reason: 'a mouse in charge: hover as ever');
-    await Bed.dpadMode(t); // (the remote's focus lands on the first card, not this one)
+    await Bed.dpadMode(t);
     await t.pump(const Duration(milliseconds: 300));
     expect(lit(t, '521112044872436'), isFalse);
     await mouse.moveTo(card + const Offset(4, 0));
@@ -147,8 +136,6 @@ void main() {
     await t.pumpWidget(const SizedBox());
   }, variant: tv);
 
-  // "the misborder alignments": with focus on a card's star the card kept its own ring and its
-  // growth, and the star's ring was drawn where the growth had not moved the star.
   testWidgets('a card is not ringed, or grown, while focus is on a button inside it; the ring is on the button', (t) async {
     await t.pumpWidget(cards());
     await Bed.settle(t, rounds: 2);
@@ -167,15 +154,11 @@ void main() {
     expect((ring.center - t.getCenter(star)).distance, lessThan(1.5), reason: 'the ring is round the star: $ring');
     await Bed.picture(t, 'tv6/card_star');
 
-    // back on the card: its ring again, and none left on the star
     await Bed.focus(t, find.descendant(of: find.widgetWithText(InfoTile, name), matching: find.byType(Pressable)).first);
     expect(chromeOf(t, name).shown, 1);
     await t.pumpWidget(const SizedBox());
   }, variant: tv);
 
-  // Eleventh round (2026-11-23): "the pencil (doesn't rename) - the copy icon (doesn't copy...)
-  // - the star doesn't favorite either." The card's own OK handler took the key on its way up
-  // from the focused button.
   testWidgets('OK on a button inside a card presses that button, not the card; OK on the card still opens it', (t) async {
     starred = 0;
     opened = 0;
@@ -188,7 +171,6 @@ void main() {
     await Bed.settle(t, rounds: 2);
     await Bed.ok(t);
     expect((starred, opened), (1, 0), reason: 'Enter pressed the star');
-    // a remote's own OK key, as an Android TV sends it
     await t.sendKeyEvent(LogicalKeyboardKey.select, platform: 'android');
     await Bed.settle(t, rounds: 2);
     expect((starred, opened), (2, 0), reason: 'select pressed the star');
@@ -198,9 +180,8 @@ void main() {
     await t.pumpWidget(const SizedBox());
   }, variant: tv);
 
-  // "And it lags? Right?" on a grid of thousands of items. The grid's columns were worked out
-  // in a builder that runs again whenever the scroll offset changes, so every cell on screen
-  // was built again for every frame of a scroll.
+  // Columns used to be computed in a builder that reran on every scroll offset, rebuilding every
+  // cell each frame.
   testWidgets('a captioned grid is not built again as it scrolls, and is laid out as before', (t) async {
     var built = 0;
     final scroll = ScrollController();

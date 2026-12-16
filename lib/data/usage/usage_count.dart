@@ -15,27 +15,13 @@ import '../account/account_server.dart';
 import '../app_settings.dart';
 import '../net.dart';
 
-/// How many devices use VyseTV: this one says "I'm open" to VyseTV's own server (the account
-/// server, pb_hooks/usage.pb.js) when the app starts and every quarter of an hour while it is in
-/// front. The server counts devices per day; its owner reads the totals on the admin page.
-///
-/// What is sent: a random number made on this device for this alone ([_id]; it is not the
-/// device's own id, and nothing else in the app uses it), which kind of device this is
-/// ("windows", "android-tv"...), and the app's version. No account, no name, nothing watched,
-/// read or searched. The server keeps a hash of the number with the first and the last day it
-/// was seen; it does not keep the address it came from.
-///
-/// Settings > About > "Count this device" turns it off ([AppSettings.usageCount], this
-/// device's own). A build with no server of its own (server_config.dart left empty) says
-/// nothing to anyone.
+/// Sends only a random per-install number (not the device id), the device kind and app version.
 abstract final class UsageCount {
   static const _idKey = 'device.usage.id';
 
-  /// How often it says so while the app is in front. (The server calls a device "open now" for
-  /// a little longer than this after its last word.)
+  /// The server calls a device "open now" for a little longer than this after its last word.
   static const every = Duration(minutes: 15);
 
-  /// For tests: the server asked and what asks it, in place of the app's own.
   @visibleForTesting
   static String? debugServer;
   @visibleForTesting
@@ -45,7 +31,6 @@ abstract final class UsageCount {
 
   static String get _server => debugServer ?? AccountServer.address.value;
 
-  /// Whether there is a server to tell (the Settings row shows only then).
   static bool get available => _server.isNotEmpty;
 
   static Timer? _timer;
@@ -53,7 +38,6 @@ abstract final class UsageCount {
   static DateTime? _told;
   static bool _busy = false;
 
-  /// Starts counting (main.dart, once the app is drawn).
   static void start() {
     if (_timer != null || _server.isEmpty) return;
     _timer = Timer.periodic(every, (_) => unawaited(tell()));
@@ -62,7 +46,6 @@ abstract final class UsageCount {
     unawaited(tell());
   }
 
-  // (turned back on: counted again from now, not from the next quarter of an hour)
   static void _switched() {
     if (AppSettings.usageCount.value) unawaited(tell());
   }
@@ -78,7 +61,6 @@ abstract final class UsageCount {
     _busy = false;
   }
 
-  /// Which kind of device this is, in the server's words.
   static String get platform {
     if (WebOS.isTv) return 'lg';
     if (TizenTv.isTv) return 'samsung';
@@ -93,7 +75,6 @@ abstract final class UsageCount {
     };
   }
 
-  /// This device's number for the count: 32 random hex digits, made the first time and kept.
   static Future<String> _id() async {
     final prefs = await SharedPreferences.getInstance();
     final have = prefs.getString(_idKey);
@@ -113,8 +94,6 @@ abstract final class UsageCount {
     }
   }
 
-  /// Says "this device is open", unless it is switched off, the app is not in front, or it was
-  /// said less than [every] ago. Nothing is retried: the next turn says it again.
   static Future<void> tell() async {
     if (_server.isEmpty || !AppSettings.usageCount.value || _busy) return;
     final state = WidgetsBinding.instance.lifecycleState;
@@ -133,7 +112,6 @@ abstract final class UsageCount {
           .timeout(const Duration(seconds: 15));
       if (r.statusCode == 200) _told = now;
     } catch (_) {
-      // (offline, or the server away: it is only a count)
     } finally {
       _busy = false;
     }

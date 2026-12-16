@@ -9,7 +9,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../profiles/profile_stores.dart';
 import 'account.dart';
 
-/// One kind of data the account keeps in step with this device.
 class SyncSource {
   const SyncSource({
     required this.kind,
@@ -21,28 +20,22 @@ class SyncSource {
     this.merge,
   });
 
-  /// "progress", "mylist", "settings", …
   final String kind;
 
-  /// Everything of this kind on the device, by key.
   final Future<Map<String, Map<String, dynamic>>> Function() snapshot;
 
-  /// Puts the account's version on the device (null removes it).
   final Future<void> Function(String key, Map<String, dynamic>? data) apply;
 
-  /// Fires whenever this kind changes on the device.
   final Listenable changes;
 
-  /// When the item itself says it last changed (ms), if it knows.
+  /// The item's own last-changed time in ms, if it has one.
   final int? Function(Map<String, dynamic> data)? timeOf;
 
   /// On the very first sync with an account, the account's copy beats the device's (settings).
   final bool remoteWinsFirst;
 
-  /// For an item both sides changed, the two as one (watch progress: each episode's watched
-  /// mark from whichever side made it last), rather than the newer one only. A kind with this
-  /// combines in [apply] too, and an account copy older than the device's is combined rather
-  /// than ignored; whatever the device ends up with that the account lacks goes up.
+  /// Combines items both sides changed instead of newest-wins; an older account copy is merged, not
+  /// ignored, and whatever the device has that the account lacks goes up.
   final Map<String, dynamic> Function(Map<String, dynamic> mine, Map<String, dynamic> theirs)? merge;
 }
 
@@ -71,12 +64,7 @@ class _Remote {
   );
 }
 
-/// Keeps the signed-in account and this device identical, both ways, as things happen.
-///
-/// Every item has a "last changed" time; the newer side wins. Signing in (and starting the app
-/// signed in) merges everything: device-only items go up, account-only items come down.
-/// After that, every change is pushed at once and other devices' changes arrive live.
-/// Removing something leaves a `deleted` row so it's removed everywhere, not brought back.
+/// Newest-wins two-way sync. Removals leave a `deleted` row so other devices don't bring them back.
 class AccountSync {
   static final _sources = <String, SyncSource>{};
   static final status = ValueNotifier<String>('');
@@ -102,8 +90,6 @@ class AccountSync {
 
   static bool _paused = false;
 
-  /// Stops syncing while one profile's data is swapped for another's (profiles/profiles.dart):
-  /// nothing of either goes to the other's account.
   static void pause() {
     _paused = true;
     _stop();
@@ -111,7 +97,6 @@ class AccountSync {
     _merging = null;
   }
 
-  /// Syncs again, with the account and the data now in place.
   static void resume() {
     _paused = false;
     _onAccount();
@@ -142,14 +127,9 @@ class AccountSync {
     _ids.clear();
   }
 
-  // ── what's known to be on the account, per user ──
-
-  /// Saved per account user (`sync.known.<user id>`). Never change it: what is saved under it
-  /// would be taken for items removed here.
+  /// Never change: data saved under the old prefix would be read as items removed here.
   static const _knownPrefix = 'sync.known.';
 
-  /// What is known to be on the account, as a profile's own store
-  /// (data/profiles/profile_stores.dart): it belongs to the account the profile is signed in with.
   static final store = ProfileStore(name: 'accountKnown', prefixes: const {_knownPrefix}, signIn: true);
 
   static Map<String, Map<String, _Known>> _loadKnown(String user) {
@@ -178,8 +158,6 @@ class AccountSync {
     });
   }
 
-  // ── the full merge ──
-
   static Future<void> _merge() async {
     final user = _user;
     if (user == null) return;
@@ -203,7 +181,6 @@ class AccountSync {
         final theirs = remote[src.kind] ?? const {};
         for (final key in {...local.keys, ...known.keys, ...theirs.keys}) {
           final l = local[key], k = known[key], r = theirs[key];
-          // when the device's copy last changed
           int? tL;
           var goneHere = false;
           if (l != null) {
@@ -228,7 +205,6 @@ class AccountSync {
           }
           final merge = src.merge;
           if (merge != null && l != null && !r.deleted && _hash(l) != _hash(r.data)) {
-            // both have it, and they differ: the two as one, here and on the account
             final both = merge(l, r.data);
             final t = math.max(tL!, r.time);
             if (_hash(both) != _hash(l)) {
@@ -270,8 +246,6 @@ class AccountSync {
     _saveKnown();
   }
 
-  // ── live updates from other devices ──
-
   static Future<void> _subscribe() async {
     unawaited(_unsub?.call());
     _unsub = await _col.subscribe('*', (e) {
@@ -288,7 +262,6 @@ class AccountSync {
     });
   }
 
-  /// The account says an item changed: another device's change, or this one's own coming back.
   static void _onRemote(String kind, String key, _Remote remote) {
     final src = _sources[kind];
     if (src == null || _user == null) return;
@@ -300,17 +273,13 @@ class AccountSync {
       _applyRemote(src, key, remote);
       return;
     }
-    // a kind that combines: even an older copy may hold something this device lacks (and this
-    // device something it lacks, which then goes up)
+    // Merge kinds: even an older copy may hold something this device lacks (and vice versa).
     _applyRemote(src, key, remote).then((_) => _onLocal(kind));
   }
 
-  /// Tests: an item's news from the account, as the live connection would bring it.
   @visibleForTesting
   static void debugRemote(String kind, String key, Map<String, dynamic> data, int time) => _onRemote(kind, key, _Remote('test', data, time, false));
 
-  /// Tests: stands in for the account (signed in as [user], nothing known yet), and for the
-  /// request that sends one item to it.
   @visibleForTesting
   static void debugSignIn(String? user, {Future<void> Function(String kind, String key, Map<String, dynamic> body)? send}) {
     _stop();
@@ -322,7 +291,6 @@ class AccountSync {
   @visibleForTesting
   static Future<void> Function(String kind, String key, Map<String, dynamic> body)? debugSend;
 
-  /// Tests: the sources, without an account to follow.
   @visibleForTesting
   static void debugSources(List<SyncSource> sources) {
     for (final s in sources) {
@@ -330,8 +298,6 @@ class AccountSync {
       s.changes.addListener(() => _onLocal(s.kind));
     }
   }
-
-  // ── changes made on this device ──
 
   static void _onLocal(String kind) {
     if (_user == null || _paused) return;
@@ -370,7 +336,6 @@ class AccountSync {
     }
   }
 
-  /// Creates or updates the account's row for each item (deleted = data null).
   static Future<void> _pushMany(List<(String, String, Map<String, dynamic>?, int)> ups) async {
     final user = _user;
     if (user == null || ups.isEmpty) return;
@@ -383,11 +348,8 @@ class AccountSync {
       'deleted': data == null,
     };
 
-    // An item counts as known from the moment it is sent, not from the account's answer. The
-    // account's own news of the change can get here before that answer, and it has to be
-    // recognised as this device's: it used to be taken for another device's change and put
-    // back over whatever had been changed here since (a number stepped up twice dropped back
-    // by one, by itself). If the send fails the item is forgotten again, and goes out later.
+    // Mark items known when sent, not on the answer: the account's echo can arrive first and was
+    // otherwise applied as another device's change, undoing newer local edits. Forgotten again on failure.
     final mine = <String, _Known>{}, before = <String, _Known?>{};
     void remember(String kind, String key, Map<String, dynamic>? data, int t) {
       final known = _known[kind] ??= {};
@@ -417,7 +379,6 @@ class AccountSync {
       }
     }
 
-    // Many at once (the first sync): batches of 100.
     if (ups.length > 3) {
       for (var i = 0; i < ups.length; i += 100) {
         final chunk = ups.skip(i).take(100).toList();
@@ -480,8 +441,6 @@ class AccountSync {
       _ids['$kind/$key'] = rec.id;
     }
   }
-
-  // ── stable fingerprint of an item (key order doesn't matter) ──
 
   static int _hash(Map<String, dynamic> data) {
     final s = json.encode(_canon(data));

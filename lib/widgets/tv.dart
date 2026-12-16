@@ -1,9 +1,5 @@
-// TV Material 3 components (androidx.tv.material3), drawn in Flutter on top of the D-pad engine.
-//
-// Every one is a [Pressable]: the engine moves focus, reveals, scrolls and long-presses, and its
-// FocusChrome draws the focus look (a paint-only scale and the border) from the values given
-// here. What a component adds is TV M3's colour swap under focus, which rebuilds only the control
-// whose focus changed. Nothing here makes a layer, an opacity or a blur.
+// TV Material 3 components (androidx.tv.material3) on the D-pad engine's Pressable. Nothing here
+// makes a layer, an opacity or a blur.
 import 'package:flutter/material.dart';
 
 import '../core/layout.dart' show Layout;
@@ -14,8 +10,7 @@ import 'common.dart' show Pressable;
 
 const _clear = Color(0x00000000);
 
-/// [style]'s size, weight and spacing without its colour, so text takes the colour of the
-/// surface it is on (light at rest, dark under focus). (`copyWith(color: null)` keeps the colour.)
+/// [style] without its colour, so text takes the surface's (`copyWith(color: null)` keeps the colour).
 TextStyle _shape(TextStyle? style, {FontWeight? fontWeight}) => TextStyle(
       fontSize: style?.fontSize,
       fontWeight: fontWeight ?? style?.fontWeight,
@@ -23,11 +18,6 @@ TextStyle _shape(TextStyle? style, {FontWeight? fontWeight}) => TextStyle(
       letterSpacing: style?.letterSpacing,
     );
 
-/// TV M3's `Surface` / `ClickableSurface`: a shape with a colour that swaps under focus
-/// (container → [focusedContainer], content → [focusedContent]) and grows by [scale].
-///
-/// [ring]: whether the focus border is drawn too. TV M3 draws one on cards only; buttons, list
-/// items and drawer items show focus by their colour.
 class TvSurface extends StatelessWidget {
   const TvSurface({
     super.key,
@@ -60,7 +50,6 @@ class TvSurface extends StatelessWidget {
   final Color container;
   final Color? content, focusedContainer, focusedContent;
 
-  /// An outline at rest (an outlined button), gone under focus.
   final BorderSide? restingBorder;
   final double? scale;
   final bool ring;
@@ -111,9 +100,6 @@ class TvSurface extends StatelessWidget {
   }
 }
 
-/// TV M3's `Button` (filled), `OutlinedButton` and `WideButton`: a pill 40 dp tall, label large.
-/// At rest a filled one is the light pill a little see-through; under focus it is solid, with
-/// dark content.
 class TvButton extends StatelessWidget {
   const TvButton({
     super.key,
@@ -128,12 +114,10 @@ class TvButton extends StatelessWidget {
     this.minWidth = 0,
   });
 
-  /// TV M3's `OutlinedButton`.
   const TvButton.outlined({super.key, required this.label, required this.onTap, this.icon, this.focusNode, this.autofocus = false, this.railEntry = false, this.minWidth = 0})
       : outlined = true,
         subtitle = null;
 
-  /// TV M3's `WideButton`: a title and a line under it, left-aligned.
   const TvButton.wide({super.key, required this.label, required this.onTap, this.icon, required String this.subtitle, this.focusNode, this.autofocus = false, this.railEntry = false, this.minWidth = 0})
       : outlined = false;
 
@@ -145,7 +129,6 @@ class TvButton extends StatelessWidget {
   final FocusNode? focusNode;
   final bool autofocus;
 
-  /// Where a D-pad comes into the [DpadRail] the button is in.
   final bool railEntry;
   final double minWidth;
 
@@ -188,12 +171,10 @@ class TvButton extends StatelessWidget {
   }
 }
 
-/// TV M3's `IconButton` / `OutlinedIconButton`: a 40 dp circle.
 class TvIconButton extends StatelessWidget {
   const TvIconButton({super.key, required this.icon, required this.label, required this.onTap, this.outlined = true, this.size = 40, this.focusNode});
   final IconData icon;
 
-  /// Read by a screen reader and shown to a mouse (never on a TV: see `tooltipWait`).
   final String label;
   final VoidCallback? onTap;
   final bool outlined;
@@ -221,13 +202,8 @@ class TvIconButton extends StatelessWidget {
   }
 }
 
-/// TV M3's cards (`StandardCardContainer`, `ClassicCard`, `CompactCard`, `WideClassicCard`):
-/// [image] in a rounded frame that the focus border goes round, with [title] and [subtitle]
-/// under it ([below] true) or beside it. The whole card grows by 1.1 under focus.
-///
-/// Leave room around a card: it grows by 5 % of its size on each side without anything moving,
-/// so a row needs gaps of about 10 % of a card's width (TV M3's grid: 20 dp) and as much above
-/// and below.
+/// Cards grow by 5 % on each side without anything moving: leave gaps of about 10 % of a card's
+/// width (TV M3's grid: 20 dp) and as much above and below.
 class TvCard extends StatelessWidget {
   const TvCard({
     super.key,
@@ -243,20 +219,15 @@ class TvCard extends StatelessWidget {
     this.autofocus = false,
   });
 
-  /// What fills the frame (a picture, or a picture with things over it: a CompactCard's title
-  /// on its scrim, a progress bar).
   final Widget image;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
   final String? title, subtitle;
 
-  /// The frame's shape. Null: it fills the height the card is given, less the text under it.
   final double? aspectRatio;
 
-  /// Text under the frame (StandardCardContainer, ClassicCard) or beside it (WideClassicCard).
   final bool below;
 
-  /// For a screen reader, when there is no [title].
   final String? label;
   final FocusNode? focusNode;
   final bool autofocus;
@@ -305,8 +276,6 @@ class TvCard extends StatelessWidget {
     );
   }
 
-  /// How tall the text under a card is ([title], and [subtitle] when there is one), for rows
-  /// that size their cards.
   static double textHeight(BuildContext context, {bool subtitle = false}) {
     final text = Theme.of(context).textTheme;
     final scaler = MediaQuery.textScalerOf(context);
@@ -316,8 +285,6 @@ class TvCard extends StatelessWidget {
   }
 }
 
-/// TV M3's `ListItem` / `DenseListItem`: leading, headline, supporting text and trailing, on a
-/// row that turns light under focus and grows by 1.05.
 class TvListItem extends StatelessWidget {
   const TvListItem({
     super.key,
@@ -342,10 +309,8 @@ class TvListItem extends StatelessWidget {
   final FocusNode? focusNode;
   final bool autofocus;
 
-  /// Where a D-pad lands when nothing on the page asks for focus (the list's selected row).
   final bool autofocusFallback;
 
-  /// The text and icons at rest, when not the theme's (a warning row).
   final Color? content;
 
   @override
@@ -379,7 +344,6 @@ class TvListItem extends StatelessWidget {
   }
 }
 
-/// TV M3's chips (`FilterChip`, `AssistChip`, `SuggestionChip`): 32 dp, 8 dp corners.
 class TvChip extends StatelessWidget {
   const TvChip({super.key, required this.label, required this.onTap, this.selected = false, this.icon, this.focusNode});
   final String label;
@@ -411,9 +375,6 @@ class TvChip extends StatelessWidget {
   }
 }
 
-/// TV M3's `TabRow`: pill tabs in a row that a D-pad moves along. With [selectOnFocus] a tab is
-/// chosen as focus reaches it (TV M3's way); without, on OK (tabs that load a whole page, so
-/// passing over them builds nothing).
 class TvTabRow extends StatelessWidget {
   const TvTabRow({super.key, required this.tabs, required this.selected, required this.onSelect, this.selectOnFocus = true, this.underline = false});
   final List<String> tabs;
@@ -421,7 +382,6 @@ class TvTabRow extends StatelessWidget {
   final ValueChanged<int> onSelect;
   final bool selectOnFocus;
 
-  /// The underlined indicator (filters) instead of the pill (page tabs).
   final bool underline;
 
   @override
@@ -436,7 +396,6 @@ class TvTabRow extends StatelessWidget {
       );
 }
 
-/// One tab of a [TvTabRow], for a page that keeps a tab widget of its own (in a [DpadRail]).
 Widget tvTab(
   BuildContext context, {
   required String label,
@@ -467,13 +426,10 @@ Widget tvTab(
   );
 }
 
-/// TV M3's carousel indicator: 8 dp dots, 8 dp apart; the current one white, the rest white at
-/// 30 %.
 class TvIndicatorRow extends StatelessWidget {
   const TvIndicatorRow({super.key, required this.count, required this.index, this.onTap});
   final int count, index;
 
-  /// A mouse or a finger can pick a slide; a D-pad passes the dots over.
   final ValueChanged<int>? onTap;
 
   @override
@@ -493,10 +449,6 @@ class TvIndicatorRow extends StatelessWidget {
       ]);
 }
 
-/// TV M3's `NavigationDrawerItem`: an icon in the slim rail, with its label beside it once the
-/// drawer opens ([open]). A pill that turns light under focus (and grows by 1.05); the selected
-/// section keeps a quiet pill of its own. [icon] is drawn in the colour it is given.
-///
 /// A function, not a widget: the rail's entries keep their own names where focus is described
 /// ("_RailItem in SideRail"), as the D-pad tests read them.
 Widget tvRailEntry(

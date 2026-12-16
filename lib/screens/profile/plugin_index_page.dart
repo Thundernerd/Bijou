@@ -1,7 +1,3 @@
-// Settings > Addons > Find plugins: every public repository of scraper plugins that works today
-// (data/sources/plugins/plugin_index.dart), to search and install with one press, by touch, mouse or
-// remote. Installing one adds it to Your addons, as pasting its link does.
-
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
@@ -32,7 +28,6 @@ enum _Sort {
   final String label;
 }
 
-/// A language's name for its code ('tr' → Turkish); the code itself for one not known here.
 String languageName(String code) =>
     const {
       'en': 'English', 'ar': 'Arabic', 'tr': 'Turkish', 'es': 'Spanish', 'pt': 'Portuguese', 'pt-br': 'Portuguese (BR)', 'hi': 'Hindi',
@@ -44,7 +39,6 @@ String languageName(String code) =>
     }[code.toLowerCase()] ??
     code.toUpperCase();
 
-/// "today", "3 days ago", "2 months ago".
 String _ago(DateTime? d) {
   if (d == null) return '';
   final days = DateTime.now().difference(d).inDays;
@@ -88,7 +82,6 @@ class _PluginIndexPageState extends State<PluginIndexPage> {
   }
 
   Future<void> _load({bool fresh = false}) async {
-    // the copy on this device at once, then the one from the server
     final kept = await PluginIndex.kept();
     if (mounted && kept != null && _data == null) setState(() => _data = kept);
     try {
@@ -100,7 +93,6 @@ class _PluginIndexPageState extends State<PluginIndexPage> {
     if (mounted) setState(() => _loading = false);
   }
 
-  /// The same repository however its link is spelled.
   static String _same(String url) => url.trim().toLowerCase().replaceAll('refs/heads/', '');
 
   Future<void> _install(PluginListing p) async {
@@ -139,7 +131,6 @@ class _PluginIndexPageState extends State<PluginIndexPage> {
     return l;
   }
 
-  /// The languages to offer as filters: the most common first.
   List<(String, int)> _languages(PluginIndexData d) {
     final n = <String, int>{};
     for (final p in d.repos) {
@@ -153,7 +144,6 @@ class _PluginIndexPageState extends State<PluginIndexPage> {
   @override
   Widget build(BuildContext context) {
     final phone = Layout.isPhone(context);
-    // clear of the side rail on the left (a phone: its edges), and of a phone's tab bar below
     final left = phone ? 16.0 : Layout.inset(context), right = phone ? 16.0 : 40.0;
     final bottom = phone ? MediaQuery.paddingOf(context).bottom + 96 : 48.0;
     final top = Layout.topChrome(context);
@@ -322,7 +312,6 @@ class _PluginIndexPageState extends State<PluginIndexPage> {
   }
 }
 
-/// A repository: what it is, what it has, and Install (Installed, once it's yours).
 class _RepoCard extends StatelessWidget {
   const _RepoCard({required this.listing, required this.first, required this.installed, required this.busy, required this.onInstall, this.error});
   final PluginListing listing;
@@ -338,12 +327,11 @@ class _RepoCard extends StatelessWidget {
     final langs = p.languages.take(3).map((l) => l.toUpperCase()).join(' · ');
     final more = p.languages.length > 3 ? ' +${p.languages.length - 3}' : '';
     return Pressable(
-      // (it stays a card the ring can rest on while it installs and once it is in: with no tap it
-      // let go of the ring, which jumped to the search box, so Back only left the box)
+      // Still tappable while installing and once installed: without a tap it dropped the focus ring,
+      // which jumped to the search box.
       onTap: () {
         if (!installed && !busy) onInstall();
       },
-      // a remote lands on the first card when the page opens
       autofocusFallback: first,
       focusRadius: 18,
       builder: (context, hovered, pressed) => AnimatedScale(
@@ -433,7 +421,6 @@ class _RepoCard extends StatelessWidget {
   }
 }
 
-/// The repository's picture: an icon of one of its sites, or its first letter on a colour of its own.
 class _Icon extends StatelessWidget {
   const _Icon({required this.listing});
   final PluginListing listing;

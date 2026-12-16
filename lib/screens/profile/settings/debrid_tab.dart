@@ -13,8 +13,6 @@ import '../../../data/settings_catalogue.dart';
 import 'catalogue_rows.dart';
 import 'settings_kit.dart';
 
-/// Settings → Debrid: pick a service, paste its key (checked with the service, kept in the
-/// keychain), and torrents play from its servers instead of peer to peer.
 class DebridTab extends StatefulWidget {
   const DebridTab({super.key});
 
@@ -28,7 +26,7 @@ class _DebridTabState extends State<DebridTab> {
   bool _busy = false;
   String? _message;
   bool _failed = false;
-  String? _account; // who the saved key belongs to
+  String? _account;
 
   @override
   void initState() {

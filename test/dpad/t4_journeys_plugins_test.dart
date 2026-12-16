@@ -1,9 +1,3 @@
-// Scraper plugins as addons: a repository of JavaScript plugins (a repo.json, or a Vega provider
-// manifest) is installed from Settings > Addons like a Stremio addon, its scripts kept in files on
-// the device; its plugins' streams show on the sources screen with the other addons'.
-// The engine itself is stood in for (its library isn't in a test);
-// t4_journeys_plugins_engine_test.dart runs the real one where it is.
-
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -32,8 +26,6 @@ final _repoFile = jsonEncode({
   ],
 });
 
-/// The stand-in engine: Alpha finds a 1080p HLS link (its link doesn't say .m3u8) and logs a line;
-/// Beta's site is down.
 Future<Map<String, Object?>> _engine(String code, Map<String, Object?> query) async => code.contains('ALPHA')
     ? {
         'streams': [
@@ -251,7 +243,7 @@ void main() {
       final beta = Completer<void>();
       debugPluginEngine = (code, query) async {
         if (code.contains('ALPHA')) return _engine(code, query);
-        await beta.future; // (Beta's site is slow)
+        await beta.future;
         return {
           'streams': [
             {'url': 'https://cdn.test/beta.mp4', 'quality': '720p', 'server': 'Beta Main'},
@@ -284,7 +276,7 @@ void main() {
       final alpha = Completer<void>();
       debugPluginEngine = (code, query) async {
         if (code.contains('ALPHA')) {
-          await alpha.future; // (Alpha, first in the repository, is slow)
+          await alpha.future;
           return _engine(code, query);
         }
         return {
@@ -305,7 +297,6 @@ void main() {
         expect(find.textContaining(text), findsWidgets);
       }
 
-      // whether the remote's ring is on the row that says [text]
       bool ringOn(String text) {
         final ring = FocusManager.instance.primaryFocus?.context;
         var on = false;
@@ -326,7 +317,6 @@ void main() {
       expect(ringOn('Beta Main'), isTrue, reason: 'the ring stays on the row it was on');
       expect(find.text('Language'), findsOneWidget, reason: 'its filter, in the room kept for it');
 
-      // asked for, another order: the best first
       await t.tap(find.text('Addon order'));
       await Bed.settle(t, rounds: 2);
       await t.tap(find.text('Highest quality').last);

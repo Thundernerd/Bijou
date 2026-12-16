@@ -8,11 +8,6 @@ import androidx.media3.extractor.PositionHolder
 import androidx.media3.extractor.SeekMap
 import androidx.media3.extractor.TrackOutput
 
-/**
- * ExtractorOutput wrapper that intercepts video track creation
- * to insert DoviConvertingTrackOutput for DV processing.
- * Shared by DoviExtractorWrapper for both MP4 and MKV containers.
- */
 class DoviExtractorOutputWrapper(
   private val delegate: ExtractorOutput,
   private val dvMode: DvConversionMode,
@@ -40,11 +35,6 @@ class DoviExtractorOutputWrapper(
   override fun seekMap(seekMap: SeekMap) = delegate.seekMap(seekMap)
 }
 
-/**
- * Extractor decorator for Mp4/FragmentedMp4 containers.
- * Wraps the video TrackOutput with DoviConvertingTrackOutput to perform
- * DV Profile 7 → 8.1 conversion via inline NAL processing.
- */
 class DoviExtractorWrapper(
   private val delegate: Extractor,
   private val dvMode: DvConversionMode = DvConversionMode.HEVC_STRIP,

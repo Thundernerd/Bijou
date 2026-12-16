@@ -9,13 +9,8 @@ import androidx.media3.extractor.TrackOutput
 import java.io.EOFException
 
 /**
- * Buffers transformed [TrackOutput] data until metadata identifies the exact sample range.
- *
- * Media3 may append multiple samples before reporting metadata, and [TrackOutput.sampleMetadata]
- * identifies a sample relative to all appended bytes using `size` and `offset`. Before calling
- * [transformSample], this class compacts only that sample to `inputBuffer[0 until inputLength]`.
- * Bytes after the sample remain buffered for later metadata; unreferenced bytes before it are
- * discarded. Extractor decorators must call [resetBufferedData] when a seek abandons pending data.
+ * Buffers transformed data until sampleMetadata identifies the exact sample range (media3 may append
+ * several samples before reporting metadata). Decorators must call [resetBufferedData] on seek.
  */
 abstract class BufferedTransformingTrackOutput(
   protected val delegate: TrackOutput,
@@ -34,12 +29,7 @@ abstract class BufferedTransformingTrackOutput(
   protected abstract val transformEnabled: Boolean
   protected abstract val transformedBuffer: ByteArray
 
-  /**
-   * Transforms the exact sample in `inputBuffer[0 until inputLength]`.
-   *
-   * Implementations must treat [inputBuffer] as read-only. Returns the number of bytes available
-   * from [transformedBuffer], or a negative value to drop the sample.
-   */
+  /** [inputBuffer] is read-only. Returns bytes available in [transformedBuffer], or negative to drop. */
   protected abstract fun transformSample(inputLength: Int, flags: Int): Int
 
   init {
@@ -93,7 +83,6 @@ abstract class BufferedTransformingTrackOutput(
       return
     }
 
-    // Offset can describe data for one or more later samples already appended by the extractor.
     if (size < 0 || offset < 0 || size > inputLength - offset) {
       resetBufferedData()
       return
@@ -121,7 +110,6 @@ abstract class BufferedTransformingTrackOutput(
     }
   }
 
-  /** Drops sample bytes buffered before an extractor seek while retaining allocated storage. */
   internal fun resetBufferedData() {
     inputLength = 0
     buffering = false

@@ -11,10 +11,9 @@ import UIKit
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
-    // The player: a playback session (activated by the player when it starts),
-    // and multichannel content so AirPods can offer Spatial Audio on 5.1/7.1.
+    // Multichannel so AirPods can offer Spatial Audio on 5.1/7.1.
     do {
-      try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)  // same as upstream
+      try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
       try AVAudioSession.sharedInstance().setSupportsMultichannelContent(true)
     } catch {
       MpvLog.error("Failed to configure the audio session: \(error)")
@@ -25,25 +24,19 @@ import UIKit
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
-    // The mpv player (Runner/MpvPlayer): video + PiP, and an audio-only core
-    // (subtitle sync).
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "MpvPlayerPlugin") {
       MpvPlayerPlugin.register(with: registrar)
     }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "MpvAudioListenerPlugin") {
       MpvAudioPlayerPlugin.register(with: registrar)
     }
-    // VyseTV: game controllers (lib/dpad/gamepad.dart), read once the app turns them on
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "VyseGamepads") {
       gamepads = Gamepads(messenger: registrar.messenger())
     }
   }
 }
 
-/// Game controllers for lib/dpad/gamepad.dart, on the vyse/gamepad channel. Apple's GameController
-/// reads every kind iOS knows (Xbox, PlayStation, Switch Pro and the made-for-iPhone ones), each
-/// with the same named buttons where an Xbox controller has them. Only while Settings has
-/// controllers on and the app is in front: when it stops being, the app lets go of everything held.
+// Only active while Settings has controllers on and the app is in front.
 final class Gamepads {
   private let channel: FlutterMethodChannel
   private var on = false
@@ -75,7 +68,7 @@ final class Gamepads {
           self.reportConnected()
         },
         center.addObserver(forName: .GCControllerDidDisconnect, object: nil, queue: .main) { [weak self] _ in
-          // (whatever the gone controller held must not stay held)
+          // Whatever the gone controller held must not stay held.
           self?.letGo()
           self?.reportConnected()
         },
@@ -133,8 +126,6 @@ final class Gamepads {
     channel.invokeMethod("button", arguments: ["name": name, "down": down])
   }
 
-  // the stick once it has moved a little from where it was last sent (its y goes up, as the
-  // app's does)
   private func stick(_ x: Float, _ y: Float) {
     guard on, inFront, abs(x - stickX) > 0.02 || abs(y - stickY) > 0.02 else { return }
     stickX = x

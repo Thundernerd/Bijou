@@ -7,11 +7,8 @@ import 'exceptions.dart';
 import 'torrserver_controller.dart';
 import 'torrserver_controller_ios.dart';
 
-/// The engine inside the app, loaded from a shared library (libtorrserver.so, built by
-/// tool/go-shim/build-tizen-so.sh with C entry points from tool/go-shim/cshared/main.go).
-/// For a system that starts no program of an app's own and links no framework: a Samsung TV.
-///
-/// It listens on [ip] only (127.0.0.1: the engine's page and streams answer this device alone).
+/// For platforms that can't spawn processes or link frameworks (Samsung TV): loads
+/// libtorrserver.so from tool/go-shim/build-tizen-so.sh.
 TorrServerController torrServerControllerFfi(String libraryPath, {String ip = '127.0.0.1'}) {
   return TorrServerControllerIos(
     startNative: (port, dataDir) async {
@@ -26,7 +23,7 @@ TorrServerController torrServerControllerFfi(String libraryPath, {String ip = '1
         malloc.free(at);
       }
     },
-    // (stopping waits up to five seconds for the engine: not on the interface's thread)
+    // stopping can block for up to five seconds
     stopNative: () => Isolate.run(() {
       final lib = _TorrServerLibrary(libraryPath);
       lib.take(lib.stop());
@@ -45,7 +42,7 @@ class _TorrServerLibrary {
   late final stop = _lib.lookupFunction<Pointer<Utf8> Function(), Pointer<Utf8> Function()>('TorrServerStop');
   late final _free = _lib.lookupFunction<Void Function(Pointer<Utf8>), void Function(Pointer<Utf8>)>('TorrServerFree');
 
-  /// The engine's answer: null for none, or its error, given back to it to free.
+  /// Frees [p] through the engine, which allocated it.
   String? take(Pointer<Utf8> p) {
     if (p == nullptr) return null;
     final said = p.toDartString();

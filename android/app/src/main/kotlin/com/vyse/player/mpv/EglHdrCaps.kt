@@ -2,18 +2,8 @@ package com.vyse.player.mpv
 
 import android.opengl.EGL14
 
-/**
- * Which mpv `egl-output-format` this device can pair with a BT.2020 PQ window
- * surface, or null when HDR GL output is unavailable. 10-bit fixed point is
- * preferred; fp16 is the fallback because some drivers (Tegra among them)
- * expose the PQ colorspace but no 1010102 window config.
- *
- * Both halves are required by the mpv side: the fork's android GL context asks
- * for `EGL_EXT_gl_colorspace_bt2020_pq` on the window surface, and the app
- * pairs it with an `egl-output-format` that makes mpv's EGL config selection
- * fail outright when no matching config exists - so this probe must be
- * consulted before those options are ever set.
- */
+// Must be consulted before setting egl-output-format: mpv's EGL config selection fails outright without a
+// matching config. fp16 is the fallback for drivers (Tegra) with PQ but no 1010102 window config.
 internal object EglHdrCaps {
   private const val EGL_COLOR_COMPONENT_TYPE_EXT = 0x3339
   private const val EGL_COLOR_COMPONENT_TYPE_FLOAT_EXT = 0x333B

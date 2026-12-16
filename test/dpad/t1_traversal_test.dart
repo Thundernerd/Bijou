@@ -1,5 +1,3 @@
-// T1, continued: where an arrow key takes focus (lib/dpad/dpad_traversal.dart and
-// dpad_root.dart), on small made-up layouts where the right answer is plain to see.
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -18,7 +16,6 @@ Widget _host(Widget child) => InputModeTracker(
   ),
 );
 
-/// A labelled focusable box.
 Widget _box(String name, {double w = 100, double h = 60, VoidCallback? onSelect}) => Padding(
   padding: const EdgeInsets.all(5),
   child: FocusableWrapper(
@@ -80,9 +77,6 @@ void main() {
     expect(_focused(), 'card1', reason: 'down goes to what is under it');
   });
 
-  // (Until 2026-11-27 a row gave back where you were in it wherever that was, so Up from b1 went
-  // to a4, up and to the right. An LG tester: "it doesn't go directly up to the card above
-  // where he's currently located". Now it is given back only when it is in line.)
   testWidgets('Up and Down go straight; a row gives back your card when it is in line', (t) async {
     await t.pumpWidget(_host(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       for (final row in ['a', 'b', 'c'])
@@ -238,7 +232,6 @@ void main() {
     expect(_focused(), 'first', reason: 'R1: in D-pad mode something has focus as soon as there is something');
   });
 
-  // A box its page starts on ([start]), or starts on when nothing else says so ([orElse]).
   Widget mark(String name, {bool start = false, bool orElse = false}) => Padding(
     padding: const EdgeInsets.all(5),
     child: FocusableWrapper(
@@ -531,7 +524,7 @@ void main() {
       // each as the platform it comes from (the simulator needs that platform's key codes)
       const keys = [
         (LogicalKeyboardKey.escape, PhysicalKeyboardKey.escape, 'windows'),
-        (LogicalKeyboardKey.goBack, PhysicalKeyboardKey.escape, 'android'), // a remote's Back
+        (LogicalKeyboardKey.goBack, PhysicalKeyboardKey.escape, 'android'),
         (LogicalKeyboardKey.browserBack, PhysicalKeyboardKey.browserBack, 'windows'),
         (LogicalKeyboardKey.gameButtonB, PhysicalKeyboardKey.gameButtonB, 'android'),
       ];
@@ -575,7 +568,6 @@ void main() {
       inner.currentState!.pop();
       await t.pumpAndSettle();
       expect(_focused(), 'side2', reason: 'closed: back on the row that opened it, not on the page underneath');
-      // opened from inside the navigator, the navigator's own restore is left alone
       t.widget<Focus>(find.descendant(of: find.widgetWithText(FocusableWrapper, 'home1'), matching: find.byType(Focus)).first).focusNode!.requestFocus();
       await t.pump(const Duration(milliseconds: 200));
       expect(_focused(), 'home1');
@@ -604,7 +596,6 @@ void main() {
       expect(typing(), isTrue, reason: 'the arrow went onto the text box');
       expect(t.testTextInput.hasAnyClients, isFalse, reason: 'with the keyboard down');
       expect(t.testTextInput.log.map((c) => c.method), isNot(contains('TextInput.show')));
-      // OK (a remote's centre button): the keyboard, not an empty "send"
       await t.sendKeyEvent(LogicalKeyboardKey.select, platform: 'android');
       await t.pump();
       expect(t.testTextInput.hasAnyClients, isTrue);
@@ -612,7 +603,6 @@ void main() {
       t.testTextInput.enterText('kite');
       await t.pump();
       expect(text.text, 'kite');
-      // the keyboard put away (Back on it): OK brings it back
       t.testTextInput.log.clear();
       t.testTextInput.hide();
       await t.sendKeyEvent(LogicalKeyboardKey.select, platform: 'android');
@@ -620,7 +610,6 @@ void main() {
       expect(t.testTextInput.log.map((c) => c.method), contains('TextInput.show'));
       await _press(t, _down);
       expect(_focused(), 'below', reason: 'arrows still leave the box');
-      // on a desktop nothing changed: the box takes the keyboard as focus arrives
       debugDefaultTargetPlatformOverride = TargetPlatform.windows;
       await _press(t, _up);
       expect(typing(), isTrue);
@@ -641,13 +630,11 @@ void main() {
         child: ValueListenableBuilder<bool>(
           valueListenable: loaded,
           builder: (_, l, _) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            // the rows, still loading (as tall as they will be)
             for (var i = 0; i < 6; i++) SizedBox(height: 200, child: l ? _box('row$i') : const SizedBox()),
             _box('footer'),
           ]),
         ),
       )));
-      // a TV: D-pad mode before any key
       InputModeTracker.reportNonPointerInput();
       for (var i = 0; i < 8; i++) {
         await t.pump(const Duration(milliseconds: 120));
@@ -717,12 +704,12 @@ void main() {
         await t.pumpWidget(_host(ValueListenableBuilder<bool>(valueListenable: ready, builder: (_, r, _) => LoadingPage(ready: r))));
         await _press(t, _down);
         expect(_focused(), 'ready');
-        ready.value = false; // its one control goes, and nothing takes its place yet
+        ready.value = false;
         for (var i = 0; i < 6; i++) {
           await t.pump(const Duration(milliseconds: 16));
         }
         expect(lines, isEmpty, reason: 'said when it is over, not while it goes on');
-        ready.value = true; // loaded
+        ready.value = true;
         for (var i = 0; i < 4; i++) {
           await t.pump(const Duration(milliseconds: 130));
         }
@@ -749,7 +736,6 @@ void main() {
         }
         expect(_focused(), 'b', reason: 'the neighbour took its place');
         expect(lines, isEmpty);
-        // a mouse in charge: focus on nothing is normal there
         await t.tapAt(const Offset(700, 500));
         await t.pump();
         FocusManager.instance.primaryFocus?.unfocus();
@@ -802,7 +788,6 @@ void main() {
   });
 }
 
-/// A page whose one control comes and goes, as a page's content does while it loads.
 class LoadingPage extends StatelessWidget {
   const LoadingPage({super.key, required this.ready});
   final bool ready;

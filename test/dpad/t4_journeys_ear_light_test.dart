@@ -1,5 +1,3 @@
-// Subtitle sync by ear must not cost the film its own download (2026-11-26).
-// Listen to the smallest stream available and stop listening when playback buffers.
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -46,20 +44,16 @@ void main() {
     Bed.exoAnswers.clear();
   });
 
-  /// What the listener's mpv was asked to open, oldest first.
   List<String> listenedTo() => [
     for (final c in Bed.audioCalls)
       if (c.startsWith('mpv_audio_listener command') && c.contains('loadfile')) RegExp(r'files\.test/([\w.]+)').firstMatch(c)?[1] ?? c,
   ];
 
-  /// What Media3 was asked to open.
   List<String> opened() => [
     for (final c in Bed.exoCalls)
       if (c.startsWith('open ')) RegExp(r'files\.test/([\w.]+)').firstMatch(c)?[1] ?? c,
   ];
 
-  /// Opens a film with a French subtitle file on, Media3 saying its picture is [width] wide, and
-  /// plays it to half a minute in. Then [seconds] go by.
   Future<void> play(WidgetTester t, {required int width, required int height, int seconds = 12}) async {
     final film = Bed.freshTitle();
     WatchProgress.record(
@@ -77,7 +71,7 @@ void main() {
       await Bed.settle(t, rounds: 1);
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     }
-    await Bed.exoEvent(t, 'playback-restart'); // (Media3 shows a frame, and is asked the picture's size)
+    await Bed.exoEvent(t, 'playback-restart');
     await Bed.exoProperty(t, 'duration', 1800.0);
     await Bed.exoProperty(t, 'pause', false);
     await Bed.exoProperty(t, 'paused-for-cache', false);
@@ -91,7 +85,7 @@ void main() {
 
   Future<void> close(WidgetTester t) async {
     await Bed.closePlayer(t);
-    t.takeException(); // (progress saved as the page goes: see t4_journeys_autosync_test.dart)
+    t.takeException();
     await t.pump(const Duration(seconds: 31));
   }
 
@@ -134,7 +128,7 @@ void main() {
     expect(listenedTo(), ['film.1080.mp4'], reason: 'the first stretch is being fetched: ${Bed.audioCalls.take(8)}');
     // (the page tells a stop to load from a seek's own loading by the real clock: three seconds)
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 3200)));
-    await Bed.exoProperty(t, 'paused-for-cache', true); // the film stops to load
+    await Bed.exoProperty(t, 'paused-for-cache', true);
     await Bed.settle(t, rounds: 2);
     expect(Bed.audioCalls.where((c) => c.startsWith('mpv_audio_listener dispose')), hasLength(1), reason: 'the listener lets go at once');
     await Bed.exoProperty(t, 'paused-for-cache', false);
@@ -145,8 +139,6 @@ void main() {
     expect(listenedTo(), ['film.1080.mp4'], reason: 'and does not start again');
     await close(t);
   }, variant: tv);
-
-  // ── the pieces ──
 
   test('the smallest version of a stream, by size and then by bitrate', () {
     const v4k = StreamVariant(url: 'a', name: '4K'), v1080 = StreamVariant(url: 'b', name: '1080p'), v480 = StreamVariant(url: 'c', name: '480p');

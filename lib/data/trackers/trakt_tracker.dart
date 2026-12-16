@@ -13,18 +13,11 @@ import 'token_store.dart';
 import 'tracker.dart';
 import 'tracker_keys.dart';
 
-/// Trakt is full: the watchlist (or a list) hit the account's cap. Not retried.
 class TraktLimitException extends TrackerSkipException {
   const TraktLimitException(super.message);
 }
 
-/// Trakt (trakt.tv): what you watch, scrobbled live, and My List as your Trakt watchlist.
-///
-/// Signing in is the device flow on auth.trakt.tv (no secret, no redirect). Access tokens are
-/// short-lived and every refresh hands out a new refresh token and kills the old one, so only
-/// one refresh ever runs and the new pair is saved before it's used. Trakt has no anime ids:
-/// an anime episode goes by its TheTVDB episode id (from ani.zip), or else is skipped rather
-/// than guessed.
+/// Trakt has no anime ids: an anime episode goes by its TheTVDB episode id (ani.zip), or is skipped rather than guessed.
 class TraktTracker {
   static const _api = 'https://api.trakt.tv';
   static const _auth = 'https://auth.trakt.tv';
@@ -38,8 +31,6 @@ class TraktTracker {
     'User-Agent': _ua,
     if (token != null) 'Authorization': 'Bearer $token',
   };
-
-  // ── signing in ──
 
   static Future<DeviceCode> deviceCode() async {
     final r = await _post('$_auth/oauth/device/code', {'client_id': TrackerKeys.traktClientId});
@@ -58,7 +49,6 @@ class TraktTracker {
   static const _limitHint =
       'Free Trakt accounts can connect two apps. If Trakt said the limit is reached, disconnect one in your Trakt settings and try again.';
 
-  /// Waits for the code to be approved (or declined, or expired, or [cancelled]).
   static Future<TrackerToken> waitForApproval(DeviceCode c, {required bool Function() cancelled}) async {
     var interval = c.interval;
     while (true) {
@@ -69,7 +59,7 @@ class TraktTracker {
       try {
         r = await _post('$_auth/oauth/device/token', {'code': c.deviceCode, 'client_id': TrackerKeys.traktClientId});
       } catch (_) {
-        continue; // a blip: ask again next time round
+        continue;
       }
       switch (r.statusCode) {
         case 200:
@@ -89,7 +79,7 @@ class TraktTracker {
           await TokenStore.write(TrackerId.trakt, signedIn);
           return signedIn;
         case 400:
-          continue; // waiting for you
+          continue;
         case 429:
           interval += const Duration(seconds: 1); // asking too often
           continue;
@@ -123,10 +113,7 @@ class TraktTracker {
     } catch (_) {}
   }
 
-  // ── what VyseTV sends ──
-
-  /// start / pause / stop. Returns the history id when Trakt recorded a watch (a stop at 80% or
-  /// more); null otherwise, including a 409 (already recorded).
+  /// Returns the history id when Trakt recorded a watch; null otherwise, including a 409.
   static Future<int?> scrobble(String action, MediaRef ref, double progress) async {
     final target = await _target(ref, history: false);
     if (target == null) throw const TrackerSkipException('Not matched on Trakt', unmatched: true);
@@ -137,23 +124,17 @@ class TraktTracker {
     return null;
   }
 
-  /// Marks episodes (of one title) or a film watched at [at]: when the live stop didn't get
-  /// through, or marked watched by hand. The time is to the minute, which is how Trakt spots the
-  /// same play sent twice.
+  /// The time is to the minute, which is how Trakt spots the same play sent twice.
   static Future<void> addHistory(List<MediaRef> refs, DateTime at) async {
     final when = '${at.toUtc().toIso8601String().substring(0, 16)}:00.000Z';
     final r = await _send('POST', '/sync/history', body: await _historyBody(refs, when));
     if (_onlyNotFound(_json(r), 'added')) throw const TrackerSkipException('Not on Trakt', unmatched: true);
   }
 
-  /// Marked unwatched in VyseTV: every play of those episodes (or that film) leaves your Trakt
-  /// history, as Trakt's own "unwatch" does.
   static Future<void> removeHistory(List<MediaRef> refs) async {
     await _send('POST', '/sync/history/remove', body: await _historyBody(refs, null));
   }
 
-  /// Episodes or a film for /sync/history (with [when], their watched_at) and its removal, in
-  /// one request: a film, a show's episodes by season, or anime episodes by their own ids.
   static Future<Map<String, dynamic>> _historyBody(List<MediaRef> refs, String? when) async {
     final at = {'watched_at': ?when};
     final movies = <Map<String, dynamic>>[], episodes = <Map<String, dynamic>>[];
@@ -188,7 +169,6 @@ class TraktTracker {
     };
   }
 
-  /// My List ↔ the Trakt watchlist.
   static Future<void> watchlist(MediaRef ref, {required bool add}) async {
     final Map<String, dynamic> body;
     if (ref.kind == MediaKind.anime) {
@@ -211,15 +191,12 @@ class TraktTracker {
     if (add && _onlyNotFound(_json(r), 'added')) throw const TrackerSkipException('Not on Trakt', unmatched: true);
   }
 
-  /// Removed from History here (with that switch on): only the plays VyseTV itself recorded on
-  /// Trakt go, never ones from other apps or the website.
+  /// Only plays VyseTV itself recorded go, never ones from other apps or the website.
   static Future<void> removePlays(String mediaKey) async {
     final ids = await _takePlays(mediaKey);
     if (ids.isEmpty) return;
     await _send('POST', '/sync/history/remove', body: {'ids': ids});
   }
-
-  // ── plays VyseTV recorded (so History removals can take off exactly those) ──
 
   static const _playsKey = 'trackers.trakt.plays';
 
@@ -227,7 +204,6 @@ class TraktTracker {
     final p = await SharedPreferences.getInstance();
     final all = _plays(p);
     (all[mediaKey] ??= []).add(historyId);
-    // keep the newest few thousand
     while (all.values.fold<int>(0, (n, l) => n + l.length) > 3000 && all.isNotEmpty) {
       all.remove(all.keys.first);
     }
@@ -251,17 +227,12 @@ class TraktTracker {
     }
   }
 
-  // ── matching ──
-
   static Map<String, dynamic> _item(MediaRef ref) => {
     if (ref.title.isNotEmpty) 'title': ref.title,
     'year': ?ref.year,
     'ids': {'tmdb': ?ref.tmdb, 'imdb': ?ref.imdb},
   };
 
-  /// What to name the item as on Trakt: a film, a show's episode (TMDB numbering, which Trakt
-  /// uses), or an anime episode by its TheTVDB id (by absolute number for live scrobbles when
-  /// there's no id). Null: no safe match.
   static Future<Map<String, dynamic>?> _target(MediaRef ref, {required bool history}) async {
     switch (ref.kind) {
       case MediaKind.movie:
@@ -292,7 +263,6 @@ class TraktTracker {
     }
   }
 
-  /// Nothing was added and something came back as not found.
   static bool _onlyNotFound(Object? j, String key) {
     if (j is! Map) return false;
     final added = j[key];
@@ -300,8 +270,6 @@ class TraktTracker {
     final nf = j['not_found'];
     return !anyAdded && nf is Map && nf.values.any((v) => v is List && v.isNotEmpty);
   }
-
-  // ── tokens ──
 
   static TrackerToken _token(Map j, TrackerToken? old) {
     final created = (j['created_at'] as num?)?.toInt();
@@ -314,7 +282,7 @@ class TraktTracker {
       userId: old?.userId ?? '',
       userName: old?.userName ?? '',
       clientId: old?.clientId ?? TrackerKeys.traktClientId,
-      createdAt: issued, // when this access token was issued (for refreshing at 75% of its life)
+      createdAt: issued,
     );
   }
 
@@ -350,7 +318,6 @@ class TraktTracker {
     }
   }();
 
-  /// No new attempt to renew until then, while the access token still works.
   static DateTime _refreshAgainAt = DateTime.fromMillisecondsSinceEpoch(0);
 
   static Future<TrackerToken> _current() async {
@@ -361,8 +328,7 @@ class TraktTracker {
       final life = end.difference(t.createdAt);
       final left = end.difference(DateTime.now());
       if (left <= Duration.zero) return _refresh(t);
-      // renewed ahead of time; if that fails the token still has a while to go, so it's used
-      // until then rather than turning the update away
+      // renewed ahead of time; if that fails the token still works a while, so it's used until then
       if ((left < life * 0.25 || left < const Duration(minutes: 10)) && DateTime.now().isAfter(_refreshAgainAt)) {
         try {
           return await _refresh(t);
@@ -374,13 +340,11 @@ class TraktTracker {
     return t;
   }
 
-  /// While Trakt has asked VyseTV to wait, calls fail at once (to be retried when it said)
-  /// instead of queuing behind the wait, which held up every other service's updates too.
+  /// While Trakt asks to wait, calls fail at once instead of queuing, which held up every other service too.
   static void _notBlocked() {
     if (traktGate.blocked) throw TrackerRetryException(_waitWhy, after: traktGate.blockedFor);
   }
 
-  /// Why Trakt last asked VyseTV to wait.
   static String _waitWhy = 'Trakt asked Bijou to wait';
 
   static void _block(Duration d, String why) {
@@ -388,9 +352,6 @@ class TraktTracker {
     _waitWhy = why;
   }
 
-  // ── reading your lists ──
-
-  /// Your watchlist and, unless [watchlistOnly], your last 500 plays and your resume points.
   static Future<RemoteLibrary> library({bool watchlistOnly = false}) async {
     final watchlist = <RemoteTitle>[];
     for (var page = 1; page <= 20; page++) {
@@ -446,9 +407,6 @@ class TraktTracker {
     return RemoteLibrary(watchlist: watchlist, history: watched.values.toList(), resume: resume);
   }
 
-  /// What was watched since [since], one row per play (films; episodes with their show), when
-  /// Trakt's last watched times differ from [movies] and [episodes] (the times from the last
-  /// look). One call when nothing was watched since; at most 1,000 plays.
   static Future<({String movies, String episodes, List<RemoteTitle> plays})> watchedSince(DateTime since, {String? movies, String? episodes}) async {
     final a = _json(await _send('GET', '/sync/last_activities'));
     String last(String type) => a is Map && a[type] is Map ? '${(a[type] as Map)['watched_at'] ?? ''}' : '';
@@ -508,8 +466,6 @@ class TraktTracker {
     return j is List ? j.whereType<Map>().toList() : const [];
   }
 
-  // ── requests ──
-
   static Object? _json(http.Response r) {
     try {
       return json.decode(r.body);
@@ -518,7 +474,6 @@ class TraktTracker {
     }
   }
 
-  /// The OAuth endpoints (JSON, no sign-in).
   static Future<http.Response> _post(String url, Map<String, String> body) async {
     _notBlocked();
     return traktGate.run(
@@ -528,7 +483,6 @@ class TraktTracker {
     );
   }
 
-  /// One signed API call, errors sorted into retry / sign in again / give up.
   static Future<http.Response> _send(String method, String path, {Object? body, TrackerToken? token, bool refreshed = false}) async {
     _notBlocked();
     final t = token ?? await _current();

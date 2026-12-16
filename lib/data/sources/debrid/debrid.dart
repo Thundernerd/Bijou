@@ -12,7 +12,6 @@ import 'providers/real_debrid_service.dart';
 import 'providers/torbox_service.dart';
 import '../torrent_file_ask.dart';
 
-/// The debrid services VyseTV can stream torrents through, and where each one gives out its key.
 enum DebridProvider {
   realDebrid('real-debrid', 'Real-Debrid', 'https://real-debrid.com/apitoken'),
   torBox('torbox', 'TorBox', 'https://torbox.app/settings'),
@@ -28,9 +27,6 @@ enum DebridProvider {
   static DebridProvider? byId(String id) => values.where((p) => p.id == id).firstOrNull;
 }
 
-/// Torrents through a debrid service (Settings → Debrid): the service fetches the torrent on its
-/// servers and hands back a plain HTTPS link, so nothing is shared peer to peer from this device.
-/// The provider and the on/off switch stay on this device; keys live in the keychain.
 class Debrid {
   static final _rd = RealDebridService();
   static final _tb = TorBoxService();
@@ -38,7 +34,6 @@ class Debrid {
   static final _pm = PremiumizeService();
   static final _dl = DebridLinkService();
 
-  /// Providers with a key saved on this device.
   static final keyed = ValueNotifier<Set<DebridProvider>>(const {});
   static final syncRevision = ValueNotifier<int>(0);
   static final Map<String, int> _updatedAt = {};
@@ -50,8 +45,7 @@ class Debrid {
     keyed.value = {for (final p in have) ?p};
   }
 
-  /// The keys, as a store (data/profiles/profile_stores.dart): the device's, not a profile's
-  /// (in the keychain, every profile's), but synced and backed up with the rest.
+  /// Device-wide (the keychain is shared by every profile), but synced and backed up.
   static final store = ProfileStore(
     name: 'debrid_keys',
     load: initialize,
@@ -66,7 +60,6 @@ class Debrid {
 
   static DebridProvider? get provider => DebridProvider.byId(AppSettings.debridProvider.value);
 
-  /// On, a provider picked, its key saved, and torrent/debrid sources not disabled.
   static bool get active {
     if (AppSettings.disableTorrentDebrid.value) return false;
     final p = provider;
@@ -91,7 +84,6 @@ class Debrid {
     DebridProvider.debridLink => _dl.getKey(),
   };
 
-  /// The account behind [key], or null when the service doesn't accept it.
   static Future<Map<String, dynamic>?> verify(DebridProvider p, String key) => switch (p) {
     DebridProvider.realDebrid => _rd.verifyToken(key),
     DebridProvider.torBox => _tb.verifyKey(key),
@@ -100,7 +92,6 @@ class Debrid {
     DebridProvider.debridLink => _dl.verifyKey(key),
   };
 
-  /// Saves [key] for [p] (empty: forgets it).
   static Future<void> saveKey(DebridProvider p, String key, {bool syncNotify = true}) async {
     switch (p) {
       case DebridProvider.realDebrid:
@@ -121,7 +112,6 @@ class Debrid {
     if (syncNotify && AppSettings.syncDebridKeys.value) syncRevision.value++;
   }
 
-  /// Sync snapshot of debrid keys when [AppSettings.syncDebridKeys] is enabled.
   static Future<Map<String, Map<String, dynamic>>> syncSnapshot() async {
     if (!AppSettings.syncDebridKeys.value) return const {};
     final out = <String, Map<String, dynamic>>{};
@@ -135,7 +125,6 @@ class Debrid {
     return out;
   }
 
-  /// Applies synced debrid key updates from another device when opt-in sync is enabled.
   static Future<void> syncApply(String key, Map<String, dynamic>? data) async {
     if (!AppSettings.syncDebridKeys.value) return;
     final p = DebridProvider.byId(key);
@@ -147,7 +136,6 @@ class Debrid {
     }
   }
 
-  /// A short line about the account the service returned (name, plan), for Settings.
   static String describe(Map<String, dynamic> user) {
     String? s(Object? v) => v == null || '$v'.isEmpty ? null : '$v';
     final name = s(user['username']) ?? s(user['email']) ?? s(user['customer_id']) ?? s(user['pseudo']) ?? s((user['user'] as Map?)?['username']);
@@ -156,21 +144,15 @@ class Debrid {
     return [name ?? 'Connected', ?plan].join(' · ');
   }
 
-  /// The torrent as a magnet link, with its trackers.
   static String magnet(AddonStream s) {
     final title = s.release ?? s.filename ?? s.name;
     final tr = [for (final t in s.trackers) '&tr=${Uri.encodeComponent(t)}'].join();
     return 'magnet:?xt=urn:btih:${s.infoHash}&dn=${Uri.encodeComponent(title)}$tr';
   }
 
-  /// The service's direct link for [s]'s file (that episode, in a season pack). Throws with the
-  /// service's reason when it can't (not cached and too slow, dead torrent, bad key…).
   static Future<DebridFile> resolve(AddonStream s, {int? season, int? episode, String? episodeTitle}) =>
       _resolve(magnet(s), fileIdx: s.fileIdx, filename: s.filename, season: season, episode: episode, episodeTitle: episodeTitle);
 
-  /// The service's direct link for one file of [magnet], a link with nothing to say which:
-  /// the torrent's files are put to [ask] and the one picked is fetched. Throws
-  /// [TorrentFileNotChosen] when the list is closed, or with the service's reason.
   static Future<DebridFile> resolveMagnet(String magnet, {required AskTorrentFile ask}) => _resolve(magnet, ask: ask);
 
   static Future<DebridFile> _resolve(String m, {int? fileIdx, String? filename, int? season, int? episode, String? episodeTitle, AskTorrentFile? ask}) async {

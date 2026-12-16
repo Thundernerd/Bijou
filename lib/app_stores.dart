@@ -1,8 +1,3 @@
-// Every store of saved data the app has, registered once (data/profiles/profile_stores.dart).
-// A store declares itself next to its own code; this list is the one place it is added, and
-// from then on it is set aside with a profile, read again after a switch, loaded as the app
-// starts, synced and backed up.
-
 import 'data/account/account.dart';
 import 'data/account/account_sync.dart';
 import 'data/app_settings.dart';
@@ -13,7 +8,7 @@ import 'data/sources/debrid/debrid.dart' show Debrid;
 import 'data/trackers/tracker_hub.dart';
 import 'screens/home/up_next.dart' show UpNext;
 
-/// Every store, in the order they sync (and are backed up).
+/// Order is the sync and backup order.
 List<ProfileStore> get appStores => [
   WatchProgress.store,
   MyList.store,
@@ -25,5 +20,4 @@ List<ProfileStore> get appStores => [
   TrackerHub.store,
 ];
 
-/// Registers [appStores], as the app starts.
 void registerAppStores() => ProfileStores.register(appStores);

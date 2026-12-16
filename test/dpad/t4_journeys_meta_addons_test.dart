@@ -1,9 +1,3 @@
-// Stremio metadata addons, with a remote (arrows, OK, Back), on a TV and on a phone: Settings >
-// Addons (TMDB built in and on; a metadata addon installed from its link), Home with TMDB on and
-// off, Discover on an addon's catalog, search across TMDB and the addons, an addon title's
-// details and episodes, opening its sources, and your lists.
-//
-// The addons are made up and answered by the bed's fake network (bed/fake_addons.dart).
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -38,7 +32,7 @@ void main() {
     await Bed.boot(as: TargetPlatform.android);
     route = Bed.http.route;
     Bed.http.route = (method, uri) => fakeAddons(method, uri) ?? route(method, uri);
-    Addons.start(); // as the app's main does
+    Addons.start();
   });
   tearDownAll(() => Bed.http.route = route);
   final screen = OnScreens(Screens.android);
@@ -49,8 +43,6 @@ void main() {
   final hollow = Addon.fromManifest(hollowUrl, hollowManifest);
   final shelfmark = Addon.fromManifest(shelfmarkUrl, shelfmarkManifest);
 
-  /// The TV screen runs as a TV, the phone as a phone. [addons] are installed (TMDB on unless
-  /// [tmdb] is false), and everything is put back after the test.
   Future<void> start(WidgetTester t, {List<Addon> addons = const [], bool tmdb = true}) async {
     TvDetectionService.debugReset();
     await t.runAsync(() => TvDetectionService.getInstance(forceTv: OnScreens.current == Screens.tv));
@@ -69,11 +61,9 @@ void main() {
     });
   }
 
-  /// Requests made from here on (the bed keeps every one).
   int mark() => Bed.http.seen.length;
   List<String> since(int at) => Bed.http.seen.skip(at).toList();
 
-  /// Presses [key] until the ring is on something whose description has [what].
   Future<void> seek(WidgetTester t, String what, {required Future<void> Function(WidgetTester t, {int times}) key, int max = 14}) async {
     for (var i = 0; i < max && !Bed.focused().contains(what); i++) {
       await key(t);
@@ -84,10 +74,8 @@ void main() {
     expect(Bed.focusInView(), isTrue, reason: '${Bed.focused()} is in view');
   }
 
-  /// The pressable control around [text].
   Finder control(String text) => find.ancestor(of: find.text(text), matching: find.byType(Pressable)).first;
 
-  /// A widget that shows [title] (a card, a poster), found by the title it carries.
   Finder showing(String title) => find.byWidgetPredicate((w) {
     try {
       return ((w as dynamic).media as Media).title == title;
@@ -116,7 +104,6 @@ void main() {
     expect(Addons.catalogAddons.single.catalogs.where((c) => c.board).length, 6);
     await Bed.picture(t, 'meta_addons/settings_installed');
 
-    // TMDB's switch, from the Install button with the arrows
     bool onTmdbSwitch() {
       final node = FocusManager.instance.primaryFocus;
       if (node?.context == null) return false;
@@ -133,7 +120,6 @@ void main() {
       return isSwitch && inTmdbRow;
     }
 
-    // (down the page past Install, Browse plugins and the TMDB key's Add, then along each addon's row)
     for (var i = 0; i < 24 && !onTmdbSwitch(); i++) {
       final at = Bed.focused();
       await (at.contains('SettingsSwitch') || at.contains("'Install'") || at.contains("'Browse plugins'") || at.contains("'Add your key'") || at.contains("'Check updates now'")
@@ -148,8 +134,6 @@ void main() {
     await done(t);
   }, variant: screen);
 
-  // (the user, 2026-11-27: "For js plugins we can enable and disable sliders from the home page,
-  // make the same happen for stremio addons ... working for remote control")
   testWidgets("Settings > Addons: a Stremio addon's Rows on Home; the remote turns a catalog off and the next one takes its row", (t) async {
     await start(t, addons: [lantern]);
     await Bed.pumpShell(t);
@@ -210,7 +194,6 @@ void main() {
     await Bed.picture(t, 'meta_addons/details_film');
     await Bed.back(t);
     expect(find.byType(DetailsPage), findsNothing);
-    // (Home builds only the rows near the screen: those further down are looked for down it)
     expect(await Bed.anywhereOnHome(t, find.text('Hot right now')), isTrue, reason: "TMDB's rows stay while it is on");
     expect(since(at).where((r) => r.contains('lantern.test/catalog/series/last-videos')), isEmpty, reason: 'a catalog that needs ids is never asked');
     await done(t);
@@ -231,7 +214,6 @@ void main() {
     await Bed.picture(t, 'meta_addons/collection_discover');
     await Bed.back(t);
     expect(find.byType(DiscoverPage), findsNothing);
-    // (Home builds only the rows near the screen: the rest are looked for down it)
     expect(await Bed.anywhereOnHome(t, find.text('Hot right now')), isFalse);
     expect(await Bed.anywhereOnHome(t, find.text('Streaming services')), isFalse);
     expect(await Bed.anywhereOnHome(t, find.text('Popular · Series')), isTrue);
@@ -242,9 +224,6 @@ void main() {
     await done(t);
   }, variant: screen);
 
-  // The user (2026-11-23), with a plugin repository whose providers list two dozen catalogs each:
-  // all of them were cards on Home. Home shows two rows of them, as many as TMDB's genre cards;
-  // every catalog stays on Discover.
   testWidgets('an addon with many catalogs: two rows of its cards on Home; the rest are on Discover', (t) async {
     const atlasUrl = 'https://atlas.test/manifest.json';
     final atlas = Addon.fromManifest(atlasUrl, {
@@ -289,11 +268,9 @@ void main() {
     await start(t, addons: [hollow]);
     await Bed.pumpShell(t);
     await Bed.dpadMode(t);
-    // a remote goes from the hero to Continue watching to the row that is there
     await seek(t, 'Fine · Movies', key: Bed.down);
     expect(find.text('Fine · Movies'), findsOneWidget);
     await Bed.picture(t, 'meta_addons/hollow_rows');
-    // (Home builds only the rows near the screen: the rest are looked for down it)
     expect(await Bed.anywhereOnHome(t, find.text('Empty · Movies')), isFalse);
     expect(await Bed.anywhereOnHome(t, find.text('Broken · Movies')), isFalse);
     expect(await Bed.anywhereOnHome(t, find.text("Couldn't load this row.")), isFalse);
@@ -325,7 +302,6 @@ void main() {
     await Bed.back(t);
     expect(showing('Western Story 1'), findsWidgets, reason: "the grid is that genre's");
 
-    // back to all of it via the active filter pill, then down the grid until the next page is asked for
     await Bed.focus(t, control('Western'));
     await Bed.ok(t);
     final paged = mark();
@@ -479,7 +455,6 @@ void main() {
     await Bed.dpadMode(t);
     await seek(t, 'Popular · Collections', key: Bed.down);
     expect(find.text('Popular · Collections'), findsOneWidget);
-    // (Down comes into the row on the card nearest the one above it: here, See all)
     await seek(t, 'PosterCard', key: Bed.left);
     await Bed.ok(t);
     expect(find.byType(DetailsPage), findsOneWidget);
@@ -536,13 +511,10 @@ void main() {
       // (a web page on a TV is a QR code to open on a phone: its browser, where it has one, is no
       // place to read a page)
       expect(find.text(OnScreens.current == Screens.tv ? 'Opens on your phone (QR code)' : 'Opens in your browser'), findsOneWidget);
-      // the file that plays comes before every link
       final rows = [for (final e in find.textContaining(RegExp('Made-up stream|Opens ')).evaluate()) (e.widget as Text).data ?? ''];
       expect(rows.first, contains('Made-up stream'));
       await Bed.picture(t, 'meta_addons/sources_links');
 
-      // OK on the link: the collection's page, in VyseTV, in the tab beside the rail like any
-      // page (the sources screen, which covers the tabs, closes for it)
       await Bed.focus(t, control('Opens in Bijou'));
       await Bed.ok(t);
       expect(find.byType(SourcesPage), findsNothing);
@@ -552,7 +524,6 @@ void main() {
       expect(find.byType(OnScreens.current == Screens.phone ? BottomBar : SideRail), findsOneWidget, reason: 'with the navbar');
       await Bed.back(t);
       expect(t.widget<DetailsPage>(find.byType(DetailsPage).last).media.key, film.key, reason: "Back: the film's page it came from");
-      // and its sources again
       if (!Bed.focused().contains("'Play'")) await Bed.down(t);
       await Bed.ok(t);
       expect(find.byType(SourcesPage), findsOneWidget);

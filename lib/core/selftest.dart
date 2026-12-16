@@ -1,15 +1,9 @@
-// Checks a build runs on the GitHub machines, before anything is drawn: asked for with the
-// environment variable VYSE_SELFTEST (never set where the app is used; see .github/workflows/
-// build.yml). Each check prints lines starting "VYSE_SELFTEST" to the program's own output; the
-// last says "passed" or "failed", and the app quits with 0 or 1.
-//
-//   start  the app starts and its Dart code runs (the program, its libraries and the
-//          Flutter engine all load).
+// VYSE_SELFTEST is set by CI (.github/workflows/build.yml) to check the build starts; it reads the
+// "VYSE_SELFTEST" stdout lines and the exit code.
 
 import 'dart:io';
 
 abstract final class SelfTest {
-  /// The checks asked for (comma-separated), or null: the app starts as usual.
   static String? get asked {
     try {
       final what = Platform.environment['VYSE_SELFTEST'];
@@ -19,7 +13,6 @@ abstract final class SelfTest {
     }
   }
 
-  /// Runs the checks in [what], prints how they went and quits.
   static Future<Never> run(String what) async {
     var ok = true;
     for (final check in what.split(',').map((c) => c.trim()).where((c) => c.isNotEmpty)) {

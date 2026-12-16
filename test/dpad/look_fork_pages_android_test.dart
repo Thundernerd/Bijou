@@ -1,6 +1,3 @@
-// The pages that came with WizardOfXerox's fork as a phone draws them (pictures in
-// docs/dpad/pictures/fork): and Settings > LAN Sync, Backup & Restore.
-// Nothing may overflow, and a pushed page has one Back, never two.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

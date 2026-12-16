@@ -1,17 +1,11 @@
-// Runs a Vega provider (its catalog/posts/meta/episodes/stream modules)
-// as a VyseTV plugin. VyseTV asks a plugin `getStreams(query)`; a Vega provider answers it by being browsed:
-//   search the site for the title -> read the page (meta) -> pick the movie link or the season/episode -> stream.
-// Needs, defined before this file: __axiosLib (real axios), __cheerioLib (real cheerio), the polyfills, and the
-// plugin globals `http`, `searchQueries`, `rankMatches` (assets/plugins/helpers.js).
-// The provider's own modules are registered by the plugin script: __vega.source(base, value) and
-// __vega.module('posts', function (exports, module, require, __awaiter, providerGlobal) { ... }).
+// Runs a Vega provider as a VyseTV plugin. Needs __axiosLib, __cheerioLib, the polyfills and the
+// plugin globals http, searchQueries and rankMatches defined first.
 var __vega = (function () {
   var BUDGET_MS = 17000;
   var started = Date.now();
   var rawHttp = http;
   var V = { base: '', value: '', mods: {}, loaded: {}, urls: null, kv: {}, glob: {} };
 
-  // ── the network, with a time budget and one retry for a connection that was reset (like tools/run-guard.js) ──
   function left() { return BUDGET_MS - (Date.now() - started); }
   async function net(url, opts) {
     opts = Object.assign({}, opts || {});
@@ -26,7 +20,6 @@ var __vega = (function () {
     return r;
   }
 
-  // ── axios: the real one, its transport replaced by net() ──
   var AxiosError = __axiosLib.AxiosError, AxiosHeaders = __axiosLib.AxiosHeaders;
   function withParams(url, params) {
     if (!params) return url;
@@ -58,7 +51,6 @@ var __vega = (function () {
   }
   __axiosLib.defaults.adapter = adapter;
 
-  // ── fetch (a provider may call it directly) ──
   async function vfetch(input, init) {
     init = init || {};
     var url = typeof input === 'string' ? input : String((input && input.url) || input);
@@ -85,7 +77,6 @@ var __vega = (function () {
   }
   if (typeof globalThis.fetch === 'undefined') globalThis.fetch = vfetch;
 
-  // ── the provider's context ──
   var commonHeaders = {
     'sec-ch-ua': '"Not_A Brand";v="8", "Chromium";v="120", "Google Chrome";v="120"', 'sec-ch-ua-mobile': '?1', 'sec-ch-ua-platform': '"Android"',
     'User-Agent': 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
@@ -147,12 +138,10 @@ function __vegaTitle(p) {
   return t;
 }
 
-// ── choosing what to open on the site's page ──
 function __vegaQ(s) { var m = /(\d{3,4})\s*p\b/i.exec(String(s || '')) || /\b(2160|1080|720|480|360)\b/.exec(String(s || '')); return m ? +m[1] : (/\b4k\b/i.test(s || '') ? 2160 : 0); }
 function __vegaRank(n) { return n === 1080 ? 0 : n === 720 ? 1 : n === 2160 ? 2 : n === 480 ? 3 : n ? 4 : 5; }
 function __vegaNum(re, s) { var m = re.exec(String(s || '')); return m ? +m[1] : null; }
 
-// The links that play the film: every direct link of the page, the 1080p/720p ones first.
 function __vegaMovieLinks(info) {
   var out = [];
   (info.linkList || []).forEach(function (e) {
@@ -164,7 +153,6 @@ function __vegaMovieLinks(info) {
   return out.slice(0, 4);
 }
 
-// The links of one episode: the season's entries (one per quality, at most 3), then the episode in each.
 async function __vegaEpisodeLinks(info, q, mod, ctx) {
   var list = info.linkList || [];
   var seasonOf = function (e) { return __vegaNum(/\b(?:season|s)\s*0*(\d{1,2})\b/i, e.title); };
@@ -201,9 +189,7 @@ function __vegaType(t, link) {
 
 function __vegaErr(e) { return String((e && e.message) || e).slice(0, 160); }
 
-// Each link of the page turned into video files, in parallel: DRM ones dropped, 12 at most.
-// A stream's headers: the provider's own; when it gives none, the page the video plays in as the
-// Referer, as a browser sends it (some video hosts answer "not found" without one: Pornhub's).
+// Without headers the embedding page is sent as Referer: some hosts answer not found without one.
 function __vegaHeaders(h, page) {
   if (h && typeof h === 'object' && Object.keys(h).length) return h;
   var site = /^(https?:\/\/[^\/?#]+)/i.exec(String(page || ''));
@@ -231,10 +217,7 @@ async function __vegaResolve(links, tv) {
   return out.slice(0, 12);
 }
 
-// ── browsing the provider, the way VyseTV browses a Stremio addon ──
-// Its catalogs and genres are read when it is installed (from its catalog module, by the app); these
-// answer for one page of a catalog or a search, a title's details, and its own titles' streams. A
-// title goes by its page's link; an episode by `<link>|<season>|<episode>`.
+// A title goes by its page's link; an episode by `<link>|<season>|<episode>`.
 
 // "Download Oppenheimer (2023) Dual Audio {Hindi-English} 480p [450MB]" -> "Oppenheimer";
 // "Tulsa King (Season 2 – 4) English (DD5.1)" -> "Tulsa King"
@@ -246,8 +229,6 @@ function __vegaName(t) {
   return t.replace(/[\s:,(\-$|+–—]+$/, '').trim();
 }
 function __vegaYear(t) { var m = /\b(19\d\d|20\d\d)\b/.exec(String(t || '')); return m ? m[1] : undefined; }
-// A listing is a show when its title or its link says so (seasons, episodes, "web series"); else
-// what its catalog lists.
 function __vegaKind(t, link, fallback) {
   var re = /(?:^|[\s\-_/(])(?:seasons?[\s\-_]*\d|s\d{1,2}(?:\s*e\d{1,3})?|episodes?[\s\-_]*\d|ep\s?\d+|web[\s-]?series|tv[\s-]?series|series)(?=$|[\s\-_/)\d])/i;
   return re.test(String(t || '')) || re.test(String(link || '')) ? 'series' : (fallback || 'movie');
@@ -299,7 +280,6 @@ async function __vegaMeta(q) {
   var series = String(info.type || '').toLowerCase() === 'series' || numbered || list.some(function (e) { return e && e.episodesLink; });
   var videos = [];
   if (series) {
-    // each season once (its best quality): its episodes, numbered as the site names them
     var bySeason = {};
     list.forEach(function (e) {
       var s = __vegaSeasonOf(e);
@@ -343,7 +323,6 @@ async function __vegaMeta(q) {
   };
 }
 
-// One of the provider's own titles (`ownId`: its page's link, and for an episode `|season|episode`).
 async function __vegaOwnStreams(q) {
   var V = __vega.V, ctx = __vega.ctx, metaMod = __vega.load('meta'), epMod = __vega.load('episodes') || {};
   var m = /^(.*)\|(\d+)\|(\d+)$/.exec(String(q.ownId));
@@ -366,7 +345,6 @@ async function getStreams(q) {
   var signal = new AbortController().signal;
   var ign = __vegaErr;
 
-  // 1. find the title on the site
   var cands = [], qs = searchQueries(q), seen = {};
   for (var i = 0; i < qs.length && !cands.length && __vega.left() > 2500; i++) {
     var items = [];
@@ -376,7 +354,6 @@ async function getStreams(q) {
   }
   if (!cands.length) { console.log('not found on the site'); return []; }
 
-  // 2. open the best listings until one gives streams
   for (var c = 0; c < Math.min(cands.length, 3) && __vega.left() > 2500; c++) {
     var info;
     try { info = await metaMod.getMeta({ link: cands[c].link, providerContext: ctx, signal: signal }); }
@@ -386,7 +363,6 @@ async function getStreams(q) {
     var links = q.isTv ? await __vegaEpisodeLinks(info, q, epMod, ctx) : __vegaMovieLinks(info);
     if (!links.length) { console.log('no ' + (q.isTv ? 'episode S' + q.season + 'E' + q.episode : 'movie link') + ' on ' + cands[c].link); continue; }
 
-    // 3. turn each link into video files (in parallel)
     var out = await __vegaResolve(links, q.isTv);
     if (out.length) return out;
   }

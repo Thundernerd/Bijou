@@ -1,7 +1,4 @@
-// A stand-in for the TV's libwayland-client, for trying vyse_wayland.c without a TV
-// (wayland_test.c). It keeps what it was last asked to send, and lets the test play the
-// compositor: say what it offers. Built twice: as an older TV's library (Wayland 1.11, the
-// two older calls) and, with VYSE_FAKE_NEW, as a newer one's (the one call of Wayland 1.20).
+// Fake libwayland-client: Wayland 1.11's API by default, 1.20's with VYSE_FAKE_NEW.
 
 #include <stddef.h>
 #include <stdint.h>

@@ -26,13 +26,11 @@ import 'watched_marks.dart' show WatchedCardBadge;
 
 const _cardRadius = 7.0;
 
-/// TV M3's room around a card in a row: 20 dp between cards, and above and below the row as much
-/// as a card grows under focus (5 % of its height each way), so the row's clip never cuts it.
+/// TV M3's room around a card: 20 dp between cards, and 5 % of a card's height above and below, as
+/// much as it grows under focus, so the row's clip never cuts it.
 const tvRowGap = 20.0;
 double tvRowRoom(double cardHeight) => (cardHeight * .05).ceilToDouble() + 2;
 
-/// Titled horizontal shelf: small header, arrow paging on desktop, skeletons, staggered entrance.
-/// A shelf that loads nothing isn't shown at all, heading and all.
 class Shelf<T> extends StatefulWidget {
   const Shelf({
     super.key,
@@ -47,13 +45,10 @@ class Shelf<T> extends StatefulWidget {
     this.hideOnError = false,
   });
 
-  /// A load that fails hides the shelf too, instead of offering to try again (an addon's
-  /// catalog: one that fails is left out, as in search).
   final bool hideOnError;
 
   final String title;
 
-  /// Shown instead of [title] when set.
   final Widget? titleWidget;
   final Future<List<T>> Function() load;
   final double itemWidth;
@@ -70,10 +65,8 @@ class _ShelfState<T> extends State<Shelf<T>> {
   final _scroll = ScrollController();
   late Future<List<T>> _future = _ask();
 
-  /// The load failed (the row shows Retry).
   bool _failed = false;
 
-  /// The row's titles (asked once more if TMDB became worth asking again on the way).
   Future<List<T>> _ask() {
     _failed = false;
     final f = TmdbReach.again(widget.load);
@@ -83,8 +76,6 @@ class _ShelfState<T> extends State<Shelf<T>> {
     return f;
   }
 
-  /// TMDB can be reached again (VyseTV just turned Encrypted DNS on, or a key of your own was
-  /// added: data/catalog/tmdb_reach.dart): a row that failed asks again by itself.
   void _onReach() {
     if (!mounted || !_failed) return;
     setState(() => _future = _ask());
@@ -114,7 +105,6 @@ class _ShelfState<T> extends State<Shelf<T>> {
   Widget build(BuildContext context) => FutureBuilder<List<T>>(
     future: _future,
     builder: (context, snap) {
-      // nothing came back: no empty row (nor a failed one, where it asks)
       if ((snap.data?.isEmpty ?? false) || (snap.hasError && widget.hideOnError)) return const SizedBox.shrink();
       return _row(context, snap);
     },
@@ -126,8 +116,6 @@ class _ShelfState<T> extends State<Shelf<T>> {
     final tv = tvLook;
     final room = tv ? tvRowRoom(widget.itemHeight) : 4.0;
 
-    // D-pad: the row and its heading come into view together, and the row is a rail (focus
-    // moves along it, and comes back to where it was).
     return DpadRevealBlock(
       child: Padding(
       padding: EdgeInsets.only(bottom: phone ? 22 : (tv ? 18 : 30)),
@@ -271,9 +259,6 @@ class _RowError extends StatelessWidget {
   );
 }
 
-// ───────────────────────── Card shell ─────────────────────────
-
-/// Crisp white outline on hover, image brightens a touch. No zoom, no glow.
 class OutlineCard extends StatelessWidget {
   const OutlineCard({super.key, required this.label, required this.builder, this.radius = _cardRadius, this.onTap, this.onLongPress, this.below});
   final String label;
@@ -281,10 +266,8 @@ class OutlineCard extends StatelessWidget {
   final Widget Function(bool hovered) builder;
   final VoidCallback? onTap;
 
-  /// What holding OK (or the Menu key) does on this card: its menu, or its remove.
   final VoidCallback? onLongPress;
 
-  /// Under the card, outside its outline but part of what is pressed: a poster's name.
   final Widget? below;
 
   @override
@@ -296,9 +279,6 @@ class OutlineCard extends StatelessWidget {
             onLongPress: onLongPress,
             focusScale: TvTheme.maybeOf(context)?.cardScale ?? 1.1,
             focusGlow: false,
-            // lit (a pointer on it, or focus on a button inside it): a white outline, as in the
-            // desktop look; with focus on the card itself TV M3's border covers it
-            // (the ring goes round the card, not the name under it)
             focusInset: below == null ? EdgeInsets.zero : EdgeInsets.only(bottom: CardName.heightOf(context)),
             builder: (context, lit, _) {
               final card = AnimatedContainer(
@@ -320,7 +300,6 @@ class OutlineCard extends StatelessWidget {
     onTap: onTap ?? () => comingSoon(context, label),
     onLongPress: onLongPress,
     focusScale: 1.03,
-    // the ring goes round the card, not the name under it
     focusInset: below == null ? EdgeInsets.zero : EdgeInsets.only(bottom: CardName.heightOf(context)),
     builder: (context, hovered, pressed) {
       final card = AnimatedScale(
@@ -342,14 +321,10 @@ class OutlineCard extends StatelessWidget {
   );
 }
 
-/// How wide to decode a picture drawn [shown] logical pixels wide: its real pixels, a step up
-/// ([NetImage.decodeWidthFor]). Only the width is given, so the picture keeps its shape. An
-/// addon's posters and backgrounds come at whatever size it serves them (a 1080p background is
-/// 8 MB once decoded): decoded as they are, five addons' rows held 311 MB of pictures on a TV.
+/// Decode width for a picture shown [shown] logical pixels wide. Addons serve any size: decoded as
+/// they came, five addons' rows held 311 MB of pictures on a TV.
 int? decodeWidth(BuildContext context, double shown) => NetImage.decodeWidthFor(context, shown);
 
-/// [url] filling its box, decoded at the size it is drawn ([decodeWidth]), [dim] of black over
-/// it (0 to 1).
 Widget _image(String? url, {Alignment alignment = Alignment.center, double dim = 0}) {
   // (what a see-through black box over the picture comes to, painted with the picture itself)
   final veil = dim > 0 ? Colors.black.withValues(alpha: dim) : null;
@@ -371,7 +346,6 @@ Widget _image(String? url, {Alignment alignment = Alignment.center, double dim =
             color: veil,
             colorBlendMode: BlendMode.srcATop,
             fadeInDuration: const Duration(milliseconds: 300),
-            // another copy of the picture while this one loads, if one is in memory (a Hero flight)
             placeholder: (_, _) {
               final copy = NetImage.decodedCopy(url, except: width);
               return copy == null
@@ -383,22 +357,13 @@ Widget _image(String? url, {Alignment alignment = Alignment.center, double dim =
         });
 }
 
-/// The width a picture is drawn at to fill (cover) a box of [c]: the box's, or for a picture as
-/// wide as [aspect] (width over height), what fills the box's height.
 double coverWidth(BoxConstraints c, [double aspect = 0]) =>
     math.max(c.maxWidth, c.maxHeight.isFinite ? c.maxHeight * aspect : 0);
 
-/// A card's picture: on a TV a touch darker (8% black) until the card is focused, painted with
-/// the picture itself ([_dimmedImage]); elsewhere as it was, the picture with [_dimmer] laid
-/// over it.
 Widget _cardImage(String? url, bool hovered, {Alignment alignment = Alignment.center}) =>
     _dimInPicture ? _dimmedImage(url, hovered, alignment: alignment) : _image(url, alignment: alignment);
 
-/// On a TV a card's dim is part of the picture's own draw (a colour filter), not a see-through
-/// box over the card: that box was one more blended fill over every card on screen, for every
-/// frame drawn (a third of the screen with Home's rows up). The same look, give or take one
-/// level of 255 where the two round differently; elsewhere the box stays, so a mouse or a
-/// finger sees the very same pixels as before.
+/// On a TV the dim is a colour filter in the picture's own draw, not one more blended box per card.
 bool get _dimInPicture => PlatformDetector.isTV();
 
 Widget _dimmedImage(String? url, bool hovered, {Alignment alignment = Alignment.center}) => TweenAnimationBuilder<double>(
@@ -407,7 +372,6 @@ Widget _dimmedImage(String? url, bool hovered, {Alignment alignment = Alignment.
   builder: (context, dim, _) => _image(url, alignment: alignment, dim: dim),
 );
 
-/// The dim over a card's picture where it is not part of the picture ([_dimInPicture]).
 Widget _dimmer(bool hovered) => _dimInPicture
     ? const SizedBox.shrink()
     : IgnorePointer(
@@ -417,32 +381,22 @@ Widget _dimmer(bool hovered) => _dimInPicture
         ),
       );
 
-// ───────────────────────── Cards ─────────────────────────
-
 class PosterCard extends StatelessWidget {
   const PosterCard({super.key, required this.media, required this.heroTag, this.named = false, this.rank, this.badge, this.detail});
   final Media media;
 
-  /// Unique per row, so the poster can fly into the details page.
   final String heroTag;
 
-  /// The title's name and year under the poster (Settings > Appearance > Home), in the last
-  /// [CardName.height] of the card's height.
   final bool named;
 
-  /// Its place in a top 10, on a tag in the corner.
   final int? rank;
 
-  /// In the top right corner: a Franchise row's "Viewing" or watched tick.
   final Widget? badge;
 
-  /// The line under the name when [named] (the year, or the kind, when null); on a TV, under the
-  /// title (none when null).
   final String? detail;
 
   @override
   Widget build(BuildContext context) => tvLook
-      // a TV: the TV look's card, the title written under it (whatever [named] says)
       ? TvCard(
           title: media.title,
           subtitle: detail,
@@ -469,25 +423,19 @@ class PosterCard extends StatelessWidget {
   );
 }
 
-/// A title's name and a quieter line under it, beneath a card ([PosterCard.named], and the
-/// grids' cards when [PosterNames.on]). One height whatever it says, so a grid's rows stay level.
 class CardName extends StatelessWidget {
   const CardName({super.key, required this.title, this.detail});
   final String title;
   final String? detail;
 
-  /// What it adds under the card (a phone's, a tablet's or a computer's; [heightOf] for any).
   static const height = 38.0;
 
-  /// What it adds under a card here: [height], or in the TV look the height of a TV card's title
-  /// and the line under it (TvCard's own text, at the TV's text size).
   static double heightOf(BuildContext context) => tvLook ? TvCard.textHeight(context, subtitle: true) : height;
 
   @override
   Widget build(BuildContext context) {
     final more = detail != null && detail!.isNotEmpty;
     if (tvLook) {
-      // the TV look: as TvCard writes a title under its frame
       final text = Theme.of(context).textTheme;
       return SizedBox(
         height: heightOf(context),
@@ -520,21 +468,12 @@ class CardName extends StatelessWidget {
   }
 }
 
-/// Names under posters (Settings > Appearance > Home > Names under posters): the title and its
-/// year under every poster in the app's grids, as under Home's (Discover and the pages made from
-/// it: Movies, TV Shows, Top Rated, an addon's catalog; Anime; My List). Where nothing
-/// hovers (a phone, a tablet) there is no other way to tell an unknown poster's name; a computer
-/// writes it on the poster under the mouse. The TV look always writes it, as its cards do.
 abstract final class PosterNames {
   static bool get on => tvLook || AppSettings.homeNames.value;
 
-  /// Changes with the switch: a grid on screen lays itself out again.
   static ValueListenable<bool> get changes => AppSettings.homeNames;
 }
 
-/// A grid of cards at most [maxCrossAxisExtent] wide (as [SliverGridDelegateWithMaxCrossAxisExtent]
-/// lays them out), each [aspectRatio] (width over height) with [extra] under it: a name
-/// ([CardName.heightOf]), the same under every card, so its rows stay level.
 class PosterGridDelegate extends SliverGridDelegate {
   const PosterGridDelegate({
     required this.maxCrossAxisExtent,
@@ -574,8 +513,6 @@ class PosterGridDelegate extends SliverGridDelegate {
       oldDelegate.crossAxisSpacing != crossAxisSpacing;
 }
 
-/// A grid cell while its card loads: the picture's shape, and the name's two lines under it
-/// when names are on ([extra] > 0).
 class PosterSkeleton extends StatelessWidget {
   const PosterSkeleton({super.key, this.extra = 0});
   final double extra;
@@ -601,7 +538,6 @@ class PosterSkeleton extends StatelessWidget {
   );
 }
 
-/// A top 10's place, on the accent colour: a poster's corner in a top 10 row.
 class RankTag extends StatelessWidget {
   const RankTag({super.key, required this.rank});
   final int rank;
@@ -614,17 +550,12 @@ class RankTag extends StatelessWidget {
   );
 }
 
-/// Backdrop with the title's logo art; on hover the logo gives way to title + details.
 class LandscapeCard extends StatefulWidget {
   const LandscapeCard({super.key, required this.media, this.logo = true, this.standIns = false});
   final Media media;
 
-  /// The title's logo art on the card at rest; false: its name, in plain text (Settings >
-  /// Appearance > Home).
   final bool logo;
 
-  /// A title with no logo art shows its name instead, and one with no backdrop its poster (an
-  /// addon's title, say): for the looks chosen in Settings > Appearance > Home.
   final bool standIns;
 
   @override
@@ -635,7 +566,6 @@ class _LandscapeCardState extends State<LandscapeCard> {
   // (not on a TV, where the title is written under the card: one picture less per card)
   late final _logo = tvLook ? Future<String?>.value() : HomeFeed.instance.logo(widget.media);
 
-  /// The logo art was looked for and there is none ([LandscapeCard.standIns]).
   bool _noLogo = false;
 
   @override
@@ -655,7 +585,6 @@ class _LandscapeCardState extends State<LandscapeCard> {
   @override
   Widget build(BuildContext context) {
     final m = widget.media;
-    // its name at rest, on the shade the details have on hover
     final named = !widget.logo || _noLogo;
     final art = m.backdrop('w780') ?? (widget.standIns ? m.poster() : null);
     if (tvLook) {
@@ -677,7 +606,6 @@ class _LandscapeCardState extends State<LandscapeCard> {
           AnimatedOpacity(
             opacity: hovered || named ? 1 : 0,
             duration: const Duration(milliseconds: 200),
-            // (on a TV from a strip of itself, core/baked_gradient.dart)
             child: const GradientBox(
               gradient: LinearGradient(
                 begin: Alignment.bottomCenter,
@@ -686,7 +614,6 @@ class _LandscapeCardState extends State<LandscapeCard> {
               ),
             ),
           ),
-          // its name (resting state, when it has no logo art or the name was chosen)
           if (named)
             Positioned(
               left: 12,
@@ -704,7 +631,6 @@ class _LandscapeCardState extends State<LandscapeCard> {
               ),
             )
           else
-          // logo art (resting state)
           Positioned(
             left: 12,
             bottom: 10,
@@ -719,7 +645,6 @@ class _LandscapeCardState extends State<LandscapeCard> {
                         builder: (context, _) {
                           return ConstrainedBox(
                             constraints: const BoxConstraints(maxWidth: 130, maxHeight: 46),
-                            // (never drawn wider than its box: decoded at most that wide)
                             child: CachedNetworkImage(
                               imageUrl: snap.data!,
                               fit: BoxFit.contain,
@@ -733,7 +658,6 @@ class _LandscapeCardState extends State<LandscapeCard> {
               ),
             ),
           ),
-          // title + details (hover state)
           Positioned(
             left: 12,
             right: 12,
@@ -771,7 +695,6 @@ class _LandscapeCardState extends State<LandscapeCard> {
   }
 }
 
-/// Chart card: backdrop, TOP 10 tag, big outlined rank numeral and the title beside it.
 class Top10Card extends StatelessWidget {
   const Top10Card({super.key, required this.media, required this.rank});
   final Media media;
@@ -785,7 +708,6 @@ class Top10Card extends StatelessWidget {
       fit: StackFit.expand,
       children: [
         _image(media.backdrop('w780')),
-        // (on a TV from a picture of itself, the card's size: core/baked_gradient.dart)
         const GradientBox(
           gradient: LinearGradient(
             begin: Alignment.bottomLeft,
@@ -907,9 +829,6 @@ class PlatformTile extends StatelessWidget {
   );
 }
 
-// ───────────────────────── Genres ─────────────────────────
-
-/// "Pick a genre" grid: each tile fans three posters that spread on hover.
 class GenreGrid extends StatelessWidget {
   const GenreGrid({super.key});
 
@@ -934,8 +853,6 @@ class GenreGrid extends StatelessWidget {
   }
 }
 
-/// Fan tiles under a heading, four to a row on desktop (three on tablets, two on phones): the
-/// genres, or a metadata addon's catalogs (its collections).
 class FanGrid extends StatelessWidget {
   const FanGrid({super.key, required this.title, required this.tiles});
   final String title;
@@ -992,13 +909,10 @@ class FanGrid extends StatelessWidget {
   }
 }
 
-/// A tile that fans three posters out over its name and spreads them on hover: a genre, or a
-/// collection (one of a metadata addon's catalogs).
 class FanTile extends StatefulWidget {
   const FanTile({super.key, required this.label, required this.load, required this.onTap});
   final String label;
 
-  /// The titles whose posters it fans (the first three with one).
   final Future<List<Media>> Function() load;
   final VoidCallback onTap;
 
@@ -1088,8 +1002,6 @@ class _FanTileState extends State<FanTile> {
   );
 }
 
-// ───────────────────────── Studios & networks ─────────────────────────
-
 /// TMDB studio/network logos are drawn for light backgrounds, so they sit on a soft light tile.
 class StudioLogo extends StatelessWidget {
   const StudioLogo({super.key, required this.url, this.height = 56});
@@ -1105,7 +1017,6 @@ class StudioLogo extends StatelessWidget {
       borderRadius: BorderRadius.circular(height * .22),
       boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .35), blurRadius: 18, offset: const Offset(0, 8))],
     ),
-    // (drawn by its height, its width following: decoded that tall)
     child: CachedNetworkImage(imageUrl: url, fit: BoxFit.contain, memCacheHeight: decodeWidth(context, height * .6), fadeInDuration: const Duration(milliseconds: 250)),
   );
 }
@@ -1142,7 +1053,6 @@ class StudioTile extends StatelessWidget {
                     scale: hovered ? 1.06 : 1,
                     duration: const Duration(milliseconds: 260),
                     curve: Curves.easeOutCubic,
-                    // (never drawn wider than its box: decoded at most that wide)
                     child: LayoutBuilder(
                       builder: (context, c) => CachedNetworkImage(imageUrl: studio.logo!, fit: BoxFit.contain, memCacheWidth: decodeWidth(context, c.maxWidth)),
                     ),

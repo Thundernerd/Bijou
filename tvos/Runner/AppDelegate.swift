@@ -1,21 +1,12 @@
-// VyseTV on Apple TV. The app is the iPhone app's Dart code on a Flutter engine built for tvOS
-// (tvos/engine.version, fetched by tvos/scripts/fetch_engine.sh); this project is the Apple TV
-// side of it. See tvos/README.md.
-//
-// Flutter's tool has no Apple TV target, so nothing registers plugins on its own: each one the
-// app needs here is compiled into this target (Runner/Plugins, the iPhone player in
-// ios/Runner/MpvPlayer, the torrent plugin) and registered below by hand.
+// Flutter's tool has no Apple TV target, so every plugin is compiled into this target and
+// registered below by hand. See tvos/README.md.
 
 import AVFoundation
 import Flutter
 import UIKit
 
-/// The app's view controller: Flutter's, plus the remote's Play/Pause button.
-///
-/// The engine turns the Siri Remote's clicks and Menu into key events. Play/Pause it does not,
-/// so the press is taken here and sent to Dart as a message on the channel the engine uses for
-/// the remote's touch surface (lib/core/platform/apple_tv_remote.dart turns it into the
-/// media play/pause key every player already answers).
+/// The engine doesn't turn the remote's Play/Pause into a key event, so it is sent to Dart on the
+/// remote's touch-surface channel.
 @objc class VyseFlutterViewController: FlutterViewController {
   private lazy var remoteChannel = FlutterBasicMessageChannel(
     name: "flutter/gamepadtouchevent",
@@ -74,7 +65,7 @@ import UIKit
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
     do {
-      try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)  // as on iPhone
+      try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
     } catch {
       MpvLog.error("Failed to configure the audio session: \(error)")
     }
@@ -88,18 +79,14 @@ import UIKit
     func add(_ name: String, _ register: (FlutterPluginRegistrar) -> Void) {
       if let registrar = registry.registrar(forPlugin: name) { register(registrar) }
     }
-    // the player (the iPhone's): video, and the core that listens for
-    // subtitle sync
     add("MpvPlayerPlugin") { MpvPlayerPlugin.register(with: $0) }
     add("MpvAudioListenerPlugin") { MpvAudioPlayerPlugin.register(with: $0) }
-    // plugins of the app's packages, compiled in here (Runner/Plugins)
     add("SharedPreferencesPlugin") { SharedPreferencesPlugin.register(with: $0) }
     add("PathProviderPlugin") { PathProviderPlugin.register(with: $0) }
     add("PackageInfoPlusPlugin") { PackageInfoPlusPlugin.register(with: $0) }
     add("DeviceInfoPlusPlugin") { DeviceInfoPlusPlugin.register(with: $0) }
     add("KeychainPlugin") { KeychainPlugin.register(with: $0) }
     add("TorrserverFlutterPlugin") { TorrserverFlutterPlugin.register(with: $0) }
-    // the Apple TV itself
     add("AppleTvPlugin") { AppleTvPlugin.register(with: $0) }
   }
 }

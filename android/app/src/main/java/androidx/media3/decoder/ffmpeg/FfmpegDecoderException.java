@@ -17,7 +17,6 @@ package androidx.media3.decoder.ffmpeg;
 
 import androidx.media3.decoder.DecoderException;
 
-/** Thrown when an FFmpeg decoder error occurs. */
 final class FfmpegDecoderException extends DecoderException {
 
   FfmpegDecoderException(String message) {

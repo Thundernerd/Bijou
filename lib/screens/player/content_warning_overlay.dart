@@ -3,14 +3,10 @@ import 'package:flutter/material.dart';
 import '../../core/theme.dart';
 import '../../data/catalog/content_warning.dart';
 
-/// The content warning over the top left of the picture for a few seconds when a film or an
-/// episode starts: the age rating, then what is in it and how much ("VIOLENCE  moderate").
-/// It takes no clicks and no focus. Settings > Appearance > Player turns it off.
 class ContentWarningOverlay extends StatelessWidget {
   const ContentWarningOverlay({super.key, required this.warning, this.scale = 1});
   final ContentWarning warning;
 
-  /// Larger on a TV, read from across the room.
   final double scale;
 
   static const _shadow = [Shadow(color: Color(0xCC000000), blurRadius: 10), Shadow(color: Color(0x99000000), blurRadius: 2)];

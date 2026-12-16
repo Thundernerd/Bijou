@@ -1,11 +1,7 @@
 #!/usr/bin/env bash
-# Builds the torrent engine for a Samsung TV (Tizen): libtorrserver.so, a shared library the
-# app loads into its own process (a Samsung TV starts no program of an app's own), with the C
-# entry points in cshared/main.go.
-#
-# For 32-bit ARM, with the Tizen SDK's own compiler and the Tizen 6.0 system it builds against
-# (tool/tizen/setup.sh installs both): a library made against Tizen 6.0's C library loads on
-# every newer one. Needs Go and Node (TorrServer's web page is generated as it is fetched).
+# Samsung TVs can't spawn processes, so the engine is a shared library loaded in-process.
+# Built against Tizen 6.0's libc so it loads on every newer TV. Needs Go, Node and
+# tool/tizen/setup.sh.
 #
 #   bash build-tizen-so.sh <output folder>
 set -euo pipefail
@@ -34,8 +30,7 @@ if [ ! -d torrserver-src ]; then
 fi
 
 echo "== libtorrserver.so (linux/arm, Tizen's compiler)"
-# (Tizen's C library and the TV's own libraries are soft-float ARM EABI, which is this
-# compiler's own default; Go's GOARM=7 uses the FPU inside Go code only)
+# Tizen is soft-float ARM EABI (this compiler's default); GOARM=7 uses the FPU inside Go only.
 export CGO_ENABLED=1 GOOS=linux GOARCH=arm GOARM=7
 export CC="$TOOLCHAIN/arm-linux-gnueabi-gcc --sysroot=$SYSROOT"
 export CXX="$TOOLCHAIN/arm-linux-gnueabi-g++ --sysroot=$SYSROOT"

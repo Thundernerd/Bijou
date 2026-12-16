@@ -1,5 +1,3 @@
-// T4: the path to a title, key by key. Home to a title to an episode to the list of sources;
-// searching; and every dialog on the way opened and closed with focus put back.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -21,7 +19,6 @@ import 'package:vyse_tv/widgets/dialogs/torrent_file_dialog.dart';
 
 import 'harness.dart';
 
-/// The Material control with focus, by its words ("Cancel"), or null.
 String? _materialFocus() {
   final node = DpadRoot.debugRinged;
   if (node?.context == null) return null;
@@ -50,12 +47,10 @@ void main() {
     expect(Bed.focused(), contains("'Play'"), reason: 'a title\'s page starts on Play, not on Back');
     expect(Bed.focusInView(), isTrue);
 
-    // along the buttons, then down to the tabs and the cast
     await Bed.right(t);
     expect(Bed.focused(), contains('_SaveButton'));
     await Bed.left(t);
     expect(Bed.focused(), contains("'Play'"));
-    // up the page: the genre chips, then Back at the top
     await Bed.up(t);
     expect(Bed.focused(), contains('_GenreChip'));
     await Bed.up(t, times: 3);
@@ -108,8 +103,6 @@ void main() {
     expect(Bed.focused(), contains("'Play'"));
     await Bed.down(t, times: 2);
     expect(find.byType(EpisodeExplorer), findsOneWidget);
-    // into the explorer: down to the seasons, and Right from there to its own Play button for
-    // the episode on show (a column's foot no longer leads diagonally into the episode)
     for (var i = 0; i < 6 && !Bed.focused().contains('_SeasonNumber'); i++) {
       await Bed.down(t);
     }
@@ -163,11 +156,9 @@ void main() {
     expect(box.hasPrimaryFocus, isFalse, reason: 'Down leaves the box');
     expect(Bed.focused(), isNot('nothing'));
     expect(Bed.focusInView(), isTrue);
-    // back up into the box, then Back: first the text goes, then focus steps off, then the navbar
     await Bed.up(t, times: 6);
     expect(box.hasPrimaryFocus, isTrue, reason: 'Up from the results returns to the box');
     await Bed.back(t);
-    // (the word itself is still on the page, as a recent search)
     expect(t.widget<EditableText>(find.byType(EditableText).first).controller.text, '', reason: 'Escape clears the box first, as it always did');
     expect(box.hasPrimaryFocus, isTrue);
     await Bed.back(t);
@@ -190,7 +181,6 @@ void main() {
       await Bed.settle(t, rounds: 4);
       expect(find.byType(dialog), findsOneWidget);
       expect(_materialFocus() ?? Bed.focused(), contains(first), reason: 'focus goes to its first sensible control');
-      // arrows cannot leave it
       await Bed.up(t, times: 4);
       await Bed.left(t, times: 6);
       await Bed.down(t, times: 8);
@@ -252,7 +242,6 @@ void main() {
       }
       expect(seen.any((s) => s.contains('Continue watching') || s.contains('SideRail')), isFalse, reason: 'focus got out of the sheet');
       expect(seen.length, greaterThan(1), reason: 'Down leaves the box for what is under it');
-      // Back: off the box first if it is in one, then the sheet closes
       await Bed.back(t);
       if (find.byType(Dialog).evaluate().isNotEmpty || find.byType(BottomSheet).evaluate().isNotEmpty) await Bed.back(t);
       expect(find.byType(Dialog), findsNothing);

@@ -8,25 +8,15 @@ import 'package:path_provider/path_provider.dart';
 import '../../mpv/mpv.dart' as pz;
 import '../app_settings.dart';
 
-/// The text colours offered for captions, in Settings > Subtitles and in the player's own
-/// subtitle style menu: the same ones, so a pick in one is a pick in the other.
 const captionColors = [0xFFFFFFFF, 0xFFFFE14D, 0xFF4DE1FF, 0xFF5BE37D, 0xFFFF6FB5];
 
-/// The caption sizes both offer: 16 to 60, two at a time.
 const captionSizeMin = 16, captionSizeMax = 60, captionSizeStep = 2;
 
-/// How solid the box behind captions can be.
 const captionBoxLevels = [0, 50, 75, 100];
 
-/// The colours offered for the box behind captions, and for their outline (Settings > Subtitles,
-/// and the phone page's copy of it).
 const captionBoxColors = [0xFF000000, 0xFF181818, 0xFF1A2440, 0xFF3A3A3A, 0xFF3D1A1A];
 const captionOutlineColors = [0xFF000000, 0xFF1A2440, 0xFF3D1A1A, 0xFF5B4600, 0xFFFFFFFF];
 
-/// The languages Settings > Subtitles offers as the default, and Settings > Playback as the
-/// audio language: English first, the rest by name. Each is a name the subtitle code knows
-/// (`exactLanguage` in subtitles.dart gives its code; test/subtitles_local_and_languages_test.dart
-/// checks every one). 30 until 2026-12-12, when a viewer asked for more.
 const subtitleLanguages = [
   'English',
   'Afrikaans',
@@ -108,27 +98,22 @@ const subtitleLanguages = [
   'Welsh',
 ];
 
-/// A font the subtitles can be drawn in.
 class SubtitleFontChoice {
   const SubtitleFontChoice(this.family, {this.label, this.preview, this.systemFiles = const []});
 
-  /// The family libass is asked for (`sub-font`).
   final String family;
   final String? label;
 
-  /// The Flutter family that shows it in the settings preview.
   final String? preview;
 
-  /// Android: the file in /system/fonts that has it (copied next to Go Noto, since libass
-  /// there sees no system fonts).
+  /// Android: files in /system/fonts copied next to Go Noto, since libass there sees no system
+  /// fonts.
   final List<String> systemFiles;
 
   String get name => label ?? family;
 }
 
-/// How the player (mpv + libass) draws subtitles, from Settings > Subtitles.
 abstract final class SubtitleStyle {
-  /// Back to how VyseTV draws subtitles out of the box (the language stays).
   static void resetCaption() {
     AppSettings.subtitleSize.set(AppSettings.subtitleSize.fallback);
     AppSettings.subtitleColor.set(AppSettings.subtitleColor.fallback);
@@ -152,7 +137,6 @@ abstract final class SubtitleStyle {
   static const defaultFamily = 'Go Noto Current-Regular';
   static const defaultFont = SubtitleFontChoice(defaultFamily, label: 'Go Noto (default)', preview: defaultFamily);
 
-  /// Everything that changes the look; listen to re-apply.
   static final List<Listenable> settings = [
     AppSettings.subtitleSize,
     AppSettings.subtitleColor,
@@ -175,7 +159,6 @@ abstract final class SubtitleStyle {
 
   static String get family => AppSettings.subtitleFont.value.isEmpty ? defaultFamily : AppSettings.subtitleFont.value;
 
-  /// The phone's own fonts that exist on (nearly) every Android, with their family names.
   static const androidFonts = [
     SubtitleFontChoice('Roboto', preview: 'Roboto', systemFiles: ['Roboto-Regular.ttf']),
     SubtitleFontChoice('Noto Serif', preview: 'serif', systemFiles: ['NotoSerif-Regular.ttf']),
@@ -190,7 +173,6 @@ abstract final class SubtitleStyle {
   static const _fonts = MethodChannel('vyse/fonts');
   static List<SubtitleFontChoice>? _available;
 
-  /// Fonts to pick from: Go Noto first, then this device's.
   static Future<List<SubtitleFontChoice>> available() async {
     final cached = _available;
     if (cached != null) return cached;
@@ -207,7 +189,6 @@ abstract final class SubtitleStyle {
     return _available = list;
   }
 
-  /// The choice for [family], for the preview and labels.
   static SubtitleFontChoice choiceFor(String family) {
     if (family.isEmpty || family == defaultFamily) return defaultFont;
     for (final f in androidFonts) {
@@ -216,15 +197,12 @@ abstract final class SubtitleStyle {
     return SubtitleFontChoice(family, preview: family);
   }
 
-  // ── the fonts folder libass reads ──
-
   static const _bundled = [
     ('assets/fonts/go-noto-current-regular.ttf', 'go-noto-current-regular.ttf', 14700060),
     ('assets/fonts/go-noto-kurrent-hangul.ttf', 'go-noto-kurrent-hangul.ttf', 1976696),
   ];
 
-  /// Go Noto, plus on Android the chosen phone font. libass loads every file in the folder, so
-  /// anything else is removed.
+  /// libass loads every file in the folder, so anything else is removed.
   static Future<String?> _fontsDir(String family) async {
     try {
       final dir = Directory(path.join((await getApplicationSupportDirectory()).path, 'subtitle_fonts'));
@@ -257,9 +235,6 @@ abstract final class SubtitleStyle {
     }
   }
 
-  // ── to mpv ──
-
-  /// Where the subtitles sit (`sub-pos`, % of the height) with the controls hidden.
   static double get basePosition {
     final lift = AppSettings.subtitleLift.value.clamp(0, 45).toDouble();
     return AppSettings.subtitleTop.value ? lift : 100 - lift;
@@ -269,8 +244,7 @@ abstract final class SubtitleStyle {
 
   static String _tenths(int v) => (v / 10).toStringAsFixed(1);
 
-  /// Sends the whole style to the player. Each write stands alone: one mpv refuses never stops
-  /// the rest, or playback.
+  /// Each write stands alone: one mpv refuses never stops the rest, or playback.
   static Future<void> apply(pz.Player player) async {
     final fontsDir = await _fontsDir(family);
     final back = AppSettings.subtitleBackground.value.clamp(0, 100);
@@ -303,9 +277,7 @@ abstract final class SubtitleStyle {
         await player.setProperty(k, v);
       } catch (_) {}
     }
-    // Media3 draws plain subtitles itself and takes its style in one call, once a video is
-    // open. (The properties above are kept by its plugin for the mpv it falls back to.) What
-    // it has no word for is left out of Settings while it is the engine: see [media3Skips].
+    // Media3 draws plain subtitles itself and takes its style in one call, once a video is open.
     if (player.playerType == 'exoplayer') {
       try {
         await player.setSubtitleStyle(
@@ -326,9 +298,6 @@ abstract final class SubtitleStyle {
 
   static String _rgb(int argb) => '#${(argb & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';
 
-  /// The parts of the subtitle look Media3 can't draw (it has one outline, no shadow, its own
-  /// font, and leaves styled subtitles as their author made them). Settings, the phone page and
-  /// the preview leave these out while Media3 is the engine.
   static final Set<Setting<Object?>> media3Skips = {
     AppSettings.subtitleFont,
     AppSettings.subtitleSpacing,

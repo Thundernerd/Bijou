@@ -67,8 +67,7 @@ import sys
 import zipfile
 
 PLATFORMS = ['android-arm64-v8a', 'android-armeabi-v7a', 'android-x86_64', 'windows-x64', 'windows-x64-setup', 'linux-x64', 'linux-arm64', 'macos', 'ios',
-             # TVs that can't install an update by themselves: their update box shows a QR code
-             # to --page (or to the file when there is no page), see lib/data/updates/updater.dart
+             # TVs that can't self-update: their update box shows a QR code instead.
              'webos', 'webos-older', 'tizen-6.0', 'tizen-6.5', 'tizen-10.0', 'tvos']
 KEY = os.path.join(os.path.expanduser('~'), '.vyse', 'update-signing-key.pem')
 SERVER_FILE = os.path.join(os.path.expanduser('~'), '.vyse', 'release-server.json')
@@ -84,18 +83,8 @@ def release_server():
         sys.exit(f'--publish needs {SERVER_FILE} (see the top of this file): {e}')
 
 
-# The TVs that cannot install an update by themselves can still be kept up to date by a tool the
-# tester runs once, which then fetches each new version from a list of ours (the research and
-# the sources are in docs/tv-ports/PLAN.md):
-#
-#   * Apple TV: atvloadly (github.com/bitxeno/atvloadly) re-signs and reinstalls sideloaded apps,
-#     and follows an AltStore source, installing new versions by itself. altstore.json is one.
-#   * LG: webOS Homebrew Channel (github.com/webosbrew) installs from repositories; the details
-#     page of an app shows Update when the repository's version is newer. webosbrew.json (the
-#     package for webOS 26) and webosbrew-older.json (webOS 4 to 25) are two such repositories.
-#
-# They are written beside latest.json when the release has files for those TVs, and published
-# with it. Unsigned: each tool checks the file it fetches against the hash given here.
+# altstore.json (atvloadly) and webosbrew*.json (Homebrew Channel) let testers' tools fetch updates;
+# unsigned, checked by hash.
 TVOS_BUNDLE = 'net.tnrd.bijou'  # tool/tvos/make_project.py
 WEBOS_ID = 'net.tnrd.bijou'  # webos/meta/appinfo.json
 
@@ -111,7 +100,6 @@ def icon_url():
 
 
 def ipa_info(path):
-    """The build number and the lowest tvOS an .ipa says it needs (its Info.plist)."""
     try:
         with zipfile.ZipFile(path) as z:
             name = next(n for n in z.namelist() if n.count('/') == 2 and n.endswith('.app/Info.plist'))
@@ -152,7 +140,6 @@ def altstore_source(version, date, notes, f, page, path):
 
 
 def webosbrew_repo(version, notes, f, page, older):
-    """A Homebrew Channel repository with one of the two LG packages."""
     manifest = {
         'id': WEBOS_ID,
         'version': version,

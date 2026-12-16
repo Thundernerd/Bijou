@@ -1,4 +1,3 @@
-/// Configuration for TMDB metadata provider in TorrServer.
 class TMDBConfig {
   final String apiKey;
   final String apiUrl;
@@ -37,7 +36,6 @@ class TMDBConfig {
   }
 }
 
-/// Configuration for Torznab tracker provider.
 class TorznabConfig {
   final String host;
   final String key;
@@ -66,37 +64,30 @@ class TorznabConfig {
   }
 }
 
-/// Complete configuration settings for TorrServer (`BTSets`), with documented defaults.
 class TorrServerSettings {
-  // Cache
-  final int cacheSize; // in bytes, default 64 MB (67108864)
-  final int readerReadAHead; // in percent, default 95
-  final int preloadCache; // in percent, default 50
+  final int cacheSize; // bytes
+  final int readerReadAHead; // percent
+  final int preloadCache; // percent
 
-  // Disk
   final bool useDisk;
   final String torrentsSavePath;
   final bool removeCacheOnDrop;
 
-  // Torrent
   final bool forceEncrypt;
   final int
       retrackersMode; // 0 - don't add, 1 - add (default), 2 - remove, 3 - replace
-  final int torrentDisconnectTimeout; // in seconds, default 30
+  final int torrentDisconnectTimeout; // seconds
   final bool enableDebug;
 
-  // DLNA & Bonjour
   final bool enableDLNA;
   final bool enableBonjour;
   final String friendlyName;
 
-  // Search providers
   final bool enableRutorSearch;
   final bool enableTorznabSearch;
   final List<TorznabConfig> torznabUrls;
   final TMDBConfig tmdbSettings;
 
-  // BitTorrent Network
   final bool enableIPv6;
   final bool disableTCP;
   final bool disableUTP;
@@ -104,27 +95,23 @@ class TorrServerSettings {
   final bool disableDHT;
   final bool disablePEX;
   final bool disableUpload;
-  final int downloadRateLimit; // in KB/s, 0 - unlimited
-  final int uploadRateLimit; // in KB/s, 0 - unlimited
-  final int connectionsLimit; // default 25
+  final int downloadRateLimit; // KB/s, 0: unlimited
+  final int uploadRateLimit; // KB/s, 0: unlimited
+  final int connectionsLimit;
   final int peersListenPort;
 
-  // LPD (Local Peer Discovery)
-  final bool enableLPD; // default true
-  final bool lpdIPv6; // default false
+  final bool enableLPD;
+  final bool lpdIPv6;
 
-  // HTTPS
   final int sslPort;
   final String sslCert;
   final String sslKey;
 
-  // Reader & Filesystem
-  final bool responsiveMode; // default true
-  final bool showFSActiveTorr; // default true
+  final bool responsiveMode;
+  final bool showFSActiveTorr;
 
-  // Storage preferences
-  final bool storeSettingsInJson; // default true
-  final bool storeViewedInJson; // default false
+  final bool storeSettingsInJson;
+  final bool storeViewedInJson;
   final bool trackTimecode;
 
   const TorrServerSettings({

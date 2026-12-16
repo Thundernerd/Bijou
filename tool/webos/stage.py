@@ -35,11 +35,9 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 
-# LG's webOS plugins, at the commit they were read at (github.com/lg-flutter-webos/plugins).
 LG_PLUGINS_URL = "https://github.com/lg-flutter-webos/plugins.git"
 LG_PLUGINS_REF = "3a742bb86b04e261044f0864f9b1f71acf0bbad3"
 
-# The Dart of LG's Flutter. The app's own code is written to compile on it (lib/core/compat.dart).
 WEBOS_DART = "^3.10.0"
 
 # Packages whose current release needs a newer Dart than LG's Flutter has: the newest one that
@@ -52,22 +50,18 @@ OLDER = {
     "flutter_svg": "2.3.0",  # 2.3.2 needs Dart 3.11
 }
 
-# Not for Dart's sake. LG's webOS side of flutter_secure_storage says it wants the plugin's
-# 1.x interface; the app's flutter_secure_storage (10.x) comes with 2.x. The two interfaces ask
-# the same six methods of an implementation (2.x adds one, with a body of its own), so LG's
-# class builds against 2.x as it is, and the app keeps the version every other platform has.
+# LG's webOS flutter_secure_storage wants the 1.x interface; 2.x asks the same six methods (plus one
+# with a body), so it builds against 2.x as is.
 INTERFACES = {
     "flutter_secure_storage_platform_interface": "2.1.1",
 }
 
-# The webOS sides LG ships, by the folder they are in. Each is a package of its own that
-# registers itself over the plugin's Linux side (a webOS TV says it is Linux).
 LG_PLUGINS = {
-    "path_provider_webos": "path_provider",  # where the app's files live (appdata/ in its folder)
-    "shared_preferences_webos": "shared_preferences",  # settings
-    "sqflite_webos": "sqflite",  # the picture cache's index
-    "url_launcher_webos": "url_launcher",  # opens the TV's browser
-    "flutter_secure_storage_webos": "flutter_secure_storage",  # sign-ins and keys
+    "path_provider_webos": "path_provider",
+    "shared_preferences_webos": "shared_preferences",
+    "sqflite_webos": "sqflite",
+    "url_launcher_webos": "url_launcher",
+    "flutter_secure_storage_webos": "flutter_secure_storage",
 }
 # Left out on purpose:
 #  video_player_webos   VyseTV has its own player over the same library (packages/vyse_webos)
@@ -75,7 +69,6 @@ LG_PLUGINS = {
 #                       the plugins' own Linux sides are plain Dart and work on a TV; the TV's
 #                       model is asked of LG's embedder directly
 
-# The app's own packages that have a webOS part.
 OWN_PACKAGES = ["vyse_webos", "torrserver_flutter", "vyse_usenet", "mobile_scanner_stub"]
 
 # Of the torrent engine's archives only the TV's is needed (the others are 270 MB).
@@ -83,16 +76,12 @@ ENGINE_ARCHIVE = "torrserver-linux-arm7.tar.gz"
 
 
 def webos_pubspec(text: str) -> str:
-    """The repository's pubspec.yaml, as the webOS build needs it."""
     text = text.replace("\r\n", "\n")
 
-    # 1. the Dart of LG's Flutter
     text, n = re.subn(r"(?m)^(  sdk: )\^3\.\d+\.\d+\s*$", rf"\g<1>{WEBOS_DART}", text, count=1)
     if n != 1:
         raise SystemExit("pubspec.yaml: the environment's sdk line was not found")
 
-    # 2. the repository's own override block goes (it is the Windows brightness stand-in) and
-    #    this build's comes in its place
     text, n = re.subn(r"(?ms)^dependency_overrides:\n.*?(?=^\S)", "", text, count=1)
     if n != 1:
         raise SystemExit("pubspec.yaml: the dependency_overrides block was not found")
@@ -110,7 +99,6 @@ def webos_pubspec(text: str) -> str:
     ]
     text = re.sub(r"(?m)^dev_dependencies:\n", "\n".join(overrides) + "\n\ndev_dependencies:\n", text, count=1)
 
-    # 3. the webOS sides: LG's plugins, and the app's own native side
     extra = ["  # LG webOS (added by tool/webos/stage.py)"]
     for name, folder in LG_PLUGINS.items():
         extra += [
@@ -126,7 +114,6 @@ def webos_pubspec(text: str) -> str:
         raise SystemExit("pubspec.yaml: the start of the dependencies block was not found")
     text = text.replace(marker, marker + "\n".join(extra) + "\n", 1)
 
-    # 4. nothing to make launcher icons for
     text = re.sub(r"(?ms)^flutter_launcher_icons:\n.*?(?=^\S)", "", text, count=1)
     text = re.sub(r"(?m)^  flutter_launcher_icons: .*\n", "", text, count=1)
     return text
@@ -146,7 +133,6 @@ def mirror(src: Path, dst: Path, keep=None) -> int:
     seen = set()
     for root, dirs, files in os.walk(src):
         rel = Path(root).relative_to(src)
-        # (build leftovers and tool state are never part of the copy)
         dirs[:] = [d for d in dirs if d not in {".dart_tool", "build", "ephemeral", ".git", "__pycache__"}]
         for name in files:
             relfile = rel / name
@@ -232,7 +218,6 @@ def main() -> None:
     for name in OWN_PACKAGES:
         keep = None
         if name == "torrserver_flutter":
-            # its Dart and its webOS folder, and of the engines only the TV's
             keep = lambda p: (
                 p.parts[0] in {"lib", "webos"}
                 or p.as_posix() in {"pubspec.yaml", "LICENSE", "LICENSE-GPL3", "NOTICE.md", f"binaries/{ENGINE_ARCHIVE}"}

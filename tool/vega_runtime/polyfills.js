@@ -1,5 +1,4 @@
-// Browser globals that QuickJS lacks and Vega providers use (new URL, URLSearchParams, TextEncoder,
-// AbortController). Each is defined only when missing.
+// Browser globals QuickJS lacks; each is defined only when missing.
 (function (g) {
   function enc(s) { return encodeURIComponent(s).replace(/%20/g, '+').replace(/[!'()~]/g, function (c) { return '%' + c.charCodeAt(0).toString(16).toUpperCase(); }); }
   function dec(s) { try { return decodeURIComponent(String(s).replace(/\+/g, ' ')); } catch (e) { return String(s); } }
@@ -7,7 +6,7 @@
   if (typeof g.URLSearchParams === 'undefined') {
     var USP = function URLSearchParams(init) {
       this._l = [];
-      this._u = null; // the URL this belongs to: it is told when the list changes
+      this._u = null;
       if (init == null) return;
       if (typeof init === 'string') {
         init = init.replace(/^\?/, '');
@@ -19,7 +18,6 @@
       } else if (init instanceof USP) {
         this._l = init._l.map(function (e) { return e.slice(); });
       } else if (typeof init[Symbol.iterator] === 'function' && typeof init !== 'object') {
-        // (strings handled above)
       } else if (Array.isArray(init)) {
         init.forEach(function (e) { this._l.push([String(e[0]), String(e[1])]); }, this);
       } else if (typeof init === 'object') {

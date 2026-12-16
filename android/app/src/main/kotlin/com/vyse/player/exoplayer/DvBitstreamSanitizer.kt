@@ -3,23 +3,10 @@ package com.vyse.player.exoplayer
 import java.nio.ByteBuffer
 
 /**
- * In-place sanitizer for HEVC Annex B buffers carrying both Dolby Vision and HDR10+
- * dynamic metadata. Buggy chipsets (Fire TV 4K Max, MediaTek-based Google TV, ...)
- * crash or black-screen when a native DV codec also receives in-band HDR10+ SEI, so
- * only the metadata the active decode path consumes may be kept:
- *
- * - Native DV codec: strip HDR10+ SEI NALs (types 39/40 with ST 2094-40 payload),
- *   the decoder follows the DV RPU. Port of androidx/media#3085 / Kodi xbmc#24584.
- * - HEVC fallback for a DV format: strip DV RPU/EL NALs (types 62/63) instead,
- *   leaving HDR10+ for the display.
- *
- * Runs on the playback thread against MediaCodec's direct input buffers, where
- * per-byte ByteBuffer accessor calls are far too slow for high-bitrate UHD remuxes
- * (#1313). Each sample is therefore staged through a reusable heap array with a
- * single bulk get, scanned and compacted with array ops, and only the modified tail
- * is written back. Instances are not thread-safe: use one per renderer.
- *
- * Pure JVM (no android/media3 imports) so it stays unit-testable on the host.
+ * Buggy chipsets (Fire TV 4K Max, MediaTek Google TV) crash or black-screen when a native DV codec also
+ * gets in-band HDR10+ SEI (androidx/media#3085, xbmc#24584), so only the metadata the decode path uses
+ * is kept. Staged through a heap array because per-byte ByteBuffer access is too slow (#1313).
+ * Not thread-safe: one per renderer. Pure JVM so it stays host-testable.
  */
 class DvBitstreamSanitizer {
 
@@ -34,17 +21,9 @@ class DvBitstreamSanitizer {
     const val INITIAL_SCRATCH_SIZE = 256 * 1024
   }
 
-  /** Reusable staging buffer — grown as needed, never shrunk. */
   private var scratch = ByteArray(INITIAL_SCRATCH_SIZE)
 
-  /**
-   * Scans `[position, limit)` of [data] for Annex B NAL units and removes the selected
-   * metadata NALs by compacting the buffer in place and reducing its limit. The position
-   * is left unchanged. Returns the number of NAL units stripped.
-   *
-   * A sample with no start codes at all is left untouched: it cannot contain the
-   * targeted NALs, and emptying it would only confuse the decoder.
-   */
+  /** A sample with no start codes is left untouched; emptying it would only confuse the decoder. */
   fun sanitize(data: ByteBuffer, stripHdr10PlusSei: Boolean, stripDvRpu: Boolean): Int {
     val startPos = data.position()
     val len = data.limit() - startPos
@@ -62,7 +41,6 @@ class DvBitstreamSanitizer {
 
     var i = 0
     while (i <= len) {
-      // Find next start code or end of buffer.
       val atEnd = i == len
       var foundStartCode = false
       var nextStartCodeLen = 0
@@ -78,7 +56,6 @@ class DvBitstreamSanitizer {
 
       if (foundStartCode || atEnd) {
         if (nalStartIndex >= 0) {
-          // Complete NAL unit (including its start code) from nalStartIndex to i.
           val nalDataStart = nalStartIndex + startCodeLen
           val nalEnd = i
           var strip = false
@@ -99,7 +76,6 @@ class DvBitstreamSanitizer {
             if (firstModified < 0) firstModified = writeLen
           } else {
             if (writeLen != nalStartIndex) {
-              // Also reached with zero strips when bytes precede the first start code.
               if (firstModified < 0) firstModified = writeLen
               System.arraycopy(buf, nalStartIndex, buf, writeLen, nalEnd - nalStartIndex)
             }
@@ -116,7 +92,6 @@ class DvBitstreamSanitizer {
 
     if (writeLen == len || firstModified < 0) return 0
 
-    // Bytes before firstModified are byte-identical to the buffer; write back only the tail.
     data.position(startPos + firstModified)
     data.put(buf, firstModified, writeLen - firstModified)
     data.limit(startPos + writeLen)
@@ -124,18 +99,11 @@ class DvBitstreamSanitizer {
     return strippedCount
   }
 
-  /**
-   * Returns whether the SEI RBSP (starting after the 2-byte HEVC NAL header) begins with an
-   * HDR10+ message: user_data_registered_itu_t_t35 with country code 0xB5 (United States),
-   * provider code 0x003C (Samsung), provider oriented code 0x0001, application identifier 4
-   * (ST 2094-40), application version 0 or 1. Malformed/truncated data returns false so the
-   * NAL is kept.
-   */
+  /** Malformed/truncated data returns false so the NAL is kept. */
   private fun isHdr10PlusSeiNalUnit(buf: ByteArray, rbspStart: Int, nalEnd: Int): Boolean {
     var pos = rbspStart
     if (pos >= nalEnd) return false
 
-    // SEI payload type: accumulated 0xFF bytes plus the final byte.
     var payloadType = 0
     while (pos < nalEnd) {
       val b = buf[pos++].toInt() and 0xFF
@@ -143,7 +111,6 @@ class DvBitstreamSanitizer {
       if (b != 0xFF) break
     }
 
-    // SEI payload size, same encoding.
     var payloadSize = 0
     while (pos < nalEnd) {
       val b = buf[pos++].toInt() and 0xFF

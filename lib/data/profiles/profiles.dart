@@ -1,21 +1,3 @@
-// Profiles (2026-12-04, the user: "netflix style who's watching? and you can make up to 5
-// profiles ... each profile has its own continue watching, settings, trakt sync, simkl ect ect,
-// its own data"; and then: "can we make it not restart and smooth").
-//
-// A profile's data is what belongs to a person: the settings, Continue watching and Up next,
-// My List,  the
-// VyseTV account it is signed in with, its Trakt, Simkl and AniList sign-ins and what they know,
-// and the tracker updates still waiting to go out. Only one profile's data is in place at a
-// time; the others' wait in files of their own (profiles/<id>.json).
-//
-// Which data that is, each store declares itself (data/profiles/profile_stores.dart); Profiles
-// sets aside and puts back whatever the stores registered there say is a profile's own.
-//
-// Changing profile happens while VyseTV runs ([swapTo], then the app reloads each of those parts:
-// screens/profiles/profile_switch.dart). Everything else is the device's and shared by every
-// profile: Downloads, this device's own settings, debrid,
-// caches and the update checks.
-
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -31,7 +13,6 @@ class Profile {
   final String id;
   final String name;
 
-  /// Which of [Profiles.colors] its picture is.
   final int color;
 
   Map<String, Object?> toJson() => {'id': id, 'name': name, 'color': color};
@@ -46,42 +27,31 @@ class Profile {
 abstract final class Profiles {
   static const most = 5;
 
-  /// The colours a profile's picture can be.
   static const colors = [0xFF4F7CFF, 0xFFE5484D, 0xFF2EB67D, 0xFFF5A524, 0xFFA855F7, 0xFF14B8C4, 0xFFEC4899, 0xFF8B9BB4];
 
   // (kept apart from every profile's data: never swapped)
   static const _listKey = 'vyse.profiles.list';
   static const _activeKey = 'vyse.profiles.active';
-  static const _nextKey = 'vyse.profiles.next'; // (1.0.8 switched on the next start)
+  static const _nextKey = 'vyse.profiles.next'; // legacy: 1.0.8 switched on the next start
   static const _askKey = 'vyse.profiles.ask';
   static const _pickedKey = 'vyse.profiles.picked';
 
-  /// Every profile, in order. Empty until a second one is made: until then there is only "you".
   static final list = ValueNotifier<List<Profile>>(const []);
 
-  /// The profile whose data is in place.
   static final active = ValueNotifier<String?>(null);
 
-  /// Ask "Who's watching?" each time VyseTV opens (with two profiles or more).
   static final ask = ValueNotifier<bool>(true);
 
   static Profile? get current => list.value.where((p) => p.id == active.value).firstOrNull;
 
-  /// Whether "Who's watching?" opens as the app starts.
   static bool get askNow => list.value.length > 1 && ask.value;
 
-  /// Whether saved key [k] is a profile's own (swapped with it) rather than the device's: one
-  /// a registered store says is ([ProfileStores.owns]).
   @visibleForTesting
   static bool mine(String k) => ProfileStores.owns(k);
 
-  /// Never put in place from a profile's file: the profiles themselves, and what the files
-  /// 1.0.8 set aside with everything in them hold of the device's (saved under 'device.'). About
-  /// what those old files hold, not a setting's scope, which each setting declares.
+  /// Never restored from a profile file: the profile list, and 'device.' keys that 1.0.8's files held.
   static bool _never(String k) => k.startsWith('vyse.profiles.') || k.startsWith('device.');
 
-  /// First thing as VyseTV starts: reads the profiles (and finishes a switch 1.0.8 left for
-  /// its next start).
   static Future<void> prepare() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -134,9 +104,6 @@ abstract final class Profiles {
     return id;
   }
 
-  /// A new profile named [name]. With [copySettings], it starts with the settings and addons of
-  /// the profile in use (none of its history, lists or sign-ins). The first one made also makes
-  /// a profile of what is here now, named [youName].
   static Future<Profile?> add(String name, {int color = 1, bool copySettings = true, Set<String> settingKeys = const {}, String youName = 'You'}) async {
     if (list.value.length >= most) return null;
     final prefs = await SharedPreferences.getInstance();
@@ -147,7 +114,6 @@ abstract final class Profiles {
       active.value = me.id;
     }
     final p = Profile(id: _newId(), name: name.trim().isEmpty ? 'Profile ${l.length + 1}' : name.trim(), color: color);
-    // its data to start with
     final prefsOut = <String, Object?>{};
     if (copySettings) {
       for (final k in prefs.getKeys()) {
@@ -166,8 +132,6 @@ abstract final class Profiles {
     await _save();
   }
 
-  /// Removes profile [id] and everything it kept. Not the one in use: switch away from it
-  /// first ([swapTo]).
   static Future<bool> remove(String id) async {
     if (id == active.value) return false;
     list.value = [for (final p in list.value) if (p.id != id) p];
@@ -175,15 +139,11 @@ abstract final class Profiles {
       final f = await _file(id);
       if (await f.exists()) await f.delete();
     } catch (_) {}
-    // one left: no more asking, it's simply VyseTV again
     if (list.value.length == 1) list.value = const [];
     await _save();
     return true;
   }
 
-  /// Sets the data of the profile in use aside and puts [id]'s in its place, while the app
-  /// runs, and has every registered store read it again ([ProfileStores.reloadAll]). The caller
-  /// stops what plays and pauses syncing around it (screens/profiles/profile_switch.dart).
   static Future<void> swapTo(String id) async {
     final from = active.value;
     if (from == null || id == from || !list.value.any((p) => p.id == id)) return;
@@ -194,9 +154,6 @@ abstract final class Profiles {
     await ProfileStores.reloadAll();
   }
 
-  /// Signs every profile out of its VyseTV account (this device moved to another account
-  /// server), and forgets what each one knew of its account's data. The profile in use has
-  /// its sign-in cleared by the caller; only what it knew is taken off here.
   static Future<void> forgetSignIns() async {
     const account = ProfileStores.ownsSignIn;
     final prefs = await SharedPreferences.getInstance();
@@ -219,11 +176,8 @@ abstract final class Profiles {
     }
   }
 
-  /// Tests: where the profiles' files go.
   @visibleForTesting
   static Directory? debugDir;
-
-  // ── a profile's data ──
 
   static Future<Directory> _support() async => debugDir ?? await getApplicationSupportDirectory();
 
@@ -257,19 +211,15 @@ abstract final class Profiles {
     }
   }
 
-  /// Sets [from]'s data aside and puts [to]'s in its place.
   static Future<void> _swap(SharedPreferences prefs, {required String from, required String to}) async {
-    // what's here now, kept as [from]'s
     final keep = <String, Object?>{};
     for (final k in prefs.getKeys()) {
       if (mine(k)) keep[k] = _value(prefs.get(k));
     }
-    // and what the stores keep outside the saved keys (the trackers' sign-ins and updates)
     final aside = ProfileStores.aside.toList();
     final kept = <String, Object?>{for (final a in aside) a.name: await a.take()};
     await _write(from, {'prefs': keep, ...kept});
 
-    // [to]'s, in place
     final f = await _file(to);
     final Map<String, dynamic> theirs = await f.exists() ? (json.decode(await f.readAsString()) as Map<String, dynamic>) : const {};
     for (final k in keep.keys) {

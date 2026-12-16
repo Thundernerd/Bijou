@@ -11,26 +11,18 @@ import '../data/app_settings.dart';
 import 'platform/platform_detector.dart' show PlatformDetector;
 import 'tv_theme.dart';
 
-/// The app's own colours, for the widgets that draw themselves (most of the app predates
-/// Material 3). They are a view of the [ColorScheme] in use ([use]): the theme picked in Settings >
-/// Appearance, Material You's colours, light or dark. So a page drawn by hand and a Material 3
-/// control beside it always agree. Read as the app builds: a change of scheme rebuilds every page
-/// once ([rebuildForTheme]).
+/// Read during build rather than from an inherited theme, so a scheme change needs [rebuildForTheme].
 class VyseColors {
-  // (until the app is built: the default theme's, VyseTV's own amber on navy)
   static ColorScheme _s = glowScheme(const Color(0xFFFFA53A), Brightness.dark);
 
-  /// Takes [scheme]'s colours. True when they changed (the caller then rebuilds the app).
   static bool use(ColorScheme scheme) {
     if (scheme == _s) return false;
     _s = scheme;
     return true;
   }
 
-  /// The colour scheme the app is drawn with.
   static ColorScheme get scheme => _s;
 
-  /// Whether the app is light (Settings > Appearance, or the system's).
   static bool get light => _s.brightness == Brightness.light;
 
   static Color get bg => _s.surface;
@@ -42,31 +34,20 @@ class VyseColors {
   static Color get textDim => _s.onSurfaceVariant;
   static Color get textFaint => _s.outline;
 
-  /// VyseTV's own look: the main button's fill, white in a dark app ([rest] at rest, [lit]
-  /// under the pointer), the page's dark ink in a light one; and its words ([onPill]).
   static Color pill(bool hovered, {Color rest = Colors.white, Color lit = const Color(0xFFE6E7EE)}) =>
       light ? (hovered ? Color.lerp(text, bg, .18)! : text) : (hovered ? lit : rest);
   static Color get onPill => light ? bg : Colors.black;
 
-  /// Body text a step softer than [text]: descriptions, the names under cards.
   static Color get textSoft => Color.lerp(text, textDim, .35)!;
 
-  /// The ink for hover tints and hairlines over the page: white on dark, black on light.
   static Color get ink => light ? Colors.black : Colors.white;
 
-  /// The accent: the scheme's primary, from the theme picked in Settings > Appearance (it was a
-  /// fixed amber, whatever was picked), or Material You's.
   static Color get accent => _s.primary;
 
-  /// The accent's deeper end, for gradients (VyseTV's own amber keeps its orange).
   static Color get accentHot => accent.toARGB32() == 0xFFFFA53A ? const Color(0xFFFF6A00) : deeper(accent);
 
-  /// Text and icons on an accent fill.
   static Color get onAccent => _s.onPrimary;
 
-  /// A page's soft haze at the top. VyseTV's own style: amber into violet, as it always was
-  /// (fainter in a light app). Solid: in the accent, none for the default theme, and none in the
-  /// TV look.
   static RadialGradient? haze(double alpha) {
     if (!AppSettings.solidStyle) {
       final a = light ? alpha * .6 : alpha;
@@ -76,10 +57,8 @@ class VyseColors {
     return RadialGradient(colors: [accent.withValues(alpha: alpha), accent.withValues(alpha: alpha * .4), accent.withValues(alpha: 0)], stops: const [0, .45, 1]);
   }
 
-  /// Errors and warnings: a soft red, whatever the theme.
   static const alert = Color(0xFFFF6B5B);
 
-  /// [c]'s deeper end: a touch further round the wheel and darker.
   static Color deeper(Color c) {
     final hsl = HSLColor.fromColor(c);
     return hsl.withHue((hsl.hue - 10) % 360).withLightness((hsl.lightness - .08).clamp(0, 1)).toColor();
@@ -89,8 +68,7 @@ class VyseColors {
   static const star = Color(0xFFFFC23A);
 }
 
-/// The dark colours, whatever the app's: for what is drawn over a video or a picture (the player,
-/// the full players), which stays dark in a light app.
+/// Stays dark in a light app: for UI drawn over a video or a picture.
 abstract final class VyseDark {
   static const bg = BrandColors.dark;
   static const surface = Color(0xFF1E1E1E);
@@ -103,25 +81,14 @@ abstract final class VyseDark {
   static const ink = Colors.white;
 }
 
-/// VyseTV's own look, on a phone or a computer (Settings > Appearance > Style: VyseTV): its glass
-/// panels, its white and see-through buttons, its gradients. Solid draws Material 3's controls,
-/// and a TV always the TV look's.
 bool get classicLook => !AppSettings.solidStyle && !tvLook;
 
-/// How long a pointer rests on a control before its tooltip opens: [pointer] where there is a
-/// mouse, never on a TV. A TV is driven by its remote, and a pointer parked on the screen (a
-/// remote with a touchpad, an air mouse) opened "Favorite" over a card the remote was not on.
-/// The tooltip itself stays in the tree, so a screen reader still reads it as the control's name.
+/// Never on a TV: a pointer parked on screen (touchpad remote, air mouse) opened tooltips over
+/// cards the remote wasn't on. The tooltip stays in the tree so screen readers still read it.
 Duration tooltipWait([Duration pointer = const Duration(milliseconds: 500)]) => PlatformDetector.isTV() ? const Duration(days: 365) : pointer;
 
-/// The Solid style's font: the system's. Roboto on Android (and a TV), Segoe UI on Windows;
-/// others keep their own. VyseTV's own look keeps Inter ([_classicTheme]).
 String? get appFont => defaultTargetPlatform == TargetPlatform.windows ? 'Segoe UI' : null;
 
-/// The colour scheme for [brightness]. VyseTV's own style ([glowScheme]): deep navy, the theme
-/// picked in Settings > Appearance in the accents. Solid: the theme seeds every colour, and the
-/// default theme follows [system] (Material You, or Windows' accent) where there is one, the
-/// logo's monochrome where there isn't.
 ColorScheme schemeFor(Brightness brightness, {ColorScheme? system}) {
   final picked = AppSettings.theme;
   if (!AppSettings.solidStyle) return glowScheme(picked.color, brightness);
@@ -129,8 +96,6 @@ ColorScheme schemeFor(Brightness brightness, {ColorScheme? system}) {
   return system ?? monoScheme(brightness);
 }
 
-/// VyseTV's own colours with [accent]: the deep navy (light: the near-white) the app always had,
-/// the accent on its controls, and the accent's tint where Material 3 fills a selected control.
 ColorScheme glowScheme(Color accent, Brightness brightness) {
   final tone = ColorScheme.fromSeed(seedColor: accent, brightness: brightness);
   if (brightness == Brightness.light) {
@@ -156,8 +121,6 @@ ColorScheme glowScheme(Color accent, Brightness brightness) {
   );
 }
 
-/// VyseTV's navy: the colours the app was drawn in before the themes could colour all of it
-/// (with its amber, the Vyse theme).
 const navyScheme = ColorScheme(
   brightness: Brightness.dark,
   primary: Color(0xFFFFA53A),
@@ -189,9 +152,6 @@ const navyScheme = ColorScheme(
   shadow: Color(0xFF000000),
 );
 
-/// The system's colours for the default theme, where a device has them: Material You on Android
-/// 12 and later (a phone or a tablet), the accent colour on Windows and macOS. Never asked on a
-/// TV, which keeps the logo's monochrome, nor anywhere else: [builder] gets nulls there.
 class SystemColors extends StatefulWidget {
   const SystemColors({super.key, required this.builder});
   final Widget Function(ColorScheme? light, ColorScheme? dark) builder;
@@ -218,7 +178,6 @@ class _SystemColorsState extends State<SystemColors> {
     if (SystemColors._asked) unawaited(_ask());
   }
 
-  // (anything going wrong leaves the logo's monochrome: a device without them, an old Android)
   Future<void> _ask() async {
     try {
       final palette = await DynamicColorPlugin.getCorePalette();
@@ -247,7 +206,6 @@ class _SystemColorsState extends State<SystemColors> {
   Widget build(BuildContext context) => widget.builder(_light, _dark);
 }
 
-/// Phone and PC: Material 3, light or dark ([brightness]; a TV is always dark, [tvLook]).
 ThemeData buildVyseTheme({Brightness brightness = Brightness.dark, ColorScheme? system}) {
   if (tvLook) return _tvTheme();
   final s = schemeFor(brightness, system: system);
@@ -262,7 +220,6 @@ ThemeData buildVyseTheme({Brightness brightness = Brightness.dark, ColorScheme? 
   const pill = StadiumBorder();
   return base.copyWith(
     textTheme: base.textTheme.apply(bodyColor: s.onSurface, displayColor: s.onSurface),
-    // M3's shape scale: small 8 (chips), medium 12 (cards), large 16, extra large 28 (dialogs, sheets)
     cardTheme: CardThemeData(
       color: s.surfaceContainerHighest,
       elevation: 0,
@@ -298,8 +255,6 @@ ThemeData buildVyseTheme({Brightness brightness = Brightness.dark, ColorScheme? 
   );
 }
 
-/// VyseTV's own look (Settings > Appearance > Style: VyseTV): Inter, no ripples, its own
-/// tooltips; Material's few controls of its own in the scheme's colours.
 ThemeData _classicTheme(ColorScheme s) {
   final base = ThemeData(
     brightness: s.brightness,
@@ -325,7 +280,6 @@ ThemeData _classicTheme(ColorScheme s) {
   );
 }
 
-/// The logo's monochrome: white on #121212 dark, #121212 on near-white light.
 ColorScheme monoScheme(Brightness brightness) => brightness == Brightness.dark
     ? tvColorScheme()
     : const ColorScheme(
@@ -359,17 +313,13 @@ ColorScheme monoScheme(Brightness brightness) => brightness == Brightness.dark
         shadow: Colors.black,
       );
 
-/// The TV look: TV Material 3's colours (monochrome from the logo, or tinted by the accent picked
-/// in Settings > Appearance), the M3 type scale at 960 x 540 dp, and Roboto from the system (no
-/// font to download, one font less in a TV's memory).
 ThemeData _tvTheme() {
   final picked = AppSettings.theme;
-  // (VyseTV's own style: the navy and the theme's accent, here too)
   final scheme = AppSettings.solidStyle ? tvColorScheme(seed: picked.id == 'vyse' ? null : picked.color) : glowScheme(picked.color, Brightness.dark);
   final base = ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
-    // nothing lights up under a pointer parked on the screen: the remote is in charge
+    // A pointer parked on the screen must not light anything up: the remote is in charge.
     hoverColor: Colors.transparent,
     splashFactory: NoSplash.splashFactory,
     highlightColor: Colors.transparent,
@@ -385,9 +335,6 @@ ThemeData _tvTheme() {
   );
 }
 
-/// Rebuilds every page once, after the theme picked in Settings > Appearance changes: the app's
-/// own colours ([VyseColors.accent]) are read as it builds, not looked up in an inherited theme.
-/// A rare, deliberate step, so one full rebuild is fine, even on a weak TV.
 void rebuildForTheme() {
   void mark(Element e) {
     e.markNeedsBuild();
@@ -397,7 +344,6 @@ void rebuildForTheme() {
   WidgetsBinding.instance.rootElement?.visitChildren(mark);
 }
 
-/// Drag-to-scroll with mouse and trackpad, no scrollbars: feels like a native media app.
 class VyseScrollBehavior extends MaterialScrollBehavior {
   const VyseScrollBehavior();
 

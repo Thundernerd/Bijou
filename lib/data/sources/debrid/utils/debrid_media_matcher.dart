@@ -35,7 +35,6 @@ class DebridMediaMatcher {
     caseSensitive: false,
   );
 
-  /// Checks if a file path or filename matches the requested season and episode.
   static bool isFileMatch(
     String rawPath,
     int targetSeason,
@@ -52,7 +51,6 @@ class DebridMediaMatcher {
         500.0;
   }
 
-  /// Calculates a comprehensive match score for a torrent file candidate.
   static double computeFileMatchScore(
     String rawPath,
     int sizeBytes, {
@@ -64,51 +62,43 @@ class DebridMediaMatcher {
     double score = 0.0;
     final lowerPath = rawPath.toLowerCase();
 
-    // 1. Strict Penalty for Samples, Trailers, and Extras
     if (_junkRegex.hasMatch(lowerPath) ||
         lowerPath.endsWith('.sample') ||
         lowerPath.contains('sample.')) {
       score -= 5000.0;
     }
 
-    // 2. File size weight: larger files are full releases, not short clips
     final sizeGB = sizeBytes / (1024.0 * 1024.0 * 1024.0);
     score += (sizeGB * 25.0).clamp(0.0, 100.0);
 
     if (sizeBytes < 25 * 1024 * 1024 && !_audioExts.any((ext) => lowerPath.endsWith(ext))) {
-      score -= 2000.0; // Stubs, previews, or sample files
+      score -= 2000.0;
     }
 
-    // 3. Season & Episode Matching
     if (season != null && episode != null) {
       final parsed = _ptt.parsePath(rawPath);
       final parsedSeason = parsed['season'] as int?;
       final parsedEpisode = parsed['episode'] as int?;
       final episodeRange = parsed['episodeRange'] as List<int>?;
 
-      // Exact Season & Episode Match
       if (parsedSeason == season && parsedEpisode == episode) {
         score += 1500.0;
       }
-      // Multi-Episode File Range Match (e.g. S01E01-E04 for Ep 2)
       else if (parsedSeason == season &&
           episodeRange != null &&
           episode >= episodeRange[0] &&
           episode <= episodeRange[1]) {
         score += 1400.0;
       }
-      // Single-Season Pack (Season omitted in filename, but episode matches)
       else if (parsedSeason == null && parsedEpisode == episode) {
         score += 1250.0;
       }
-      // Range match without explicit season
       else if (parsedSeason == null &&
           episodeRange != null &&
           episode >= episodeRange[0] &&
           episode <= episodeRange[1]) {
         score += 1200.0;
       }
-      // Secondary fallback patterns for uncommon naming schemes
       else {
         final normalized = ParseTorrentTitle.normalizeTorrentTitle(rawPath).toLowerCase();
         final sStr = season.toString().padLeft(2, '0');
@@ -139,7 +129,6 @@ class DebridMediaMatcher {
       }
     }
 
-    // 4. Episode Title Semantic Match (Extra confidence layer)
     if (episodeTitle != null && episodeTitle.trim().isNotEmpty) {
       final cleanEpTitle = episodeTitle
           .replaceAll(RegExp(r'[^\w\s]+'), '')
@@ -154,7 +143,6 @@ class DebridMediaMatcher {
       }
     }
 
-    // 5. Filename substring match for movies / general files
     if (filename != null && filename.trim().isNotEmpty) {
       final cleanName = filename.toLowerCase().trim();
       if (lowerPath.contains(cleanName)) {
@@ -165,8 +153,6 @@ class DebridMediaMatcher {
     return score;
   }
 
-  /// [pickMediaFile], unless there is someone to [ask]: then the torrent's files are listed and
-  /// the one they pick is used (VyseTV: a magnet link pasted into Search).
   static Future<T?> pickOrAsk<T>(
     AskTorrentFile? ask,
     List<T> files, {
@@ -184,7 +170,6 @@ class DebridMediaMatcher {
     return chooseTorrentFile<T>(files, pathOf: name, sizeOf: size, ask: ask);
   }
 
-  /// Intelligently picks a matching media file (video or audio) from a torrent file list.
   static T? pickMediaFile<T>(
     List<T> files, {
     int? fileIndex,
@@ -197,7 +182,6 @@ class DebridMediaMatcher {
   }) {
     if (files.isEmpty) return null;
 
-    // Filter to media files
     final mediaFiles = files.where((f) {
       final n = name(f).toLowerCase();
       final isMedia = _videoExts.any((ext) => n.endsWith(ext)) ||
@@ -207,9 +191,7 @@ class DebridMediaMatcher {
 
     final candidates = mediaFiles.isNotEmpty ? mediaFiles : files;
 
-    // 1. Season & Episode match (Scored candidate ranking)
     if (season != null && episode != null) {
-      // If explicit fileIndex is provided and matches, honor it
       if (fileIndex != null && fileIndex >= 0 && fileIndex < files.length) {
         final f = files[fileIndex];
         if (isFileMatch(name(f), season, episode, episodeTitle: episodeTitle)) {
@@ -217,7 +199,6 @@ class DebridMediaMatcher {
         }
       }
 
-      // Rank all candidates by match score
       final scoredList = List<T>.from(candidates);
       scoredList.sort((a, b) {
         final scoreA = computeFileMatchScore(
@@ -254,12 +235,10 @@ class DebridMediaMatcher {
       }
     }
 
-    // 2. Explicit fileIndex provided and valid (when season/episode not specified)
     if (fileIndex != null && fileIndex >= 0 && fileIndex < files.length) {
       return files[fileIndex];
     }
 
-    // 3. Match by exact or substring filename/title
     if (filename != null && filename.isNotEmpty) {
       final cleanName = filename.toLowerCase().trim();
       final nameMatches = candidates.where((f) {
@@ -276,7 +255,6 @@ class DebridMediaMatcher {
       }
     }
 
-    // 4. Fallback: select largest media candidate
     final sorted = List<T>.from(candidates)
       ..sort((a, b) => size(b).compareTo(size(a)));
     return sorted.first;

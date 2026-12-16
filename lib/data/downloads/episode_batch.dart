@@ -7,7 +7,6 @@ import '../sources/source_queue.dart';
 import '../sources/torrents.dart';
 import 'downloads.dart';
 
-/// Resolves an episode download from addons, plugins or debrid.
 Future<DownloadRequest?> resolveEpisodeDownload(
   Media show,
   int season,
@@ -63,7 +62,6 @@ Future<DownloadRequest?> resolveEpisodeDownload(
   return null;
 }
 
-/// Queues a batch of selected episodes, skipping items already downloaded or in progress.
 Future<({int queued, int skipped, int failed})> queueEpisodeDownloads(
   Media show,
   int season,

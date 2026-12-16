@@ -1,5 +1,3 @@
-// T3 for phase 8 on a desktop: every group of Profile and settings walked with arrows only
-// (see bed/walker.dart, bed/phase8_pages.dart).
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

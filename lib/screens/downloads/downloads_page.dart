@@ -17,8 +17,6 @@ import '../../widgets/section_chrome.dart';
 import '../../widgets/dialogs/torrent_file_dialog.dart' show bytesLabel;
 import '../search/open_link.dart';
 
-/// Downloads: what you saved from the player's More menu. What's still coming shows how far it
-/// is; what's finished plays in the player, with or without the internet.
 class DownloadsPage extends StatefulWidget {
   const DownloadsPage({super.key});
 
@@ -51,7 +49,7 @@ class _DownloadsPageState extends State<DownloadsPage> {
     }
     final String url;
     if (d.isFolder) {
-      // a saved stream opens as a stream does, from this device
+      // A saved stream opens as a stream does, from this device.
       url = '${await StreamProxy.instance.serveFolder(d.path)}/index.m3u8';
     } else {
       url = d.path;
@@ -69,7 +67,6 @@ class _DownloadsPageState extends State<DownloadsPage> {
         note: 'On this device',
         resumeAt: resume,
         downloadable: false,
-        // its own subtitles, and more from the subtitle sites by the title it is
         subtitles: [
           for (final (i, s) in d.subtitles.indexed)
             if (s['path'] != null && File(s['path']!).existsSync())
@@ -82,7 +79,6 @@ class _DownloadsPageState extends State<DownloadsPage> {
     );
   }
 
-  /// Shows the file in the system's file manager, or says where it is where there's none to open.
   Future<void> _reveal(String path, {required bool folder}) async {
     final dir = folder ? path : File(path).parent.path;
     var ok = false;
@@ -266,7 +262,6 @@ String _left(int seconds) {
 class _DownloadCard extends StatelessWidget {
   const _DownloadCard({super.key, required this.item, required this.phone, required this.onPlay, required this.onReveal, required this.onRemove, this.first = false});
 
-  /// The newest download: with a D-pad the page starts on its main button.
   final bool first;
   final DownloadItem item;
   final bool phone;
@@ -403,7 +398,6 @@ class _DownloadCard extends StatelessWidget {
   }
 }
 
-/// A small button: an icon, and a word when there's room.
 class _Action extends StatelessWidget {
   const _Action({required this.icon, this.label, this.tooltip, required this.onTap, this.primary = false, this.danger = false, this.start = false});
   final IconData icon;
@@ -413,7 +407,6 @@ class _Action extends StatelessWidget {
   final bool primary;
   final bool danger;
 
-  /// Where a D-pad lands when the page opens.
   final bool start;
 
   @override

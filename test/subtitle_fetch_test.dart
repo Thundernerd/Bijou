@@ -1,4 +1,3 @@
-// Where a Cinejoy relay link's file really is (lib/data/subtitles/subtitles.dart, cinejoyOrigin).
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';

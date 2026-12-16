@@ -4,9 +4,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'tracker.dart';
 
-/// One service's sign-in on this device. It never goes to the account server: refreshing a
-/// shared token on two devices would sign both out (Trakt revokes the old one), and a
-/// server full of other sites' tokens is a target.
+/// Never sent to the account server: refreshing a shared token on two devices would sign both out (Trakt revokes the old one).
 class TrackerToken {
   const TrackerToken({
     required this.access,
@@ -49,8 +47,6 @@ class TrackerToken {
   );
 }
 
-/// Sign-ins kept in the system's secure store (Credential Manager on Windows, the Keychain on
-/// Apple devices, the Keystore on Android). Anything unreadable counts as signed out.
 class TokenStore {
   static const _storage = FlutterSecureStorage(mOptions: MacOsOptions(usesDataProtectionKeychain: false));
 

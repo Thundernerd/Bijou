@@ -1,7 +1,3 @@
-// The catalog extras of 2026-12-04 with a remote, on a TV: a film's Franchise tab (every film of
-// its series, numbered in release order, this one marked) and a show's Random episode, both
-// reached with arrows and OK. The series is the bed's made-up one (fake_tmdb.dart,
-// /collection/700): films 1300 to 1303, listed out of order.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/core/platform/platform_detector.dart';
@@ -22,10 +18,8 @@ Future<void> _seek(WidgetTester t, String what, Future<void> Function(WidgetTest
   expect(Bed.focused(), contains(what));
 }
 
-/// The film of the card with focus (a TV's card is named by its row, not its title).
 Media? _focusedFilm() => FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<PosterCard>()?.media;
 
-/// Whether the control with focus shows [icon] (a TV's round buttons have no words).
 bool _focusedShows(IconData icon) {
   final c = FocusManager.instance.primaryFocus?.context;
   if (c == null) return false;
@@ -73,7 +67,6 @@ void main() {
     expect([for (final r in t.widgetList<RankTag>(find.byType(RankTag))) r.rank], [1, 2, 3, 4]);
     final viewing = t.widget<PosterCard>(find.ancestor(of: find.text('Viewing'), matching: find.byType(PosterCard)));
     expect(viewing.media.id, 1302, reason: 'the film whose page this is');
-    // (Down comes into the row at the card under the tab, as in every row of the page)
     expect(_focusedFilm(), isNotNull, reason: 'focus is on a film of the series');
     for (var i = 0; i < 4 && _focusedFilm()?.id != 1300; i++) {
       await Bed.left(t);

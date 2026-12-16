@@ -1,38 +1,5 @@
-// VyseTV's native side on LG webOS.
-//
-// Two things, both thin on purpose:
-//
-//  1. The TV's own media player. LG's NDL media library (NDL/NDL_media.h, in LG's NDK) is a C
-//     front for the system service that plays an address: the TV fetches it, reads the
-//     container, decodes in hardware and shows the picture on its video plane. This file
-//     passes the app's calls on to it and hands its events back exactly as they come (a JSON
-//     text per event). Nothing is decided here: what an event means, what to tell the TV when
-//     a video opens, subtitles, errors, all of that is Dart
-//     (lib/mpv/player/platform/player_webos.dart), where it is tested.
-//
-//     The calls and their order follow LG's own Flutter video plugin
-//     (lg-flutter-webos/plugins, packages/video_player and video_player_drm, BSD-3-Clause),
-//     including what its comments say about tearing a player down: a slot, once started, is
-//     kept for the life of the process and never "quit".
-//
-//  2. Properties of the app's window. A webOS window only gets the remote's Back key when it
-//     says it wants it (_WEBOS_ACCESS_POLICY_KEYS_BACK); otherwise the TV answers Back itself
-//     with its "close the app?" question.
-//
-// Older webOS. LG's Flutter SDK is for webOS 26, and this file is built against webOS 26's
-// libraries; the same build is also packaged for older sets (tool/webos/build.sh, "older
-// webOS"). Their media library is the same one with fewer calls, so the calls that came later
-// are asked for before they are used (see "What this TV has" below), and each has an older
-// way: a player started without a window id (the id still goes in what the TV is told with the
-// address), one player that the film and the listener take turns at instead of one each, and on
-// sets that cannot place a window under the app at all (webOS 4) the picture placed by the
-// media library itself. And there the media library takes its window from SDL, so VyseTV
-// gives it a stand-in for SDL that answers with the app's window (UseWindowForOlderLibrary).
-//
-// Each step of starting a player, what LG's library answered, and what it then says, is a line
-// on stderr ("[vyse_webos] ..."): in the package for older webOS that is the start log a tester
-// can send (appdata/vysetv-start.log), the one way to see where playing stops on a TV nobody
-// here has.
+// Thin bridge to LG's NDL media library and window properties; all decisions live in Dart
+// (player_webos.dart). As in LG's video_player plugin, a started slot is never quit.
 
 #include "include/vyse_webos/vyse_webos_plugin.h"
 
@@ -59,17 +26,13 @@
 #include <string>
 #include <utility>
 
-// What this TV has. These calls of LG's media library came with a later webOS than the oldest
-// set this is packaged for (the first webOS that has each, from webOS Brew's firmware data).
-// Declared weak, the app still loads where one is missing, and its address says whether it is
-// there.
+// Weak: these NDL calls are missing on older webOS, and a null address means unsupported.
 #pragma weak NDL_MediaInitWithWindowId  // webOS 26
 #pragma weak NDL_MediaSetPlayer         // webOS 6
 #pragma weak NDL_MediaMuteDisplay       // webOS 5
 
 #ifdef VYSE_HAVE_NDL_SET_DISPLAY_WINDOW
-// Every webOS has this one. It is how the picture is placed where there are no exported
-// windows (webOS 4); newer sets place the window instead.
+// Present on every webOS; places the picture where there are no exported windows (webOS 4).
 #pragma weak NDL_MediaSetDisplayWindow
 #endif
 
@@ -81,15 +44,12 @@ using flutter::EncodableValue;
 typedef flutter::MethodCall<EncodableValue> Call;
 typedef std::unique_ptr<flutter::MethodResult<EncodableValue>> Reply;
 
-// The film and the subtitle listener. (LG's library has five
-// slots; LG's own audio plugin counts its players up from slot 0 too, so that plugin is not
-// used in this app: two plugins would each think slot 0 theirs.)
+// LG's audio plugin also counts from slot 0, so it must not be used alongside this.
 constexpr int kSlots = 2;
 
 constexpr char kWantsBack[] = "_WEBOS_ACCESS_POLICY_KEYS_BACK";
 
 struct Slot {
-  // Started in LG's library (once per process: see the note at the top).
   bool started = false;
   bool loaded = false;
   // The Dart player that has this slot now. A "dispose" from an older one is not for us.
@@ -102,9 +62,6 @@ struct Slot {
 class VyseWebosPlugin;
 VyseWebosPlugin* g_plugin = nullptr;
 
-// ── the start log's lines ──
-
-// How much memory the app holds now (a TV ends an app that holds too much, without a word).
 std::string MemoryInUse() {
   FILE* status = std::fopen("/proc/self/status", "re");
   if (status == nullptr) return "?";
@@ -123,7 +80,7 @@ std::string MemoryInUse() {
   return rss;
 }
 
-// An address with its path and query left out (a debrid link carries the account's key).
+// Path and query dropped: debrid links carry the account key.
 std::string Shortened(const std::string& text) {
   std::string out;
   size_t at = 0;
@@ -149,8 +106,6 @@ void Note(int slot, const std::string& what) {
                MemoryInUse().c_str());
 }
 
-// What LG's library says, as it says it, up to a few hundred lines (its clock, every second or
-// so, is left out).
 void NoteEvent(int slot, const char* json) {
   static std::atomic<int> told{0};
   if (std::strstr(json, "currentTime") != nullptr) return;
@@ -162,7 +117,7 @@ void NoteEvent(int slot, const char* json) {
                n == 400 ? " (and no more of what it says from here on)" : "");
 }
 
-// Events arrive on a thread of LG's library. They wait here until the main loop takes them.
+// Events arrive on an LG library thread and wait here for the main loop.
 std::mutex g_queue_mutex;
 std::deque<std::pair<int, std::string>> g_queue;
 bool g_drain_scheduled = false;
@@ -189,8 +144,7 @@ void OnSlot1(char* json) { Enqueue(1, json); }
 
 void (*const kOnSlot[kSlots])(char*) = {OnSlot0, OnSlot1};
 
-// A TV whose library has one player (before webOS 6): the slots take turns at it, and what it
-// says goes to the slot that has it now.
+// Before webOS 6 there is one player: slots take turns and events go to the current holder.
 std::atomic<int> g_holder{-1};
 void OnShared(char* json) {
   const int slot = g_holder.load();
@@ -209,36 +163,27 @@ bool HasDisplayWindow() {
 #endif
 }
 
-// The window the next player of an older TV's media library is to show its picture in ("":
-// sound alone). Before webOS 26 that library cannot be handed a window: when a player starts
-// it asks SDL for one, and an app without SDL gave it nothing, which ended the app on the spot
-// (an LG webOS 5.6 tester, 2026-11-27: "App closes when playing any media"). VyseTV's stand-in
-// for SDL (older/vyse_sdl.c, which carries SDL's name) is a library the program needs in the
-// package for older webOS, so it is in the process before the media library is loaded and that
-// library's request for SDL finds it; it is told the window each time. (Loaded here instead,
-// before the first media call, it came too late on webOS 6 to 25: the first call loads the
-// media library and the TV's SDL with it; an LG webOS 25 tester, 2026-11-28.)
+// Before webOS 26 the media library takes its window from SDL; with no SDL the app crashed. The
+// stand-in (older/vyse_sdl.c) is a needed lib of the older package so it loads before the media
+// library; loading it here was too late on webOS 6-25.
 void UseWindowForOlderLibrary(const std::string& window) {
   static void (*use)(const char*) = nullptr;
   static bool looked = false;
   if (!looked) {
     looked = true;
-    // The package for older webOS makes the stand-in a library the program needs, so it is in
-    // the process from the start, before LG's media library (which is linked against SDL) is
-    // loaded, and that library is given it in place of the TV's SDL (tool/webos/older.sh).
+    // Linked in by the older-webOS package (tool/webos/older.sh) so it precedes LG's media library.
     use = reinterpret_cast<void (*)(const char*)>(dlsym(RTLD_DEFAULT, "VyseSdlUseWindow"));
     if (use != nullptr) {
       std::fprintf(stderr, "[vyse_webos] the media library's SDL: VyseTV's stand-in, there from the start\n");
       use(window.c_str());
       return;
     }
-    // Otherwise the TV's own SDL may be in already, and the media library bound to it: it gives
-    // no window and playing ends the app. Said in the start log, so a tester's log shows it.
+    // The TV's own SDL may already be bound: it gives no window and playing crashes. Logged for
+    // testers.
     if (void* sdl = dlopen("libSDL2-2.0.so.0", RTLD_NOW | RTLD_NOLOAD)) {
       std::fprintf(stderr, "[vyse_webos] the TV's own SDL is loaded already: the media library may get no window\n");
       dlclose(sdl);
     }
-    // (beside this library, in the app's lib/)
     std::string path = "libvyse_sdl.so";
     Dl_info self{};
     if (dladdr(reinterpret_cast<void*>(&UseWindowForOlderLibrary), &self) != 0 &&
@@ -258,12 +203,8 @@ void UseWindowForOlderLibrary(const std::string& window) {
   if (use != nullptr) use(window.c_str());
 }
 
-// Before the first call of an older TV's media library: LG's front library (libNDL_media,
-// loaded with the app) loads the media library proper, libNDL_media_impl, at that first call,
-// with every name it uses looked up only when it is first used, so a name VyseTV's runtime
-// lacks would end the app then and there. It is loaded here first, every name looked up at
-// once, and what is missing, if anything, said in the start log; then which SDL it was given.
-// (The front library's own load later finds it loaded.)
+// libNDL_media lazily binds libNDL_media_impl on the first call, so a missing symbol would crash
+// then; load it eagerly here and log what is missing.
 void CheckMediaLibrary() {
   static bool checked = false;
   if (checked) return;
@@ -291,8 +232,7 @@ void CheckMediaLibrary() {
   dlclose(sdl);
 }
 
-// Whether the TV can put a window of its video plane under the app ("exported windows",
-// webOS 5 and later): asked of the TV's own library, which has the protocol for it or has not.
+// Exported windows exist on webOS 5 and later.
 bool HasExportedWindows() {
   void* lib = dlopen("libwayland-webos-client.so.1", RTLD_LAZY | RTLD_NOLOAD);
   if (lib == nullptr) lib = dlopen("libwayland-webos-client.so.1", RTLD_LAZY);
@@ -302,7 +242,6 @@ bool HasExportedWindows() {
   return has;
 }
 
-// What LG's library says went wrong, whatever type it says it in.
 std::string LastError() {
   std::ostringstream out;
   out << NDL_MediaGetError();
@@ -401,11 +340,8 @@ class VyseWebosPlugin : public flutter::Plugin {
     });
 
     if (view_ != nullptr) {
-      // Asked for as early as there is a window, and again from Dart once the app is up
-      // (vyse/webos_window): which of the two the compositor honours is not written down.
+      // Set here and again from Dart: it is undocumented which one the compositor honours.
       FlutterDesktopViewSetWindowProperty(view_, kWantsBack, "true");
-      // The app going behind another and coming back, in Flutter's own words
-      // ("AppLifecycleState.resumed"), as LG's embedder says them.
       FlutterDesktopViewAddListener(
           view_, "appLifecycleState",
           [](const std::string& state) {
@@ -423,7 +359,6 @@ class VyseWebosPlugin : public flutter::Plugin {
     if (g_plugin == this) g_plugin = nullptr;
   }
 
-  // Main loop: hands the waiting events to Dart, oldest first.
   void Drain() {
     std::deque<std::pair<int, std::string>> waiting;
     {
@@ -445,8 +380,6 @@ class VyseWebosPlugin : public flutter::Plugin {
   }
 
  private:
-  // {type: event, name: <name>, data: {<key>: <text>}}: the shape every player of the app
-  // sends its events in.
   void Send(int slot, const char* name, const char* key,
             const std::string& text) {
     EncodableMap data;
@@ -460,9 +393,7 @@ class VyseWebosPlugin : public flutter::Plugin {
     slots_[slot].sink->Success(EncodableValue(event));
   }
 
-  // Selects the slot in LG's library; every call below is for "the selected player". A TV
-  // whose library has one player only (before webOS 6) has nothing to select: the player is
-  // this slot's or it is another's.
+  // Before webOS 6 there is one player and nothing to select.
   bool SelectQuietly(int slot) {
     if (!HasPlayers()) return holder_ == slot;
     return NDL_MediaSetPlayer(slot) == 0;
@@ -478,9 +409,7 @@ class VyseWebosPlugin : public flutter::Plugin {
     return false;
   }
 
-  // On a TV with one player: gives it to this slot. What another slot was playing is
-  // unloaded, and its Dart side is told ("taken"), so it shows itself paused and opens its
-  // video or sound again where it was when it is asked to play.
+  // Unloads the other slot's media and tells its Dart side ("taken") so it can reopen where it was.
   void TakeTheOnePlayer(int index) {
     if (holder_ >= 0 && holder_ != index) {
       Slot& other = slots_[holder_];
@@ -505,8 +434,6 @@ class VyseWebosPlugin : public flutter::Plugin {
       return;
     }
 
-    // What this TV's media library and compositor have (see the top of the file): the Dart
-    // side picks its way by it.
     if (method == "capabilities") {
       EncodableMap has;
       has[EncodableValue(std::string("initWithWindowId"))] =
@@ -546,9 +473,7 @@ class VyseWebosPlugin : public flutter::Plugin {
         return;
       }
       Note(index, "to open " + Shortened(uri) + " in window " + (window.empty() ? "(none: sound alone)" : window));
-      // An older TV's library takes the window from SDL: VyseTV's stand-in is told which, and
-      // this before any call of the media library, the first of which loads it (see
-      // UseWindowForOlderLibrary).
+      // Must precede any media library call: the first one loads it (see UseWindowForOlderLibrary).
       if (!HasInitWithWindowId()) {
         UseWindowForOlderLibrary(window);
         CheckMediaLibrary();
@@ -562,12 +487,10 @@ class VyseWebosPlugin : public flutter::Plugin {
         Note(index, std::string("NDL_MediaSetPlayer: ") + (selected ? "yes" : "no, " + LastError()));
         if (!selected) return;
       }
-      // (the one player is started once, whichever slot comes first)
       bool& started = one_player ? one_player_started_ : slot.started;
       if (!started) {
-        // With the window's id for a picture (without one LG's library goes looking for an
-        // SDL window, which this app has not); plain for sound alone. A webOS older than 26
-        // has only the plain start: there the window's id reaches the TV in the payload alone.
+        // Without a window id LG's library looks for an SDL window; before webOS 26 only the plain
+        // init exists and the id goes in the payload.
         const bool with_id = !window.empty() && HasInitWithWindowId();
         Note(index, with_id ? "NDL_MediaInitWithWindowId..." : "NDL_MediaInit...");
         const int failed = with_id ? NDL_MediaInitWithWindowId(0, window.c_str()) : NDL_MediaInit(0);
@@ -605,8 +528,7 @@ class VyseWebosPlugin : public flutter::Plugin {
       return;
     }
 
-    // Everything below acts on a loaded video. Before there is one there is nothing to do,
-    // and that is not an error: Dart asks again once the TV says it has loaded.
+    // Not an error: Dart asks again once the TV reports loaded.
     if (!slot.loaded) {
       if (method == "position") {
         reply->Success(EncodableValue(static_cast<int64_t>(-1)));
@@ -635,14 +557,10 @@ class VyseWebosPlugin : public flutter::Plugin {
     } else if (method == "setSubtitleSync") {
       failed = NDL_MediaSetSubtitleSync(static_cast<int>(IntArg(args, "ms", 0)));
     } else if (method == "muteDisplay") {
-      // (a TV without it shows the picture until the video is unloaded)
       if (HasMuteDisplay()) failed = NDL_MediaMuteDisplay(FlagArg(args, "mute", false));
     } else if (method == "setDisplayWindow") {
-      // Where the picture goes, on a TV that cannot place a window under the app (webOS 4):
-      // the media library is told the rectangle itself, in the screen's own pixels. LG's
-      // header gives the call a fifth number, "flag", and says nothing of what it means; the
-      // TV's older call of the same kind ends in "full screen: yes or no", so it is sent as
-      // "no": the rectangle is what is meant. A tester's webOS 4 set has yet to say.
+      // webOS 4: the media library places the picture itself, in screen pixels. The fifth arg
+      // ("flag") is undocumented; sent as 0 (not full screen), unverified.
 #ifdef VYSE_HAVE_NDL_SET_DISPLAY_WINDOW
       if (HasDisplayWindow()) {
         failed = NDL_MediaSetDisplayWindow(static_cast<int>(IntArg(args, "x", 0)),
@@ -688,7 +606,6 @@ class VyseWebosPlugin : public flutter::Plugin {
 
   FlutterDesktopViewRef view_;
   Slot slots_[kSlots];
-  // On a TV with one player: the slot that has it, and whether it was started.
   int holder_ = -1;
   bool one_player_started_ = false;
   std::unique_ptr<flutter::MethodChannel<EncodableValue>> window_;

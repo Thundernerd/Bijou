@@ -1,13 +1,5 @@
 #!/usr/bin/env bash
-#
-# bundle-libs.sh — Bundle shared libraries and GTK modules into a Flutter
-# Linux bundle directory so the resulting tarball is portable.
-#
 # Usage: bundle-libs.sh <bundle-dir>
-#
-# The bundle directory should contain the main binary and a lib/ subdirectory.
-# After running, lib/ will contain all required shared libraries (minus the
-# exclusion list), GTK/GDK modules, and GSettings schemas.
 
 set -euo pipefail
 
@@ -20,14 +12,10 @@ if [[ ! -f "$BINARY" ]]; then
     exit 1
 fi
 
-# ── Exclusion list ──────────────────────────────────────────────────────────
 # Libraries that must come from the host system.
 EXCLUDE_PATTERN='linux-vdso\.so|ld-linux.*\.so|libc\.so|libm\.so|libpthread\.so|libdl\.so|librt\.so|libmvec\.so|libresolv\.so|libnss_.*\.so|libGL\.so|libEGL\.so|libGLX\.so|libGLESv2\.so|libGLdispatch\.so|libOpenGL\.so|libepoxy\.so|libvulkan\.so|libdrm\.so|libgbm\.so|libnvidia.*\.so|libcuda.*\.so|libasound\.so|libwayland.*\.so|libxcb.*\.so|libva.*\.so|libvdpau\.so|libX11\.so|libX11-xcb\.so|libXext\.so'
 
-# ── Helper: collect ldd deps ───────────────────────────────────────────────
 collect_deps() {
-    # Collect resolved library paths from ldd output for the given files.
-    # Filters out excluded libs and libs that don't exist on disk.
     ldd "$@" 2>/dev/null \
         | grep -oP '(?<==> )/\S+' \
         | sort -u \
@@ -35,7 +23,6 @@ collect_deps() {
         || true
 }
 
-# ── Explicitly bundle dlopen'd libraries ───────────────────────────────────
 # These are loaded at runtime via dlopen() and invisible to ldd.
 bundle_dlopen_lib() {
     local name="$1"
@@ -55,10 +42,8 @@ bundle_dlopen_lib() {
 
 echo "==> Discovering shared library dependencies..."
 
-# Seed: the main binary + all .so files already in lib/
 mapfile -t seed_files < <(find "$LIB_DIR" -name '*.so*' -type f 2>/dev/null; echo "$BINARY")
 
-# Iteratively resolve until no new deps appear
 declare -A seen
 while true; do
     mapfile -t deps < <(collect_deps "${seed_files[@]}")
@@ -78,7 +63,7 @@ while true; do
     seed_files=("${new_files[@]}")
 done
 
-# ── GTK modules (loaded via dlopen, invisible to ldd) ──────────────────────
+# GTK modules are dlopen'd, invisible to ldd.
 
 bundle_module_dir() {
     local src_dir="$1" dest_dir="$2"
@@ -86,7 +71,6 @@ bundle_module_dir() {
         echo "==> Bundling modules from $src_dir"
         mkdir -p "$dest_dir"
         find "$src_dir" -name '*.so' -exec cp -L {} "$dest_dir/" \;
-        # Resolve transitive deps of module .so files
         mapfile -t mod_deps < <(collect_deps "$dest_dir"/*.so 2>/dev/null)
         for dep in "${mod_deps[@]}"; do
             base="$(basename "$dep")"
@@ -97,30 +81,21 @@ bundle_module_dir() {
     fi
 }
 
-# gdk-pixbuf loaders
 PIXBUF_MODULE_DIR="$(pkg-config --variable=gdk_pixbuf_moduledir gdk-pixbuf-2.0 2>/dev/null || true)"
 PIXBUF_DEST="$LIB_DIR/gdk-pixbuf-2.0/2.10.0/loaders"
 if [[ -n "$PIXBUF_MODULE_DIR" && -d "$PIXBUF_MODULE_DIR" ]]; then
     bundle_module_dir "$PIXBUF_MODULE_DIR" "$PIXBUF_DEST"
-    # Regenerate loaders.cache with relative paths
     GDK_PIXBUF_MODULEDIR="$PIXBUF_DEST" \
         gdk-pixbuf-query-loaders "$PIXBUF_DEST"/*.so > "$LIB_DIR/gdk-pixbuf-2.0/2.10.0/loaders.cache" 2>/dev/null || true
 fi
 
-# GIO modules
 GIO_MODULE_DIR="$(pkg-config --variable=giomoduledir gio-2.0 2>/dev/null || true)"
 GIO_DEST="$LIB_DIR/gio/modules"
 if [[ -n "$GIO_MODULE_DIR" && -d "$GIO_MODULE_DIR" ]]; then
     bundle_module_dir "$GIO_MODULE_DIR" "$GIO_DEST"
 fi
 
-# gio-launch-desktop helper
-# libgio spawns URI/desktop-file handlers through this binary. Its location is
-# compiled into libgio as the *build host's* pkglibexecdir (an Ubuntu
-# multiarch path), which does not exist on other distros, and glib's bare-name
-# PATH fallback misses hosts that keep the helper in /usr/libexec (Fedora).
-# Every launchUrl then failed (#1477). Ship the helper that matches the
-# bundled libgio; vysetv.sh points GIO_LAUNCH_DESKTOP at it.
+# libgio's compiled-in gio-launch-desktop path only exists on the build distro; ship the matching helper (#1477).
 if compgen -G "$LIB_DIR/libgio-2.0.so*" > /dev/null; then
     GLIB_LIBDIR="$(pkg-config --variable=libdir glib-2.0 2>/dev/null || true)"
     GIO_HELPER=""
@@ -142,14 +117,12 @@ if compgen -G "$LIB_DIR/libgio-2.0.so*" > /dev/null; then
     echo "==> Bundled gio-launch-desktop from $GIO_HELPER"
 fi
 
-# GTK IM modules + print backends
 GTK_LIBDIR="$(pkg-config --variable=libdir gtk+-3.0 2>/dev/null || true)"
 if [[ -n "$GTK_LIBDIR" ]]; then
     IM_MODULE_DIR="$GTK_LIBDIR/gtk-3.0/3.0.0/immodules"
     IM_DEST="$LIB_DIR/gtk-3.0/3.0.0/immodules"
     bundle_module_dir "$IM_MODULE_DIR" "$IM_DEST"
 
-    # Regenerate IM modules cache
     if [[ -d "$IM_DEST" ]] && command -v gtk-query-immodules-3.0 &>/dev/null; then
         gtk-query-immodules-3.0 "$IM_DEST"/*.so > "$IM_DEST/../immodules.cache" 2>/dev/null || true
     fi
@@ -159,12 +132,7 @@ if [[ -n "$GTK_LIBDIR" ]]; then
     bundle_module_dir "$PRINT_MODULE_DIR" "$PRINT_DEST"
 fi
 
-# ── GStreamer plugins (VyseTV: the alert tones play through GStreamer) ────
-# Plugins are loaded by name at run time, invisible to ldd. Only what a short
-# WAV needs is taken; vysetv.sh points GStreamer at this folder alone, so the
-# bundled GStreamer never loads a host's plugins built for another version.
-# A plugin the build host lacks is skipped: the tones then stay silent on the
-# user's machine and nothing else is affected.
+# GStreamer plugins load by name (invisible to ldd). vysetv.sh confines GStreamer to this folder so host plugins of another version never load; a missing one only silences the alert tones.
 GST_PLUGIN_SRC="$(pkg-config --variable=pluginsdir gstreamer-1.0 2>/dev/null || true)"
 GST_DEST="$LIB_DIR/gstreamer-1.0"
 if [[ -n "$GST_PLUGIN_SRC" && -d "$GST_PLUGIN_SRC" ]] && compgen -G "$LIB_DIR/libgstreamer-1.0.so*" > /dev/null; then
@@ -196,10 +164,7 @@ if [[ -n "$GST_PLUGIN_SRC" && -d "$GST_PLUGIN_SRC" ]] && compgen -G "$LIB_DIR/li
     fi
 fi
 
-# ── Resolve transitive deps of modules ────────────────────────────────────
-# Module bundling above only resolves one level of deps. Re-run the iterative
-# walk over everything now in lib/ to catch deeper transitive deps (e.g.
-# GIO module → libsystemd → libselinux).
+# Module bundling above resolves one level only; walk again for deeper deps.
 echo "==> Resolving transitive dependencies of bundled modules..."
 mapfile -t seed_files < <(find "$LIB_DIR" -name '*.so*' -type f 2>/dev/null)
 while true; do
@@ -220,7 +185,6 @@ while true; do
     seed_files=("${new_files[@]}")
 done
 
-# ── GSettings schemas ─────────────────────────────────────────────────────
 SCHEMAS_SRC="/usr/share/glib-2.0/schemas"
 SCHEMAS_DEST="$BUNDLE_DIR/share/glib-2.0/schemas"
 if [[ -d "$SCHEMAS_SRC" ]]; then
@@ -231,7 +195,6 @@ if [[ -d "$SCHEMAS_SRC" ]]; then
     glib-compile-schemas "$SCHEMAS_DEST" 2>/dev/null || true
 fi
 
-# ── Strip debug symbols ───────────────────────────────────────────────────
 echo "==> Stripping debug symbols..."
 find "$LIB_DIR" -name '*.so*' -type f -exec strip --strip-unneeded {} \; 2>/dev/null || true
 

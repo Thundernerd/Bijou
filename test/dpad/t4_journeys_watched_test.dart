@@ -1,9 +1,3 @@
-// Watched and unwatched by hand, with a remote (arrows, OK, Back): a film's page, a show's
-// episode list, Continue watching, and the player's list of episodes. On the TV screen the app
-// runs as a TV (the player's episodes are a full-screen menu there); on the phone, as a phone.
-//
-// What a mark does to History and to the copies on the account and on Trakt and Simkl is held
-// by test/watch_marks_test.dart; here, only that a remote reaches it and sees it.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,7 +13,6 @@ import 'package:vyse_tv/widgets/watched_marks.dart';
 
 import 'harness.dart';
 
-/// The text on the control that has the ring, for Material buttons (a dialog's).
 String? _materialFocus() {
   final node = DpadRoot.debugRinged;
   if (node?.context == null) return null;
@@ -38,7 +31,6 @@ void main() {
   setUpAll(() => Bed.boot(as: TargetPlatform.android));
   final screen = OnScreens(Screens.android);
 
-  /// The TV screen runs as a TV, the phone as a phone; History is put back after each test.
   Future<void> start(WidgetTester t) async {
     TvDetectionService.debugReset();
     await t.runAsync(() => TvDetectionService.getInstance(forceTv: OnScreens.current == Screens.tv));
@@ -47,7 +39,6 @@ void main() {
     addTearDown(() => WatchProgress.entries.value = saved);
   }
 
-  /// Holds OK down for a moment, as on a remote.
   Future<void> holdOk(WidgetTester t) async {
     await t.sendKeyDownEvent(LogicalKeyboardKey.enter);
     await t.pump(const Duration(milliseconds: 600));
@@ -55,7 +46,6 @@ void main() {
     await Bed.settle(t, rounds: 2);
   }
 
-  /// Moves Right (then down a line and along it) until [what] has the ring.
   Future<void> seek(WidgetTester t, String what) async {
     for (var i = 0; i < 5 && !Bed.focused().contains(what); i++) {
       await Bed.right(t);
@@ -72,7 +62,6 @@ void main() {
     expect(Bed.focused(), contains(what));
   }
 
-  /// Toasts run out before the test ends.
   Future<void> done(WidgetTester t) => t.pump(const Duration(seconds: 4));
 
   testWidgets('a film: Mark watched is beside Save; OK marks it (finished, off Continue watching), OK again takes it back', (t) async {
@@ -81,7 +70,7 @@ void main() {
     final film = Bed.freshTitle();
     expect(WatchProgress.find(film), isNull);
     await Bed.push(t, DetailsPage(media: film));
-    if (!Bed.focused().contains("'Play'")) await Bed.down(t); // (a TV starts on it; a phone's first press finds it)
+    if (!Bed.focused().contains("'Play'")) await Bed.down(t);
     expect(Bed.focused(), contains("'Play'"));
     await seek(t, 'WatchedButton');
     expect(Bed.focused(), contains('Mark watched'));
@@ -114,7 +103,6 @@ void main() {
       await Bed.down(t);
     }
     expect(Bed.focused(), contains('_SeasonNumber'));
-    // the seasons are beside the episode on a wide screen, above it on a phone
     if (OnScreens.current == Screens.phone) {
       await Bed.down(t);
     } else {
@@ -160,11 +148,10 @@ void main() {
     await done(t);
   }, variant: screen);
 
-  // Testers (2026-11-23): "how do you mark a series watched?"
   testWidgets('a series: Mark all watched beside Save marks every episode of every season; it says All watched after; pressed again, it asks first', (t) async {
     await start(t);
     await Bed.pumpShell(t);
-    final show = Bed.freshTitle(series: true); // 3 seasons of 8, all out
+    final show = Bed.freshTitle(series: true);
     await Bed.push(t, DetailsPage(media: show));
     if (!Bed.focused().contains("'Play'")) await Bed.down(t);
     expect(Bed.focused(), contains("'Play'"));
@@ -180,7 +167,6 @@ void main() {
     expect(Bed.focused(), allOf(contains('SeriesWatchedButton'), contains('All watched')), reason: 'the ring stays on it, and it says so');
     await Bed.picture(t, 'watched/series_watched');
 
-    // the page opened again knows it, without a press
     await Bed.back(t);
     expect(find.byType(DetailsPage), findsNothing);
     await Bed.push(t, DetailsPage(media: show));
@@ -189,7 +175,6 @@ void main() {
     if (!Bed.focused().contains("'Play'")) await Bed.down(t);
     await seek(t, 'SeriesWatchedButton');
 
-    // pressed now, it asks; Back (or Cancel) leaves everything watched
     await Bed.ok(t);
     await Bed.settle(t, rounds: 4);
     expect(find.text('Mark all unwatched?'), findsOneWidget);
@@ -233,7 +218,6 @@ void main() {
     final e = WatchProgress.entries.value.firstWhere((e) => e.media.key == gone.single);
     expect(e.finished, isTrue);
     expect(e.hidden, isFalse, reason: 'watched, not removed by hand');
-    // (the card is gone: the kit puts the ring back on the page, as when a card is removed)
     expect(Bed.focused(), isNot('nothing'));
     expect(Bed.focusInView(), isTrue);
     await done(t);
@@ -244,9 +228,7 @@ void main() {
     await Bed.openPlayer(t, series: true);
     final show = t.widget<PlayerPage>(find.byType(PlayerPage)).media;
     await Bed.down(t);
-    // (a phone's key has no keyboard letter)
     final tool = Bed.nodeOf(t, find.byWidgetPredicate((w) => w is Pressable && (w.tooltip == 'Episodes (E)' || w.tooltip == 'Episodes')));
-    // along each row of controls, then down to the next (a phone keeps it in a capsule of its own)
     for (var row = 0; row < 5 && !tool.hasPrimaryFocus; row++) {
       for (var i = 0; i < 8 && !tool.hasPrimaryFocus; i++) {
         await Bed.left(t);

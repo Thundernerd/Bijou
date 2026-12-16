@@ -189,11 +189,9 @@ int64_t PlusPlayer::Create(const std::string &uri,
     }
   }
 
-  // VyseTV: "vyseBufferConfig" in playerOptions, a map of the player's buffer settings
-  // ("buffering_timeout_in_sec_for_play": 60, ...), set here, before it prepares. The player
-  // takes them only before it prepares, and the plugin's own setBufferConfig can only come
-  // after (the app has no player id until Create returns). A number is read whatever its size:
-  // the app's small numbers arrive as 32 bits, which GetValue's 64-bit read misses.
+  // VyseTV: buffer settings must be set before prepare (the plugin's setBufferConfig only comes
+  // after). Numbers are read at any width: small ones arrive as 32-bit, which GetValue's 64-bit
+  // read misses.
   if (const flutter::EncodableMap *options = create_message.player_options()) {
     auto found = options->find(flutter::EncodableValue("vyseBufferConfig"));
     if (found != options->end()) {
@@ -1005,8 +1003,6 @@ bool PlusPlayer::Restore(const CreateMessage *restore_message,
       }
       break;
     case plusplayer::State::kPlaying:
-      // might be the case that widget has called
-      // restore more than once, just ignore.
       break;
     default:
       LOG_INFO(
@@ -1179,8 +1175,7 @@ void PlusPlayer::OnPrepareDone(bool ret, void *user_data) {
   PlusPlayer *self = reinterpret_cast<PlusPlayer *>(user_data);
   LOG_INFO("[PlusPlayer] Prepare callback: success=%d.", ret ? 1 : 0);
   if (!ret) {
-    // VyseTV: it used to say nothing, and the app waited for ever. The ready watch in
-    // video_player.cc tells the app (also when this comes before the app listens).
+    // VyseTV: report the failure; the ready watch in video_player.cc tells the app.
     self->prepare_failed_ = true;
     return;
   }
@@ -1256,7 +1251,6 @@ void PlusPlayer::OnSubtitleData(char *data, const int size,
   std::vector<int> line_attr_index(SUBTITLE_ATTR_TYPE_COUNT,
                                    text_lines_count - 1);
 
-  // Pre-parse attributes to find width/height for picture subtitles.
   double picture_width = 0.0;
   double picture_height = 0.0;
 

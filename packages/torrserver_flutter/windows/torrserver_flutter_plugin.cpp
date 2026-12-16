@@ -12,11 +12,7 @@
 namespace torrserver_flutter {
 
 namespace {
-// Global Job Object handle configured with KILL_ON_JOB_CLOSE.
-// Any child process spawned by this host process (including torrserver.exe via Dart Process.start)
-// automatically inherits and becomes part of this job.
-// The Windows NT Kernel guarantees that when the parent process exits or terminates,
-// all child processes in the job are immediately and forcefully closed.
+// KILL_ON_JOB_CLOSE job: child processes (torrserver.exe) inherit it, so Windows kills them when the app exits.
 HANDLE g_job_handle = NULL;
 
 void InitializeJobObject() {
@@ -37,7 +33,6 @@ void InitializeJobObject() {
 }
 }  // namespace
 
-// static
 void TorrserverFlutterPlugin::RegisterWithRegistrar(
     flutter::PluginRegistrarWindows *registrar) {
   InitializeJobObject();

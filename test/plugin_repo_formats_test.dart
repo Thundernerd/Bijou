@@ -1,7 +1,4 @@
-// Plugin repository files in the shapes VyseTV reads (lib/data/sources/plugins/js_plugins.dart):
-// a "plugins" list written as a scraper list (entries with a `filename`, no `url`), as
-// WizardOfXerox's VyseTV-Extensions writes its All Scrapers bundle, is read as a scraper list.
-// With VYSE_EXT_DIR set to a folder holding that repository's four bundle files, they are read too.
+// Set VYSE_EXT_DIR to a folder holding VyseTV-Extensions' four bundle files to read them too.
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';

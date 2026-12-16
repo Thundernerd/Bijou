@@ -1,10 +1,3 @@
-// Playing something that isn't a title from VyseTV's catalogue: a link you
-// pasted, a file you downloaded.
-//
-// The player gets a stand-in Media (not a TMDB title) and an OutsidePlayback that hands it the
-// stream. None of it reaches VyseTV's history, or your trackers: the player keeps those for
-// catalogue titles.
-
 import 'dart:async';
 
 import 'package:http/http.dart' as http;
@@ -17,18 +10,15 @@ import 'stream_proxy.dart';
 import '../subtitles/subtitles.dart' as sub;
 import '../catalog/tmdb.dart' show Media;
 
-/// What the player opens for one title or episode.
 class ServerStream {
   const ServerStream({required this.source, this.resumeAt, this.subtitles = const [], this.moreSubtitles});
   final StreamSource source;
   final Duration? resumeAt;
   final List<sub.SubtitleTrack> subtitles;
 
-  /// More, looked up while it plays (a download's title on the subtitle sites).
   final Future<List<sub.SubtitleTrack>>? moreSubtitles;
 }
 
-/// What the player says when an [OutsidePlayback] couldn't be opened.
 String outsideError(Object e) {
   if (e is TimeoutException) return 'The server took too long to answer';
   if (e is StateError) return e.message;
@@ -39,39 +29,28 @@ String outsideError(Object e) {
   return s.replaceFirst(RegExp(r'^[A-Za-z]*(Exception|Error): ?'), '');
 }
 
-/// Something the player plays from outside the catalogue.
 abstract class OutsidePlayback {
-  /// The title as the player shows it (a stand-in, not a TMDB title).
   Media get media;
 
-  /// The episode to start on (shows).
   PlayerEpisode? get episode;
 
-  /// A show's seasons and episodes, for the player's episode list and Up next.
   EpisodeSource? get episodes;
 
-  /// Its name in the player's sources list ("Link", "Downloaded").
   String get label;
 
-  /// One line under that name.
   String get note;
 
-  /// The title's clear logo, when there is one.
   String? get logo;
 
-  /// Opens [ep] (null for a film or a single file).
   Future<ServerStream> open(PlayerEpisode? ep);
 
-  /// Where you are, every few seconds and on pause.
   void progress(Duration position, Duration duration, {required bool paused});
 
-  /// The player is closing for good.
   Future<void> close();
 }
 
 const _browser = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
-/// A link or a file played as it is: something pasted into Search, or a finished download.
 class DirectPlayback implements OutsidePlayback {
   DirectPlayback({
     required String title,
@@ -90,28 +69,22 @@ class DirectPlayback implements OutsidePlayback {
     String? backdrop,
   }) : media = Media(id: url.hashCode & 0x3fffffff, title: title, isTv: false, posterPath: poster, backdropPath: backdrop);
 
-  /// An http(s) address, or a path on this device.
   final String url;
 
-  /// What its host wants sent with every request (a debrid link, a source's stream).
   final Map<String, String> headers;
 
   /// Whether it's an HLS playlist. Null: found out when it's opened.
   final bool? hls;
 
-  /// Where to carry on from (a download remembers).
   final Duration? resumeAt;
 
-  /// Whether the player offers to download it (not something already downloaded).
   final bool downloadable;
 
-  /// Subtitle files that go with it (a download's, saved beside it).
   final List<sub.SubtitleTrack> subtitles;
 
-  /// The TMDB title it is ({tmdb, tv, season, episode}), to look up more subtitles by.
+  /// {tmdb, tv, season, episode}, to look up more subtitles by.
   final Map<String, Object?>? lookup;
 
-  /// Told where you are, so a download remembers its place.
   final void Function(Duration position, Duration duration)? onProgress;
   final FutureOr<void> Function()? onClose;
 
@@ -132,13 +105,11 @@ class DirectPlayback implements OutsidePlayback {
 
   @override
   Future<ServerStream> open(PlayerEpisode? ep) async {
-    // files on this device, playlists included, go straight to the player
     final isHls = !isLocal && (hls ?? await _isPlaylist());
     final sent = {
       if (!isLocal && !headers.keys.any((k) => k.toLowerCase() == 'user-agent')) 'User-Agent': _browser,
       ...headers,
     };
-    // the relay sends this host what it was given and nothing of its own
     if (isHls) StreamProxy.instance.useHeaders(url, sent, exact: true);
     String? pick(String key) => sent.entries.where((e) => e.key.toLowerCase() == key).firstOrNull?.value;
     return ServerStream(
@@ -166,7 +137,6 @@ class DirectPlayback implements OutsidePlayback {
         .catchError((Object _) => <sub.SubtitleTrack>[]);
   }
 
-  /// Reads the start of the link: a playlist says so in its first line.
   Future<bool> _isPlaylist() async {
     final path = Uri.tryParse(url)?.path.toLowerCase() ?? '';
     if (path.endsWith('.m3u8') || path.endsWith('.m3u')) return true;
@@ -191,7 +161,6 @@ class DirectPlayback implements OutsidePlayback {
   Future<void> close() async => await onClose?.call();
 }
 
-/// A name for a link with nothing better to go by: its file name, or its host.
 String titleOfLink(String url) {
   final uri = Uri.tryParse(url);
   if (uri == null) return 'Link';

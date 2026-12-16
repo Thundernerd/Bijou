@@ -1,17 +1,7 @@
 import Cocoa
 
-/// Refresh-rate switching for the display showing the player window, behind
-/// Dart's DisplayModeService (the Windows side is
-/// windows/runner/mpv/display_mode_manager.cpp).
-///
-/// Only refresh-rate variants of the display's current mode are offered, the
-/// same size in points and in pixels, so a switch never changes the desktop's
-/// resolution or scaling. Rates go to Dart exactly as the mode reports them
-/// (47.95, 59.94), not in Windows' whole hertz.
-///
-/// Switches are app-scoped (`.forAppOnly`): macOS hands every display back to
-/// the user's own configuration when the app quits or crashes, so there is no
-/// recovery record to keep, and restoring does the same thing on purpose.
+/// Switches are app-scoped (`.forAppOnly`): macOS restores the user's display configuration
+/// when the app quits or crashes, so no recovery record is kept.
 final class DisplayModeManager {
   private struct PendingSwitch {
     let window: NSWindow
@@ -26,10 +16,8 @@ final class DisplayModeManager {
   private static let transitionTimeout: TimeInterval = 3
 
   private(set) var isModeChanged = false
-  /// Dart learns of fullscreen at willEnter, while the window is still
-  /// animating into its space. A switch asked for then runs once the window
-  /// has entered, so the display is not reconfigured under the transition,
-  /// and Dart gets its answer after the switch has run.
+  /// Dart learns of fullscreen at willEnter; a switch requested then waits until the window has
+  /// entered so the display is not reconfigured mid-transition.
   private var enteringFullScreen = false
   private var pending: PendingSwitch?
   private var pendingGeneration = 0
@@ -54,8 +42,7 @@ final class DisplayModeManager {
     observers.forEach { NotificationCenter.default.removeObserver($0) }
   }
 
-  /// The current mode of the window's display as `width`, `height` (points)
-  /// and `refreshRate` (Hz).
+  /// `width`/`height` in points, `refreshRate` in Hz.
   func currentMode(on window: NSWindow) -> [String: Any]? {
     guard let display = Self.displayID(of: window), let mode = CGDisplayCopyDisplayMode(display) else {
       return nil
@@ -63,7 +50,6 @@ final class DisplayModeManager {
     return Self.describe(mode)
   }
 
-  /// The refresh-rate variants of the window display's current mode.
   func modes(on window: NSWindow) -> [[String: Any]] {
     guard let display = Self.displayID(of: window), let current = CGDisplayCopyDisplayMode(display) else {
       return []
@@ -145,9 +131,8 @@ final class DisplayModeManager {
     (window.screen?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
   }
 
-  /// Modes with the current mode's size in points and pixels. A HiDPI mode
-  /// and its rate variants are listed only with the duplicate low-resolution
-  /// modes shown; the pixel size then tells them apart from their 1x twins.
+  /// HiDPI rate variants are only listed with duplicate low-resolution modes shown; the pixel
+  /// size tells them apart from their 1x twins.
   private static func rateVariants(of current: CGDisplayMode, on display: CGDirectDisplayID) -> [CGDisplayMode] {
     let options = [kCGDisplayShowDuplicateLowResolutionModes: true] as CFDictionary
     let modes = (CGDisplayCopyAllDisplayModes(display, options) as? [CGDisplayMode]) ?? []

@@ -1,10 +1,5 @@
-// VyseTV on an older webOS: the window LG's embedder draws into, whatever the TV's library
-// for it is called.
-//
-// The embedder asks for "libwayland-egl.so.1". webOS 4.4 has the same four functions in
-// "libwayland-egl.so.0", and on some sets they live in the graphics driver itself. In the
-// package for older webOS the embedder is pointed at this library instead (build.sh), and
-// this passes each call on to wherever the TV has it. See webos/README.md, "Older webOS".
+// Forwards wayland-egl calls to wherever an older webOS has them (libwayland-egl.so.0 or the GPU
+// driver); see webos/README.md.
 
 #include <dlfcn.h>
 #include <stddef.h>
@@ -26,8 +21,6 @@ static void *vyse_real(const char *name) {
     }
     if (lib == NULL) fprintf(stderr, "[vyse] no libwayland-egl on this TV: %s\n", dlerror());
   }
-  // (through the library and whatever it needs in turn: on some sets it is a shell over the
-  // graphics driver, which is where the functions are)
   void *fn = lib == NULL ? NULL : dlsym(lib, name);
   if (fn == NULL) fprintf(stderr, "[vyse] this TV has no %s\n", name);
   return fn;
