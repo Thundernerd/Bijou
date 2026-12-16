@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import '../../core/platform/tizen_tv.dart' show LinuxTv;
 import '../../mpv/support/relay_log.dart';
+import '../net.dart' show browserUserAgent;
 import 'dash_manifest.dart';
 import 'stream_variant.dart';
 
@@ -16,8 +17,6 @@ export 'stream_variant.dart';
 class StreamProxy {
   StreamProxy._();
   static final instance = StreamProxy._();
-
-  static const _ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
   HttpServer? _server;
   Future<HttpServer>? _starting;
@@ -773,7 +772,7 @@ class StreamProxy {
       final rq = await _client.getUrl(uri);
       rq.headers
         ..removeAll(HttpHeaders.acceptEncodingHeader)
-        ..set(HttpHeaders.userAgentHeader, _ua)
+        ..set(HttpHeaders.userAgentHeader, browserUserAgent)
         ..set(HttpHeaders.acceptHeader, '*/*');
       _hosts[uri.host]?.forEach(rq.headers.set);
       if (range != null) rq.headers.set(HttpHeaders.rangeHeader, range);

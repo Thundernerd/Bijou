@@ -12,8 +12,10 @@ import 'package:http/io_client.dart';
 import '../core/platform/platform_detector.dart' show PlatformDetector;
 import 'app_settings.dart';
 
-const defaultImageUserAgent =
+const browserUserAgent =
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
+const defaultImageUserAgent = browserUserAgent;
 
 final _learnedImageReferers = <String, String>{};
 
