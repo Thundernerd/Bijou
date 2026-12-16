@@ -5,7 +5,7 @@ import 'dart:math' as math;
 import '../../core/theme.dart';
 import '../../dpad/dpad_traversal.dart';
 import '../../widgets/common.dart' show EdgeFade;
-import 'player_menus.dart' show MenuInk, MenuScroll;
+import 'menu_kit.dart' show MenuInk, MenuScroll;
 
 class TvMenuScope extends InheritedWidget {
   const TvMenuScope({super.key, this.start = true, required super.child});

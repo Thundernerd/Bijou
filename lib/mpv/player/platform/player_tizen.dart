@@ -5,7 +5,6 @@
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:clock/clock.dart';
@@ -27,7 +26,9 @@ import '../../support/subtitle_cues.dart';
 import '../player_base.dart';
 import '../video_rect_support.dart';
 import '../vyse_extras.dart';
+import 'tizen_converted.dart';
 import 'tizen_film_plan.dart';
+import 'tv_subtitle_files.dart';
 
 class PlayerTizen extends PlayerBase with VideoRectSupport {
   PlayerTizen() : this._(slot: 0, audioOnly: false);
@@ -136,7 +137,7 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
   }
   // A film opened again (basic player, after a fault, back from the background) keeps its conversion.
   // [_convRefused]: the converted stream didn't start, and this film plays as it is.
-  _Converted? _conv;
+  TizenConverted? _conv;
   bool _convRefused = false;
   Timer? _convPoll;
   bool _convPolling = false;
@@ -162,7 +163,7 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
   var _audio = <avplay.AudioTrack>[];
   var _text = <avplay.TextTrack>[];
   avplay.VideoTrack? _video;
-  final _files = <_SubFile>[];
+  final _files = <TvSubtitleFile>[];
   int _audioIndex = 0;
   String _subId = 'no'; // 'no', 'tv:<index>' or 'file:<n>'
 
@@ -336,7 +337,7 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
 
   bool _mayConvert(Media media) => !audioOnly && !_live && !_convRefused && FilmPlans.convertible(media.uri) && TvConverter.forThisTv != null;
 
-  Future<_Converted?> _converted(int source, Media media) async {
+  Future<TizenConverted?> _converted(int source, Media media) async {
     final had = _conv;
     if (had != null && had.forUri == media.uri) return had;
     _dropConversion();
@@ -384,7 +385,7 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
       unawaited(_quiet(() => converter.close(made.id)));
       return null;
     }
-    final c = _Converted(converter: converter, film: made, probe: film, plan: plan, forUri: media.uri, readFrom: readFrom, name: name, patience: patience);
+    final c = TizenConverted(converter: converter, film: made, probe: film, plan: plan, forUri: media.uri, readFrom: readFrom, name: name, patience: patience);
     _conv = c;
     appLogger.i('[Tizen] through the TV converter (${made.id}, ${made.segments} pieces${made.indexed ? '' : ', no index'}): ${c.describe}');
     _sayPlanWarnings(plan);
@@ -1055,7 +1056,7 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     final media = _media;
     if (media == null) return false;
     final at = currentPosition;
-    final files = List<_SubFile>.of(_files);
+    final files = List<TvSubtitleFile>.of(_files);
     final sub = _subId;
     final sound = _audioIndex < _audio.length ? _audio[_audioIndex] : null;
     _reopening = true;
@@ -1217,7 +1218,7 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
 
   void _say(String text) => vyseHandleProperty('sub-text', text);
 
-  _ConvLines? get _convLinesNow {
+  ConvLines? get _convLinesNow {
     final c = _conv, stream = _convStream(_subId);
     return c == null || stream == null ? null : c.linesOf(stream);
   }
@@ -1268,34 +1269,8 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     return out.join('\n');
   }
 
-  Future<_SubFile?> _readSubtitleFile(String uri, {String? title, String? language, bool select = false}) async {
-    final already = _files.where((f) => f.uri == uri).firstOrNull;
-    if (already != null) {
-      if (select) _subId = already.id;
-      return already;
-    }
-    try {
-      final parsed = Uri.tryParse(uri);
-      final path = parsed != null && parsed.isScheme('file') ? parsed.toFilePath() : uri;
-      final content = await File(path).readAsString();
-      final cues = SubtitleCues.parse(content);
-      final lower = path.toLowerCase();
-      final file = _SubFile(
-        id: 'file:${_files.length}',
-        uri: uri,
-        title: title ?? '',
-        language: language ?? '',
-        codec: lower.endsWith('.ass') || lower.endsWith('.ssa') ? 'ass' : (lower.endsWith('.vtt') ? 'webvtt' : 'subrip'),
-        cues: cues,
-      );
-      _files.add(file);
-      if (select) _subId = file.id;
-      return file;
-    } catch (e) {
-      appLogger.w('[Tizen] subtitle file not read: $e');
-      return null;
-    }
-  }
+  Future<TvSubtitleFile?> _readSubtitleFile(String uri, {String? title, String? language, bool select = false}) =>
+      readTvSubtitleFile(_files, uri, title: title, language: language, select: select ? (id) => _subId = id : null, tag: '[Tizen]');
 
   @override
   Future<bool> addSubtitleFile(String uri, {String? title, String? language}) async {
@@ -1448,7 +1423,7 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     await runSeek(position, () async {
       _tvLine = null;
       _polledMs = null;
-      for (final l in _conv?.lines.values ?? const <_ConvLines>[]) {
+      for (final l in _conv?.lines.values ?? const <ConvLines>[]) {
         l.restart();
       }
       try {
@@ -1513,7 +1488,7 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
         _subVisible = value != 'no';
         _showLine();
       case 'video-aspect-override':
-        final forced = _aspectOf(value);
+        final forced = tvAspectOf(value);
         if (forced != _forcedAspect) {
           _forcedAspect = forced;
           await _placePicture();
@@ -1595,16 +1570,6 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     if (disposed || scale <= 0 || scale == _zoom) return;
     _zoom = scale;
     await _placePicture();
-  }
-
-  static double? _aspectOf(String value) {
-    final parts = value.split(':');
-    if (parts.length == 2) {
-      final a = double.tryParse(parts[0]), b = double.tryParse(parts[1]);
-      return a != null && b != null && a > 0 && b > 0 ? a / b : null;
-    }
-    final n = double.tryParse(value);
-    return n != null && n > 0 ? n : null;
   }
 
   /// The TV stretches the whole picture to the rectangle, so bars are made here. A crop can't be part of the
@@ -1726,194 +1691,4 @@ class _TvLine {
   final SubPicture? picture;
   final int from; // film time (source ms)
   final int? until;
-}
-
-class _SubFile {
-  const _SubFile({required this.id, required this.uri, required this.title, required this.language, required this.codec, required this.cues});
-  final String id;
-  final String uri;
-  final String title;
-  final String language;
-  final String codec;
-  final SubtitleCues cues;
-}
-
-class _Converted {
-  _Converted({
-    required this.converter,
-    required this.film,
-    required this.probe,
-    required this.plan,
-    required this.forUri,
-    required this.readFrom,
-    required this.name,
-    required this.patience,
-    this.pictureSubtitle,
-    Map<int, _ConvLines>? lines,
-  }) : lines = lines ?? {};
-
-  final TvConverter converter;
-  final ConvertedFilm film;
-  final ProbedFilm probe;
-  final FilmPlan plan;
-  final String forUri;
-  final String readFrom; // what the converter reads: http on this device
-  final String name;
-  final Duration patience;
-  final int? pictureSubtitle;
-  final Map<int, _ConvLines> lines;
-
-  _ConvLines linesOf(int stream) => lines[stream] ??= _ConvLines(bitmap: probe.stream(stream)?.bitmap == true, codec: probe.stream(stream)?.codec ?? '');
-
-  _Converted copyWith({required ConvertedFilm film, required FilmPlan plan, int? pictureSubtitle}) {
-    for (final l in lines.values) {
-      l.restart();
-    }
-    return _Converted(
-      converter: converter,
-      film: film,
-      probe: probe,
-      plan: plan,
-      forUri: forUri,
-      readFrom: readFrom,
-      name: name,
-      patience: patience,
-      pictureSubtitle: pictureSubtitle,
-      lines: lines,
-    );
-  }
-
-  String get describe {
-    final parts = [...plan.notes, ...plan.warnings];
-    return parts.isEmpty ? "The film's own picture and sound, repackaged for the TV" : parts.join(' · ');
-  }
-}
-
-class _ConvLines {
-  _ConvLines({required this.bitmap, required this.codec});
-
-  final bool bitmap;
-  final String codec;
-  final _text = <(int, String), (int, int)>{}; // (start ms, text) → (start, end)
-  SubtitleCues cues = SubtitleCues.empty;
-  final pictures = <_ConvPicture>[]; // by start
-  int? _anchor; // the next ask is for lines still showing at this time of the film (ms)
-
-  void restart() => _anchor = null;
-
-  int askFrom(int nowMs) {
-    final a = _anchor;
-    if (a == null || a < nowMs - 30000 || a > nowMs + 600000) return _anchor = nowMs > 3000 ? nowMs - 3000 : 0;
-    return a;
-  }
-
-  /// Takes a vtc_subtitles answer. True when what shows may have changed.
-  bool take(Map<String, Object?> j, {required int now}) {
-    final rows = j['lines'];
-    if (rows is! List || rows.isEmpty) return false;
-    var changed = false;
-    var reached = _anchor ?? 0;
-    for (final r in rows) {
-      if (r is! Map) continue;
-      final start = (((r['start'] as num?)?.toDouble() ?? -1) * 1000).round();
-      final end = (((r['end'] as num?)?.toDouble() ?? -1) * 1000).round();
-      if (start < 0 || end <= start) continue;
-      // (asked again from the last line's start: a line still being read comes again, its end
-      // known by then)
-      if (start > reached) reached = start;
-      if (bitmap) {
-        final at = pictures.indexWhere((p) => p.start == start);
-        if (at >= 0) {
-          if (pictures[at].end != end) {
-            pictures[at] = pictures[at].endingAt(end);
-            changed = true;
-          }
-          continue;
-        }
-        final png = r['png'];
-        if (png is! String || png.isEmpty) continue;
-        try {
-          pictures.add(_ConvPicture(
-            start: start,
-            end: end,
-            bytes: base64Decode(png),
-            width: (r['w'] as num?)?.toInt() ?? 0,
-            height: (r['h'] as num?)?.toInt() ?? 0,
-            frameH: (r['frame_h'] as num?)?.toInt() ?? 0,
-          ));
-          changed = true;
-        } catch (_) {}
-      } else {
-        final text = FilmPlans.lineText(codec, r['text'] as String? ?? '');
-        if (text.isEmpty) continue;
-        final had = _text[(start, text)];
-        if (had == null || had.$2 != end) {
-          _text[(start, text)] = (start, end);
-          changed = true;
-        }
-      }
-    }
-    _anchor = reached;
-    if (!changed) return false;
-    if (bitmap) {
-      pictures.sort((a, b) => a.start.compareTo(b.start));
-      // (pictures are big: those long past go, and never more than 60 are kept)
-      pictures.removeWhere((p) => p.end < now - 60000);
-      while (pictures.length > 60) {
-        pictures.removeAt(0);
-      }
-    } else {
-      cues = SubtitleCues([for (final e in _text.entries) SubtitleCue(e.value.$1 / 1000, e.value.$2 / 1000, e.key.$2)]);
-    }
-    return true;
-  }
-
-  SubPicture? pictureAt(int ms, int videoH) {
-    _ConvPicture? on;
-    for (final p in pictures) {
-      if (p.start > ms) break;
-      if (ms < p.end) on = p;
-    }
-    return on?.shown(videoH);
-  }
-
-  String textAt(int ms) => cues.textAt(ms / 1000);
-
-  int? nextChangeAfter(int ms) {
-    if (!bitmap) {
-      final t = cues.nextChangeAfter(ms / 1000);
-      return t == null ? null : (t * 1000).ceil();
-    }
-    int? next;
-    for (final p in pictures) {
-      for (final t in [p.start, p.end]) {
-        if (t > ms && (next == null || t < next)) next = t;
-      }
-    }
-    return next;
-  }
-}
-
-class _ConvPicture {
-  _ConvPicture({required this.start, required this.end, required this.bytes, required this.width, required this.height, required this.frameH});
-
-  final int start, end; // ms of the film
-  final Uint8List bytes;
-  final int width, height;
-  final int frameH; // the frame it was drawn for (1080 for a Blu-ray's)
-
-  _ConvPicture endingAt(int newEnd) => _ConvPicture(start: start, end: newEnd, bytes: bytes, width: width, height: height, frameH: frameH)
-    .._shown = _shown
-    .._shownFor = _shownFor;
-
-  SubPicture? _shown;
-  int? _shownFor;
-
-  /// The same object each time, so the page isn't told again.
-  SubPicture shown(int videoH) {
-    if (_shown != null && _shownFor == videoH) return _shown!;
-    final scale = videoH > 0 && frameH > 0 ? videoH / frameH : 1.0;
-    _shownFor = videoH;
-    return _shown = SubPicture(bytes, width: width * scale, height: height * scale);
-  }
 }
