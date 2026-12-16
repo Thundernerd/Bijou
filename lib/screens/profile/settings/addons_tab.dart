@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../data/sources/addon_source.dart' show CatalogPicker;
 import '../../../data/sources/addons.dart';
 import '../../../data/sources/plugins/js_plugins.dart' show PluginRepos;
 import '../plugin_index_page.dart';
@@ -177,7 +178,7 @@ class _AddonsTabState extends State<AddonsTab> {
               : 'Home rows and sources follow this order. Torrent results play with P2P streaming (Playback) or your debrid service (Debrid).',
           children: [
             CatalogueRow(SettingsCatalogue.addonsAutoUpdate),
-            if (list.any((a) => !a.builtIn))
+            if (list.any((a) => a.source.actions.remote))
               SettingsRow(
                 title: 'Addon health & updates',
                 subtitle: 'Refresh manifests and check whether each remote addon responds',
@@ -244,7 +245,7 @@ class _AddonListsState extends State<_AddonLists> {
   static List<(Addon, AddonCatalog)> _lists(List<Addon> installed) {
     final out = <String, (Addon, AddonCatalog)>{};
     for (final a in installed) {
-      if (!a.enabled || a.builtIn) continue;
+      if (!a.enabled) continue;
       for (final c in a.addonCatalogs) {
         final k = _key((a, c));
         if (out[k] == null || c.type == 'all') out[k] = (a, c);
@@ -434,7 +435,7 @@ class _ListedAddon extends StatelessWidget {
         ? SettingsSmallButton(
             label: 'Set up',
             icon: Icons.tune_rounded,
-            onTap: () => launchUrl(Uri.parse(a.configureUrl ?? '${a.base}/configure'), mode: LaunchMode.externalApplication),
+            onTap: () => launchUrl(Uri.parse(a.source.actions.configure ?? '${a.base}/configure'), mode: LaunchMode.externalApplication),
           )
         : SettingsSmallButton(label: 'Install', icon: Icons.add_rounded, primary: true, onTap: onInstall);
     final info = Column(
@@ -488,6 +489,7 @@ class _AddonRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final a = addon;
+    final can = a.source.actions;
     final phone = Layout.isPhone(context);
     final logo = ClipRRect(
       borderRadius: BorderRadius.circular(11),
@@ -503,21 +505,22 @@ class _AddonRow extends StatelessWidget {
       children: [
         SettingsIconAction(icon: Icons.arrow_upward_rounded, tooltip: 'Move up', onTap: first ? null : () => Addons.move(a, -1)),
         SettingsIconAction(icon: Icons.arrow_downward_rounded, tooltip: 'Move down', onTap: last ? null : () => Addons.move(a, 1)),
-        if (a.configureUrl != null)
+        if (can.configure case final url?)
           SettingsIconAction(
             icon: Icons.tune_rounded,
             tooltip: 'Configure (then paste the new link above)',
-            onTap: () => launchUrl(Uri.parse(a.configureUrl!), mode: LaunchMode.externalApplication),
+            onTap: () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
           ),
         // which of its plugins' catalogs to browse, and what its plugins said (a TV has no log of
         // its own to read)
-        if (a.plugins) SettingsIconAction(icon: Icons.view_carousel_outlined, tooltip: 'Catalogs to browse', onTap: () => showPluginCatalogs(context, a)),
+        if (can.pick == CatalogPicker.plugins)
+          SettingsIconAction(icon: Icons.view_carousel_outlined, tooltip: 'Catalogs to browse', onTap: () => showPluginCatalogs(context, a)),
         // which of a Stremio addon's catalogs are rows on Home (as a plugin repository's, above)
-        if (!a.plugins && !a.builtIn && AddonCatalogList.listed(a).isNotEmpty)
+        if (can.pick == CatalogPicker.rows && AddonCatalogList.listed(a).isNotEmpty)
           SettingsIconAction(icon: Icons.view_carousel_outlined, tooltip: 'Rows on Home', onTap: () => showAddonCatalogs(context, a)),
-        if (a.plugins) SettingsIconAction(icon: Icons.receipt_long_rounded, tooltip: 'Plugin log', onTap: () => showPluginLog(context)),
+        if (can.log) SettingsIconAction(icon: Icons.receipt_long_rounded, tooltip: 'Plugin log', onTap: () => showPluginLog(context)),
         // a built-in addon is part of the app: it is turned off, not removed
-        if (!a.builtIn) SettingsIconAction(icon: Icons.delete_outline_rounded, tooltip: 'Remove', danger: true, onTap: () => Addons.remove(a)),
+        if (can.remove) SettingsIconAction(icon: Icons.delete_outline_rounded, tooltip: 'Remove', danger: true, onTap: () => Addons.remove(a)),
         const SizedBox(width: 8),
         SettingsSwitch(value: a.enabled, onChanged: (on) => Addons.setEnabled(a, on)),
       ],
@@ -533,7 +536,7 @@ class _AddonRow extends StatelessWidget {
             Text(a.name, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: a.enabled ? VyseColors.text : VyseColors.textDim)),
             if (a.version.isNotEmpty) Text('v${a.version}', style: TextStyle(fontSize: 12, color: VyseColors.textFaint)),
             for (final tag in a.categoryTags) SettingsKind(tag.label, _categoryIcon(tag.label), accent: tag.adult),
-            if (!a.builtIn)
+            if (can.remote)
               ValueListenableBuilder<Map<String, AddonHealth>>(
                 valueListenable: Addons.health,
                 builder: (context, map, _) {

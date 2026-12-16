@@ -24,12 +24,15 @@ import '../../data/discord/discord_status.dart';
 import '../../data/playback/watch_progress.dart';
 import '../../data/trackers/media_ref.dart';
 import '../../data/trackers/tracker_hub.dart';
+import '../../data/subtitles/mkv_subtitle_index.dart';
+import '../../data/subtitles/sound_listener.dart';
 import '../../data/subtitles/subtitles.dart' as sub;
 import '../../mpv/mpv.dart' as pz;
 import 'player_episodes.dart';
 import 'source_recovery.dart';
 import 'stream_opener.dart';
 import 'player_page.dart' show PlayerEpisode;
+import 'subtitle_sync.dart';
 import 'subtitle_sync_panel.dart' show SyncCue;
 
 /// What a player is doing, kept apart from how it is drawn: the engine and the video it has
@@ -43,9 +46,15 @@ import 'subtitle_sync_panel.dart' show SyncCue;
 /// A load's life goes through actions, each of which changes what it owns and tells the page:
 /// [startLoad] (a film or an episode from scratch, the last one's state reset), [note],
 /// [found], [failed], [showFailure] and [clearError] (the spinner's line, the source found,
-/// what went wrong), [moveTo] (another episode), the subtitle timing ([subOffsetByHand],
-/// [clearSubOffset], [dropAutoOffsetFor]) and [leave]. The engine can be handed in (a test's
-/// fake); left out, the real one is made.
+/// what went wrong), [moveTo] (another episode), the subtitle timing ([clearSubOffset],
+/// [applySubDelay]) and [leave]. The engine can be handed in (a test's fake); left out, the
+/// real one is made. So can what the automatic subtitle sync hears the film with and reads its
+/// file's index with.
+///
+/// The automatic subtitle sync is its [sync] (subtitle_sync.dart): it follows [positions],
+/// gives way on [bufferingChanges], sets [subOffset] to the timing it settles on, and keeps the
+/// status the subtitle menu shows. The page tells it what happens to the subtitle and what you
+/// ask of it.
 ///
 /// It listens to its engine itself, from when it is made until [dispose]: whether it plays or
 /// loads, the position, the length, the end, the tracks. What follows from those is decided
@@ -60,8 +69,7 @@ import 'subtitle_sync_panel.dart' show SyncCue;
 /// became of them. The page hands in what only it can do: asking you about peer to peer
 /// ([askP2p] in the constructor) and opening a video in another app ([openElsewhere]).
 ///
-/// Moved out of player_page.dart a piece at a time. Still in the page: the automatic subtitle
-/// sync (it follows [positions], and gives way on [bufferingChanges]), the report card, the
+/// Moved out of player_page.dart a piece at a time. Still in the page: the report card, the
 /// embedded subtitles scan, the picture (its size, shape and style), picture-in-picture, the
 /// sleep timer and the content warning. What has no action yet the page still reads and
 /// writes through its `_c`, inside its own setState.
@@ -76,14 +84,22 @@ class PlayerController extends ChangeNotifier {
     pz.Player? player,
     Future<bool> Function()? askP2p,
     Future<bool> Function(pz.Media media)? openElsewhere,
+    SoundListener? ear,
+    SubtitleIndexReader? readSubtitleIndex,
   }) : ep = episode,
        _opened = episode,
        _engine = player {
     queue = SourceQueue(pick: pick, ownLanguage: () => ownLanguage);
     _listen();
+    sync = SubtitleSync(this, ear: ear ?? SoundListener(), readIndex: readSubtitleIndex ?? MkvSubtitleIndex.read);
     recovery = SourceRecovery(this, askP2p: askP2p, openElsewhere: openElsewhere);
     stream.host = recovery;
   }
+
+  /// The automatic subtitle sync (subtitle_sync.dart), from when the player is made until
+  /// [dispose]. [ear] (its sound listener) and [readSubtitleIndex] are handed to it; left out,
+  /// the real ones.
+  late final SubtitleSync sync;
 
   /// The engine handed in (a test's fake); null: [player] makes the real one.
   final pz.Player? _engine;
@@ -236,15 +252,14 @@ class PlayerController extends ChangeNotifier {
     // carrying on with this film or episode: the subtitle and timing you had beat Settings
     final sameEp = saved != null && saved.season == ep?.season && saved.episode == ep?.number;
     final restore = restoreSub = sameEp ? saved.subtitle : null;
-    autoOffset = null;
+    double? timed;
     if (restore != null && restore['off'] != true) {
       subOffset = saved!.subDelay;
       // timed by the automatic sync, not by you: it may be timed again (another source, a later spot)
-      if (restore['autoSync'] == true) {
-        autoOffset = subOffset;
-        autoOffsetFor = restore['url'] as String?;
-      }
+      if (restore['autoSync'] == true) timed = subOffset;
     }
+    // (whatever the automatic sync was timing stops)
+    sync.newLoad(timed: timed, timedFor: timed == null ? null : restore!['url'] as String?);
     player.stop();
     subPath = null;
     loadingSources = true;
@@ -435,16 +450,6 @@ class PlayerController extends ChangeNotifier {
   int subLooks = 0; // times Media3 was looked at again for the file just picked, while it reloaded
   (String, String)? rePick; // a built-in subtitle to find again after Media3 handed over to mpv
   Timer? subCheckTimer;
-  double? autoOffset; // the delay it set last (the next file may be timed too); null once you set one
-  String? autoOffsetFor; // the subtitle (its link) that delay was worked out for
-
-  /// You set the subtitle timing to [seconds] yourself (the sync panel): it is yours from now
-  /// on, and the automatic sync's last delay is forgotten.
-  void subOffsetByHand(double seconds) {
-    autoOffset = null;
-    subOffset = seconds;
-    changed();
-  }
 
   /// The subtitle timing back to none (another episode, a subtitle gone). Whether it was off.
   bool clearSubOffset() {
@@ -454,17 +459,9 @@ class PlayerController extends ChangeNotifier {
     return true;
   }
 
-  /// A new subtitle file, [url], is about to show: a delay the automatic sync worked out for the
-  /// file before belonged to that one, so this one starts from none. A timing you set yourself
-  /// stays. Whether the timing was taken off.
-  bool dropAutoOffsetFor(String url) {
-    final auto = autoOffset;
-    if (autoOffsetFor == url || auto == null || (subOffset - auto).abs() >= .01 || subOffset == 0) return false;
-    SubLog.line('  the ${subOffset}s auto-sync set for the file before is taken off');
-    autoOffset = null;
-    subOffset = 0;
-    changed();
-    return true;
+  /// The engine is told the subtitle timing ([subOffset]), in the opened file's time.
+  void applySubDelay() {
+    player.setProperty('sub-delay', (subOffset - stream.fileStart).toStringAsFixed(3));
   }
 
   /// Puts the sound on the language wanted ([audioWanted], or Settings > Playback > Audio
@@ -556,8 +553,8 @@ class PlayerController extends ChangeNotifier {
         'url': t.url,
         'format': t.format,
         if (t.translated) 'translated': true,
-        // the timing is the automatic sync's, not yours (see _loadAndPlay)
-        if (autoOffset != null && autoOffset == subOffset) 'autoSync': true,
+        // the timing is the automatic sync's, not yours (see startLoad)
+        if (sync.timedIt) 'autoSync': true,
       };
     }
     return subsChosen ? const {'off': true} : null;
@@ -955,12 +952,12 @@ class PlayerController extends ChangeNotifier {
   /// Each position the engine reports that counts: none while a reopen swaps streams
   /// ([reopening]), nor while the bar holds on a seek's target that the player hasn't reached
   /// (it lands, or 15 seconds go by). Every report, not the bar's few a second: the automatic
-  /// subtitle sync follows the film by it.
+  /// subtitle sync ([sync]) follows the film by it.
   Stream<Duration> get positions => _positions.stream;
 
   /// The engine stopped to load (true) or went on (false); [buffering] already says so. The
-  /// page's own reactions hang off it: the report card's rebuffer count, the sound listened to
-  /// giving way, and the source swap armed for a stall.
+  /// sound the subtitle [sync] listens to gives way to it, and the page's own reactions hang off
+  /// it: the report card's rebuffer count, and the source swap armed for a stall.
   Stream<bool> get bufferingChanges => _bufferingChanges.stream;
 
   /// The engine started (true) or paused (false); [playing] already says so.
@@ -1069,6 +1066,7 @@ class PlayerController extends ChangeNotifier {
       unawaited(s.cancel());
     }
     subCheckTimer?.cancel();
+    sync.dispose();
     recovery.dispose();
     for (final c in [_positions, _bufferingChanges, _playingChanges, _firstFrames, _ends]) {
       unawaited(c.close());

@@ -279,7 +279,7 @@ class _Addons extends PhoneItem {
           'id': _idOf(a),
           'l': a.name,
           'sub': [a.streams && a.subtitles ? 'Sources and subtitles' : (a.streams ? 'Sources' : 'Subtitles'), if (a.builtIn) 'built in', if (!a.enabled) 'off'].join(' · '),
-          'removable': !a.builtIn,
+          'removable': a.source.actions.remove,
         },
     ],
   };
@@ -299,7 +299,7 @@ class _Addons extends PhoneItem {
     }
     final remove = change['remove'];
     if (remove is String) {
-      final a = Addons.list.value.where((x) => _idOf(x) == remove && !x.builtIn).firstOrNull;
+      final a = Addons.list.value.where((x) => _idOf(x) == remove && x.source.actions.remove).firstOrNull;
       if (a == null) return null;
       Addons.remove(a);
       return PhoneTook('Removed ${a.name}', PhoneNote('${a.name} is removed.'));

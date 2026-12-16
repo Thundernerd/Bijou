@@ -5,6 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/data/anime/anilist.dart';
+import 'package:vyse_tv/data/sources/addon_source.dart' show PluginRepoSource;
 import 'package:vyse_tv/data/sources/addons.dart';
 import 'package:vyse_tv/data/sources/source_queue.dart';
 
@@ -117,7 +118,7 @@ void main() {
   });
 
   test("plugins are asked by TMDB's id, name and numbers", () async {
-    final q = await Addons.pluginQuery(await target(_cour, 2));
+    final q = await PluginRepoSource.query(await target(_cour, 2));
     expect((q!['tmdbId'], q['type'], q['season'], q['episode']), (77, 'tv', 1, 51));
     expect((q['title'], q['originalTitle'], q['isAnime'], q['imdbId']), ('Paper Comets', 'Kami no Suisei', true, 'tt7700000'));
   });
@@ -140,7 +141,7 @@ void main() {
       await Addons.streams(a, t);
     }
     expect(asked(), ['movie/kitsu:4343.json', 'movie/tt0000502.json', 'movie/tmdb:78.json']);
-    expect((await Addons.pluginQuery(t))?['type'], 'movie');
+    expect((await PluginRepoSource.query(t))?['type'], 'movie');
   });
 
   test("what isn't known is not guessed: nothing to ask, and no error", () async {
@@ -148,7 +149,7 @@ void main() {
     for (final a in [kitsu, imdb, tmdb]) {
       expect(await Addons.streams(a, t), isNull, reason: a.name);
     }
-    expect(await Addons.pluginQuery(t), isNull);
+    expect(await PluginRepoSource.query(t), isNull);
     expect(await SourceQueue.best(t), isEmpty);
     expect(asked(), isEmpty);
 

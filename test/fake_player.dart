@@ -1,20 +1,24 @@
-// The engine the player's tests hand PlayerController: it plays nothing, keeps what it was
-// asked, and says what a real one would only when the test says it for it.
+// An engine for tests that plays nothing (player_controller_test.dart, subtitle_sync_test.dart,
+// source_recovery_test.dart): it keeps what it was asked, and says what a real one would only
+// when the test says it for it.
+import 'dart:async';
+
 import 'package:vyse_tv/mpv/mpv.dart' as pz;
 import 'package:vyse_tv/mpv/player/player_stream_controllers.dart';
 
 /// An engine that plays nothing and counts what it was asked. What it says (playing, the
-/// position, the end, an error) the test says for it, through its stream controllers; what it
-/// reports when asked ([state]) the test sets.
+/// position, the end, an error, a line of its second subtitle) the test says for it, through
+/// its stream controllers; what it reports when asked ([state]) the test sets. The properties
+/// it is set are kept, in [props], and each in [sets]; the videos it is handed, in [opened].
 class FakePlayer with PlayerStreamControllersMixin implements pz.Player {
   int stops = 0;
   int disposes = 0;
+  final props = <String, String>{};
+  final sets = <String>[];
 
   /// The videos it was handed, in order.
   final opened = <pz.Media>[];
-
-  /// The properties it was last set to.
-  final props = <String, String>{};
+  final secondaryController = StreamController<(double, double)>.broadcast();
 
   @override
   late final pz.PlayerStreams streams = createStreams();
@@ -23,19 +27,31 @@ class FakePlayer with PlayerStreamControllersMixin implements pz.Player {
   pz.PlayerState state = const pz.PlayerState();
 
   @override
+  Stream<(double, double)> get secondaryLines => secondaryController.stream;
+
+  @override
   String get playerType => 'fake';
+
+  @override
+  bool get mpvCore => false;
 
   @override
   Future<void> stop() async => stops++;
 
   @override
-  Future<void> dispose({bool preserveDisplayMode = false}) async => disposes++;
+  Future<void> dispose({bool preserveDisplayMode = false}) async {
+    disposes++;
+    await secondaryController.close();
+  }
 
   @override
   Future<void> selectAudioTrack(pz.AudioTrack track) async {}
 
   @override
-  Future<void> setProperty(String name, String value) async => props[name] = value;
+  Future<void> setProperty(String name, String value) async {
+    props[name] = value;
+    sets.add('$name=$value');
+  }
 
   @override
   Future<String?> getProperty(String name) async => props[name];

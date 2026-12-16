@@ -54,8 +54,8 @@ abstract final class HomeLook {
   /// Your plugin repositories' catalog rows on Home; off: only in Discover.
   static bool get pluginRows => AppSettings.homePluginRows.value;
 
-  /// Whether [a]'s rows are on Home, as the two switches above say (TMDB's always are).
-  static bool rowsOf(Addon a) => a.manifestUrl == Addon.tmdb.manifestUrl || (a.plugins ? pluginRows : addonRows);
+  /// Whether [a]'s rows are on Home, as the switch above for its kind says (TMDB's always are).
+  static bool rowsOf(Addon a) => a.source.homeRows?.value ?? true;
 
   /// Any of them changed: Home lays itself out again, with no restart.
   static final Listenable changes = Listenable.merge([

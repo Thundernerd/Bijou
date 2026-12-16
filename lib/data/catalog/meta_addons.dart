@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart';
 
 import '../net.dart';
 import '../sources/addons.dart';
-import '../sources/plugins/plugin_catalogs.dart';
 import 'tmdb.dart';
 import 'unreleased.dart';
 
@@ -363,7 +362,7 @@ abstract final class MetaAddons {
     final url = catalogUrl(a, c, genre: genre, search: search, skip: skip);
     return _memo(url, () async {
       // (a plugin repository's: its plugin asked, answering the same way)
-      final j = a.plugins ? await PluginCatalogs.page(a, c, genre: genre, search: search, skip: skip) : await _get(url);
+      final j = await a.source.catalogPage(c, genre: genre, search: search, skip: skip);
       final metas = j is Map && j['metas'] is List ? j['metas'] as List : const [];
       final shape = [for (final x in metas) if (x is Map && x['posterShape'] is String) x['posterShape'] as String].firstOrNull;
       if (shape != null) _shapes['${a.manifestUrl}|${c.type}|${c.id}'] = shape == 'square' || shape == 'landscape' ? shape : 'poster';
@@ -432,7 +431,7 @@ abstract final class MetaAddons {
     var answered = false;
     for (final a in _metaSources(m)) {
       try {
-        final j = a.plugins ? await PluginCatalogs.meta(a, type, m.addonId!) : await _get('${a.base}/meta/${segment(type)}/${segment(m.addonId!)}.json');
+        final j = await a.source.meta(type, m.addonId!);
         answered = true;
         final raw = j is Map ? j['meta'] : null;
         if (raw is Map && raw.isNotEmpty) return _parse(raw, m, a);
