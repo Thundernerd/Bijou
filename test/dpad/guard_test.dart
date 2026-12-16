@@ -54,7 +54,7 @@ const rawTaps = [
 ];
 
 const passedOver = [
-  Reviewed('lib/widgets/media_rows.dart', 'focusable: false,', 1, 'A row\'s paging arrows. A D-pad pages a row by moving along it.'),
+  Reviewed('lib/widgets/shelf.dart', 'focusable: false,', 1, 'A row\'s paging arrows. A D-pad pages a row by moving along it.'),
   Reviewed('lib/widgets/hero_carousel.dart', 'focusable: false,', 1, 'The hero\'s slide dots (4 px each). Slides are browsed in the spotlight: Up from the hero, then Left and Right.'),
   Reviewed('lib/screens/home/continue_watching.dart', 'focusable: false,', 1,
       'The ✓ and × on a Continue watching card, shown under the mouse. Holding OK on the card opens a menu with the same two (t2_controls_test).'),
