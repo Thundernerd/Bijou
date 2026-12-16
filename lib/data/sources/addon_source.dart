@@ -12,7 +12,7 @@ import 'plugins/plugin_catalogs.dart';
 import 'source_utils.dart' show getTmdbMetadata;
 import 'torrents.dart';
 
-const _ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36';
+const stremioAddonUserAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36';
 
 /// [torrents]: ones only a debrid service set up in the addon could turn into links.
 typedef AddonStreams = ({List<AddonStream> streams, int torrents});
@@ -79,7 +79,7 @@ final class StremioSource extends AddonSource {
   final http.Client _client;
   final void Function(AddonHealth)? _health;
 
-  static const _json = {'User-Agent': _ua, 'Accept': 'application/json'};
+  static const _json = {'User-Agent': stremioAddonUserAgent, 'Accept': 'application/json'};
 
   static Future<Map<String, dynamic>> manifest(String url, {http.Client? client}) async {
     final r = await (client ?? netClient).get(Uri.parse(url), headers: _json).timeout(const Duration(seconds: 20));

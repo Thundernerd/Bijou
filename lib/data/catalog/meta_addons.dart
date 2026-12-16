@@ -3,11 +3,10 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../net.dart';
+import '../sources/addon_source.dart' show stremioAddonUserAgent;
 import '../sources/addons.dart';
 import 'tmdb.dart';
 import 'unreleased.dart';
-
-const _ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36';
 
 @immutable
 class AddonVideo {
@@ -180,7 +179,7 @@ abstract final class MetaAddons {
   }
 
   static Future<Object?> _get(String url) async {
-    final r = await netClient.get(Uri.parse(url), headers: {'User-Agent': _ua, 'Accept': 'application/json'}).timeout(const Duration(seconds: 20));
+    final r = await netClient.get(Uri.parse(url), headers: {'User-Agent': stremioAddonUserAgent, 'Accept': 'application/json'}).timeout(const Duration(seconds: 20));
     if (r.statusCode != 200) throw StateError('HTTP ${r.statusCode}');
     return decodeJsonBytes(r.bodyBytes);
   }
