@@ -114,8 +114,8 @@ class _HomeLookSection extends StatelessWidget {
       CatalogueRow(_C.homeHero),
       CatalogueRow(_C.homeCategories),
       // (each shows once there is something of its kind with rows on Home)
-      if (Addons.list.value.any((a) => !a.builtIn && !a.plugins && a.catalogs.isNotEmpty)) CatalogueRow(_C.homeAddonRows),
-      if (Addons.list.value.any((a) => a.plugins && a.catalogs.isNotEmpty)) CatalogueRow(_C.homePluginRows),
+      if (Addons.list.value.any((a) => a.catalogs.isNotEmpty && a.source.homeRows == AppSettings.homeAddonRows)) CatalogueRow(_C.homeAddonRows),
+      if (Addons.list.value.any((a) => a.catalogs.isNotEmpty && a.source.homeRows == AppSettings.homePluginRows)) CatalogueRow(_C.homePluginRows),
       CatalogueRow(_C.homeLogos, inline: true),
       CatalogueRow(_C.homeNames),
     ],
