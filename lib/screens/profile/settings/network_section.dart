@@ -6,7 +6,6 @@ import '../../../data/net.dart' show EncryptedDns;
 import 'package:flutter/material.dart';
 
 import '../../../core/theme.dart';
-import '../../../data/app_settings.dart';
 import '../../../widgets/common.dart';
 import '../../../data/settings_catalogue.dart';
 import 'settings_kit.dart';
@@ -17,9 +16,11 @@ import 'settings_kit.dart';
 class NetworkSection extends StatelessWidget {
   const NetworkSection({super.key});
 
+  static DnsEntry get _dns => SettingsCatalogue.dns;
+
   Future<void> _pick(BuildContext context, String choice) async {
-    if (choice != EncryptedDns.custom || EncryptedDns.parseAddress(AppSettings.dnsUrl.value) != null) {
-      AppSettings.dns.set(choice);
+    if (!_dns.needsAddress(choice)) {
+      _dns.take(choice);
       return;
     }
     await _ask(context);
@@ -33,15 +34,15 @@ class NetworkSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([AppSettings.dns, AppSettings.dnsUrl]),
+    listenable: Listenable.merge(_dns.watched),
     builder: (context, _) {
-      final choice = EncryptedDns.choice;
+      final choice = _dns.value;
       return SettingsSection(
         title: 'Network',
         children: [
           SettingsRow(
-            title: SettingsCatalogue.dns.title,
-            subtitle: SettingsCatalogue.dns.subtitle,
+            title: _dns.title,
+            subtitle: _dns.subtitle,
             below: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -49,14 +50,14 @@ class NetworkSection extends StatelessWidget {
                   scrollDirection: Axis.horizontal, // five options don't fit a phone's width
                   child: SettingsChoice<String>(
                     value: choice,
-                    options: EncryptedDns.choices,
-                    label: (c) => c == EncryptedDns.custom ? 'Custom…' : EncryptedDns.label(c),
+                    options: _dns.options,
+                    label: (c) => c == EncryptedDns.custom ? 'Custom…' : _dns.label(c),
                     onChanged: (c) => _pick(context, c),
                   ),
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  SettingsCatalogue.dnsCoverage,
+                  _dns.coverage,
                   style: TextStyle(fontSize: 12.5, color: VyseColors.textFaint, height: 1.4),
                 ),
               ],
@@ -65,7 +66,7 @@ class NetworkSection extends StatelessWidget {
           if (choice == EncryptedDns.custom)
             SettingsRow(
               title: 'Your server',
-              subtitle: EncryptedDns.server?.toString() ?? "No address saved, so your network's DNS is used",
+              subtitle: SettingsCatalogue.dnsAddress.server?.toString() ?? "No address saved, so your network's DNS is used",
               trailing: SettingsSmallButton(label: 'Change', icon: Icons.edit_outlined, onTap: () => _ask(context)),
             ),
         ],
@@ -85,7 +86,7 @@ class _DnsAddressDialog extends StatefulWidget {
 }
 
 class _DnsAddressDialogState extends State<_DnsAddressDialog> {
-  final _address = TextEditingController(text: AppSettings.dnsUrl.value);
+  final _address = TextEditingController(text: SettingsCatalogue.dnsAddress.value);
   bool _busy = false;
   String? _error;
 
@@ -102,7 +103,7 @@ class _DnsAddressDialogState extends State<_DnsAddressDialog> {
       _busy = true;
       _error = null;
     });
-    final problem = await EncryptedDns.chooseCustom(text);
+    final problem = await SettingsCatalogue.dnsAddress.take(text);
     if (!mounted) return;
     if (problem == null) return Navigator.pop(context, true);
     setState(() {
