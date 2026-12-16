@@ -119,33 +119,6 @@ class _PosterTile extends StatelessWidget {
             child: Stack(fit: StackFit.expand, children: [
               // The decode width is worked out outside the Hero so its flight back keeps this copy.
               LayoutBuilder(builder: (context, c) => Hero(tag: 'mylist/${m.key}', child: _img(m.poster(), width: decodeWidth(context, coverWidth(c))))),
-              AnimatedOpacity(
-                opacity: hovered && !selecting ? 1 : 0,
-                duration: const Duration(milliseconds: 160),
-                child: const DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(begin: Alignment.bottomCenter, end: Alignment.center, colors: [Color(0xE0000000), Color(0x00000000)]),
-                  ),
-                ),
-              ),
-              if (!selecting)
-                Positioned(
-                  left: 8,
-                  right: 8,
-                  bottom: p == null ? 8 : 12,
-                  child: AnimatedOpacity(
-                    opacity: hovered ? 1 : 0,
-                    duration: const Duration(milliseconds: 160),
-                    child: IgnorePointer(
-                      ignoring: !hovered,
-                      child: Row(children: [
-                        _TileAction(icon: Icons.play_arrow_rounded, tooltip: p == null ? 'Play' : 'Resume', primary: true, onTap: () => _play(context, m, p)),
-                        const Spacer(),
-                        _TileAction(icon: Icons.bookmark_remove_outlined, tooltip: 'Remove from My List', onTap: () => TrackerHub.myListRemove({m.key})),
-                      ]),
-                    ),
-                  ),
-                ),
               if (p != null) ...[
                 if (p.season != null && p.episode != null)
                   Positioned(
@@ -167,34 +140,6 @@ class _PosterTile extends StatelessWidget {
           ),
         ),
       );
-}
-
-class _TileAction extends StatelessWidget {
-  const _TileAction({required this.icon, required this.tooltip, required this.onTap, this.primary = false});
-  final IconData icon;
-  final String tooltip;
-  final VoidCallback onTap;
-  final bool primary;
-
-  @override
-  Widget build(BuildContext context) => Pressable(
-    tooltip: tooltip,
-    onTap: onTap,
-    builder: (context, hovered, pressed) => AnimatedScale(
-      scale: pressed ? .9 : (hovered ? 1.08 : 1),
-      duration: const Duration(milliseconds: 120),
-      child: Container(
-        width: primary ? 36 : 32,
-        height: primary ? 36 : 32,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: primary ? Colors.white : Colors.black.withValues(alpha: .6),
-          border: primary ? null : Border.all(color: VyseColors.ink.withValues(alpha: .3)),
-        ),
-        child: Icon(icon, size: primary ? 22 : 17, color: primary ? Colors.black : Colors.white),
-      ),
-    ),
-  );
 }
 
 class _RowTile extends StatelessWidget {
@@ -278,17 +223,6 @@ class _RowTile extends StatelessWidget {
                   ],
                 ]),
               ),
-              if (!selecting) ...[
-                const SizedBox(width: 10),
-                Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  _TileAction(icon: Icons.play_arrow_rounded, tooltip: p == null ? 'Play' : 'Resume', primary: true, onTap: () => _play(context, m, p)),
-                  if (!phone) ...[
-                    const SizedBox(height: 8),
-                    _TileAction(icon: Icons.bookmark_remove_outlined, tooltip: 'Remove from My List', onTap: () => TrackerHub.myListRemove({m.key})),
-                  ],
-                ]),
-                const SizedBox(width: 4),
-              ],
             ]),
           ),
         ),
