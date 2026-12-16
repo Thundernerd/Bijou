@@ -381,7 +381,7 @@ void main() {
       expect(since(at), contains('GET https://brook.test/stream/series/kite:7:2.json'), reason: "the episode's own video id");
       await Bed.back(t);
     });
-    expect(wide.where((o) => !o.contains('sources_page.dart')), isEmpty);
+    expect(wide.where((o) => !RegExp(r'(sources_page|sources_widgets|source_row)\.dart').hasMatch(o)), isEmpty);
     expect(find.byType(SourcesPage), findsNothing);
     await Bed.back(t);
     await done(t);
@@ -413,7 +413,7 @@ void main() {
       await Bed.picture(t, 'meta_addons/no_tmdb_match');
       await Bed.back(t);
     });
-    expect(wide.where((o) => !o.contains('sources_page.dart')), isEmpty);
+    expect(wide.where((o) => !RegExp(r'(sources_page|sources_widgets|source_row)\.dart').hasMatch(o)), isEmpty);
     await Bed.back(t);
     await done(t);
   }, variant: screen);
@@ -530,7 +530,7 @@ void main() {
 
       await Bed.back(t);
     });
-    expect(wide.where((o) => !o.contains('sources_page.dart')), isEmpty);
+    expect(wide.where((o) => !RegExp(r'(sources_page|sources_widgets|source_row)\.dart').hasMatch(o)), isEmpty);
     await Bed.back(t);
     await done(t);
   }, variant: screen);
@@ -549,7 +549,7 @@ void main() {
       expect(find.text('Lantern'), findsWidgets, reason: 'its own tab');
       await Bed.back(t);
     });
-    expect(wide.where((o) => !o.contains('sources_page.dart')), isEmpty);
+    expect(wide.where((o) => !RegExp(r'(sources_page|sources_widgets|source_row)\.dart').hasMatch(o)), isEmpty);
     await Bed.back(t);
     await done(t);
   }, variant: screen);

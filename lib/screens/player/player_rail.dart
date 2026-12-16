@@ -1,6 +1,8 @@
 import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+
 import '../../core/theme.dart';
 import '../../dpad/dpad_seek.dart';
 import '../../dpad/focus_theme.dart' show FocusTheme;
@@ -8,7 +10,6 @@ import '../../dpad/focusable_wrapper.dart';
 import '../../dpad/input_mode_tracker.dart';
 import '../../data/playback/intro_db.dart' show Segment;
 import '../../data/playback/seek_thumbs.dart';
-
 
 @immutable
 class PlayerChapter {

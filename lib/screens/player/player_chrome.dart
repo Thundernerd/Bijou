@@ -10,7 +10,7 @@ import '../../data/sources/addons.dart' show Addon;
 import '../../data/sources/badges.dart' show SourceBadge;
 import '../../widgets/common.dart';
 import '../../widgets/section_chrome.dart' show NetImage;
-import 'sources_page.dart' show AddonLogo, BadgeRow;
+import 'source_row.dart' show AddonLogo, BadgeRow;
 import 'volume_slider.dart';
 
 export 'player_rail.dart';

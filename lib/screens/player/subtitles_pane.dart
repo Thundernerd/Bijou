@@ -1,5 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+
 import '../../core/theme.dart';
 import '../../data/app_settings.dart';
 import '../../data/subtitles/subtitle_style.dart';

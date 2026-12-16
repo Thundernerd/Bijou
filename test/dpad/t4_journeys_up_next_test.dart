@@ -234,7 +234,7 @@ void main() {
       expect((sources.episode?.season, sources.episode?.number), (2, 1), reason: 'OK opens the episode the card shows');
       await Bed.back(t);
     });
-    expect(wide.where((o) => !o.contains('sources_page.dart')), isEmpty);
+    expect(wide.where((o) => !RegExp(r'(sources_page|sources_widgets|source_row)\.dart').hasMatch(o)), isEmpty);
     expect(find.byType(SourcesPage), findsNothing);
     await done(t);
   }, variant: screen);
