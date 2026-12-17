@@ -67,12 +67,15 @@ class _Header extends StatelessWidget {
           SizedBox(width: (w * .23).clamp(270.0, 340.0), child: facts),
         ]);
       case FormFactor.tablet:
+        final top = Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          _Portrait(person: person, heroTag: heroTag, width: 170),
+          const SizedBox(width: 26),
+          Expanded(child: info),
+        ]);
         return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            _Portrait(person: person, heroTag: heroTag, width: 170),
-            const SizedBox(width: 26),
-            Expanded(child: info),
-          ]),
+          // (on a TV, Read more shows the photo and name with it: centred on its own, the page
+          // scrolled the top of them away on landing)
+          if (tvLook) DpadRevealBlock(child: top) else top,
           const SizedBox(height: 26),
           facts,
         ]);
@@ -138,8 +141,12 @@ class _Info extends StatelessWidget {
         _NameBlock(person: person, details: details),
         const SizedBox(height: 18),
         _Bio(details: details),
-        const SizedBox(height: 20),
-        _Links(person: person, details: details),
+        // (not on a TV: with no browser there, IMDb and the socials only answered "You don't have
+        // an app that can do this", and a copied link has nowhere to go)
+        if (!tvLook) ...[
+          const SizedBox(height: 20),
+          _Links(person: person, details: details),
+        ],
       ]);
 }
 
@@ -273,22 +280,27 @@ class _BioState extends State<_Bio> {
               child: Text(text, style: style, maxLines: _open ? null : 5, overflow: _open ? null : TextOverflow.fade),
             ),
             if (long)
-              Pressable(
-                onTap: () => setState(() => _open = !_open),
-                // The ring round the words evenly, not round the gap above them.
-                focusInset: const EdgeInsets.fromLTRB(-8, 2, -6, -4),
-                builder: (context, hovered, _) => Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Text(_open ? 'Show less' : 'Read more',
-                        style: TextStyle(
-                            fontSize: 12.5, fontWeight: FontWeight.w700, color: hovered ? VyseColors.text : VyseColors.accent)),
-                    AnimatedRotation(
-                      turns: _open ? .5 : 0,
-                      duration: const Duration(milliseconds: 300),
-                      child: Icon(Icons.expand_more_rounded, size: 18, color: hovered ? VyseColors.text : VyseColors.accent),
-                    ),
-                  ]),
+              // On a TV the page starts here, with the name and photo still in view (without a
+              // long biography it starts on Known for, below).
+              DpadStart(
+                start: tvLook,
+                child: Pressable(
+                  onTap: () => setState(() => _open = !_open),
+                  // The ring round the words evenly, not round the gap above them.
+                  focusInset: const EdgeInsets.fromLTRB(-8, 2, -6, -4),
+                  builder: (context, hovered, _) => Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Text(_open ? 'Show less' : 'Read more',
+                          style: TextStyle(
+                              fontSize: 12.5, fontWeight: FontWeight.w700, color: hovered ? VyseColors.text : VyseColors.accent)),
+                      AnimatedRotation(
+                        turns: _open ? .5 : 0,
+                        duration: const Duration(milliseconds: 300),
+                        child: Icon(Icons.expand_more_rounded, size: 18, color: hovered ? VyseColors.text : VyseColors.accent),
+                      ),
+                    ]),
+                  ),
                 ),
               ),
           ]);
