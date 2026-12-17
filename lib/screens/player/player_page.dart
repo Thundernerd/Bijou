@@ -2544,6 +2544,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                               onEpisodes: _c.store == null ? null : _toggleEpisodes,
                               onNext: _c.store == null && widget.anime == null ? null : _playNext,
                               onPrevious: _c.store == null ? null : _playPrevious,
+                              sourcesFirst: _c.failureNow != null,
                             )
                           else
                             PlayerDock(

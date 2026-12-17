@@ -265,9 +265,12 @@ class TvDock extends StatelessWidget {
     this.onEpisodes,
     this.onNext,
     this.onPrevious,
+    this.sourcesFirst = false,
   });
   final bool paused;
   final bool subtitlesOn;
+  /// A link that failed says "Pick another source": Down from the picture lands on Sources then.
+  final bool sourcesFirst;
   final VoidCallback onPause;
   final VoidCallback onSubtitles;
   final VoidCallback onAudio;
@@ -287,7 +290,7 @@ class TvDock extends StatelessWidget {
       child: Row(
         children: [
         // The desktop's names, keys and all: they're what a screen reader says.
-        _TvKey(icon: paused ? Icons.play_arrow_rounded : Icons.pause_rounded, tooltip: 'Play / pause (Space)', onTap: onPause, first: true),
+        _TvKey(icon: paused ? Icons.play_arrow_rounded : Icons.pause_rounded, tooltip: 'Play / pause (Space)', onTap: onPause, first: true, start: !sourcesFirst),
         if (onPrevious != null) _TvKey(icon: Icons.skip_previous_rounded, tooltip: 'Previous episode (P)', onTap: onPrevious!),
         if (onNext != null) _TvKey(icon: Icons.skip_next_rounded, tooltip: 'Next episode (N)', onTap: onNext!),
         if (onEpisodes != null) _TvKey(icon: Icons.video_library_outlined, tooltip: 'Episodes (E)', onTap: onEpisodes!),
@@ -298,7 +301,7 @@ class TvDock extends StatelessWidget {
           onTap: onSubtitles,
         ),
         _TvKey(icon: Icons.graphic_eq_rounded, tooltip: 'Audio', onTap: onAudio),
-        _TvKey(icon: Icons.stream_rounded, tooltip: 'Sources', onTap: onSources),
+        _TvKey(icon: Icons.stream_rounded, tooltip: 'Sources', onTap: onSources, start: sourcesFirst),
         _TvKey(icon: Icons.tune_rounded, tooltip: 'Settings (S)', onTap: onSettings),
         if (onInfo != null) _TvKey(icon: Icons.info_outline_rounded, tooltip: 'Stream info', onTap: onInfo!),
         ],
@@ -308,7 +311,7 @@ class TvDock extends StatelessWidget {
 }
 
 class _TvKey extends StatelessWidget {
-  const _TvKey({required this.icon, required this.tooltip, required this.onTap, this.on = false, this.first = false});
+  const _TvKey({required this.icon, required this.tooltip, required this.onTap, this.on = false, this.first = false, bool? start}) : start = start ?? first;
   final IconData icon;
   final String tooltip;
   final VoidCallback onTap;
@@ -316,13 +319,16 @@ class _TvKey extends StatelessWidget {
 
   final bool first;
 
+  /// Where focus enters the dock (Play / pause, unless the link failed).
+  final bool start;
+
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(right: 8),
     child: Pressable(
       tooltip: tooltip,
       onTap: onTap,
-      autofocus: first,
+      autofocus: start,
       // On a TV "hovered" is the ring: nothing answers a pointer's hover there.
       builder: (context, lit, pressed) => AnimatedScale(
         scale: pressed ? .92 : 1,
