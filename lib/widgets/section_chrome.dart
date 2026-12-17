@@ -376,18 +376,20 @@ class GenreChip extends StatelessWidget {
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 200),
             curve: Curves.easeOutCubic,
-            padding: EdgeInsets.fromLTRB(on ? 7 : 10, 6, 10, 6),
+            // (on a TV the size of a TV chip: 32 tall, with a 14 label)
+            constraints: tvLook ? const BoxConstraints(minHeight: 32) : null,
+            padding: tvLook ? EdgeInsets.fromLTRB(on ? 9 : 12, 6, 12, 6) : EdgeInsets.fromLTRB(on ? 7 : 10, 6, 10, 6),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(8),
               color: on ? tone.withValues(alpha: hovered ? .26 : .16) : VyseColors.ink.withValues(alpha: hovered ? .12 : .05),
               border: Border.all(color: on ? tone.withValues(alpha: .6) : VyseColors.ink.withValues(alpha: .06)),
             ),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              if (icon != null) ...[Icon(icon, size: 14, color: tone), const SizedBox(width: 3)],
+              if (icon != null) ...[Icon(icon, size: tvLook ? 16 : 14, color: tone), const SizedBox(width: 3)],
               Text(
                 label,
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: tvLook ? 14 : 12,
                   fontWeight: FontWeight.w600,
                   color: on ? tone : (hovered ? VyseColors.text : VyseColors.textDim),
                   decoration: mode == GenreMode.not ? TextDecoration.lineThrough : null,

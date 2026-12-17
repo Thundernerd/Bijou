@@ -57,9 +57,9 @@ class _PillRow extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(4),
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: .05),
+          color: VyseColors.ink.withValues(alpha: .05),
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: Colors.white.withValues(alpha: .06)),
+          border: Border.all(color: VyseColors.ink.withValues(alpha: .06)),
         ),
         child: DpadRail(
           child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -71,17 +71,17 @@ class _PillRow extends StatelessWidget {
                 builder: (context, hovered, pressed) {
                   final on = o.key == selected;
                   return AnimatedContainer(
-                    duration: const Duration(milliseconds: 220),
+                    duration: Lean.time(const Duration(milliseconds: 220)),
                     curve: Curves.easeOutCubic,
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(9),
-                      color: on ? const Color(0xFF242842) : Colors.white.withValues(alpha: hovered ? .05 : 0),
-                      boxShadow: on ? [BoxShadow(color: Colors.black.withValues(alpha: .35), blurRadius: 10, offset: const Offset(0, 3))] : null,
+                      color: on ? VyseColors.surfaceHi : VyseColors.ink.withValues(alpha: hovered ? .05 : 0),
+                      boxShadow: on && !Lean.weak ? [BoxShadow(color: Colors.black.withValues(alpha: .35), blurRadius: 10, offset: const Offset(0, 3))] : null,
                     ),
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
                       AnimatedContainer(
-                        duration: const Duration(milliseconds: 220),
+                        duration: Lean.time(const Duration(milliseconds: 220)),
                         width: on ? 6 : 0,
                         height: 6,
                         margin: EdgeInsets.only(right: on ? 7 : 0),
@@ -149,24 +149,24 @@ class _SortBar extends StatelessWidget {
                   builder: (context, hovered, pressed) {
                     final on = s == sort;
                     return AnimatedContainer(
-                      duration: const Duration(milliseconds: 220),
+                      duration: Lean.time(const Duration(milliseconds: 220)),
                       curve: Curves.easeOutCubic,
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(9),
-                        color: on ? const Color(0xFF242842) : VyseColors.ink.withValues(alpha: hovered ? .05 : 0),
-                        boxShadow: on ? [BoxShadow(color: Colors.black.withValues(alpha: .35), blurRadius: 10, offset: const Offset(0, 3))] : null,
+                        color: on ? VyseColors.surfaceHi : VyseColors.ink.withValues(alpha: hovered ? .05 : 0),
+                        boxShadow: on && !Lean.weak ? [BoxShadow(color: Colors.black.withValues(alpha: .35), blurRadius: 10, offset: const Offset(0, 3))] : null,
                       ),
                       child: Row(mainAxisSize: MainAxisSize.min, children: [
                         AnimatedContainer(
-                          duration: const Duration(milliseconds: 220),
+                          duration: Lean.time(const Duration(milliseconds: 220)),
                           width: on ? 6 : 0,
                           height: 6,
                           margin: EdgeInsets.only(right: on ? 7 : 0),
                           decoration: BoxDecoration(color: VyseColors.accent, shape: BoxShape.circle),
                         ),
                         AnimatedDefaultTextStyle(
-                          duration: const Duration(milliseconds: 220),
+                          duration: Lean.time(const Duration(milliseconds: 220)),
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: on ? FontWeight.w700 : FontWeight.w600,
@@ -295,7 +295,9 @@ class _RemovablePill extends StatelessWidget {
     return Pressable(
       onTap: onRemove,
       builder: (context, hovered, _) => AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
+        duration: Lean.time(const Duration(milliseconds: 150)),
+        // (on a TV at least 32 tall, the size of a TV chip)
+        constraints: tvLook ? const BoxConstraints(minHeight: 32) : null,
         padding: EdgeInsets.fromLTRB(mark == null ? 10 : 7, 5, 6, 5),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(14),
@@ -337,7 +339,8 @@ class _ExtensionActiveFilters extends StatelessWidget {
                 ? Pressable(
                     onTap: onOpenFilters ?? () {},
                     builder: (context, hovered, _) => AnimatedContainer(
-                      duration: const Duration(milliseconds: 150),
+                      duration: Lean.time(const Duration(milliseconds: 150)),
+                      constraints: tvLook ? const BoxConstraints(minHeight: 32) : null,
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(14),

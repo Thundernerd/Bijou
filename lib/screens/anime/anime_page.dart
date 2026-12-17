@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/format.dart';
 import '../../core/layout.dart';
+import '../../core/lean.dart';
 import '../../core/theme.dart';
 import '../../core/tv_theme.dart' show tvLook;
 import '../../data/anime/anilist.dart';
@@ -198,6 +199,12 @@ class _AnimePageState extends State<AnimePage> {
     }
   }
 
+  /// Empties the search and loads again, leaving the box open.
+  void _clearSearch() {
+    _search.clear();
+    _apply(_q.copyWith(search: ''));
+  }
+
   void _closeSearch() {
     final had = _search.text.isNotEmpty;
     _search.clear();
@@ -217,10 +224,11 @@ class _AnimePageState extends State<AnimePage> {
             child: Container(
               height: 46,
               alignment: Alignment.center,
-              decoration: BoxDecoration(color: hovered ? Colors.white : const Color(0xFFF1F1F5), borderRadius: BorderRadius.circular(radius)),
+              decoration: BoxDecoration(color: VyseColors.pill(hovered, rest: const Color(0xFFF1F1F5), lit: Colors.white), borderRadius: BorderRadius.circular(radius)),
               child: _loading && (_reloading || _items.isEmpty)
-                  ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black))
-                  : Text('Show ${_countLabel(_total)}', style: const TextStyle(color: Colors.black, fontWeight: FontWeight.w700, fontSize: 14)),
+                  ? SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2, color: VyseColors.onPill))
+                  : Text('Show ${_countLabel(_total)}',
+                      style: TextStyle(color: VyseColors.onPill, fontWeight: FontWeight.w700, fontSize: 14, fontFeatures: const [FontFeature.tabularFigures()])),
             ),
           ),
         ),
@@ -307,7 +315,8 @@ class _AnimePageState extends State<AnimePage> {
             ),
             SafeArea(
               top: false,
-              child: Padding(padding: const EdgeInsets.fromLTRB(18, 8, 18, 14), child: _showButton(context, () => Navigator.pop(sheet), radius: 12)),
+              // (on a TV the button keeps clear of the screen's bottom edge, which an overscanning set may crop)
+              child: Padding(padding: EdgeInsets.fromLTRB(18, 8, 18, tvLook ? 28 : 14), child: _showButton(context, () => Navigator.pop(sheet), radius: 12)),
             ),
           ]),
         ),
@@ -351,7 +360,7 @@ class _AnimePageState extends State<AnimePage> {
                       const SizedBox(height: 6),
                       Text(
                         _total > 0 ? 'From AniList  ·  ${_countLabel(_total)}' : 'From AniList',
-                        style: TextStyle(color: VyseColors.textDim, fontSize: 13),
+                        style: TextStyle(color: VyseColors.textDim, fontSize: 13, fontFeatures: const [FontFeature.tabularFigures()]),
                       ),
                     ]),
                   ),
@@ -402,7 +411,7 @@ class _AnimePageState extends State<AnimePage> {
                     duration: const Duration(milliseconds: 200),
                     child: ClipRRect(
                       borderRadius: BorderRadius.all(Radius.circular(2)),
-                      child: LinearProgressIndicator(minHeight: 2, color: VyseColors.accent, backgroundColor: Color(0x14FFFFFF)),
+                      child: LinearProgressIndicator(minHeight: 2, color: VyseColors.accent, backgroundColor: VyseColors.stroke),
                     ),
                   ),
                 ),
@@ -432,8 +441,9 @@ class _AnimePageState extends State<AnimePage> {
     final delegate = PosterGridDelegate(
       maxCrossAxisExtent: maxExtent,
       extra: nameH,
-      mainAxisSpacing: 14,
-      crossAxisSpacing: 12,
+      // (on a TV a focused card grows by a tenth and wears a ring: 16 keeps both clear of its neighbours)
+      mainAxisSpacing: tvLook ? 16 : 14,
+      crossAxisSpacing: tvLook ? 16 : 12,
     );
     if (_items.isEmpty && _loading) {
       return SliverGrid(
@@ -458,18 +468,27 @@ class _AnimePageState extends State<AnimePage> {
                 action: 'Retry',
                 onAction: _retry,
               )
-            : _Message(
-                icon: Icons.travel_explore_rounded,
-                title: 'Nothing matches',
-                body: _q.search.trim().isNotEmpty ? 'Try another name, or fewer filters.' : 'Try removing a filter or widening a range.',
-                action: 'Clear filters',
-                onAction: () => _apply(_q.cleared()),
-              ),
+            // (with only a search to blame, clearing the filters would change nothing: it offers to clear the search)
+            : _q.activeFilters == 0 && _q.search.trim().isNotEmpty
+                ? _Message(
+                    icon: Icons.search_off_rounded,
+                    title: 'Nothing matches',
+                    body: 'Try another name.',
+                    action: 'Clear search',
+                    onAction: _clearSearch,
+                  )
+                : _Message(
+                    icon: Icons.travel_explore_rounded,
+                    title: 'Nothing matches',
+                    body: _q.search.trim().isNotEmpty ? 'Try another name, or fewer filters.' : 'Try removing a filter or widening a range.',
+                    action: 'Clear filters',
+                    onAction: () => _apply(_q.cleared()),
+                  ),
       );
     }
     return SliverAnimatedOpacity(
       opacity: _reloading ? .35 : 1,
-      duration: const Duration(milliseconds: 220),
+      duration: Lean.time(const Duration(milliseconds: 220)),
       sliver: SliverGrid(
         gridDelegate: delegate,
         delegate: SliverChildBuilderDelegate(
@@ -538,9 +557,18 @@ class _SearchField extends StatelessWidget {
   final ValueChanged<String> onChanged;
   final VoidCallback onClose;
 
+  /// On a TV, Back with something typed only leaves the field and keeps the search; the round button clears it.
+  void _back() {
+    if (!tvLook || controller.text.isEmpty) {
+      onClose();
+    } else if (!Dpad.stepOut(focus)) {
+      focus.unfocus();
+    }
+  }
+
   @override
   Widget build(BuildContext context) => CallbackShortcuts(
-        bindings: backBindings(onClose),
+        bindings: backBindings(_back),
         child: TextField(
           controller: controller,
           focusNode: focus,

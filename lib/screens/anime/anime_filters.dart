@@ -7,7 +7,9 @@ import '../../core/tv_theme.dart' show tvLook;
 import '../../data/anime/anilist.dart';
 import '../../data/app_settings.dart';
 import '../../dpad/dpad_seek.dart' show DpadSlider;
+import '../../dpad/dpad_traversal.dart' show DpadStart;
 import '../../widgets/common.dart';
+import '../../widgets/voice_search.dart';
 import '../../widgets/section_chrome.dart' show GenreChip, GenreLegend;
 
 class AnimeFilters extends StatefulWidget {
@@ -20,16 +22,27 @@ class AnimeFilters extends StatefulWidget {
 }
 
 class _AnimeFiltersState extends State<AnimeFilters> {
-  final _genres = AniList.genres();
-  final _tags = AniList.tags();
-  final _sites = AniList.streamingSites();
   final _tagSearch = TextEditingController();
+
+  /// On a TV, the tag under the ring: its description shows under the tags, as a tooltip never does there.
+  final _focusedTag = ValueNotifier<String?>(null);
 
   @override
   void dispose() {
     _tagSearch.dispose();
+    _focusedTag.dispose();
     super.dispose();
   }
+
+  ValueChanged<bool>? _tagFocus(String name) => !tvLook
+      ? null
+      : (on) {
+          if (on) {
+            _focusedTag.value = name;
+          } else if (_focusedTag.value == name) {
+            _focusedTag.value = null;
+          }
+        };
 
   AnimeQuery get q => widget.query;
   bool get _adult => AppSettings.animeAdult.value;
@@ -85,15 +98,15 @@ class _AnimeFiltersState extends State<AnimeFilters> {
       const GenreLegend(),
       const SizedBox(height: 10),
       _Loaded<List<String>>(
-        future: _genres,
+        load: AniList.genres,
         builder: (genres) => Wrap(spacing: 6, runSpacing: 6, children: [
           for (final g in genres)
             if (_adult || !adultGenres.contains(g)) GenreChip(label: g, mode: q.genreMode(g), onTap: () => _set(q.cycleGenre(g))),
         ]),
       ),
-      const _Label('Tags', hint: 'Tap once to include, twice to exclude'),
+      _Label('Tags', hint: tvLook ? 'OK once to include, twice to exclude' : 'Tap once to include, twice to exclude'),
       _Loaded<List<AnimeTag>>(
-        future: _tags,
+        load: AniList.tags,
         builder: (tags) => ValueListenableBuilder<TextEditingValue>(
           valueListenable: _tagSearch,
           builder: (context, v, _) {
@@ -112,6 +125,7 @@ class _AnimeFiltersState extends State<AnimeFilters> {
                   hintText: 'Find a tag: isekai, time travel, iyashikei…',
                   hintStyle: TextStyle(color: VyseColors.textFaint, fontSize: tvLook ? 14 : 13),
                   prefixIcon: Icon(Icons.sell_outlined, size: 17, color: VyseColors.textDim),
+                  suffixIcon: withVoiceSearch(null, controller: _tagSearch, prompt: 'Find a tag'),
                   filled: true,
                   fillColor: VyseColors.ink.withValues(alpha: .05),
                   contentPadding: const EdgeInsets.symmetric(vertical: 10),
@@ -122,9 +136,17 @@ class _AnimeFiltersState extends State<AnimeFilters> {
               Wrap(spacing: 6, runSpacing: 6, children: [
                 // (keyed by name, and with the same tooltip either way, so a tag that moves from the matches
                 // to the picked ones is the same control and keeps the focus)
-                for (final t in picked) _TriChip(key: ValueKey(t), label: t, state: _state(t), tooltip: about[t], onTap: () => _cycle(t)),
-                for (final t in matches) _TriChip(key: ValueKey(t.name), label: t.name, state: 0, tooltip: t.description, onTap: () => _cycle(t.name)),
+                for (final t in picked)
+                  _TriChip(key: ValueKey(t), label: t, state: _state(t), tooltip: about[t], onTap: () => _cycle(t), onFocusChange: _tagFocus(t)),
+                for (final t in matches)
+                  _TriChip(key: ValueKey(t.name), label: t.name, state: 0, tooltip: t.description, onTap: () => _cycle(t.name), onFocusChange: _tagFocus(t.name)),
               ]),
+              if (tvLook && (picked.isNotEmpty || matches.isNotEmpty))
+                // (two lines kept for it either way, so the sheet doesn't shift as the ring moves on and off the tags)
+                ValueListenableBuilder<String?>(
+                  valueListenable: _focusedTag,
+                  builder: (context, name, _) => _Caption(name == null ? null : about[name]),
+                ),
               if (find.isNotEmpty && matches.isEmpty)
                 Padding(padding: EdgeInsets.only(top: 8), child: Text('No tag by that name', style: TextStyle(fontSize: 12, color: VyseColors.textFaint))),
               if (picked.isNotEmpty)
@@ -158,6 +180,7 @@ class _AnimeFiltersState extends State<AnimeFilters> {
           child: _YearPick(
             label: q.yearFrom == null ? 'From any year' : 'From ${q.yearFrom}',
             active: q.yearFrom != null,
+            selected: q.yearFrom,
             first: year,
             onPicked: (y) => _set(q.copyWith(yearFrom: y, yearTo: y != null && q.yearTo != null && q.yearTo! < y ? y : q.yearTo)),
           ),
@@ -167,6 +190,7 @@ class _AnimeFiltersState extends State<AnimeFilters> {
           child: _YearPick(
             label: q.yearTo == null ? 'To any year' : 'To ${q.yearTo}',
             active: q.yearTo != null,
+            selected: q.yearTo,
             first: year,
             onPicked: (y) => _set(q.copyWith(yearTo: y, yearFrom: y != null && q.yearFrom != null && q.yearFrom! > y ? y : q.yearFrom)),
           ),
@@ -174,7 +198,7 @@ class _AnimeFiltersState extends State<AnimeFilters> {
       ]),
       const _Label('Streaming on'),
       _Loaded<List<StreamingSite>>(
-        future: _sites,
+        load: AniList.streamingSites,
         builder: (sites) => Wrap(spacing: 6, runSpacing: 6, children: [
           for (final s in sites) _Chip(label: s.name, selected: q.streaming.contains(s.name), onTap: () => _set(q.copyWith(streaming: _flip(q.streaming, s.name)))),
         ]),
@@ -257,19 +281,54 @@ class _AnimeFiltersState extends State<AnimeFilters> {
   }
 }
 
-class _Loaded<T> extends StatelessWidget {
-  const _Loaded({required this.future, required this.builder});
-  final Future<T> future;
+/// What AniList lists, and when it couldn't be reached, a line saying so with a Retry that asks again.
+class _Loaded<T> extends StatefulWidget {
+  const _Loaded({required this.load, required this.builder});
+  final Future<T> Function() load;
   final Widget Function(T value) builder;
 
   @override
+  State<_Loaded<T>> createState() => _LoadedState<T>();
+}
+
+class _LoadedState<T> extends State<_Loaded<T>> {
+  late var _future = widget.load();
+
+  @override
   Widget build(BuildContext context) => FutureBuilder<T>(
-        future: future,
+        future: _future,
         builder: (context, s) {
-          if (s.hasData) return builder(s.data as T);
-          if (s.hasError) return Text("Couldn't load these from AniList", style: TextStyle(fontSize: 12, color: VyseColors.textFaint));
+          if (s.hasData) return widget.builder(s.data as T);
+          if (s.hasError) {
+            return Wrap(spacing: 10, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              Text("Couldn't load these from AniList", style: TextStyle(fontSize: tvLook ? 14 : 12, color: VyseColors.textDim)),
+              _Chip(label: 'Retry', selected: false, onTap: () => setState(() {
+                _future = widget.load();
+              })),
+            ]);
+          }
           return const Shimmer(child: SkeletonBox(width: double.infinity, height: 64, radius: 8));
         },
+      );
+}
+
+/// A TV's line under a group of chips telling what the one under the ring is (two lines kept for it).
+class _Caption extends StatelessWidget {
+  const _Caption(this.text);
+  final String? text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: SizedBox(
+          height: 40,
+          child: Text(
+            text ?? '',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 14, height: 1.3, color: VyseColors.textDim),
+          ),
+        ),
       );
 }
 
@@ -303,16 +362,18 @@ class _Chip extends StatelessWidget {
 
 /// 0 off, 1 included, 2 excluded.
 class _TriChip extends StatelessWidget {
-  const _TriChip({super.key, required this.label, required this.state, required this.onTap, this.tooltip});
+  const _TriChip({super.key, required this.label, required this.state, required this.onTap, this.tooltip, this.onFocusChange});
   final String label;
   final int state;
   final VoidCallback onTap;
   final String? tooltip;
+  final ValueChanged<bool>? onFocusChange;
 
   @override
   Widget build(BuildContext context) => Pressable(
         tooltip: tooltip == null || tooltip!.isEmpty ? null : tooltip,
         onTap: onTap,
+        onFocusChange: onFocusChange,
         builder: (context, hovered, pressed) => AnimatedScale(
           scale: pressed ? .93 : 1,
           duration: const Duration(milliseconds: 120),
@@ -324,29 +385,29 @@ class _TriChip extends StatelessWidget {
               borderRadius: BorderRadius.circular(8),
               color: switch (state) {
                 1 => Colors.white,
-                2 => const Color(0x33FF4D4F),
+                2 => VyseColors.danger.withValues(alpha: .2),
                 _ => VyseColors.ink.withValues(alpha: hovered ? .12 : .05),
               },
               border: Border.all(
                 color: switch (state) {
                   1 => Colors.white,
-                  2 => const Color(0x99FF4D4F),
+                  2 => VyseColors.danger.withValues(alpha: .6),
                   _ => VyseColors.ink.withValues(alpha: .06),
                 },
               ),
             ),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              if (state == 2) ...[Icon(Icons.remove_circle_outline_rounded, size: tvLook ? 16 : 13, color: const Color(0xFFFF8A8C)), const SizedBox(width: 4)],
+              if (state == 2) ...[Icon(Icons.remove_circle_outline_rounded, size: tvLook ? 16 : 13, color: VyseColors.dangerSoft), const SizedBox(width: 4)],
               Text(
                 label,
                 style: TextStyle(
                   fontSize: tvLook ? 14 : 12,
                   fontWeight: FontWeight.w600,
                   decoration: state == 2 ? TextDecoration.lineThrough : null,
-                  decorationColor: const Color(0xFFFF8A8C),
+                  decorationColor: VyseColors.dangerSoft,
                   color: switch (state) {
                     1 => Colors.black,
-                    2 => const Color(0xFFFF8A8C),
+                    2 => VyseColors.dangerSoft,
                     _ => hovered ? VyseColors.text : VyseColors.textDim,
                   },
                 ),
@@ -358,22 +419,31 @@ class _TriChip extends StatelessWidget {
 }
 
 class _YearPick extends StatelessWidget {
-  const _YearPick({required this.label, required this.active, required this.first, required this.onPicked});
+  const _YearPick({required this.label, required this.active, required this.first, required this.onPicked, this.selected});
   final String label;
   final bool active;
   final int first;
   final ValueChanged<int?> onPicked;
+  final int? selected;
+
+  /// Where the menu opens: the year picked, else this year (not the top of 80-odd years).
+  int get _start => selected ?? DateTime.now().year;
 
   @override
   Widget build(BuildContext context) => PopupMenuButton<int>(
         tooltip: '',
+        initialValue: _start,
         color: VyseColors.surfaceHi,
         constraints: const BoxConstraints(maxHeight: 320, minWidth: 140),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: BorderSide(color: VyseColors.stroke)),
         onSelected: (y) => onPicked(y == 0 ? null : y),
         itemBuilder: (_) => [
           const PopupMenuItem(value: 0, height: 34, child: Text('Any year', style: TextStyle(fontSize: 13))),
-          for (var y = first; y >= 1940; y--) PopupMenuItem(value: y, height: 34, child: Text('$y', style: const TextStyle(fontSize: 13))),
+          for (var y = first; y >= 1940; y--)
+            if (tvLook && y == _start)
+              _StartItem(PopupMenuItem(value: y, height: 34, child: Text('$y', style: const TextStyle(fontSize: 13))))
+            else
+              PopupMenuItem(value: y, height: 34, child: Text('$y', style: const TextStyle(fontSize: 13))),
         ],
         child: Container(
           height: 36,
@@ -389,6 +459,26 @@ class _YearPick extends StatelessWidget {
           ]),
         ),
       );
+}
+
+/// On a TV, the menu item a remote starts on when the menu opens.
+class _StartItem<T> extends PopupMenuEntry<T> {
+  const _StartItem(this.item);
+  final PopupMenuItem<T> item;
+
+  @override
+  double get height => item.height;
+
+  @override
+  bool represents(T? value) => item.represents(value);
+
+  @override
+  State<_StartItem<T>> createState() => _StartItemState<T>();
+}
+
+class _StartItemState<T> extends State<_StartItem<T>> {
+  @override
+  Widget build(BuildContext context) => DpadStart(child: widget.item);
 }
 
 /// 0 means no minimum.
