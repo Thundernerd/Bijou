@@ -66,6 +66,29 @@ class _LightboxState extends State<_Lightbox> {
     _pages.animateToPage(i, duration: const Duration(milliseconds: 380), curve: Curves.easeOutCubic);
   }
 
+  /// Previous or next. A hidden one is no stop (focus on it was a ring on nothing), and on a TV neither is one:
+  /// Left and Right page there, so the remote only needs Close.
+  Widget _chevron({required bool left, required bool shown}) {
+    final button = AnimatedOpacity(
+      opacity: shown ? 1 : 0,
+      duration: const Duration(milliseconds: 200),
+      child: _RoundButton(
+        icon: left ? Icons.chevron_left_rounded : Icons.chevron_right_rounded,
+        label: left ? 'Previous photo' : 'Next photo',
+        focusable: shown,
+        onTap: () => _go(_index + (left ? -1 : 1)),
+      ),
+    );
+    final edge = tvLook ? 48.0 : 14.0;
+    return Positioned(
+      left: left ? edge : null,
+      right: left ? null : edge,
+      top: 0,
+      bottom: 0,
+      child: Center(child: tvLook ? ExcludeFocus(child: button) : button),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => CallbackShortcuts(
         bindings: {
@@ -97,41 +120,21 @@ class _LightboxState extends State<_Lightbox> {
               ),
             ),
             Positioned(
-              top: Layout.topChrome(context) + 14,
-              right: 18,
-              child: _RoundButton(icon: Icons.close_rounded, onTap: () => Navigator.pop(context)),
+              // (on a TV inside the overscan margin)
+              top: tvLook ? math.max(27.0, Layout.topChrome(context) + 14) : Layout.topChrome(context) + 14,
+              right: tvLook ? 48 : 18,
+              child: _RoundButton(icon: Icons.close_rounded, label: 'Close', onTap: () => Navigator.pop(context)),
             ),
-            Positioned(
-              left: 14,
-              top: 0,
-              bottom: 0,
-              child: Center(
-                child: AnimatedOpacity(
-                  opacity: _index > 0 ? 1 : 0,
-                  duration: const Duration(milliseconds: 200),
-                  child: _RoundButton(icon: Icons.chevron_left_rounded, onTap: () => _go(_index - 1)),
-                ),
-              ),
-            ),
-            Positioned(
-              right: 14,
-              top: 0,
-              bottom: 0,
-              child: Center(
-                child: AnimatedOpacity(
-                  opacity: _index < widget.photos.length - 1 ? 1 : 0,
-                  duration: const Duration(milliseconds: 200),
-                  child: _RoundButton(icon: Icons.chevron_right_rounded, onTap: () => _go(_index + 1)),
-                ),
-              ),
-            ),
+            _chevron(left: true, shown: _index > 0),
+            _chevron(left: false, shown: _index < widget.photos.length - 1),
             Positioned(
               bottom: 18,
               left: 0,
               right: 0,
               child: Center(
                 child: Text('${_index + 1} / ${widget.photos.length}',
-                    style: TextStyle(color: VyseColors.textDim, fontSize: 12.5, fontWeight: FontWeight.w600)),
+                    style: TextStyle(
+                        color: VyseColors.textDim, fontSize: 12.5, fontWeight: FontWeight.w600, fontFeatures: const [FontFeature.tabularFigures()])),
               ),
             ),
           ]),
@@ -140,13 +143,25 @@ class _LightboxState extends State<_Lightbox> {
 }
 
 class _RoundButton extends StatelessWidget {
-  const _RoundButton({required this.icon, required this.onTap});
+  const _RoundButton({required this.icon, required this.label, required this.onTap, this.focusable = true});
   final IconData icon;
+
+  /// What TalkBack reads for the icon.
+  final String label;
   final VoidCallback onTap;
+  final bool focusable;
 
   @override
-  Widget build(BuildContext context) => Pressable(
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: label,
+        excludeSemantics: true,
+        child: _button(context),
+      );
+
+  Widget _button(BuildContext context) => Pressable(
         onTap: onTap,
+        focusable: focusable,
         builder: (context, hovered, pressed) => AnimatedScale(
           scale: pressed ? .9 : 1,
           duration: const Duration(milliseconds: 120),

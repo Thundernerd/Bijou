@@ -90,16 +90,20 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage> {
     _play(a, pick.$2.number);
   }
 
-  /// Resumes a part-watched episode, else plays the one after the last finished, wrapping to the first after the
-  /// last one out (otherwise Play replayed the season finale forever).
+  /// Resumes a part-watched episode, else plays the one after the last finished, as the episodes below open
+  /// (UpNext.carryOn). With nothing after it out, it is the last one watched, where the episodes sit: it used to
+  /// wrap to E1 there, so the pill and the list pointed at opposite ends.
   (int, String) _carryOn(Anime a) {
     final saved = WatchProgress.find(a.media);
     final n = saved?.episode;
     if (a.isMovie || saved == null || n == null) return (1, 'Play');
     if (!saved.finished) return (n, saved.position > Duration.zero ? 'Resume E$n' : 'Play E$n');
+    final next = UpNext.carryOn(saved)?.number;
+    if (next != null) return (next, 'Play E$next');
     final out = _out ?? a.aired ?? a.episodes;
-    final next = out != null && n >= out ? 1 : n + 1;
-    return (next, next == 1 ? 'Play' : 'Play E$next');
+    // (Up next not answered yet: the list says whether one follows)
+    final after = out != null && n >= out ? n : n + 1;
+    return (after, 'Play E$after');
   }
 
   @override
@@ -137,9 +141,9 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage> {
                         DpadRevealBlock(
                           child: Padding(
                             padding: EdgeInsets.only(left: inset, right: right),
-                            child: ValueListenableBuilder<List<WatchEntry>>(
-                              valueListenable: WatchProgress.entries,
-                              builder: (context, _, _) => _AnimeHeader(
+                            child: ListenableBuilder(
+                              listenable: Listenable.merge([WatchProgress.entries, UpNext.answered]),
+                              builder: (context, _) => _AnimeHeader(
                                 anime: a,
                                 loaded: d != null,
                                 heroTag: widget.heroTag,
@@ -262,12 +266,13 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage> {
             title: 'Seasons, films and side stories',
             load: () async => related,
             itemWidth: posterW,
-            itemHeight: posterW * 1.5 + (PosterNames.on ? CardName.heightOf(context) : 0) + 22,
+            // (the gap and the caption under the card: a 12 px caption on a TV is two points taller)
+            itemHeight: posterW * 1.5 + (PosterNames.on ? CardName.heightOf(context) : 0) + (tvLook ? 24 : 22),
             spacing: 14,
             itemBuilder: (_, r, _) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               SizedBox(width: posterW, height: posterW * 1.5 + (PosterNames.on ? CardName.heightOf(context) : 0), child: AnimeCard(anime: r.anime, named: PosterNames.on)),
               const SizedBox(height: 6),
-              Text(r.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: VyseColors.textFaint)),
+              Text(r.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: tvLook ? 12 : 11, color: VyseColors.textFaint)),
             ]),
           ),
         ),
@@ -545,7 +550,7 @@ class _AnimeMetaLine extends StatelessWidget {
             decoration: BoxDecoration(borderRadius: BorderRadius.circular(4), border: Border.all(color: VyseColors.ink.withValues(alpha: .3))),
             child: Text(
               (animeStatuses[a.status] ?? a.status).toUpperCase(),
-              style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: VyseColors.textSoft),
+              style: TextStyle(fontSize: tvLook ? 12 : 10.5, fontWeight: FontWeight.w700, color: VyseColors.textSoft),
             ),
           ),
       ],
@@ -553,13 +558,23 @@ class _AnimeMetaLine extends StatelessWidget {
   }
 }
 
+/// An AniList page. A TV has no browser (opening one only got Android's "You don't have an app that can do
+/// this"), so there it is a QR code for the phone: the button and the character tiles stay where they are,
+/// and the shelf still scrolls through its stops.
+Future<void> _openAniList(BuildContext context, String url) => tvLook ? showLinkQr(context, url) : _open(context, url);
+
 class _AnimeGenreChip extends StatelessWidget {
   const _AnimeGenreChip({required this.label});
   final String label;
 
+  void _open(BuildContext context) => Navigator.of(context).push(ShellRoute(child: AnimePage(title: label, initial: AnimeQuery(genres: {label}))));
+
+  // On a TV the TV chip the other details page uses.
   @override
-  Widget build(BuildContext context) => Pressable(
-    onTap: () => Navigator.of(context).push(ShellRoute(child: AnimePage(title: label, initial: AnimeQuery(genres: {label})))),
+  Widget build(BuildContext context) => tvLook ? TvChip(label: label, onTap: () => _open(context)) : _chip(context);
+
+  Widget _chip(BuildContext context) => Pressable(
+    onTap: () => _open(context),
     builder: (context, hovered, _) => AnimatedContainer(
       duration: const Duration(milliseconds: 150),
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
@@ -634,7 +649,7 @@ class _AnimeBody extends StatelessWidget {
                   episodes: (_) async => [for (final e in await AnimeEpisodes(a).season(0)) if (!e.upcoming) e.toMark()],
                 ),
               if (onRandom != null) _RoundAction(icon: Icons.shuffle_rounded, tooltip: 'Random episode', onTap: onRandom!),
-              _RoundAction(icon: Icons.open_in_new_rounded, tooltip: 'Open on AniList', onTap: () => _open(context, link)),
+              _RoundAction(icon: Icons.open_in_new_rounded, tooltip: 'Open on AniList', onTap: () => _openAniList(context, link)),
             ],
           ),
         ),
@@ -707,7 +722,7 @@ class _CharacterTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = character;
     return Pressable(
-      onTap: c.url == null ? null : () => _open(context, c.url!),
+      onTap: c.url == null ? null : () => _openAniList(context, c.url!),
       builder: (context, hovered, pressed) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -743,14 +758,14 @@ class _CharacterTile extends StatelessWidget {
             c.name,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: hovered ? VyseColors.text : VyseColors.textSoft),
+            style: TextStyle(fontSize: tvLook ? 12 : 11.5, fontWeight: FontWeight.w600, color: hovered ? VyseColors.text : VyseColors.textSoft),
           ),
           const SizedBox(height: 2),
           Text(
             c.actor ?? c.roleLabel,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 10.5, color: VyseColors.textFaint),
+            style: TextStyle(fontSize: tvLook ? 12 : 10.5, color: VyseColors.textFaint),
           ),
         ],
       ),

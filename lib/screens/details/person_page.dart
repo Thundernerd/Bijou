@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -11,15 +13,16 @@ import '../../core/theme.dart';
 import '../../core/tv_theme.dart' show tvLook;
 import '../../core/lean.dart';
 import '../../data/catalog/tmdb.dart';
-import '../../dpad/dpad_reveal.dart' show DpadRevealBlock;
+import '../../dpad/dpad_reveal.dart' show DpadReveal, DpadRevealBlock;
 import '../../dpad/dpad_root.dart' show backBindings;
-import '../../dpad/dpad_traversal.dart' show DpadStart;
+import '../../dpad/dpad_traversal.dart' show DpadRail, DpadStart;
 import '../../widgets/common.dart';
 import '../../widgets/hero_carousel.dart' show screenDecodeWidth;
 import '../../widgets/media_rows.dart';
-import '../../widgets/tv.dart' show TvCard;
+import '../../widgets/tv.dart' show TvButton, TvCard;
 import '../../widgets/page_scrollbar.dart';
-import '../../widgets/section_chrome.dart' show NetImage;
+import '../../widgets/section_chrome.dart' show NetImage, pageRight;
+import 'details_page.dart' show showFullText;
 
 part 'person_header.dart';
 part 'person_photos.dart';
@@ -54,7 +57,8 @@ class _PersonPageState extends State<PersonPage> {
   Widget build(BuildContext context) {
     final phone = Layout.isPhone(context);
     final inset = Layout.inset(context);
-    final right = phone ? 16.0 : 40.0;
+    // (on a TV the page's own right margin, inside the overscan edge)
+    final right = tvLook ? pageRight(context) : (phone ? 16.0 : 40.0);
 
     return Focus(
       autofocus: true,
@@ -180,8 +184,11 @@ class _BackButton extends StatelessWidget {
   const _BackButton({required this.onTap});
   final VoidCallback onTap;
 
+  // On a TV the TV button the other details pages use, not a 13 px link.
   @override
-  Widget build(BuildContext context) => Pressable(
+  Widget build(BuildContext context) => tvLook ? TvButton.outlined(icon: Icons.chevron_left_rounded, label: 'Back', onTap: onTap) : _link(context);
+
+  Widget _link(BuildContext context) => Pressable(
         onTap: onTap,
         tooltip: 'Back (Esc)',
         builder: (context, hovered, _) => AnimatedContainer(

@@ -292,17 +292,19 @@ void main() {
     expect(find.text('Play E3'), findsNWidgets(2), reason: 'episode 2 finished: on to 3, not 2 again (the Play pill, and the episodes moved on to it)');
     watched(last, toTheEnd: true);
     await Bed.settle(t, rounds: 2);
-    expect(find.text('Play'), findsOneWidget, reason: 'the last one out finished: from the first again, not the finale once more');
+    // (it wrapped to the first here, while the episodes below sat on the finale: the two now agree)
+    expect(find.text('Play E$last'), findsNWidgets(2), reason: 'the last one out finished, nothing after it: the finale, where the episodes sit, not E1');
+    expect(find.text('Play'), findsNothing);
     await Bed.picture(t, 'tv4/anime_play');
 
-    await Bed.focus(t, find.ancestor(of: find.text('Play'), matching: find.byType(Pressable)).first);
+    await Bed.focus(t, find.ancestor(of: find.text('Play E$last'), matching: find.byType(Pressable)).first);
     await Bed.ok(t);
     await Bed.settle(t, rounds: 4);
-    expect(t.widget<SourcesPage>(find.byType(SourcesPage)).episode?.number, 1);
+    expect(t.widget<SourcesPage>(find.byType(SourcesPage)).episode?.number, last);
     await t.tap(find.textContaining('Night Ferry 1080p').first);
     await Bed.settle(t, rounds: 4);
     expect(find.byType(PlayerPage), findsOneWidget);
-    expect(t.widget<PlayerPage>(find.byType(PlayerPage)).episode?.number, 1);
+    expect(t.widget<PlayerPage>(find.byType(PlayerPage)).episode?.number, last);
     final calls = Bed.videoCalls.length;
     await t.sendKeyEvent(LogicalKeyboardKey.mediaPlayPause, platform: 'android');
     await t.pump(const Duration(milliseconds: 100));

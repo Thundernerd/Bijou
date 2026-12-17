@@ -86,6 +86,8 @@ const autofocus = <Reviewed>[
       'Discard what you typed? (Back from the sign-in form on a TV): the safe answer is the one Enter gives, as Leave Bijou? does.'),
   Reviewed('lib/screens/shell/shell.dart', "TextButton(autofocus: true, onPressed: () => Navigator.pop(ctx, false), child: const Text('Stay')),", 1,
       'Leave Bijou? (an LG or a Samsung TV, Back at Home): the safe answer is the one Enter gives.'),
+  Reviewed('lib/screens/downloads/downloads_page.dart', "TextButton(autofocus: true, onPressed: () => Navigator.pop(ctx), child: const Text('Close')),", 1,
+      'Where it is (a download\'s path, when no folder opens): the box starts on Close, not on the path or Copy (t4_journeys_tv_minors_details_test).'),
   Reviewed('lib/screens/player/player_chrome.dart', 'autofocus: true,', 1,
       'Play: where a D-pad lands when the controls of the player come up. The picture holds focus until then, so it takes nothing by itself.'),
   Reviewed('lib/screens/player/player_overlays.dart', 'autofocus: true,', 1,
