@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../../core/format.dart';
 import '../../core/layout.dart';
+import '../../core/lean.dart';
 import '../../core/nav_sections.dart' show NavLayout;
 import '../../core/theme.dart';
 import '../../core/tv_theme.dart' show tvLook;
@@ -82,7 +83,7 @@ class _EpisodeExplorerState extends State<EpisodeExplorer> with SingleTickerProv
   double get _shown => _slide.isAnimating ? _from + (_to - _from) * Curves.easeOutCubic.transform(_slide.value) : _start.toDouble();
 
   void _moveTo(int start, {bool glide = true}) {
-    if (!glide) {
+    if (!glide || Lean.on) {
       _slide.stop();
       setState(() => _start = start);
       return;
@@ -273,7 +274,8 @@ class _EpisodeExplorerState extends State<EpisodeExplorer> with SingleTickerProv
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               AnimatedSwitcher(
-                duration: const Duration(milliseconds: 260),
+                // Lean: the next episode replaces this one outright, as the details tabs do.
+                duration: Lean.time(const Duration(milliseconds: 260)),
                 switchInCurve: Curves.easeOutCubic,
                 transitionBuilder: (child, a) => FadeTransition(
                   opacity: a,
@@ -484,7 +486,7 @@ class _Preview extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(code, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, letterSpacing: 1.6, color: VyseColors.accent)),
+        Text(code, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1.6, color: VyseColors.accent)),
         const SizedBox(height: 8),
         Text(
           e.name,
@@ -526,7 +528,7 @@ class _Preview extends StatelessWidget {
             hide ? 'Episode synopsis hidden by Spoiler Guard.' : (e.overview.isEmpty ? 'No synopsis yet.' : e.overview),
             maxLines: compact ? 4 : 5,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 13.5, height: 1.6, color: VyseColors.textSoft),
+            style: TextStyle(fontSize: 14, height: 1.6, color: VyseColors.textSoft),
           ),
         ),
         if (show != null && s != null) ...[
@@ -575,8 +577,18 @@ class _PlayEpisode extends StatelessWidget {
   final VoidCallback onTap;
   final FocusNode? focusNode;
 
+  // On a TV a TvButton: the near-white pill below is what focus looks like there, so at rest it
+  // read as focused. Outlined, so it is plainly filled only under focus.
   @override
-  Widget build(BuildContext context) => Pressable(
+  Widget build(BuildContext context) => tvLook
+      ? TvButton.outlined(
+          icon: enabled ? Icons.play_arrow_rounded : Icons.schedule_rounded,
+          label: label,
+          onTap: enabled ? onTap : null,
+          focusNode: focusNode,
+          railEntry: true,
+        )
+      : Pressable(
     onTap: enabled ? onTap : null,
     focusNode: focusNode,
     railEntry: true,
