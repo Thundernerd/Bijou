@@ -569,11 +569,20 @@ class _ProviderPickerState extends State<_ProviderPicker> {
           for (final p in list) {
             _providerNames[p.id] = p.name;
           }
-          return Wrap(spacing: 8, runSpacing: 8, children: [
+          final tiles = Wrap(spacing: 8, runSpacing: 8, children: [
             for (final p in list)
               Pressable(
                 tooltip: p.name,
                 onTap: () => widget.onToggle(p.id),
+                onFocusChange: !tvLook
+                    ? null
+                    : (on) {
+                        if (on) {
+                          _focused.value = p.name;
+                        } else if (_focused.value == p.name) {
+                          _focused.value = null;
+                        }
+                      },
                 builder: (context, hovered, pressed) {
                   final on = widget.selected.contains(p.id);
                   return AnimatedScale(
@@ -623,6 +632,21 @@ class _ProviderPickerState extends State<_ProviderPicker> {
                   );
                 },
               ),
+          ]);
+          if (!tvLook) return tiles;
+          // (a line kept for it either way, so the sheet doesn't shift as the ring moves on and off the tiles)
+          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            tiles,
+            ValueListenableBuilder<String?>(
+              valueListenable: _focused,
+              builder: (context, name, _) => Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: SizedBox(
+                  height: 20,
+                  child: Text(name ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, color: VyseColors.textDim)),
+                ),
+              ),
+            ),
           ]);
         },
       );

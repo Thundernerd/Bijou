@@ -22,11 +22,25 @@ class AnimeFilters extends StatefulWidget {
 class _AnimeFiltersState extends State<AnimeFilters> {
   final _tagSearch = TextEditingController();
 
+  /// On a TV, the tag under the ring: its description shows under the tags, as a tooltip never does there.
+  final _focusedTag = ValueNotifier<String?>(null);
+
   @override
   void dispose() {
     _tagSearch.dispose();
+    _focusedTag.dispose();
     super.dispose();
   }
+
+  ValueChanged<bool>? _tagFocus(String name) => !tvLook
+      ? null
+      : (on) {
+          if (on) {
+            _focusedTag.value = name;
+          } else if (_focusedTag.value == name) {
+            _focusedTag.value = null;
+          }
+        };
 
   AnimeQuery get q => widget.query;
   bool get _adult => AppSettings.animeAdult.value;
@@ -88,7 +102,7 @@ class _AnimeFiltersState extends State<AnimeFilters> {
             if (_adult || !adultGenres.contains(g)) GenreChip(label: g, mode: q.genreMode(g), onTap: () => _set(q.cycleGenre(g))),
         ]),
       ),
-      const _Label('Tags', hint: 'Tap once to include, twice to exclude'),
+      _Label('Tags', hint: tvLook ? 'OK once to include, twice to exclude' : 'Tap once to include, twice to exclude'),
       _Loaded<List<AnimeTag>>(
         load: AniList.tags,
         builder: (tags) => ValueListenableBuilder<TextEditingValue>(
@@ -119,9 +133,17 @@ class _AnimeFiltersState extends State<AnimeFilters> {
               Wrap(spacing: 6, runSpacing: 6, children: [
                 // (keyed by name, and with the same tooltip either way, so a tag that moves from the matches
                 // to the picked ones is the same control and keeps the focus)
-                for (final t in picked) _TriChip(key: ValueKey(t), label: t, state: _state(t), tooltip: about[t], onTap: () => _cycle(t)),
-                for (final t in matches) _TriChip(key: ValueKey(t.name), label: t.name, state: 0, tooltip: t.description, onTap: () => _cycle(t.name)),
+                for (final t in picked)
+                  _TriChip(key: ValueKey(t), label: t, state: _state(t), tooltip: about[t], onTap: () => _cycle(t), onFocusChange: _tagFocus(t)),
+                for (final t in matches)
+                  _TriChip(key: ValueKey(t.name), label: t.name, state: 0, tooltip: t.description, onTap: () => _cycle(t.name), onFocusChange: _tagFocus(t.name)),
               ]),
+              if (tvLook && (picked.isNotEmpty || matches.isNotEmpty))
+                // (two lines kept for it either way, so the sheet doesn't shift as the ring moves on and off the tags)
+                ValueListenableBuilder<String?>(
+                  valueListenable: _focusedTag,
+                  builder: (context, name, _) => _Caption(name == null ? null : about[name]),
+                ),
               if (find.isNotEmpty && matches.isEmpty)
                 Padding(padding: EdgeInsets.only(top: 8), child: Text('No tag by that name', style: TextStyle(fontSize: 12, color: VyseColors.textFaint))),
               if (picked.isNotEmpty)
@@ -285,6 +307,26 @@ class _LoadedState<T> extends State<_Loaded<T>> {
       );
 }
 
+/// A TV's line under a group of chips telling what the one under the ring is (two lines kept for it).
+class _Caption extends StatelessWidget {
+  const _Caption(this.text);
+  final String? text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: SizedBox(
+          height: 40,
+          child: Text(
+            text ?? '',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 14, height: 1.3, color: VyseColors.textDim),
+          ),
+        ),
+      );
+}
+
 class _Label extends StatelessWidget {
   const _Label(this.text, {this.hint});
   final String text;
@@ -315,16 +357,18 @@ class _Chip extends StatelessWidget {
 
 /// 0 off, 1 included, 2 excluded.
 class _TriChip extends StatelessWidget {
-  const _TriChip({super.key, required this.label, required this.state, required this.onTap, this.tooltip});
+  const _TriChip({super.key, required this.label, required this.state, required this.onTap, this.tooltip, this.onFocusChange});
   final String label;
   final int state;
   final VoidCallback onTap;
   final String? tooltip;
+  final ValueChanged<bool>? onFocusChange;
 
   @override
   Widget build(BuildContext context) => Pressable(
         tooltip: tooltip == null || tooltip!.isEmpty ? null : tooltip,
         onTap: onTap,
+        onFocusChange: onFocusChange,
         builder: (context, hovered, pressed) => AnimatedScale(
           scale: pressed ? .93 : 1,
           duration: const Duration(milliseconds: 120),
