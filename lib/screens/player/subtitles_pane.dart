@@ -126,7 +126,7 @@ class _SubtitlesPaneState extends State<SubtitlesPane> {
         if (widget.onAutoSync case final onAutoSync?)
           Rise(
             index: i++,
-            child: MenuRow(title: 'Sync automatically', detail: widget.autoSyncNote, value: widget.autoSync ? 'On' : 'Off', onTap: () => onAutoSync(!widget.autoSync)),
+            child: MenuRow(title: 'Sync automatically', detail: widget.autoSyncNote, detailLines: 2, value: widget.autoSync ? 'On' : 'Off', onTap: () => onAutoSync(!widget.autoSync)),
           ),
         if (widget.onSyncNow case final now?)
           Rise(
@@ -567,7 +567,7 @@ class _SubtitleStyle extends StatelessWidget {
                 detail: offset == 0 ? 'Line them up with the dialogue' : 'Offset ${offset > 0 ? '+' : ''}${offset}s',
                 onTap: onSync!,
               ),
-            if (onAutoSync case final onAutoSync?) MenuToggle(title: 'Sync automatically', detail: autoSyncNote, value: autoSync, onChanged: onAutoSync),
+            if (onAutoSync case final onAutoSync?) MenuToggle(title: 'Sync automatically', detail: autoSyncNote, detailLines: 2, value: autoSync, onChanged: onAutoSync),
             if (onSyncNow case final now?) MenuOnward(title: 'Sync now', detail: 'Times this file again, from the start', onTap: now),
             if (onUndoSync case final undo?) MenuOnward(title: 'Undo automatic timing', detail: 'Back to the timing it had before', onTap: undo),
             ...controls,

@@ -239,6 +239,7 @@ class MenuRow extends StatelessWidget {
     this.leading,
     this.onTap,
     this.titleLines = 1,
+    this.detailLines = 1,
     this.start,
     this.entry = false,
     this.trailing,
@@ -259,6 +260,7 @@ class MenuRow extends StatelessWidget {
   final Widget? leading;
   final VoidCallback? onTap;
   final int titleLines;
+  final int detailLines;
 
   @override
   Widget build(BuildContext context) {
@@ -328,7 +330,7 @@ class MenuRow extends StatelessWidget {
                         padding: const EdgeInsets.only(top: 2),
                         child: Text(
                           detail!,
-                          maxLines: 1,
+                          maxLines: detailLines,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(fontSize: tight ? 11.5 : 12, height: 1.3, color: selected ? MenuInk.body : MenuInk.dim),
                         ),
@@ -475,15 +477,16 @@ class MenuOnward extends StatelessWidget {
 }
 
 class MenuToggle extends StatelessWidget {
-  const MenuToggle({super.key, required this.title, this.detail, required this.value, required this.onChanged});
+  const MenuToggle({super.key, required this.title, this.detail, required this.value, required this.onChanged, this.detailLines = 1});
   final String title;
   final String? detail;
+  final int detailLines;
   final bool value;
   final ValueChanged<bool> onChanged;
 
   @override
   Widget build(BuildContext context) =>
-      MenuRow(title: title, detail: detail, value: value ? 'On' : 'Off', selected: value, start: false, onTap: () => onChanged(!value));
+      MenuRow(title: title, detail: detail, detailLines: detailLines, value: value ? 'On' : 'Off', selected: value, start: false, onTap: () => onChanged(!value));
 }
 
 class MenuStepper extends StatelessWidget {
