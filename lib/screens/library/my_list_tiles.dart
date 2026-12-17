@@ -275,6 +275,8 @@ class _RowTile extends StatelessWidget {
                       listenable: SeasonLayouts.changed,
                       builder: (_, _) => Text(
                         [?tileBadge(m, progress: p, gap: '  ·  ')?.text, _left(p.left)].join('  ·  '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: VyseColors.accent),
                       ),
                     ),
