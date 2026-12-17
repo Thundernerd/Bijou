@@ -410,10 +410,10 @@ class GenreLegend extends StatelessWidget {
     Widget item(GenreMode m, String text) => Row(mainAxisSize: MainAxisSize.min, children: [
           Icon(GenreChip.mark(m), size: 13, color: GenreChip.tone(m)),
           const SizedBox(width: 2),
-          Text(text, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: GenreChip.tone(m))),
+          Text(text, style: TextStyle(fontSize: tvLook ? 12 : 11, fontWeight: FontWeight.w600, color: GenreChip.tone(m))),
         ]);
     return Wrap(spacing: 10, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
-      Text(tvLook ? 'OK on a genre:' : 'Tap a genre:', style: TextStyle(fontSize: 11, color: VyseColors.textFaint)),
+      Text(tvLook ? 'OK on a genre:' : 'Tap a genre:', style: TextStyle(fontSize: tvLook ? 12 : 11, color: VyseColors.textFaint)),
       item(GenreMode.or, 'Any (OR)'),
       item(GenreMode.and, 'Must have (AND)'),
       item(GenreMode.not, 'Exclude (NOT)'),

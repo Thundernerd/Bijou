@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../core/format.dart';
 import '../../core/layout.dart';
 import '../../core/theme.dart';
+import '../../core/tv_theme.dart' show tvLook;
 import '../../data/anime/anilist.dart';
 import '../../data/app_settings.dart';
 import '../../dpad/dpad_root.dart' show backBindings;
@@ -15,6 +16,8 @@ import '../../widgets/voice_search.dart';
 import '../../widgets/media_rows.dart';
 import '../../widgets/page_scrollbar.dart';
 import '../../widgets/section_chrome.dart' show GenreChip;
+import '../../widgets/section_chrome.dart' as chrome show BackLink;
+import '../../widgets/tv.dart' show TvButton, TvTabRow;
 import 'anime_card.dart';
 import 'anime_filters.dart';
 
@@ -204,7 +207,9 @@ class _AnimePageState extends State<AnimePage> {
 
   Widget _showButton(BuildContext context, VoidCallback close, {double radius = 23}) => ValueListenableBuilder<int>(
         valueListenable: _changed,
-        builder: (context, _, _) => Pressable(
+        builder: (context, _, _) => tvLook
+            ? TvButton(label: _loading && (_reloading || _items.isEmpty) ? 'Loading…' : 'Show ${_countLabel(_total)}', onTap: close, minWidth: double.infinity)
+            : Pressable(
           onTap: close,
           builder: (context, hovered, pressed) => AnimatedScale(
             scale: pressed ? .97 : 1,
@@ -336,7 +341,10 @@ class _AnimePageState extends State<AnimePage> {
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       if (Navigator.of(context).canPop()) ...[
-                        Transform.translate(offset: const Offset(-8, 0), child: BackLink(onTap: () => Navigator.of(context).maybePop())),
+                        // (a TV's Back is a TV button, which lines up with the title as it is)
+                        tvLook
+                            ? chrome.BackLink(onTap: () => Navigator.of(context).maybePop())
+                            : Transform.translate(offset: const Offset(-8, 0), child: BackLink(onTap: () => Navigator.of(context).maybePop())),
                         const SizedBox(height: 10),
                       ],
                       Text(widget.title, style: TextStyle(fontSize: phone ? 28 : 32, fontWeight: FontWeight.w800, letterSpacing: -1, height: 1.05)),
@@ -384,12 +392,18 @@ class _AnimePageState extends State<AnimePage> {
                 ]),
                 _ActiveFilters(query: _q, onChanged: _apply),
                 const SizedBox(height: 16),
-                AnimatedOpacity(
-                  opacity: _reloading ? 1 : 0,
-                  duration: const Duration(milliseconds: 200),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.all(Radius.circular(2)),
-                    child: LinearProgressIndicator(minHeight: 2, color: VyseColors.accent, backgroundColor: Color(0x14FFFFFF)),
+                // (on a TV its ticker stops while nothing reloads: an indeterminate bar at no opacity still repaints every
+                // frame. Elsewhere it is as it was: its frames also let the cards' slide-in finish before the next arrow,
+                // and the windows crawl's walk is paced by them)
+                TickerMode(
+                  enabled: _reloading || !tvLook,
+                  child: AnimatedOpacity(
+                    opacity: _reloading ? 1 : 0,
+                    duration: const Duration(milliseconds: 200),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.all(Radius.circular(2)),
+                      child: LinearProgressIndicator(minHeight: 2, color: VyseColors.accent, backgroundColor: Color(0x14FFFFFF)),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 10),
