@@ -159,7 +159,7 @@ class _Heading extends StatelessWidget {
           SizedBox(height: compact ? 10 : 16),
           Text(
             info.episode!.toUpperCase(),
-            style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, letterSpacing: 1.3, color: VyseDark.textDim),
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1.3, color: VyseDark.textDim),
           ),
           const SizedBox(height: 3),
           Text(

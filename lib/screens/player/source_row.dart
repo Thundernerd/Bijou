@@ -54,7 +54,7 @@ class SourceRow extends StatelessWidget {
 
   static Widget get _now => Text(
     'NOW PLAYING',
-    style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, letterSpacing: 1.2, color: VyseColors.accent),
+    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1.2, color: VyseColors.accent),
   );
 
   @override
@@ -282,7 +282,8 @@ class _BadgeView extends StatelessWidget {
         child: Text(
           _plain(b.name),
           style: TextStyle(
-            fontSize: 10.5,
+            fontSize: 12,
+            height: 1, // (a 14-point row fits it)
             fontWeight: FontWeight.w800,
             letterSpacing: .3,
             color: b.text != null && (b.text! >> 24) > 0 ? Color(b.text!) : VyseDark.textDim,

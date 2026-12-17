@@ -539,7 +539,7 @@ class _EpisodeRow extends StatelessWidget {
                       const SizedBox(height: 3),
                       Text(
                         playing ? 'Now playing' : (seen ? '$meta  ·  Watched' : meta),
-                        style: TextStyle(fontSize: compact ? 11 : 11.5, fontWeight: FontWeight.w600, color: playing ? VyseColors.accent : MenuInk.dim),
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: playing ? VyseColors.accent : MenuInk.dim),
                       ),
                       if (!compact) ...[
                         const SizedBox(height: 4),
@@ -675,7 +675,7 @@ class _UpNextCardState extends State<UpNextCard> with SingleTickerProviderStateM
                     Expanded(
                       child: Text(
                         'UP NEXT  ·  ${switch (e.shown) {final at? => episodeLabel(at.$1, at.$2), _ => episodeLabel(e.season, e.number)}}',
-                        style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, letterSpacing: 1.2, color: VyseColors.accent),
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1.2, color: VyseColors.accent),
                       ),
                     ),
                     Pressable(
