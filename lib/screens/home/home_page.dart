@@ -382,8 +382,10 @@ class _HomePageState extends State<HomePage> {
         );
     Widget titles(String title, Future<List<Media>> Function() load, CardShape own) =>
         shapes.next(own) == CardShape.poster ? posters(title, load) : landscape(title, load);
+    // A TV ranks posters (TvCard with its title below, and a RankTag) unless every row is backdrops: Top10Card's
+    // type over artwork is hard to read from the sofa. The turn is still taken, so the rows after keep theirs.
     Widget top10(String title, Future<List<Media>> Function() load) =>
-        shapes.next(CardShape.backdrop) == CardShape.poster
+        shapes.next(CardShape.backdrop) == CardShape.poster || (tv && cards != HomeCards.backdrops)
             ? posters(title, load, ranked: true)
             : Shelf<Media>(
                 title: title,

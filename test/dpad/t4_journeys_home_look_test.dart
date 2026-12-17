@@ -195,7 +195,8 @@ void main() {
     expect(onHome(find.byType(HeroCarousel)), findsOneWidget);
     // (Home builds only the rows near the screen: those further down are looked for down it)
     expect(await Bed.anywhereOnHome(t, onHome(find.byType(GenreGrid))), isTrue);
-    expect(await Bed.anywhereOnHome(t, onHome(find.byType(Top10Card))), isTrue);
+    // (a TV ranks posters instead: Top10Card's type over artwork is too small from the sofa)
+    expect(await Bed.anywhereOnHome(t, onHome(find.byType(Top10Card))), OnScreens.current != Screens.tv);
 
     AppSettings.homeHero.set(false);
     await Bed.settle(t, rounds: 3);

@@ -413,16 +413,18 @@ class _Body extends StatelessWidget {
             constraints: const BoxConstraints(maxWidth: 680),
             child: ValueListenableBuilder<bool>(
               valueListenable: AppSettings.hideSpoilers,
-              builder: (context, hide, _) => Text(
-                hide ? 'Overview hidden by Spoiler Guard.' : (media.overview.isEmpty ? 'No overview yet.' : media.overview),
-                textAlign: align,
-                // Four lines on TV so the buttons and tabs stay on the first screen.
-                maxLines: tvLook ? 4 : null,
-                overflow: tvLook ? TextOverflow.ellipsis : null,
-                style: tvLook
-                    ? TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 15, height: 1.5)
-                    : TextStyle(color: VyseColors.textDim, fontSize: compact ? 13.5 : 14, height: 1.65),
-              ),
+              builder: (context, hide, _) {
+                final text = hide ? 'Overview hidden by Spoiler Guard.' : (media.overview.isEmpty ? 'No overview yet.' : media.overview);
+                if (tvLook && !hide && media.overview.isNotEmpty) return _TvOverview(title: media.title, text: text);
+                return Text(
+                  text,
+                  textAlign: align,
+                  // Four lines on TV so the buttons and tabs stay on the first screen.
+                  maxLines: tvLook ? 4 : null,
+                  overflow: tvLook ? TextOverflow.ellipsis : null,
+                  style: tvLook ? _TvOverview.style(context) : TextStyle(color: VyseColors.textDim, fontSize: compact ? 13.5 : 14, height: 1.65),
+                );
+              },
             ),
           ),
         ),
@@ -433,6 +435,123 @@ class _Body extends StatelessWidget {
           child: _Actions(media: media, details: details, centered: centered),
         ),
       ],
+    );
+  }
+}
+
+/// The overview on a TV: four lines, so the buttons and tabs stay on the first screen. When it runs longer it is a
+/// focus stop (Up from Play) that opens the whole text; Back closes it and focus returns here.
+class _TvOverview extends StatelessWidget {
+  const _TvOverview({required this.title, required this.text});
+  final String title;
+  final String text;
+
+  static const _lines = 4;
+
+  static TextStyle style(BuildContext context) => TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 15, height: 1.5);
+
+  @override
+  Widget build(BuildContext context) {
+    final style = _TvOverview.style(context);
+    final shown = Text(text, maxLines: _lines, overflow: TextOverflow.ellipsis, style: style);
+    return LayoutBuilder(
+      builder: (context, box) {
+        final painter = TextPainter(
+          text: TextSpan(text: text, style: style),
+          maxLines: _lines,
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+        )..layout(maxWidth: box.maxWidth);
+        final cut = painter.didExceedMaxLines;
+        painter.dispose();
+        if (!cut) return shown;
+        return Pressable(
+          onTap: () => _showOverview(context, title, text),
+          tooltip: 'Read the full overview',
+          focusRadius: 10,
+          focusInset: const EdgeInsets.fromLTRB(-10, -6, -10, -6),
+          builder: (context, _, _) => shown,
+        );
+      },
+    );
+  }
+}
+
+Future<void> _showOverview(BuildContext context, String title, String text) => showDialog<void>(
+  context: context,
+  useRootNavigator: true,
+  barrierColor: Colors.black.withValues(alpha: .6),
+  builder: (_) => _OverviewDialog(title: title, text: text),
+);
+
+class _OverviewDialog extends StatefulWidget {
+  const _OverviewDialog({required this.title, required this.text});
+  final String title;
+  final String text;
+
+  @override
+  State<_OverviewDialog> createState() => _OverviewDialogState();
+}
+
+class _OverviewDialogState extends State<_OverviewDialog> {
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  /// Close is the only stop, so Up and Down scroll a text too long for the box.
+  KeyEventResult _onKey(FocusNode _, KeyEvent e) {
+    final key = e.logicalKey;
+    if (e is KeyUpEvent || (key != LogicalKeyboardKey.arrowDown && key != LogicalKeyboardKey.arrowUp) || !_scroll.hasClients) {
+      return KeyEventResult.ignored;
+    }
+    final p = _scroll.position;
+    final to = (p.pixels + p.viewportDimension * .6 * (key == LogicalKeyboardKey.arrowDown ? 1 : -1)).clamp(p.minScrollExtent, p.maxScrollExtent);
+    if ((to - p.pixels).abs() < 1) return KeyEventResult.ignored;
+    _scroll.animateTo(to, duration: const Duration(milliseconds: 200), curve: Curves.easeOutCubic);
+    return KeyEventResult.handled;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    void close() => Navigator.of(context, rootNavigator: true).pop();
+    return Dialog(
+      backgroundColor: VyseColors.surface,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 48, vertical: 27),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: VyseColors.stroke)),
+      child: Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onKeyEvent: _onKey,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 620),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 20, 24, 14),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(widget.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, height: 1.2)),
+                const SizedBox(height: 14),
+                Flexible(
+                  child: SingleChildScrollView(
+                    controller: _scroll,
+                    child: Text(widget.text, style: TextStyle(fontSize: 15, height: 1.55, color: VyseColors.textSoft)),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TvButton(label: 'Close', onTap: close),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

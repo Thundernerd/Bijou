@@ -28,6 +28,7 @@ import '../../data/catalog/franchise.dart';
 import '../../data/catalog/meta_addons.dart';
 import '../../data/catalog/random_episode.dart';
 import '../../data/catalog/tmdb.dart';
+import '../../dpad/dpad_reveal.dart' show DpadRevealBlock;
 import '../../dpad/dpad_traversal.dart';
 import '../../dpad/focus_chrome.dart' show FocusRingTarget;
 import '../../widgets/common.dart';
@@ -116,9 +117,13 @@ class _DetailsPageState extends ConsumerState<DetailsPage> {
                     final block = Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Padding(
-                          padding: EdgeInsets.only(left: inset, right: right),
-                          child: _Header(media: current, details: d, heroTag: widget.heroTag),
+                        // A block, so revealing Play brings the whole header (title, meta, overview) into view
+                        // rather than centring Play and leaving the title above the screen.
+                        DpadRevealBlock(
+                          child: Padding(
+                            padding: EdgeInsets.only(left: inset, right: right),
+                            child: _Header(media: current, details: d, heroTag: widget.heroTag),
+                          ),
                         ),
                         SizedBox(height: phone ? 28 : 34),
                         if (details.hasError)
