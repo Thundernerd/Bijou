@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/dpad/dpad_reveal.dart';
 import 'package:vyse_tv/dpad/dpad_traversal.dart';
+import 'package:vyse_tv/widgets/common.dart';
 
 const _arrows = [LogicalKeyboardKey.arrowDown, LogicalKeyboardKey.arrowRight, LogicalKeyboardKey.arrowLeft, LogicalKeyboardKey.arrowUp];
 
@@ -176,8 +177,11 @@ class Walker {
     await t.pump(const Duration(milliseconds: 20));
     await t.pump(const Duration(milliseconds: 300));
     // and until whatever the press set moving has come to rest (a card sliding in, the hero
-    // growing into the spotlight), so a control is always looked at where it ends up
-    for (var i = 0; i < 9 && t.binding.transientCallbackCount > 0; i++) {
+    // growing into the spotlight), so a control is always looked at where it ends up. A card
+    // that FadeSlideIn has yet to start (it waits out a delay on a timer, with no ticker yet)
+    // counts as moving too: it rests 12 px lower until it has slid up, and an arrow from its
+    // neighbour then goes elsewhere. Capped, as an endless ticker (a loading bar) never rests.
+    for (var i = 0; i < 9 && (t.binding.transientCallbackCount > 0 || FadeSlideIn.moving > 0); i++) {
       await t.pump(const Duration(milliseconds: 130));
     }
     if (report.presses % settleEvery == 0) await settle?.call();
