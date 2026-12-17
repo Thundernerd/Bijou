@@ -147,8 +147,15 @@ class TvButton extends StatelessWidget {
       height: h,
       scale: TvTheme.maybeOf(context)?.buttonScale,
       padding: EdgeInsets.symmetric(horizontal: wide ? 16 : (icon == null ? 20 : 16)),
-      container: outlined ? _clear : scheme.onSurface.withValues(alpha: wide ? .1 : .8),
-      content: outlined || wide ? scheme.onSurface : scheme.surface,
+      // (filled: a tonal fill at rest that turns solid under focus, as the icon buttons and chips
+      // do. A light fill going a shade lighter was all focus said on Play. Opaque, so its label
+      // reads the same over any backdrop.)
+      container: outlined
+          ? _clear
+          : wide
+              ? scheme.onSurface.withValues(alpha: .1)
+              : Color.alphaBlend(scheme.onSurface.withValues(alpha: .16), scheme.surfaceContainerHighest),
+      content: scheme.onSurface,
       focusedContainer: scheme.onSurface,
       focusedContent: scheme.onInverseSurface,
       restingBorder: outlined ? BorderSide(color: scheme.outline.withValues(alpha: .6)) : null,
