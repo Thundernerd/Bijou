@@ -500,7 +500,7 @@ class _Empty extends StatelessWidget {
           const Text('Your list is empty', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
           const SizedBox(height: 6),
           Text(
-            'Tap + or Save on any film or series and it lands here, ready for later.',
+            'Select + or Save on any film or series and it lands here, ready for later.',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 13.5, height: 1.4, color: VyseColors.textDim),
           ),
