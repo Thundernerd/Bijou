@@ -29,11 +29,12 @@ class AnimeCard extends StatelessWidget {
     return OutlineCard(
       label: a.title,
       onTap: () => openAnime(context, a, heroTag: tag),
-      // (on a TV the line under the card is all the text a card has, so the score is there too)
+      // (on a TV the line under the card is all the text a card has, so the score is there too; no ★: the app's
+      // font has none, and the taller symbol font Android draws it from overflows CardName's fixed height)
       below: named
           ? CardName(
               title: a.title,
-              detail: [if (a.formatLabel.isNotEmpty) a.formatLabel, if (a.year != null) '${a.year}', if (tv && a.score != null) '★ ${a.score}%'].join(' · '),
+              detail: [if (a.formatLabel.isNotEmpty) a.formatLabel, if (a.year != null) '${a.year}', if (tv && a.score != null) '${a.score}%'].join(' · '),
             )
           : null,
       builder: (hovered) => Stack(fit: StackFit.expand, children: [

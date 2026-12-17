@@ -6,7 +6,7 @@ import 'package:vyse_tv/screens/anime/anime_filters.dart';
 import 'package:vyse_tv/screens/anime/anime_page.dart';
 import 'package:vyse_tv/screens/discover/discover_page.dart';
 import 'package:vyse_tv/widgets/common.dart';
-import 'package:vyse_tv/widgets/media_rows.dart' show OutlineCard;
+import 'package:vyse_tv/widgets/media_rows.dart' show CardName, OutlineCard;
 
 import 'bed/phase6_pages.dart' show pressOn;
 import 'harness.dart';
@@ -115,5 +115,34 @@ void main() {
     expect(find.text('Not $tag'), findsOneWidget, reason: 'and it was $tag that was excluded');
     await Bed.picture(t, _pic('tag_excluded'));
   }, variant: tv);
-}
 
+  // A ★ under a card overflowed CardName's fixed height on a real TV: Roboto has none, and the symbol font
+  // Android draws it from sits taller. The bed's font hides that, so the lines are checked for such characters too.
+  testWidgets('Anime and Discover grids: a remote walks the cards with no overflow, and the lines under them use only the app font', (t) async {
+    // (Latin, its accents and the punctuation the lines use: what Roboto and Inter draw themselves)
+    final plain = RegExp(r'^[\u0020-\u024F\u2013\u2014\u2019]*$');
+    for (final section in ['anime', 'movies', 'top']) {
+      final found = await Bed.overflows(() async {
+        await Bed.pumpShell(t);
+        await Bed.openSection(t, section);
+        await Bed.settle(t, rounds: 5);
+        await Bed.dpadMode(t);
+        await _downToCard(t);
+        for (var i = 0; i < 6; i++) {
+          await (i < 3 ? Bed.right(t) : Bed.down(t));
+          await Bed.settle(t, rounds: 2);
+          expect(_onCard, isTrue);
+        }
+      });
+      expect(found, isEmpty, reason: '$section: no overflow under the cards');
+      final names = t.widgetList<CardName>(find.byType(CardName)).toList();
+      expect(names, isNotEmpty);
+      final scored = names.where((n) => (n.detail ?? '').contains(RegExp(r'\d+%|/10'))).toList();
+      expect(scored, isNotEmpty, reason: '$section: the score is in the line under the cards');
+      for (final n in names) {
+        expect(n.detail ?? '', matches(plain), reason: '$section: "${n.detail}" needs a font the app does not have');
+      }
+    }
+    await Bed.picture(t, _pic('top_rated_scores'));
+  }, variant: tv);
+}

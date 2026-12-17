@@ -307,9 +307,10 @@ class _DiscoverCard extends StatelessWidget {
     return OutlineCard(
       label: media.title,
       onTap: () => openDetails(context, media, heroTag: tag),
-      // (on a TV the line under the card is all the text a card has, so the score is there too)
+      // (on a TV the line under the card is all the text a card has, so the score is there too; no ★: the app's
+      // font has none, and the taller symbol font Android draws it from overflows CardName's fixed height)
       below: named
-          ? CardName(title: media.title, detail: tv && media.rating > 0 ? '${media.year ?? media.kind} · ★ ${media.rating.toStringAsFixed(1)}' : media.year ?? media.kind)
+          ? CardName(title: media.title, detail: tv && media.rating > 0 ? '${media.year ?? media.kind} · ${media.rating.toStringAsFixed(1)}/10' : media.year ?? media.kind)
           : null,
       builder: (hovered) => Stack(fit: StackFit.expand, children: [
         // Decoded at the card's size (an addon's poster can be 2000px wide), worked out outside the Hero so its flight
