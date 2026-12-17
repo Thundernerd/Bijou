@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/format.dart';
 import '../../core/layout.dart';
+import '../../core/lean.dart';
 import '../../core/theme.dart';
 import '../../core/tv_theme.dart' show tvLook;
 import '../../data/anime/anilist.dart';
@@ -439,8 +440,9 @@ class _AnimePageState extends State<AnimePage> {
     final delegate = PosterGridDelegate(
       maxCrossAxisExtent: maxExtent,
       extra: nameH,
-      mainAxisSpacing: 14,
-      crossAxisSpacing: 12,
+      // (on a TV a focused card grows by a tenth and wears a ring: 16 keeps both clear of its neighbours)
+      mainAxisSpacing: tvLook ? 16 : 14,
+      crossAxisSpacing: tvLook ? 16 : 12,
     );
     if (_items.isEmpty && _loading) {
       return SliverGrid(

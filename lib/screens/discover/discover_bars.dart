@@ -295,7 +295,9 @@ class _RemovablePill extends StatelessWidget {
     return Pressable(
       onTap: onRemove,
       builder: (context, hovered, _) => AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
+        duration: Lean.time(const Duration(milliseconds: 150)),
+        // (on a TV at least 32 tall, the size of a TV chip)
+        constraints: tvLook ? const BoxConstraints(minHeight: 32) : null,
         padding: EdgeInsets.fromLTRB(mark == null ? 10 : 7, 5, 6, 5),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(14),
@@ -337,7 +339,8 @@ class _ExtensionActiveFilters extends StatelessWidget {
                 ? Pressable(
                     onTap: onOpenFilters ?? () {},
                     builder: (context, hovered, _) => AnimatedContainer(
-                      duration: const Duration(milliseconds: 150),
+                      duration: Lean.time(const Duration(milliseconds: 150)),
+                      constraints: tvLook ? const BoxConstraints(minHeight: 32) : null,
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(14),

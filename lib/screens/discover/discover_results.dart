@@ -159,8 +159,9 @@ class _Results extends StatelessWidget {
       maxCrossAxisExtent: maxExtent * switch (shape) { 'landscape' => 1.8, 'square' => 1.15, _ => 1.0 },
       aspectRatio: switch (shape) { 'landscape' => 16 / 9, 'square' => 1.0, _ => 2 / 3 },
       extra: nameH,
-      mainAxisSpacing: 14,
-      crossAxisSpacing: 12,
+      // (on a TV a focused card grows by a tenth and wears a ring: 16 keeps both clear of its neighbours)
+      mainAxisSpacing: tvLook ? 16 : 14,
+      crossAxisSpacing: tvLook ? 16 : 12,
     );
 
     if (c.initialLoading || (c.items.isEmpty && c.loading)) {
