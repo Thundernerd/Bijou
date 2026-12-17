@@ -99,6 +99,22 @@ class _Scrims extends StatelessWidget {
           if (t < 1) Scrim.left(alphas: [.88 * (1 - t), .55 * (1 - t), 0], stops: const [0, .38, .68]),
           Scrim.bottom(alphas: [1, .78 - .18 * t, 0], stops: [0, .22 + .06 * t, .6]),
           const Scrim.top(alphas: [.45, 0], stops: [0, .22]),
+          // On a TV the side rail stays over the spotlight, whose left scrim is gone: a band of the
+          // page's colour keeps its icons legible over a bright picture (the rail's icons over
+          // it are ≥ 3:1 against white). One gradient, no blur.
+          if (tvLook && t > 0)
+            Positioned(
+              left: 0,
+              top: 0,
+              bottom: 0,
+              width: tvRailCollapsed + 40,
+              child: GradientBox(
+                gradient: LinearGradient(
+                  colors: [bg.withValues(alpha: .85 * t), bg.withValues(alpha: .85 * t), bg.withValues(alpha: 0)],
+                  stops: const [0, tvRailCollapsed / (tvRailCollapsed + 40), 1],
+                ),
+              ),
+            ),
           if (t > 0)
             GradientBox(
               gradient: RadialGradient(
