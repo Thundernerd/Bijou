@@ -88,7 +88,41 @@ class OutlineCard extends StatelessWidget {
 /// they came, five addons' rows held 311 MB of pictures on a TV.
 int? decodeWidth(BuildContext context, double shown) => NetImage.decodeWidthFor(context, shown);
 
-Widget _image(String? url, {Alignment alignment = Alignment.center, double dim = 0}) {
+Widget _art(String? url, {Alignment alignment = Alignment.center, String? title}) {
+  // On a TV a title with no picture is written on the card: the one line under it, cut short,
+  // was all that told one addon file from the next.
+  if (tvLook && title != null) {
+    final named = _NamedPlaceholder(title: title, color: VyseColors.surface);
+    return url == null ? named : _image(url, alignment: alignment, fallback: named);
+  }
+  return _image(url, alignment: alignment);
+}
+
+class _NamedPlaceholder extends StatelessWidget {
+  const _NamedPlaceholder({required this.title, required this.color});
+  final String title;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+        color: color,
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: Center(
+            child: Text(
+              // (a file name has no spaces: let it break after its dots and underscores)
+              title.replaceAllMapped(RegExp(r'[._]'), (m) => '${m[0]}\u200B'),
+              maxLines: 4,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 14, height: 1.25, fontWeight: FontWeight.w600, color: VyseColors.textDim),
+            ),
+          ),
+        ),
+      );
+}
+
+Widget _image(String? url, {Alignment alignment = Alignment.center, double dim = 0, Widget? fallback}) {
   // (what a see-through black box over the picture comes to, painted with the picture itself)
   final veil = dim > 0 ? Colors.black.withValues(alpha: dim) : null;
   Color under(Color c) => veil == null ? c : Color.alphaBlend(veil, c);
@@ -115,7 +149,7 @@ Widget _image(String? url, {Alignment alignment = Alignment.center, double dim =
                   ? ColoredBox(color: surface)
                   : Image(image: copy, fit: BoxFit.cover, alignment: alignment, color: veil, colorBlendMode: BlendMode.srcATop);
             },
-            errorWidget: (_, _, _) => ColoredBox(color: surface),
+            errorWidget: (_, _, _) => fallback ?? ColoredBox(color: surface),
           );
         });
 }
@@ -165,7 +199,7 @@ class PosterCard extends StatelessWidget {
           subtitle: detail,
           onTap: () => openDetails(context, media, heroTag: heroTag),
           image: Stack(fit: StackFit.expand, children: [
-            Hero(tag: heroTag, child: _image(media.poster())),
+            Hero(tag: heroTag, child: _art(media.poster(), title: media.title)),
             if (rank != null) Positioned(top: 7, left: 7, child: RankTag(rank: rank!)),
             Positioned(top: 7, right: 7, child: badge ?? WatchedCardBadge(media: media)),
           ]),
@@ -355,7 +389,7 @@ class _LandscapeCardState extends State<LandscapeCard> {
         title: m.title,
         subtitle: [m.year ?? '', m.kind, '★ ${m.rating.toStringAsFixed(1)}'].where((s) => s.isNotEmpty).join('  ·  '),
         onTap: () => openDetails(context, m),
-        image: _image(art, alignment: m.backdropPath == null ? const Alignment(0, -.4) : Alignment.center),
+        image: _art(art, alignment: m.backdropPath == null ? const Alignment(0, -.4) : Alignment.center, title: m.title),
       );
     }
     return OutlineCard(
