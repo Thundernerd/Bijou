@@ -278,17 +278,24 @@ class _LanSyncSettingsViewState extends State<LanSyncSettingsView> {
                           ),
                         ),
                         const SizedBox(height: 14),
+                        // a phone keypad, three across, so Up and Down keep the column
                         Center(
-                          child: Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            alignment: WrapAlignment.center,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
                             children: [
-                              for (var n = 1; n <= 9; n++)
-                                _PadDigitButton(label: '$n', onTap: () => pressDigit('$n')),
-                              _PadDigitButton(label: 'Clear', onTap: () => setDlgState(() => digits = '')),
-                              _PadDigitButton(label: '0', onTap: () => pressDigit('0')),
-                              _PadDigitButton(label: '⌫', onTap: backspace),
+                              for (final (i, row) in [
+                                [for (var n = 1; n <= 3; n++) _PadDigitButton(label: '$n', onTap: () => pressDigit('$n'))],
+                                [for (var n = 4; n <= 6; n++) _PadDigitButton(label: '$n', onTap: () => pressDigit('$n'))],
+                                [for (var n = 7; n <= 9; n++) _PadDigitButton(label: '$n', onTap: () => pressDigit('$n'))],
+                                [
+                                  _PadDigitButton(label: 'Clear', onTap: () => setDlgState(() => digits = '')),
+                                  _PadDigitButton(label: '0', onTap: () => pressDigit('0')),
+                                  _PadDigitButton(label: '⌫', semantics: 'Delete last digit', onTap: backspace),
+                                ],
+                              ].indexed) ...[
+                                if (i > 0) const SizedBox(height: 6),
+                                Row(mainAxisSize: MainAxisSize.min, children: [row[0], const SizedBox(width: 8), row[1], const SizedBox(width: 8), row[2]]),
+                              ],
                             ],
                           ),
                         ),
@@ -309,7 +316,9 @@ class _LanSyncSettingsViewState extends State<LanSyncSettingsView> {
                                 icon: Icons.close_rounded,
                                 onTap: submitting ? () {} : () => Navigator.of(ctx).pop(false),
                               ),
+                              // without a beacon the address comes first: the field takes the first focus
                               DpadStart(
+                                start: beacon != null,
                                 child: PillButton(
                                   label: submitting ? 'Joining…' : 'Join Bubble',
                                   icon: Icons.login_rounded,
@@ -721,17 +730,25 @@ class _LanSyncSettingsViewState extends State<LanSyncSettingsView> {
 }
 
 class _PadDigitButton extends StatelessWidget {
-  const _PadDigitButton({required this.label, required this.onTap});
+  const _PadDigitButton({required this.label, required this.onTap, this.semantics});
   final String label;
   final VoidCallback onTap;
 
+  /// For a key whose label is a symbol.
+  final String? semantics;
+
   @override
-  Widget build(BuildContext context) => Pressable(
+  Widget build(BuildContext context) {
+    final key = _key(context);
+    return semantics == null ? key : Semantics(label: semantics, button: true, excludeSemantics: true, child: key);
+  }
+
+  Widget _key(BuildContext context) => Pressable(
     onTap: onTap,
     focusRadius: 10,
     builder: (_, hovered, focused) => Container(
       width: 68,
-      height: 44,
+      height: 40,
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: hovered || focused ? VyseColors.ink.withValues(alpha: .2) : VyseColors.bg,
