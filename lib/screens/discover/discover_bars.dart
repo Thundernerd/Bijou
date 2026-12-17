@@ -61,6 +61,7 @@ class _PillRow extends StatelessWidget {
               Pressable(
                 onTap: () => onPick(o.key),
                 railEntry: o.key == selected,
+                autofocusFallback: o.key == selected,
                 builder: (context, hovered, pressed) {
                   final on = o.key == selected;
                   return AnimatedContainer(
@@ -122,10 +123,11 @@ class _SortBar extends StatelessWidget {
               borderRadius: BorderRadius.circular(12),
               border: Border.all(color: VyseColors.ink.withValues(alpha: .06)),
             ),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
+            child: DpadRail(child: Row(mainAxisSize: MainAxisSize.min, children: [
               for (final s in SortBy.values)
                 Pressable(
                   onTap: () => onChanged(s),
+                  autofocusFallback: s == sort,
                   builder: (context, hovered, pressed) {
                     final on = s == sort;
                     return AnimatedContainer(
@@ -158,7 +160,7 @@ class _SortBar extends StatelessWidget {
                     );
                   },
                 ),
-            ]),
+            ])),
           ),
         ),
       );
