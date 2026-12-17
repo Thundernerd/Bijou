@@ -91,19 +91,17 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage> {
   }
 
   /// Resumes a part-watched episode, else plays the one after the last finished, as the episodes below open
-  /// (UpNext.carryOn). With nothing after it out, it is the last one watched, where the episodes sit: it used to
-  /// wrap to E1 there, so the pill and the list pointed at opposite ends.
+  /// (UpNext.landing, as a show's). With nothing after it out, it is the last one watched, where the episodes sit: it
+  /// used to wrap to E1 there, so the pill and the list pointed at opposite ends.
   (int, String) _carryOn(Anime a) {
     final saved = WatchProgress.find(a.media);
     final n = saved?.episode;
     if (a.isMovie || saved == null || n == null) return (1, 'Play');
     if (!saved.finished) return (n, saved.position > Duration.zero ? 'Resume E$n' : 'Play E$n');
-    final next = UpNext.carryOn(saved)?.number;
-    if (next != null) return (next, 'Play E$next');
-    final out = _out ?? a.aired ?? a.episodes;
-    // (Up next not answered yet: the list says whether one follows)
-    final after = out != null && n >= out ? n : n + 1;
-    return (after, 'Play E$after');
+    // (Up next not answered yet: the episodes out say whether one follows; none known, the next is taken to be)
+    final out = _out ?? a.aired ?? a.episodes ?? n + 1;
+    final at = UpNext.landing(saved, seasons: [Season(0, 'Episodes', out, null, null)])?.number ?? n;
+    return (at, 'Play E$at');
   }
 
   @override

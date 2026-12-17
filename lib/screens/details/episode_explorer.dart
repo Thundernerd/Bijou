@@ -30,15 +30,23 @@ part 'episode_season_controls.dart';
 const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 class EpisodeExplorer extends StatefulWidget {
-  const EpisodeExplorer({super.key, required EpisodeSource this.source, required this.seasons}) : episodes = null, backdrop = null, onPlay = null, marks = null;
+  const EpisodeExplorer({super.key, required EpisodeSource this.source, required this.seasons, this.lastOut})
+    : episodes = null,
+      backdrop = null,
+      onPlay = null,
+      marks = null;
 
   const EpisodeExplorer.list({super.key, required Future<List<Episode>> this.episodes, this.backdrop, this.onPlay, this.marks})
     : source = null,
-      seasons = const [];
+      seasons = const [],
+      lastOut = null;
 
   final EpisodeSource? source;
   Media? get show => source?.show;
   final List<Season> seasons;
+
+  /// TMDB's last episode aired ([MediaDetails.lastOut]): one the seasons count after it isn't where they open.
+  final EpisodeSpot? lastOut;
   final Future<List<Episode>>? episodes;
   final void Function(Episode episode)? onPlay;
 
@@ -114,12 +122,12 @@ class _EpisodeExplorerState extends State<EpisodeExplorer> with SingleTickerProv
     null => null,
   };
 
-  /// The episode the details' Play pill would play, else the last one played (the show over, or Up next not here
-  /// yet), in a season this list has (a layout can show it under another); none of them: season 1's first.
+  /// The episode the details' Play pill would play (UpNext.landing), else the last one played, in a season this list
+  /// has (a layout can show it under another); none of them: season 1's first.
   (Season?, List<EpisodeSpot>) _opening() {
     final entry = _entry;
     final last = entry == null || entry.blank || entry.season == null || entry.episode == null ? null : (entry.season!, entry.episode!);
-    final next = switch (entry == null ? null : UpNext.carryOn(entry)) {
+    final next = switch (entry == null ? null : UpNext.landing(entry, seasons: widget.seasons, lastOut: widget.lastOut)) {
       final e? => (e.season, e.number),
       null => null,
     };

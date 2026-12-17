@@ -218,7 +218,7 @@ class _DetailsPageState extends ConsumerState<DetailsPage> {
           'Episodes',
           Padding(
             padding: EdgeInsets.fromLTRB(inset, 6, right, 34),
-            child: EpisodeExplorer(key: ValueKey(d.seasons), source: ref.watch(episodesProvider(d.media)), seasons: [for (final s in d.seasons) if (s.episodes > 0) s]),
+            child: EpisodeExplorer(key: ValueKey(d.seasons), source: ref.watch(episodesProvider(d.media)), seasons: [for (final s in d.seasons) if (s.episodes > 0) s], lastOut: d.lastOut),
           ),
         ),
       if (d.cast.isNotEmpty && !d.media.isAddon)

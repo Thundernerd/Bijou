@@ -28,7 +28,8 @@ class _Actions extends ConsumerWidget {
                 resume = !saved.finished && saved.position > Duration.zero;
               } else if (saved.season != null && saved.episode != null) {
                 resume = !saved.finished;
-                at = UpNext.carryOn(saved);
+                // (where the episodes below open: after the finale, that one again, not S1 E1)
+                at = UpNext.landing(saved, seasons: details?.seasons ?? const [], lastOut: details?.lastOut);
               }
             }
             final which = at == null ? '' : ' ${SeasonLayouts.label(media, at.season, at.number)}';

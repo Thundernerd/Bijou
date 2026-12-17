@@ -172,7 +172,8 @@ void main() {
     await Bed.push(t, DetailsPage(media: show));
     await Bed.settle(t, rounds: 3);
     expect(find.text('All watched'), findsOneWidget);
-    if (!Bed.focused().contains("'Play'")) await Bed.down(t);
+    // (all watched, the last is S3:E8: Play offers that finale again, not S1 E1)
+    if (!Bed.focused().contains("'Play")) await Bed.down(t);
     await seek(t, 'SeriesWatchedButton');
 
     await Bed.ok(t);
