@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/layout.dart';
 import '../../core/nav.dart' show openStremioLink;
 import '../../core/theme.dart';
+import '../../core/tv_theme.dart' show tvLook;
 import '../../core/platform/apple_tv.dart' show AppleTv;
 import '../../core/platform/platform_detector.dart' show PlatformDetector;
 import '../../core/platform/tizen_tv.dart' show LinuxTv;
@@ -597,6 +598,7 @@ class _SourcesPageState extends State<SourcesPage> {
     final top = Layout.windowChrome(context) + 26;
     final inset = Layout.inset(context);
     final listW = math.min(720.0, size.width * .52);
+    final gutter = tvLook ? 24.0 : 0.0;
     final list = _shown;
     // "Play best" is what autoplay would pick
     final best = SourceQueue.bestOf(list);
@@ -626,15 +628,17 @@ class _SourcesPageState extends State<SourcesPage> {
           ),
         ),
         Padding(
-          padding: EdgeInsets.fromLTRB(inset, top, inset, 0),
+          // The list's scroller reaches [gutter] into the margin and its contents come back by as much: a
+          // focused tab, whose ring starts left of the line, is not cut off by the scroller's edge.
+          padding: EdgeInsets.fromLTRB(inset - gutter, top, inset, 0),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               SizedBox(
-                width: listW,
+                width: listW + gutter,
                 child: CustomScrollView(
                   slivers: [
-                    SliverToBoxAdapter(
+                    SliverPadding(padding: EdgeInsets.only(left: gutter), sliver: SliverToBoxAdapter(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -657,8 +661,8 @@ class _SourcesPageState extends State<SourcesPage> {
                           _controls(phone: false),
                         ],
                       ),
-                    ),
-                    ..._listSlivers(list, const EdgeInsets.only(top: 14), phone: false),
+                    )),
+                    ..._listSlivers(list, EdgeInsets.only(top: 14, left: gutter), phone: false),
                     const SliverToBoxAdapter(child: SizedBox(height: 40)),
                   ],
                 ),
@@ -775,10 +779,16 @@ class _SourcesPageState extends State<SourcesPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SizedBox(
-          height: 34,
+        // On a TV each tab's word sits 16 in from its focus ring's edge, so the row is pulled
+        // back and the first word stays on the line the title and the list start on.
+        Transform.translate(
+          offset: Offset(tvLook ? -20 : 0, 0),
+          child: SizedBox(
+          height: tvLook ? 46 : 34,
           child: DpadRail(child: ListView(
             scrollDirection: Axis.horizontal,
+            // (room for the focused tab to grow at the row's ends; the 20 above is this 4 and the tab's 16)
+            padding: EdgeInsets.symmetric(horizontal: tvLook ? 4 : 0),
             children: [
               _Tab(label: 'All', count: all.length, loading: _loading, selected: _addon == null, onTap: () => setState(() => _addon = null)),
               for (final a in _addons)
@@ -793,6 +803,7 @@ class _SourcesPageState extends State<SourcesPage> {
                   ),
             ],
           )),
+          ),
         ),
         const Divider(height: 1, thickness: 1, color: VyseDark.stroke),
         const SizedBox(height: 14),

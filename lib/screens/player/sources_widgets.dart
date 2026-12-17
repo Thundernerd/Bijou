@@ -193,50 +193,66 @@ class _Tab extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
 
+  /// The name, then its count, a spinner, or why it has nothing.
+  Widget _name(bool hovered) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Text(
+        label,
+        style: TextStyle(
+          fontSize: 14.5,
+          fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+          color: selected || hovered ? VyseDark.text : VyseDark.textDim,
+        ),
+      ),
+      const SizedBox(width: 7),
+      if (loading)
+        const SizedBox.square(dimension: 10, child: CircularProgressIndicator(strokeWidth: 1.5, color: VyseDark.textFaint))
+      else if (error != null) ...[
+        const Icon(Icons.error_outline_rounded, size: 14, color: _failedRed),
+        const SizedBox(width: 4),
+        Text(error!, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: _failedRed)),
+      ]
+      else
+        Text(
+          '$count',
+          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: VyseDark.textFaint, fontFeatures: [FontFeature.tabularFigures()]),
+        ),
+    ],
+  );
+
+  /// The accent line under the selected tab.
+  Widget get _underline => AnimatedContainer(
+    duration: const Duration(milliseconds: 200),
+    curve: Curves.easeOutCubic,
+    height: 2,
+    width: selected ? 24 : 0,
+    decoration: BoxDecoration(color: VyseColors.accent, borderRadius: BorderRadius.circular(1)),
+  );
+
+  // On a TV the ring goes evenly round the name and its line (the gap to the next tab sits
+  // outside it); the 16 each side is what the row is pulled back by in the sources page.
+  Widget _tv(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(right: 8),
+    child: Pressable(
+      onTap: onTap,
+      railEntry: selected,
+      builder: (context, hovered, _) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [_name(hovered), const SizedBox(height: 6), _underline]),
+      ),
+    ),
+  );
+
   @override
-  Widget build(BuildContext context) => Pressable(
+  Widget build(BuildContext context) => tvLook ? _tv(context) : Pressable(
     onTap: onTap,
     railEntry: selected,
     builder: (context, hovered, _) => Padding(
       padding: const EdgeInsets.only(right: 26),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.end,
-        children: [
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 14.5,
-                  fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                  color: selected || hovered ? VyseDark.text : VyseDark.textDim,
-                ),
-              ),
-              const SizedBox(width: 7),
-              if (loading)
-                const SizedBox.square(dimension: 10, child: CircularProgressIndicator(strokeWidth: 1.5, color: VyseDark.textFaint))
-              else if (error != null) ...[
-                const Icon(Icons.error_outline_rounded, size: 14, color: _failedRed),
-                const SizedBox(width: 4),
-                Text(error!, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: _failedRed)),
-              ]
-              else
-                Text(
-                  '$count',
-                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: VyseDark.textFaint, fontFeatures: [FontFeature.tabularFigures()]),
-                ),
-            ],
-          ),
-          const SizedBox(height: 9),
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            curve: Curves.easeOutCubic,
-            height: 2,
-            width: selected ? 24 : 0,
-            decoration: BoxDecoration(color: VyseColors.accent, borderRadius: BorderRadius.circular(1)),
-          ),
-        ],
+        children: [_name(hovered), const SizedBox(height: 9), _underline],
       ),
     ),
   );
