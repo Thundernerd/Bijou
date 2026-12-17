@@ -8,7 +8,7 @@ import '../../core/layout.dart';
 import '../../core/nav.dart' show openSearchSection;
 import '../../core/platform/tizen_tv.dart';
 import '../../core/theme.dart';
-import '../../core/tv_theme.dart' show TvTheme;
+import '../../core/tv_theme.dart' show TvTheme, tvLook;
 import '../../data/downloads/downloads.dart';
 import '../../data/playback/outside_play.dart';
 import '../../data/playback/stream_proxy.dart';
@@ -100,22 +100,31 @@ class _DownloadsPageState extends State<DownloadsPage> {
         backgroundColor: VyseColors.surface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Text('Where it is', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-        content: SizedBox(width: 380, child: SelectableText(path, style: TextStyle(color: VyseColors.textDim, height: 1.45, fontSize: 13))),
+        // (on a TV plain text and no Copy: there is nothing to select with and no clipboard to use)
+        content: SizedBox(
+          width: 380,
+          child: tvLook ? Text(path, style: _pathStyle) : SelectableText(path, style: _pathStyle),
+        ),
         actions: [
-          TextButton(
-            onPressed: () {
-              Clipboard.setData(ClipboardData(text: path));
-              Navigator.pop(ctx);
-            },
-            child: const Text('Copy'),
-          ),
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+          if (!tvLook)
+            TextButton(
+              onPressed: () {
+                Clipboard.setData(ClipboardData(text: path));
+                Navigator.pop(ctx);
+              },
+              child: const Text('Copy'),
+            ),
+          TextButton(autofocus: true, onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
         ],
       ),
     );
   }
 
-  Future<void> _remove(DownloadItem d) async {
+  static TextStyle get _pathStyle => TextStyle(color: VyseColors.textDim, height: 1.45, fontSize: 13);
+
+  /// [first] is the card's first button: focus goes there before the card goes, so it lands on the card that
+  /// takes its place by its first button, not by its Delete (a second OK deleted that one too).
+  Future<void> _remove(DownloadItem d, FocusNode first) async {
     final done = d.state == DownloadState.done;
     final ok = await showDialog<bool>(
       context: context,
@@ -141,7 +150,9 @@ class _DownloadsPageState extends State<DownloadsPage> {
         ],
       ),
     );
-    if (ok == true) await Downloads.instance.remove(d);
+    if (ok != true) return;
+    first.requestFocus();
+    await Downloads.instance.remove(d);
   }
 
   @override
@@ -234,7 +245,7 @@ class _DownloadsPageState extends State<DownloadsPage> {
                               first: i == 0,
                               onPlay: () => _play(d),
                               onReveal: () => _reveal(d.path, folder: d.isFolder),
-                              onRemove: () => _remove(d),
+                              onRemove: (first) => _remove(d, first),
                             ),
                           ),
                         );
@@ -263,7 +274,7 @@ String _left(int seconds) {
   return m == 0 ? '$h h left' : '$h h $m min left';
 }
 
-class _DownloadCard extends StatelessWidget {
+class _DownloadCard extends StatefulWidget {
   const _DownloadCard({super.key, required this.item, required this.phone, required this.onPlay, required this.onReveal, required this.onRemove, this.first = false});
 
   final bool first;
@@ -271,7 +282,25 @@ class _DownloadCard extends StatelessWidget {
   final bool phone;
   final VoidCallback onPlay;
   final VoidCallback onReveal;
-  final VoidCallback onRemove;
+  final ValueChanged<FocusNode> onRemove;
+
+  @override
+  State<_DownloadCard> createState() => _DownloadCardState();
+}
+
+class _DownloadCardState extends State<_DownloadCard> {
+  /// The first button (Play, Pause, Resume or Try again: one of them is always there).
+  final _lead = FocusNode(debugLabel: 'download card first button');
+
+  DownloadItem get item => widget.item;
+  bool get phone => widget.phone;
+  bool get first => widget.first;
+
+  @override
+  void dispose() {
+    _lead.dispose();
+    super.dispose();
+  }
 
   String get _status {
     final d = item;
@@ -358,18 +387,18 @@ class _DownloadCard extends StatelessWidget {
     );
 
     final actions = <Widget>[
-      if (done) _Action(icon: Icons.play_arrow_rounded, label: 'Play', primary: true, start: first, onTap: onPlay),
-      if (live) _Action(icon: Icons.pause_rounded, label: phone ? null : 'Pause', tooltip: 'Pause', start: first, onTap: () => Downloads.instance.pause(d)),
-      if (d.state == DownloadState.paused) _Action(icon: Icons.play_arrow_rounded, label: 'Resume', start: first, onTap: () => Downloads.instance.resume(d)),
-      if (failed) _Action(icon: Icons.refresh_rounded, label: 'Try again', start: first, onTap: () => Downloads.instance.resume(d)),
+      if (done) _Action(icon: Icons.play_arrow_rounded, label: 'Play', primary: true, start: first, focusNode: _lead, onTap: widget.onPlay),
+      if (live) _Action(icon: Icons.pause_rounded, label: phone ? null : 'Pause', tooltip: 'Pause', start: first, focusNode: _lead, onTap: () => Downloads.instance.pause(d)),
+      if (d.state == DownloadState.paused) _Action(icon: Icons.play_arrow_rounded, label: 'Resume', start: first, focusNode: _lead, onTap: () => Downloads.instance.resume(d)),
+      if (failed) _Action(icon: Icons.refresh_rounded, label: 'Try again', start: first, focusNode: _lead, onTap: () => Downloads.instance.resume(d)),
       if (done)
         _Action(
           icon: mobile ? Icons.info_outline_rounded : Icons.folder_open_rounded,
           label: phone ? null : (mobile ? 'Where it is' : 'Open folder'),
           tooltip: mobile ? 'Where it is' : 'Open folder',
-          onTap: onReveal,
+          onTap: widget.onReveal,
         ),
-      _Action(icon: Icons.delete_outline_rounded, tooltip: done ? 'Delete' : 'Remove', danger: true, onTap: onRemove),
+      _Action(icon: Icons.delete_outline_rounded, tooltip: done ? 'Delete' : 'Remove', danger: true, onTap: () => widget.onRemove(_lead)),
     ];
 
     return Container(
@@ -403,8 +432,9 @@ class _DownloadCard extends StatelessWidget {
 }
 
 class _Action extends StatelessWidget {
-  const _Action({required this.icon, this.label, this.tooltip, required this.onTap, this.primary = false, this.danger = false, this.start = false});
+  const _Action({required this.icon, this.label, this.tooltip, required this.onTap, this.primary = false, this.danger = false, this.start = false, this.focusNode});
   final IconData icon;
+  final FocusNode? focusNode;
   final String? label;
   final String? tooltip;
   final VoidCallback onTap;
@@ -417,6 +447,7 @@ class _Action extends StatelessWidget {
   Widget build(BuildContext context) => Pressable(
     tooltip: tooltip ?? label,
     onTap: onTap,
+    focusNode: focusNode,
     autofocus: start,
     builder: (context, hovered, pressed) {
       final fg = primary ? VyseColors.onPill : (danger && hovered ? VyseColors.danger : VyseColors.text);
