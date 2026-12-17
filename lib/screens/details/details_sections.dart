@@ -68,11 +68,12 @@ class _FactsPanel extends StatelessWidget {
             ],
           ),
         );
-        return AnimatedSize(
-          duration: Lean.time(const Duration(milliseconds: 320)),
-          curve: Curves.easeOutCubic,
-          alignment: Alignment.topLeft,
-          child: d == null
+        // Lean: no AnimatedSize at all (a zero-length one re-dirties itself in layout).
+        final Widget Function(Widget) sized = Lean.on
+            ? (c) => c
+            : (c) => AnimatedSize(duration: const Duration(milliseconds: 320), curve: Curves.easeOutCubic, alignment: Alignment.topLeft, child: c);
+        return sized(
+          d == null
               ? Shimmer(
                   child: Wrap(
                     children: [for (var i = 0; i < cols * 2; i++) cell('', SkeletonBox(width: cellW * .6, height: 12, radius: 4))],

@@ -205,11 +205,16 @@ class _TitleBlock extends StatelessWidget {
         child: _MetaLine(media: media, details: details, centered: centered),
       ),
       const SizedBox(height: 12),
-      AnimatedSize(
-        duration: Lean.time(const Duration(milliseconds: 300)),
-        curve: Curves.easeOutCubic,
-        alignment: centered ? Alignment.topCenter : Alignment.topLeft,
-        child: details == null || details!.genres.isEmpty
+      // Lean: no AnimatedSize at all (a zero-length one re-dirties itself in layout).
+      (Lean.on
+          ? (Widget c) => Align(alignment: centered ? Alignment.topCenter : Alignment.topLeft, heightFactor: 1, child: c)
+          : (Widget c) => AnimatedSize(
+              duration: const Duration(milliseconds: 300),
+              curve: Curves.easeOutCubic,
+              alignment: centered ? Alignment.topCenter : Alignment.topLeft,
+              child: c,
+            ))(
+        details == null || details!.genres.isEmpty
             ? const SizedBox(width: double.infinity)
             : FadeSlideIn(
                 offset: 6,
