@@ -198,32 +198,49 @@ class _FilterPanel extends StatelessWidget {
           ),
       ]),
       const SizedBox(height: 6),
-      SliderTheme(
-        data: SliderThemeData(
-          trackHeight: 3,
-          activeTrackColor: VyseColors.accent,
-          inactiveTrackColor: VyseColors.ink.withValues(alpha: .1),
-          thumbColor: Colors.white,
-          overlayColor: VyseColors.accent.withValues(alpha: .15),
-          rangeThumbShape: const RoundRangeSliderThumbShape(enabledThumbRadius: 7, elevation: 2),
-          overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
-          rangeTrackShape: const RoundedRectRangeSliderTrackShape(),
-          showValueIndicator: ShowValueIndicator.never,
-          padding: EdgeInsets.zero,
+      if (tvLook) ...[
+        // (a RangeSlider's thumbs can't be reached with a remote: a TV gets a From and a To, each its own stop)
+        _TvRatingStop(
+          label: 'From',
+          value: q.minRating,
+          text: q.minRating <= 0 ? 'Any' : q.minRating.toStringAsFixed(1),
+          onChanged: (v) => onChanged(q.copyWith(minRating: v, maxRating: v > q.maxRating ? v : q.maxRating), debounce: true),
         ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-          child: RangeSlider(
-            values: RangeValues(q.minRating, q.maxRating),
-            min: 0,
-            max: 10,
-            divisions: 20,
-            onChanged: (v) => onChanged(q.copyWith(minRating: v.start, maxRating: v.end), debounce: true),
+        const SizedBox(height: 6),
+        _TvRatingStop(
+          label: 'To',
+          value: q.maxRating,
+          text: q.maxRating >= 10 ? 'Any' : q.maxRating.toStringAsFixed(1),
+          onChanged: (v) => onChanged(q.copyWith(maxRating: v, minRating: v < q.minRating ? v : q.minRating), debounce: true),
+        ),
+      ] else ...[
+        SliderTheme(
+          data: SliderThemeData(
+            trackHeight: 3,
+            activeTrackColor: VyseColors.accent,
+            inactiveTrackColor: VyseColors.ink.withValues(alpha: .1),
+            thumbColor: Colors.white,
+            overlayColor: VyseColors.accent.withValues(alpha: .15),
+            rangeThumbShape: const RoundRangeSliderThumbShape(enabledThumbRadius: 7, elevation: 2),
+            overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
+            rangeTrackShape: const RoundedRectRangeSliderTrackShape(),
+            showValueIndicator: ShowValueIndicator.never,
+            padding: EdgeInsets.zero,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+            child: RangeSlider(
+              values: RangeValues(q.minRating, q.maxRating),
+              min: 0,
+              max: 10,
+              divisions: 20,
+              onChanged: (v) => onChanged(q.copyWith(minRating: v.start, maxRating: v.end), debounce: true),
+            ),
           ),
         ),
-      ),
-      Text(q.hasRating ? _ratingLabel(q.minRating, q.maxRating) : 'Any score',
-          style: TextStyle(fontSize: 11.5, color: VyseColors.textFaint)),
+        Text(q.hasRating ? _ratingLabel(q.minRating, q.maxRating) : 'Any score',
+            style: TextStyle(fontSize: 11.5, color: VyseColors.textFaint)),
+      ],
       const _Label('Number of ratings'),
       Wrap(spacing: 6, runSpacing: 6, children: [
         for (final (label, v) in const [('Auto', null), ('100+', 100), ('1K+', 1000), ('10K+', 10000)])
@@ -247,6 +264,55 @@ class _FilterPanel extends StatelessWidget {
       ),
     ]);
   }
+}
+
+/// One end of the rating range on a TV: its name, a slider, and what it is set to. Left and Right step half a star.
+class _TvRatingStop extends StatelessWidget {
+  const _TvRatingStop({required this.label, required this.value, required this.text, required this.onChanged});
+  final String label;
+  final double value;
+  final String text;
+  final ValueChanged<double> onChanged;
+
+  @override
+  Widget build(BuildContext context) => DpadSlider(
+        value: value,
+        max: 10,
+        step: .5,
+        onChanged: onChanged,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Row(children: [
+            SizedBox(width: 44, child: Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: VyseColors.textDim))),
+            Expanded(
+              child: SliderTheme(
+                data: SliderThemeData(
+                  trackHeight: 3,
+                  activeTrackColor: VyseColors.accent,
+                  inactiveTrackColor: VyseColors.ink.withValues(alpha: .1),
+                  thumbColor: Colors.white,
+                  overlayColor: VyseColors.accent.withValues(alpha: .15),
+                  showValueIndicator: ShowValueIndicator.never,
+                ),
+                child: Slider(value: value, max: 10, divisions: 20, onChanged: onChanged),
+              ),
+            ),
+            SizedBox(
+              width: 64,
+              child: Text(
+                text,
+                textAlign: TextAlign.right,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                  color: text == 'Any' ? VyseColors.textFaint : VyseColors.text,
+                ),
+              ),
+            ),
+          ]),
+        ),
+      );
 }
 
 class _Label extends StatelessWidget {
