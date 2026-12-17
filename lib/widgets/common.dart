@@ -546,6 +546,12 @@ class FadeSlideIn extends StatefulWidget {
 
   final double dx;
 
+  /// How many entrances are waiting out their delay or still moving. For the D-pad test bed:
+  /// a walk waits for this to reach zero after a press, so a card is looked at where it ends up.
+  @visibleForTesting
+  static int get moving => _moving;
+  static int _moving = 0;
+
   @override
   State<FadeSlideIn> createState() => _FadeSlideInState();
 }
@@ -554,6 +560,7 @@ class _FadeSlideInState extends State<FadeSlideIn> with SingleTickerProviderStat
   late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 650));
   late final _t = CurvedAnimation(parent: _c, curve: Curves.easeOutCubic);
   Timer? _timer;
+  bool _counted = false;
 
   // Lean (a TV): it is simply there. A row fading up is its whole width drawn through an
   // off-screen buffer for forty frames, and a page of rows did that one after the other.
@@ -563,11 +570,20 @@ class _FadeSlideInState extends State<FadeSlideIn> with SingleTickerProviderStat
   void initState() {
     super.initState();
     if (_plain) return;
-    _timer = Timer(widget.delay, () => mounted ? _c.forward() : null);
+    _counted = true;
+    FadeSlideIn._moving++;
+    _timer = Timer(widget.delay, () => mounted ? _c.forward().whenCompleteOrCancel(_arrived) : null);
+  }
+
+  void _arrived() {
+    if (!_counted) return;
+    _counted = false;
+    FadeSlideIn._moving--;
   }
 
   @override
   void dispose() {
+    _arrived();
     _timer?.cancel();
     _c.dispose();
     super.dispose();

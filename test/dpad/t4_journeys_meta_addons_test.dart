@@ -120,8 +120,8 @@ void main() {
       return isSwitch && inTmdbRow;
     }
 
-    // (on a TV each addon's buttons are a labelled row under it, its switch beside its name)
-    const downFrom = ['SettingsSwitch', "'Install'", "'Edit on your phone'", "'Browse plugins'", "'Add your key'", "'Check updates now'", "'Move up'", "'Move down'", "'Rows on Home'", "'Remove'"];
+    // (on a TV each addon's actions are a row of icons under it, its switch beside its name)
+    const downFrom = ['SettingsSwitch', "'Install'", "'Edit on your phone'", "'Browse plugins'", "'Add your key'", "'Check updates now'", '_TvAddonActions'];
     for (var i = 0; i < 24 && !onTmdbSwitch(); i++) {
       final at = Bed.focused();
       await (downFrom.any(at.contains) ? Bed.down(t) : Bed.right(t));
@@ -143,8 +143,9 @@ void main() {
     List<String> rows() => [for (final r in AddonHome.split(now()).$1) '${r.catalog.type}/${r.catalog.id}'];
     expect(rows(), ['movie/top', 'series/top', 'movie/list0', 'movie/list1', 'movie/list2'], reason: 'its first five are rows');
 
-    final tip = find.byTooltip('Rows on Home');
-    await Bed.focus(t, tip.evaluate().isNotEmpty ? find.descendant(of: tip, matching: find.byType(Pressable)).first : control('Rows on Home'));
+    // a TV's icon by its key; elsewhere the icon with that tooltip
+    final onTv = find.byKey(const ValueKey('addon-action:Rows on Home'));
+    await Bed.focus(t, onTv.evaluate().isNotEmpty ? onTv : find.descendant(of: find.byTooltip('Rows on Home'), matching: find.byType(Pressable)).first);
     await Bed.ok(t);
     await Bed.settle(t);
     expect(find.text('Rows on Home · Lantern'), findsOneWidget);
