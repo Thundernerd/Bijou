@@ -5,418 +5,96 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/Thundernerd/Bijou/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Thundernerd/Bijou?label=release&color=ffa53a"></a>
   <a href="LICENSE"><img alt="Licence: GPL-3.0" src="https://img.shields.io/badge/licence-GPL--3.0-ffa53a"></a>
 </p>
 
-Bijou is a fork of [VyseTV](https://vysetv.cc/) that keeps only debrid and torrent streaming for movies, TV and anime: no books, music, radio, live TV, media servers or built-in film sources. It is not affiliated with VyseTV, so please don't ask the VyseTV author for help with it.
+<p align="center">
+  <img alt="Bijou's home screen on a TV: a spotlight with the film's logo, Play, add to My List and info buttons" src=".github/screenshots/home.jpg" width="900">
+</p>
 
-Bijou is a free app for Windows, Android, macOS, Linux and iOS. To use it, get it from [Download](#download). The rest of this file is for people who want to know what is inside, build it themselves, or change it.
-
-## Contents
-
-- [Download](#download)
-- [What it does](#what-it-does)
-  - [Home, search and discovery](#home-search-and-discovery)
-  - [The player](#the-player)
-  - [Where things play from](#where-things-play-from)
-  - [Anime](#anime)
-  - [Downloads](#downloads)
-  - [Tracking](#tracking)
-  - [Updates](#updates)
-  - [Using a remote or a controller](#using-a-remote-or-a-controller)
-- [Platforms](#platforms)
-- [What stays on your device](#what-stays-on-your-device)
-- [Building from source](#building-from-source)
-- [The server side](#the-server-side)
-- [If you fork it](#if-you-fork-it)
-- [How the code is laid out](#how-the-code-is-laid-out)
-- [Making a release](#making-a-release)
-- [Finding problems](#finding-problems)
-- [Help, bugs and ideas](#help-bugs-and-ideas)
-- [Credits](#credits)
-- [Disclaimer](#disclaimer)
-- [Licence](#licence)
+Bijou is a free app for Windows, Android (phones, tablets and TV), macOS, Linux and iOS. It is a fork of [VyseTV](https://vysetv.cc/) that keeps only debrid and torrent streaming for movies, TV and anime: no books, music, radio, live TV, media servers or built-in film sources. It is not affiliated with VyseTV, so please don't ask the VyseTV author for help with it.
 
 ## Download
 
-These links always point at the newest version.
+These links always point at the newest version. Once installed, Bijou updates itself.
 
 | Platform | File | Notes |
 | --- | --- | --- |
-| **Windows** 10 and 11 | [Installer](https://github.com/Thundernerd/Bijou/releases/latest/download/Bijou-Windows-Setup.exe) | Recommended. Installs for your user, no administrator prompt. |
-| | [Portable zip](https://github.com/Thundernerd/Bijou/releases/latest/download/Bijou-Windows.zip) | Unzip anywhere and run `vyse_tv.exe`. |
-| **Android** phones and tablets | [APK](https://github.com/Thundernerd/Bijou/releases/latest/download/Bijou-Android-arm64.apk) | The one for almost every device. Downloader code **9658494**. |
-| | [APK, older 32-bit devices](https://github.com/Thundernerd/Bijou/releases/latest/download/Bijou-Android-armv7.apk) | Only if the first one won't install. Downloader code **7952187**. |
-| | [APK, x86-64](https://github.com/Thundernerd/Bijou/releases/latest/download/Bijou-Android-x86_64.apk) | Emulators and a few tablets. |
-| **macOS** 14 or later | [Disk image](https://github.com/Thundernerd/Bijou/releases/latest/download/Bijou-macOS.dmg) | Apple silicon Macs only. |
-| **Linux** | [AppImage, x86-64](https://github.com/Thundernerd/Bijou/releases/latest/download/Bijou-x86_64.AppImage) | Most PCs. |
-| | [AppImage, ARM64](https://github.com/Thundernerd/Bijou/releases/latest/download/Bijou-aarch64.AppImage) | ARM boards and laptops. |
-| **iOS** 15.5 or later | [IPA](https://github.com/Thundernerd/Bijou/releases/latest/download/Bijou-iOS-unsigned.ipa) | Unsigned, for sideloading. |
+| **Windows** 10 and 11 | [Installer](https://github.com/Thundernerd/Bijou/releases/latest/download/Bijou-Windows-Setup.exe) · [portable zip](https://github.com/Thundernerd/Bijou/releases/latest/download/Bijou-Windows.zip) | The installer needs no administrator prompt. |
+| **Android** 7.1+ | [arm64](https://github.com/Thundernerd/Bijou/releases/latest/download/Bijou-Android-arm64.apk) · [armv7](https://github.com/Thundernerd/Bijou/releases/latest/download/Bijou-Android-armv7.apk) · [x86-64](https://github.com/Thundernerd/Bijou/releases/latest/download/Bijou-Android-x86_64.apk) | arm64 fits almost every device; armv7 only if that one won't install. |
+| **Android TV / Fire TV** | Downloader code **9658494** | **7952187** if the TV says the app can't be installed. |
+| **macOS** 14+ | [Disk image](https://github.com/Thundernerd/Bijou/releases/latest/download/Bijou-macOS.dmg) | Apple silicon only. |
+| **Linux** | [AppImage x86-64](https://github.com/Thundernerd/Bijou/releases/latest/download/Bijou-x86_64.AppImage) · [ARM64](https://github.com/Thundernerd/Bijou/releases/latest/download/Bijou-aarch64.AppImage) | |
+| **iOS** 15.5+ | [Unsigned IPA](https://github.com/Thundernerd/Bijou/releases/latest/download/Bijou-iOS-unsigned.ipa) | For AltStore, SideStore or Sideloadly. |
 
-Every version is on the [releases page](https://github.com/Thundernerd/Bijou/releases). Once installed, Bijou updates itself (see [Updates](#updates)).
+Every version is on the [releases page](https://github.com/Thundernerd/Bijou/releases).
 
-The first time you open it:
+<details>
+<summary><b>The first time you open it</b></summary>
 
-- **Windows.** A "Windows protected your PC" box may come up: choose **More info**, then **Run anyway**. It appears because the installer isn't signed with a paid certificate.
-- **Android.** Your browser or file manager asks once for permission to install apps. Allow it and continue. If you had a build of VyseTV or an early Bijou build, uninstall it first: Android refuses an app signed with a different key.
-- **Android TV and Fire TV.** Install Downloader from the TV's app store, type the code (**9658494**) and press **Go**. If the TV says the app can't be installed, use the 32-bit code (**7952187**). The codes lead to the newest release, so they don't change between versions.
-- **macOS.** Open the disk image and drag Bijou to Applications. If macOS says it can't check the app, right-click Bijou, choose **Open**, then **Open** again.
-- **Linux.** Make the file executable, then run it: `chmod +x Bijou-*.AppImage && ./Bijou-*.AppImage`. If nothing happens, install FUSE (`libfuse2`) or start it with `--appimage-extract-and-run`.
-- **iOS.** The file is unsigned, so it needs a sideloading tool such as AltStore, SideStore or Sideloadly.
+- **Windows.** A "Windows protected your PC" box may come up: choose **More info**, then **Run anyway**. It appears because the installer isn't signed with a paid certificate. The portable zip runs `vyse_tv.exe`.
+- **Android.** Your browser or file manager asks once for permission to install apps. If you had VyseTV or an early Bijou build, uninstall it first: Android refuses an app signed with a different key.
+- **Android TV and Fire TV.** Install Downloader from the TV's app store, type the code and press **Go**. The codes lead to the newest release, so they don't change between versions.
+- **macOS.** Drag Bijou to Applications. If macOS says it can't check the app, right-click Bijou, choose **Open**, then **Open** again.
+- **Linux.** `chmod +x Bijou-*.AppImage && ./Bijou-*.AppImage`. If nothing happens, install FUSE (`libfuse2`) or start it with `--appimage-extract-and-run`.
+
+</details>
+
+## Screenshots
+
+<table>
+  <tr>
+    <td><img alt="Movies: a grid of posters with sort tabs, search and filters" src=".github/screenshots/movies.jpg"></td>
+    <td><img alt="A film's details page with Play, Save, Mark watched, and tabs for cast, trailers and more" src=".github/screenshots/details.jpg"></td>
+    <td><img alt="Anime from AniList: trending titles with the next episode's countdown" src=".github/screenshots/anime.jpg"></td>
+  </tr>
+</table>
 
 ## What it does
 
-### Home, search and discovery
-
-The catalogue comes from TMDB. Home opens with a spotlight, then what's popular and what you're in the middle of. Discover is a wall of posters with filters. Every film and show has a details page with its cast, seasons and episodes, and every person has a page with what they've been in.
-
-- **Search** finds movies, shows and people. You can also paste a stream link or a magnet into it and it plays.
-- **My List** keeps what you want to watch. **History** keeps what you did watch and where you stopped.
-- **Continue watching** picks a film or episode up at the second you left it.
-- Sign in to your own account server and your list, your progress and your settings follow you from one device to the next.
-
-
-### The player
-
-
-The player is built on mpv. It is the part of the app the most work went into, and it is meant for the files other players stutter on.
-
-- **Real HDR.** 4K HDR is shown as HDR on an HDR screen and mapped to SDR on one that isn't.
-- **Lossless surround, up to 7.1.** TrueHD, DTS-HD and Atmos are passed straight through to a receiver or soundbar.
-- **Hardware decoding.** 4K and 10-bit HEVC are decoded by the graphics card, not the processor.
-- **Upscaling.** Anime4K, ArtCNN and NVScaler shaders sharpen lower-resolution video while it plays.
-- **Refresh-rate matching.** The screen switches to the film's frame rate so motion stays even.
-- **Subtitles.** Full ASS rendering with libass, a style menu (the same one in Settings and in the player), a sync panel for subtitles that run early or late, and the old Windows code pages that many SRT files still use. Subtitle addons plug in next to the built-in lookup.
-- **Skipping.** Skip buttons for intros, recaps, previews and credits, wherever TheIntroDB has the timings.
-- **The rest.** Chapters on the seek bar, every audio language in the file, an episode list inside the player, picture-in-picture, and a mini player that keeps the video going while you browse.
-
-The video is a native mpv surface that sits behind the Flutter interface, not a texture copied into it. That is why HDR and passthrough survive, and it is also why Windows needs a patched Flutter engine (see [Building from source](#building-from-source)).
-
-### Where things play from
-
-- **Stremio addons.** Add a manifest link in Settings. Pick a stream on the sources page or choose Play best. Continue watching reuses the last stream when the addon still offers it.
-- **Scraper plugins.** JavaScript plugins from a repository you choose. Paste its link (a `repo.json`) where Stremio addons go, and its plugins' streams show with your other addons. They run in a sandbox and can't reach your own network, but they are code from someone else, so only add repositories you trust. How to write one: [lib/data/sources/plugins/README.md](lib/data/sources/plugins/README.md).
-- **P2P streaming.** Torrents play while they download. The engine (TorrServer) is inside the app and runs next to it. It fetches pieces in the order the player reads them, and when a torrent holds many files it picks the right one by name or asks you. The app asks before the first torrent plays, because P2P shows your address to the other peers.
-- **Debrid.** Real-Debrid, AllDebrid, Premiumize, Debrid-Link and TorBox, for instant links instead of P2P.
-- **Links and magnets.** Anything you paste into search: a direct video link, an HLS playlist or a magnet.
-- **A local relay.** Some streams only play with particular headers or from a particular place. A small relay on `127.0.0.1` sits between those and the player.
-- **Networks that block things.** When the local DNS answers with a dead address for a host the app needs, it looks the host up over DNS-over-HTTPS and connects anyway.
-
-### Anime
-
-Anime has its own section, browsed from AniList with its filters (season, format, genre and so on), with its own details pages. Episodes and films play from the same addons, plugins and torrents as everything else. If you connect AniList, your list there is kept up to date as you watch.
-
-### Downloads
-
-From the player you can save what is playing and watch it later without a connection. Direct files resume after a pause, HLS streams are saved with their audio and subtitle tracks, and torrents are read in full.
-
-### Tracking
-
-AniList, Simkl and Trakt can be connected in Settings.
-
-- What you watch is scrobbled while you watch it.
-- My List goes to the service as its watchlist or "plan to watch".
-- An import shows what it would bring in before anything changes.
-- Updates that can't be sent (no connection, or the service asked the app to slow down) wait in an outbox and go later. The outbox holds the state you want, not a log of calls, so a later episode replaces an earlier one.
-
-### Updates
-
-The app checks for a new version when it starts and offers it once per start.
-
-- **Windows, installed copy:** downloads the next installer, checks it, runs it silently and starts again.
-- **Windows, portable copy:** downloads the zip, checks it, swaps the files after the app closes and starts again.
-- **Android:** downloads the right APK for the device, checks it and hands it to Android's installer.
-- **Linux:** downloads the new AppImage, checks it and swaps it in.
-- **macOS:** opens the new disk image.
-- **iOS:** opens the download link.
-
-The list of versions is published with each [GitHub release](https://github.com/Thundernerd/Bijou/releases) and is signed. A copy of the app only believes a list that carries a valid signature from the release key, and it checks every download against the SHA-256 the list gives. More under [Making a release](#making-a-release).
-
-### Using a remote or a controller
-
-The whole app works with the arrow keys, Enter and Escape, so a keyboard, a remote that sends arrow keys or a game controller can do everything a mouse does. Press an arrow and a ring shows where you are. Move the mouse or touch the screen and the ring goes away.
-
-- **Arrows** move the ring. **Enter** (A on a controller) presses what it is on. Holding Enter does what a long press or a right click does, such as removing a card from Continue watching.
-- **Escape** (Back on a remote, B on a controller) goes back one step at a time: it closes what is open, leaves the page, then goes to the navbar and to Home. Holding it down is still one step.
-- **Tabs** change when you press Enter on them, not as the ring passes over them. Coming back up from what a tab shows lands on that tab.
-- **In the player**, Left and Right seek while the controls are hidden, and Up, Down or Enter bring the controls up with the ring on Play. If Skip intro or the next episode card is showing, Enter takes it instead. With the ring on the controls the arrows move between them, and Escape hides them again. A remote's media keys work too.
-- **In a text box** the arrows move the caret and leave the box at the ends of the text. Escape leaves the box; in a search box it clears the text first.
-
-## Platforms
-
-| Platform | Minimum | What you get |
-| --- | --- | --- |
-| Windows | 10, x64 | Installer and portable zip |
-| Android | 7.1 (API 25) | APKs for arm64, armv7 and x86-64 |
-| macOS | 14 | One disk image for Apple silicon Macs |
-| Linux | A recent desktop distribution | AppImages for x86-64 and ARM64 |
-| iOS | 15.5 | Unsigned IPA |
-
-Every platform is built and published by GitHub Actions with each release. macOS is the one tested most so far; if another misbehaves for you, [open an issue](https://github.com/Thundernerd/Bijou/issues).
-
-Two things worth knowing about Linux: on Wayland the video is its own surface under the interface, and on X11 (or when a compositor refuses that surface) the app falls back to drawing the video into a texture.
+- **Browse and search.** The catalogue comes from TMDB: a home spotlight, Continue watching, a filterable Discover wall, and details pages for every film, show and person. Paste a stream link or magnet into search and it plays.
+- **Anime.** Its own section, browsed from AniList with its filters, playing from the same sources as everything else.
+- **Sources.** Stremio addons, JavaScript scraper plugins ([how to write one](lib/data/sources/plugins/README.md)), debrid (Real-Debrid, AllDebrid, Premiumize, Debrid-Link, TorBox) and P2P torrents through a built-in TorrServer. The app asks before the first torrent plays, because P2P shows your address to other peers.
+- **The player.** Built on mpv, for the files other players stutter on: real HDR, TrueHD/DTS-HD/Atmos passthrough up to 7.1, hardware decoding, Anime4K/ArtCNN/NVScaler upscaling, refresh-rate matching, full ASS subtitles with a style menu and sync panel, skip intro/recap/credits buttons, picture-in-picture and a mini player.
+- **Downloads.** Save what's playing and watch it offline: direct files, HLS with its tracks, and torrents.
+- **Tracking.** AniList, Simkl and Trakt: scrobbling, watchlist sync and imports. Updates that can't be sent wait in an outbox.
+- **Remote and controller.** Everything works with arrows, Enter and Escape, so a TV remote, keyboard or game controller can do what a mouse does.
+- **Accounts (optional).** Sign in to an account server of your own and your list, progress and settings follow you between devices. Everything else works without one.
+- **Signed updates.** Each copy checks for a new version on start and only trusts an update list signed with the release key, then checks every download's SHA-256.
 
 ## What stays on your device
 
-- **Debrid keys** are kept in the system keychain and are not stored on the account server.
-- **Tracker sign-ins** (AniList, Simkl, Trakt) stay on the device that signed in.
+- **Debrid keys** stay in the system keychain and never reach the account server.
+- **Tracker sign-ins** stay on the device that signed in.
 - **Links, files and magnets you paste** don't reach history or the trackers.
 
-What the account server does hold, if you make an account: your email (for signing in and resetting a password), your profile, your list and your progress. Bijou has no server of its own: each device uses the one you choose, normally your own.
+If you make an account, the server you chose holds your email, profile, list and progress. Bijou has no server of its own.
 
-**The usage count.** The app tells the account server you chose that it is open: when it starts, and every quarter of an hour while it is in front. It sends three things: a random number made on the device for this alone, the kind of device ("windows", "android-tv"...) and the app's version. No account, no name, nothing you watch or search. Nothing is sent when no server is set. **Settings > About > Count this device** turns it off (`lib/data/usage/usage_count.dart`).
+The app also tells that server it is open (at start, and every 15 minutes while in front): a random device number, the kind of device and the app's version. Nothing about you or what you watch, and nothing at all when no server is set. **Settings > About > Count this device** turns it off.
 
-## Building from source
+## Building and contributing
 
-### What you need
+- [BUILDING.md](BUILDING.md): building from source, the server side, forking, how the code is laid out, and finding problems.
+- [RELEASING.md](RELEASING.md): how releases and signed updates are made.
 
-- **Flutter 3.47.1, exactly.** Not newer, not older. Windows needs a patched engine that only matches this version, and the rest of the build is pinned to the same one.
-- **Git** and **Python 3** (for the helper scripts).
-- Then, per platform:
-  - **Windows:** Visual Studio 2022 with the "Desktop development with C++" workload. Inno Setup 6.3 or newer if you want the installer.
-  - **Android:** Android Studio or the command-line SDK, and Java 21.
-  - **Linux:** clang, CMake, ninja and the libraries listed below.
-  - **macOS and iOS:** a Mac with Xcode 26. The Swift code uses APIs from that SDK.
-
-### Get the code
-
-```bash
-git clone https://github.com/Thundernerd/Bijou.git
-```
-
-```bash
-cd Bijou
-```
-
-```bash
-flutter pub get
-```
-
-Then give the build its server settings. This step is required, even if you leave the file as it comes:
-
-```bash
-cp lib/data/server_config.example.dart lib/data/server_config.dart
-```
-
-With the example, the app asks for an account server on its first start (or goes on without accounts) and checks this repository's GitHub releases for updates. See [The server side](#the-server-side).
-
-The repository carries the torrent engine's binaries for every platform under `packages/torrserver_flutter/binaries`, so the clone is close to 300 MB.
-
-### Keys
-
-Nothing has to be set up for a first build.
-
-- **TMDB.** A key is built in. Anyone can use their own instead in Settings > Addons > TMDB key (a v3 API key or a v4 API Read Access Token from themoviedb.org); it stays in that device's keychain, and the built-in key takes over if TMDB stops accepting it. To change the built-in one: `--dart-define=TMDB_API_KEY=yourkey` on any `flutter build` or `flutter run` line.
-- **Trackers.** The client ids are in `lib/data/trackers/tracker_keys.dart`, with a note above each on how to register your own. They are client ids only. None of the sign-ins needs a secret, and none belongs in that file.
-
-### Windows
-
-The player puts the mpv video underneath the Flutter interface in one window. Stock Flutter can't do that, so the build uses the patched engine from [flutter-plezy](https://github.com/edde746/flutter-plezy). A script downloads it, checks its hash and puts it in your Flutter SDK's cache:
-
-```powershell
-flutter precache --windows
-```
-
-```powershell
-./windows/tool/install-patched-engine.ps1
-```
-
-```powershell
-flutter build windows --release
-```
-
-The result is in `build/windows/x64/runner/Release`.
-
-Things that will bite you:
-
-- `flutter upgrade` and `flutter precache --force` quietly put the stock engine back. The app then builds and runs, but the video is invisible. Run the script again.
-- With a stock `flutter_windows.dll` the CMake step fails outright.
-- libmpv is downloaded during the build, pinned by `mpv-build.lock.json`.
-
-### Android
-
-```bash
-flutter build apk --release --split-per-abi
-```
-
-Three APKs come out under `build/app/outputs/flutter-apk`: arm64-v8a, armeabi-v7a and x86_64.
-
-Without `android/key.properties`, release builds are signed with the debug keystore of the machine that builds them. A build you make can't be installed over a published one, and the other way round, because Android refuses an update signed with a different key. Uninstall first, or change the application id.
-
-### Linux
-
-The libraries, as the CI machine installs them on Ubuntu 24.04:
-
-```bash
-sudo apt-get install -y --no-install-recommends clang cmake ninja-build pkg-config zstd libgtk-3-dev liblzma-dev libstdc++-12-dev libepoxy-dev libegl-dev libgl-dev libwayland-dev wayland-protocols libxkbcommon-dev libasound2-dev libass-dev libfreetype-dev libfontconfig-dev libfribidi-dev libharfbuzz-dev libgnutls28-dev libpipewire-0.3-dev libva-dev libvdpau-dev libx11-dev libxext-dev libxrandr-dev libxss-dev libxpresent-dev libpulse-dev libdbus-1-dev libdrm-dev libgbm-dev liblcms2-dev libxcursor-dev libxi-dev libevdev-dev libdisplay-info-dev libmujs-dev liblua5.2-dev libsecret-1-dev libjsoncpp-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good desktop-file-utils file
-```
-
-Then fetch the pinned libmpv and build:
-
-```bash
-python3 scripts/fetch_linux_libmpv.py --dest libmpv-prefix
-```
-
-```bash
-flutter build linux --release
-```
-
-Turning the bundle into an AppImage takes a few more steps (bundling libmpv and its libraries, making the torrent engine executable, running `linux/packaging/build-appimage.sh`). The Linux job in `.github/workflows/build.yml` has them in order and is the reference.
-
-### macOS and iOS
-
-The Apple builds get mpv through MPVKit, a Swift package. `flutter build` skips package updates, so the packages have to be resolved first:
-
-```bash
-flutter build macos --config-only --release
-```
-
-```bash
-flutter build macos --release
-```
-
-For iOS, without signing:
-
-```bash
-flutter build ios --config-only --release --no-codesign
-```
-
-```bash
-flutter build ios --release --no-codesign
-```
-
-Before either build, the torrent engine has to be unpacked from `packages/torrserver_flutter/binaries`. The macOS and iOS jobs in the workflow file show how, and how the disk image and the unsigned IPA are packaged.
-
-### The workflow file
-
-`.github/workflows/build.yml` builds every platform on GitHub Actions: by hand from the Actions tab, or all of them for a release (see [Making a release](#making-a-release)). It is also the most exact description there is of how each platform is built, checked and packaged.
-
-## The server side
-
-Accounts run on [PocketBase](https://pocketbase.io/). The server code is VyseTV's [vyseserver](https://gitlab.com/ayman707-ux/vyseserver) repository: the PocketBase hooks and migrations and the admin page.
-
-Bijou doesn't come with a server. It asks for one on its first start, so each person points it at a server of their own; **Settings > Account > Server** changes it later, which signs every profile on that device out. A build can also bring an address of its own: put it in `lib/data/server_config.dart`, the file you made from the example next to it, and that build uses it without asking. Git ignores that file, so your address stays on your machine.
-
-Everything except your account works without a server: browsing, playing, sources, downloads and trackers.
-
-## If you fork it
-
-You're welcome to. Three things to change first, so your build stands on its own:
-
-1. **The update check.** Set `updateListAddresses` in `lib/data/server_config.example.dart` to where your own list is published, and replace the public key in `lib/data/updates/update_signature.dart` with the public half of your own ECDSA P-256 key. Otherwise your builds would offer Bijou's releases as updates.
-2. **The signing keys.** Your own `UPDATE_SIGNING_KEY` and Android keystore, as described under [Making a release](#making-a-release).
-3. **The name and the icon.** The code is GPL, but give your fork its own name and icon, as Bijou did for VyseTV.
-
-## How the code is laid out
-
-```
-lib/
-  main.dart            start-up
-  core/                theme, layout rules, navigation
-    logs/                the trouble logs
-    platform/            which device this is (TV, phone, desktop) and how strong it is
-  data/                everything the screens ask for
-    server_config.example.dart   where a build's own server addresses go
-    app_settings.dart    the settings
-    net.dart             the HTTP client that gets through blocked DNS
-    account/             the account server client and what it keeps in step
-    catalog/             TMDB and its genres
-    sources/             a playable stream and where to ask for one: Stremio addons,
-                         JavaScript plugins, torrents, the debrid providers
-    playback/            watch progress, intro timings, the local relay, audio focus
-    subtitles/           finding, decoding and styling subtitles
-    anime/  downloads/
-    trackers/            AniList, Simkl, Trakt, the outbox
-    updates/             the update check and its signature
-  dpad/                TV remote and keyboard navigation: where an arrow key goes, the focus ring
-  mpv/                 the Dart side of the player
-  screens/             one folder per section (home, details, player, ...),
-                         with the widgets only that section uses
-  widgets/             shared pieces of interface; dialogs/ holds the shared pop-ups
-packages/
-  torrserver_flutter/        the torrent engine and its binaries
-  screen_brightness_windows/ an empty stand-in (see below)
-shared/                C++ shared by the native players
-windows/runner/mpv/    the Windows player
-windows/installer/     the Inno Setup script
-windows/tool/          the patched-engine installer
-linux/runner/mpv/      the Linux player, with the texture fallback
-linux/packaging/       AppImage scripts
-android/.../com/vyse/player/   the Android player
-android/libass/        the subtitle renderer for the Android fallback player
-ios/, macos/           the Apple players (Runner/MpvPlayer)
-scripts/               release helpers
-assets/                fonts, shaders, sounds, logos
-branding/              the icon and other artwork
-```
-
-Notes for anyone reading the code:
-
-- Code adapted from Plezy (see Credits) is kept close to the original so it can be compared and updated. Comments call that project "upstream". What VyseTV added on top is marked with "VyseTV" in the file, such as the Linux texture fallback.
-- `packages/screen_brightness_windows` is deliberately empty. The real plugin changes monitor brightness over DDC/CI, and on at least one monitor that restarted the screen. The stand-in keeps the dependency happy and does nothing.
-- User-facing text is plain on purpose: short, specific, no exclamation marks. Keep it that way if you add any.
-- On phones, sheets and pop-ups open on the root navigator. Otherwise the bottom bar covers them.
-
-## Making a release
-
-Bijou's releases are made by GitHub Actions from a tag:
-
-1. Bump `version:` in `pubspec.yaml`, both parts. The part after `+` becomes Android's version code, and Android refuses a lower one.
-2. Commit it to `mine`, then tag and push:
-
-   ```sh
-   git tag -a v1.2.0 -m "Bijou 1.2.0"
-   git push github v1.2.0
-   ```
-
-   The release notes, shown in the app's update box and on the GitHub release, are written from the pull requests merged since the last release (`scripts/release_notes.py`). They are grouped by the type in each title: New (`feat`), Fixes (`fix`), Faster (`perf`) and Behind the scenes (the rest). Version bumps are left out. A tag message that says more than "Bijou 1.2.0" goes above the list, as an introduction. To see the notes before tagging, tag locally and run `python3 scripts/release_notes.py v1.2.0`.
-
-3. The Build workflow builds Linux (x64 and arm64), macOS, iOS (unsigned), Android and Windows, then its release job puts them on a GitHub release with a signed `latest.json`. Installed copies find it at `https://github.com/Thundernerd/Bijou/releases/latest/download/latest.json` (`updateListAddresses` in `lib/data/server_config.example.dart`).
-
-The release fails rather than publish anything half-done: the tag must match the version in `pubspec.yaml`, and every platform must build.
-
-It needs these repository secrets (Settings > Secrets and variables > Actions):
-
-| Secret | What it is |
-| --- | --- |
-| `UPDATE_SIGNING_KEY` | The private half of the update key (ECDSA P-256, PEM). Its public half is `updatePublicKey` in `lib/data/updates/update_signature.dart`. |
-| `ANDROID_KEYSTORE` | The Android release keystore, in base64. Android only installs an update signed with the same key as the installed copy. |
-| `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` | Its password and key alias (`ANDROID_KEY_PASSWORD` too, if the key's password differs). |
-| `SERVER_CONFIG` | Optional: a whole `lib/data/server_config.dart` in base64. Without it the builds use the example file. |
-
-Keep a copy of both keys outside GitHub: a secret can't be read back. If you lose the update key, installed copies can't be told about updates any more. If you lose the keystore, Android users have to uninstall before they can install the next version.
-
-`scripts/make_release.py` and `scripts/make_update.py` still work by hand, for a release made on a PC.
-
-## Finding problems
-
-- **Frame timing.** Build with `--dart-define=VYSE_PERF=true` and the app writes one summary line per second to `vyse_perf.log` in the temp folder.
-- **Subtitles that vanish or drift.** `vyse_subs/subtitle-log.txt` in the temp folder, one section per player session.
-- **Windows renderer.** The app runs on Skia on Windows. Impeller made the home spotlight stutter, and the opt-out is in `windows/runner/main.cpp`.
-
-## Help, bugs and ideas
-
-Bugs and requests go in [this project's issues](https://github.com/Thundernerd/Bijou/issues). For a bug, say which platform, which version (Settings, About) and what you were playing from: an addon, a torrent or a debrid link. Most problems turn out to depend on that.
-
-Pull requests are welcome. Small and focused ones get looked at soonest.
+Bugs and requests go in [the issues](https://github.com/Thundernerd/Bijou/issues). For a bug, say which platform, which version (Settings > About) and what you were playing from: an addon, a torrent or a debrid link. Pull requests are welcome; small, focused ones get looked at soonest.
 
 ## Credits
 
 Bijou stands on a lot of other people's work.
 
 - **[VyseTV](https://vysetv.cc/)** (GPL-3.0), by Aymanx06: Bijou is a fork of it, and almost everything here is its work. The rest of this list is VyseTV's own credits.
-- **[Plezy](https://github.com/edde746/plezy)** (GPL-3.0), by edde746. VyseTV's player and the base of its TV remote navigation are adapted from Plezy: the Dart player in `lib/mpv`, the native players for every platform, and the files in `lib/dpad` that say they come from upstream. Comments in the code call it "upstream". VyseTV is not affiliated with Plezy and doesn't use its name or logo.
+- **[Plezy](https://github.com/edde746/plezy)** (GPL-3.0), by edde746. VyseTV's player and the base of its TV remote navigation are adapted from Plezy: the Dart player in `lib/mpv`, the native players for every platform, and the files in `lib/dpad` that say they come from upstream. VyseTV is not affiliated with Plezy and doesn't use its name or logo.
 - **[flutter-plezy](https://github.com/edde746/flutter-plezy)**, the patched Flutter engine for Windows, and **[mpv-build](https://github.com/edde746/mpv-build)**, the libmpv builds the players link against.
 - **[mpv](https://mpv.io/)**, **FFmpeg** and **libass**, which do the actual playing.
 - **[TorrServer](https://github.com/YouROK/TorrServer)** (GPL-3.0), by YouROK: the torrent engine.
 - **PlayTorrio** (GPL-3.0): the built-in torrent search and the debrid providers were ported from it.
-- **[nextlib](https://github.com/anilbeesetti/nextlib)** (GPL-3.0), by Anil Beesetti: the FFmpeg video decoder inside Media3 on Android TV, under `android/app/src/main/java/io/github/anilbeesetti` and `android/app/src/main/cpp/nextlib_ffvideo`.
+- **[nextlib](https://github.com/anilbeesetti/nextlib)** (GPL-3.0), by Anil Beesetti: the FFmpeg video decoder inside Media3 on Android TV.
 - **The Vyla SDK** provided shared plugin and metadata helpers.
-- **Anime4K**, **ArtCNN** and **NVIDIA Image Scaling**: the upscaling shaders in `assets/shaders`.
+- **Anime4K**, **ArtCNN** and **NVIDIA Image Scaling**: the upscaling shaders.
 - **[TMDB](https://www.themoviedb.org/)**: the catalogue. This product uses the TMDB API but is not endorsed or certified by TMDB.
-- **[AniList](https://anilist.co/)**: the anime catalogue and lists.
-- **TheIntroDB**: intro and segment timings.
-- **[PocketBase](https://pocketbase.io/)**: the account server.
+- **[AniList](https://anilist.co/)**: the anime catalogue and lists. **TheIntroDB**: intro and segment timings. **[PocketBase](https://pocketbase.io/)**: the account server.
 - **Flutter**, and every package in `pubspec.yaml`.
 
 If something of yours is in here and isn't credited properly, open an issue and it will be fixed.
@@ -427,10 +105,6 @@ Bijou is a player and a browser. It doesn't host, store or distribute any video 
 
 ## Licence
 
-Bijou, like VyseTV, is free software, released under the GNU General Public License, version 3. The full text is in [LICENSE](LICENSE).
+Bijou, like VyseTV, is free software, released under the [GNU General Public License, version 3](LICENSE). Copyright (C) 2026 the VyseTV authors and the Bijou contributors.
 
-Copyright (C) 2026 the VyseTV authors and the Bijou contributors.
-
-This program is distributed in the hope that it will be useful, but without any warranty; without even the implied warranty of merchantability or fitness for a particular purpose. See the licence for details.
-
-The parts that come from other projects keep their own copyright notices and licences. Plezy, TorrServer and PlayTorrio are GPL-3.0 as well, and `packages/torrserver_flutter` carries its own licence files and notice.
+This program is distributed in the hope that it will be useful, but without any warranty; without even the implied warranty of merchantability or fitness for a particular purpose. The parts that come from other projects keep their own copyright notices and licences; Plezy, TorrServer and PlayTorrio are GPL-3.0 as well, and `packages/torrserver_flutter` carries its own licence files and notice.
