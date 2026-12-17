@@ -303,10 +303,14 @@ class _DiscoverCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tag = 'discover/${media.key}';
+    final tv = tvLook && named;
     return OutlineCard(
       label: media.title,
       onTap: () => openDetails(context, media, heroTag: tag),
-      below: named ? CardName(title: media.title, detail: media.year ?? media.kind) : null,
+      // (on a TV the line under the card is all the text a card has, so the score is there too)
+      below: named
+          ? CardName(title: media.title, detail: tv && media.rating > 0 ? '${media.year ?? media.kind} · ★ ${media.rating.toStringAsFixed(1)}' : media.year ?? media.kind)
+          : null,
       builder: (hovered) => Stack(fit: StackFit.expand, children: [
         // Decoded at the card's size (an addon's poster can be 2000px wide), worked out outside the Hero so its flight
         // back keeps this copy.
@@ -333,7 +337,7 @@ class _DiscoverCard extends StatelessWidget {
                   ),
           ),
         ),
-        AnimatedOpacity(
+        if (!tv) AnimatedOpacity(
           opacity: hovered ? 1 : 0,
           duration: const Duration(milliseconds: 200),
           child: const DecoratedBox(
@@ -346,7 +350,7 @@ class _DiscoverCard extends StatelessWidget {
             ),
           ),
         ),
-        Positioned(
+        if (!tv) Positioned(
           left: 10,
           right: 10,
           bottom: 9,
@@ -383,7 +387,7 @@ class _DiscoverCard extends StatelessWidget {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
               decoration: BoxDecoration(color: Colors.black.withValues(alpha: .6), borderRadius: BorderRadius.circular(4)),
-              child: const Text('SERIES', style: TextStyle(fontSize: 8.5, fontWeight: FontWeight.w800, letterSpacing: .4, color: Colors.white)),
+              child: Text('SERIES', style: TextStyle(fontSize: tv ? 12 : 8.5, fontWeight: FontWeight.w800, letterSpacing: .4, color: Colors.white)),
             ),
           ),
       ]),

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/layout.dart';
 import '../../core/theme.dart';
+import '../../core/tv_theme.dart' show tvLook;
 import '../../data/anime/anilist.dart';
 import '../../widgets/media_rows.dart';
 import '../../widgets/section_chrome.dart' show NetImage;
@@ -20,6 +21,7 @@ class AnimeCard extends StatelessWidget {
     final a = anime;
     final tag = heroTag;
     final tint = animeColor(a) ?? VyseColors.surface;
+    final tv = tvLook && named;
     final cover = Layout.isPhone(context) ? a.coverSmall : a.cover;
     final badge = a.nextEpisode != null && a.nextEpisodeAt != null
         ? 'EP ${a.nextEpisode} · ${airsIn(a.nextEpisodeAt!)}'
@@ -27,7 +29,13 @@ class AnimeCard extends StatelessWidget {
     return OutlineCard(
       label: a.title,
       onTap: () => openAnime(context, a, heroTag: tag),
-      below: named ? CardName(title: a.title, detail: [if (a.formatLabel.isNotEmpty) a.formatLabel, if (a.year != null) '${a.year}'].join(' · ')) : null,
+      // (on a TV the line under the card is all the text a card has, so the score is there too)
+      below: named
+          ? CardName(
+              title: a.title,
+              detail: [if (a.formatLabel.isNotEmpty) a.formatLabel, if (a.year != null) '${a.year}', if (tv && a.score != null) '★ ${a.score}%'].join(' · '),
+            )
+          : null,
       builder: (hovered) => Stack(fit: StackFit.expand, children: [
         // The decode width is worked out outside the Hero so its flight back keeps this copy.
         LayoutBuilder(
@@ -51,7 +59,7 @@ class AnimeCard extends StatelessWidget {
                   ),
           ),
         ),
-        AnimatedOpacity(
+        if (!tv) AnimatedOpacity(
           opacity: hovered ? 1 : 0,
           duration: const Duration(milliseconds: 200),
           child: const DecoratedBox(
@@ -60,7 +68,7 @@ class AnimeCard extends StatelessWidget {
             ),
           ),
         ),
-        Positioned(
+        if (!tv) Positioned(
           left: 10,
           right: 10,
           bottom: 9,
@@ -105,7 +113,7 @@ class AnimeCard extends StatelessWidget {
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
                 decoration: BoxDecoration(color: Colors.black.withValues(alpha: .65), borderRadius: BorderRadius.circular(4)),
-                child: Text(badge, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 8.5, fontWeight: FontWeight.w800, letterSpacing: .4)),
+                child: Text(badge, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: tv ? 12 : 8.5, fontWeight: FontWeight.w800, letterSpacing: .4)),
               ),
             ),
           ),
