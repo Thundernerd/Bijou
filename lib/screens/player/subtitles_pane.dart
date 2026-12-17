@@ -1,7 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
-import '../../core/theme.dart';
 import '../../data/app_settings.dart';
 import '../../data/subtitles/subtitle_style.dart';
 import '../../data/subtitles/subtitles.dart' as sub;
@@ -126,7 +125,7 @@ class _SubtitlesPaneState extends State<SubtitlesPane> {
         if (widget.onAutoSync case final onAutoSync?)
           Rise(
             index: i++,
-            child: MenuRow(title: 'Sync automatically', detail: widget.autoSyncNote, value: widget.autoSync ? 'On' : 'Off', onTap: () => onAutoSync(!widget.autoSync)),
+            child: MenuRow(title: 'Sync automatically', detail: widget.autoSyncNote, detailLines: 2, value: widget.autoSync ? 'On' : 'Off', onTap: () => onAutoSync(!widget.autoSync)),
           ),
         if (widget.onSyncNow case final now?)
           Rise(
@@ -567,7 +566,7 @@ class _SubtitleStyle extends StatelessWidget {
                 detail: offset == 0 ? 'Line them up with the dialogue' : 'Offset ${offset > 0 ? '+' : ''}${offset}s',
                 onTap: onSync!,
               ),
-            if (onAutoSync case final onAutoSync?) MenuToggle(title: 'Sync automatically', detail: autoSyncNote, value: autoSync, onChanged: onAutoSync),
+            if (onAutoSync case final onAutoSync?) MenuToggle(title: 'Sync automatically', detail: autoSyncNote, detailLines: 2, value: autoSync, onChanged: onAutoSync),
             if (onSyncNow case final now?) MenuOnward(title: 'Sync now', detail: 'Times this file again, from the start', onTap: now),
             if (onUndoSync case final undo?) MenuOnward(title: 'Undo automatic timing', detail: 'Back to the timing it had before', onTap: undo),
             ...controls,
@@ -585,22 +584,36 @@ class _Swatch extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
 
+  // Said by TalkBack; the swatch itself shows no name.
+  static const _names = {0xFFFFFFFF: 'White', 0xFFFFE14D: 'Yellow', 0xFF4DE1FF: 'Cyan', 0xFF5BE37D: 'Green', 0xFFFF6FB5: 'Pink'};
+
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(right: 8),
-    child: Pressable(
-      onTap: onTap,
-      builder: (context, hovered, _) => AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        curve: MenuInk.ease,
-        width: 30,
-        height: 30,
-        padding: EdgeInsets.all(selected ? 3.5 : 6),
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          border: Border.all(color: selected ? VyseColors.accent : Colors.white.withValues(alpha: hovered ? .3 : .12), width: 1.5),
+    child: Semantics(
+      label: _names[color.toARGB32()] ?? 'Colour',
+      selected: selected,
+      button: true,
+      child: Pressable(
+        onTap: onTap,
+        // The accent ring is focus; the chosen colour shows a tick instead.
+        builder: (context, hovered, _) => AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          curve: MenuInk.ease,
+          width: 30,
+          height: 30,
+          padding: EdgeInsets.all(selected ? 3.5 : 6),
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(color: Colors.white.withValues(alpha: selected ? .7 : (hovered ? .3 : .12)), width: 1.5),
+          ),
+          child: DecoratedBox(
+            decoration: BoxDecoration(shape: BoxShape.circle, color: color),
+            child: selected
+                ? Icon(Icons.check_rounded, size: 15, color: color.computeLuminance() > .4 ? Colors.black : Colors.white)
+                : null,
+          ),
         ),
-        child: DecoratedBox(decoration: BoxDecoration(shape: BoxShape.circle, color: color)),
       ),
     ),
   );

@@ -156,7 +156,7 @@ class FactColumn extends StatelessWidget {
                   section.title.toUpperCase(),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, letterSpacing: 1.3, color: MenuInk.faint),
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 1.3, color: MenuInk.dim),
                 ),
               ),
               for (final f in section.facts) _Fact(f),
@@ -178,7 +178,7 @@ class _Fact extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(fact.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10.5, height: 1.3, fontWeight: FontWeight.w600, color: MenuInk.dim)),
+        Text(fact.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, height: 1.3, fontWeight: FontWeight.w600, color: MenuInk.dim)),
         Text(
           fact.value,
           maxLines: 7,
