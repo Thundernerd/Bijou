@@ -400,19 +400,23 @@ class _Segmented extends StatelessWidget {
             ),
             Row(children: [
               for (var i = 0; i < options.length; i++)
-                SizedBox(
-                  width: w,
-                  child: Pressable(
-                    onTap: () => onChanged(i),
-                    builder: (context, hovered, _) => Center(
-                      child: AnimatedDefaultTextStyle(
-                        duration: const Duration(milliseconds: 200),
-                        style: TextStyle(
-                          fontSize: tvLook ? 14 : 12.5,
-                          fontWeight: FontWeight.w600,
-                          color: i == index ? VyseColors.text : (hovered ? VyseColors.text : VyseColors.textFaint),
+                // (on a TV the sheet opens with the ring on the type in use, not on the first)
+                _startIf(
+                  tvLook && i == index,
+                  SizedBox(
+                    width: w,
+                    child: Pressable(
+                      onTap: () => onChanged(i),
+                      builder: (context, hovered, _) => Center(
+                        child: AnimatedDefaultTextStyle(
+                          duration: Lean.time(const Duration(milliseconds: 200)),
+                          style: TextStyle(
+                            fontSize: tvLook ? 14 : 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: i == index ? VyseColors.text : (hovered ? VyseColors.text : VyseColors.textFaint),
+                          ),
+                          child: Text(options[i]),
                         ),
-                        child: Text(options[i]),
                       ),
                     ),
                   ),
@@ -457,6 +461,28 @@ class _Toggle extends StatelessWidget {
           ),
         ),
       );
+}
+
+Widget _startIf(bool start, Widget child) => start ? DpadStart(child: child) : child;
+
+/// On a TV, the menu item a remote starts on when the menu opens.
+class _StartItem<T> extends PopupMenuEntry<T> {
+  const _StartItem(this.item);
+  final PopupMenuItem<T> item;
+
+  @override
+  double get height => item.height;
+
+  @override
+  bool represents(T? value) => item.represents(value);
+
+  @override
+  State<_StartItem<T>> createState() => _StartItemState<T>();
+}
+
+class _StartItemState<T> extends State<_StartItem<T>> {
+  @override
+  Widget build(BuildContext context) => DpadStart(child: widget.item);
 }
 
 class _MenuButton<T> extends StatelessWidget {

@@ -14,7 +14,7 @@ import '../../data/catalog/tmdb.dart';
 import '../../data/catalog/tmdb_reach.dart';
 import '../../data/sources/addons.dart';
 import '../../dpad/dpad_seek.dart' show DpadSlider;
-import '../../dpad/dpad_traversal.dart' show DpadRail;
+import '../../dpad/dpad_traversal.dart' show DpadRail, DpadStart;
 import '../../widgets/back_link.dart';
 import '../../widgets/common.dart';
 import '../../widgets/dialogs/tmdb_help.dart' show installTmdbHelp;
@@ -361,7 +361,8 @@ class _DiscoverPageState extends State<DiscoverPage> {
                 SafeArea(
                   top: false,
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(18, 8, 18, 14),
+                    // (on a TV the button keeps clear of the screen's bottom edge, which an overscanning set may crop)
+                    padding: EdgeInsets.fromLTRB(18, 8, 18, tvLook ? 28 : 14),
                     child: tvLook
                         ? TvButton(
                             label: _c.initialLoading || _c.reloading ? 'Loading…' : _applyButtonLabel,

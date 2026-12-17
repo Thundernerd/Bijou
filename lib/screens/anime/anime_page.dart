@@ -313,7 +313,8 @@ class _AnimePageState extends State<AnimePage> {
             ),
             SafeArea(
               top: false,
-              child: Padding(padding: const EdgeInsets.fromLTRB(18, 8, 18, 14), child: _showButton(context, () => Navigator.pop(sheet), radius: 12)),
+              // (on a TV the button keeps clear of the screen's bottom edge, which an overscanning set may crop)
+              child: Padding(padding: EdgeInsets.fromLTRB(18, 8, 18, tvLook ? 28 : 14), child: _showButton(context, () => Navigator.pop(sheet), radius: 12)),
             ),
           ]),
         ),
