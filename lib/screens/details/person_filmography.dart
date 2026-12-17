@@ -13,10 +13,56 @@ class _FilmographyState extends State<_Filmography> {
   late String _dept = widget.credits.keys.first;
   bool _all = false;
 
+  /// Each department chip's stop, so Back to top can return to the one in use.
+  final _chips = <String, FocusNode>{};
+  final _toggle = FocusNode(debugLabel: 'filmography show all');
+
+  @override
+  void dispose() {
+    for (final n in _chips.values) {
+      n.dispose();
+    }
+    _toggle.dispose();
+    super.dispose();
+  }
+
+  FocusNode _chip(String dept) => _chips.putIfAbsent(dept, () => FocusNode(debugLabel: 'filmography $dept'));
+
+  /// Show all and Show less move their own button far up or down the page: keep it in view once laid out.
+  void _showAll(bool all) {
+    setState(() => _all = all);
+    if (!tvLook) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final c = _toggle.context;
+      if (c != null && c.mounted && _toggle.hasFocus) DpadReveal.reveal(c);
+    });
+  }
+
+  void _toTop() {
+    _chip(_dept).requestFocus();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final c = _chip(_dept).context;
+      if (c != null && c.mounted) DpadReveal.reveal(c);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final list = widget.credits[_dept]!;
     final shown = _all ? list : list.take(_preview).toList();
+    final rows = Column(children: [
+      for (final (i, c) in shown.indexed)
+        FadeSlideIn(
+          key: ValueKey('$_dept/${c.media.key}'),
+          delay: Duration(milliseconds: 18 * (i % _preview).clamp(0, 14)),
+          offset: 8,
+          child: _CreditRow(
+            credit: c,
+            showYear: i == 0 || _year(shown[i - 1]) != _year(c),
+            divider: i > 0 && _year(shown[i - 1]) != _year(c),
+          ),
+        ),
+    ]);
 
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 980),
@@ -25,11 +71,14 @@ class _FilmographyState extends State<_Filmography> {
         const SizedBox(height: 12),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
-          child: Row(children: [
+          // One rail: coming up from the list or down from Photos lands on the department in use.
+          child: DpadRail(child: Row(children: [
             for (final e in widget.credits.entries)
               Padding(
                 padding: const EdgeInsets.only(right: 6),
                 child: Pressable(
+                  focusNode: _chip(e.key),
+                  railEntry: e.key == _dept,
                   onTap: () => setState(() {
                     _dept = e.key;
                     _all = false;
@@ -61,7 +110,7 @@ class _FilmographyState extends State<_Filmography> {
                   },
                 ),
               ),
-          ]),
+          ])),
         ),
         const SizedBox(height: 14),
         AnimatedSwitcher(
@@ -77,42 +126,21 @@ class _FilmographyState extends State<_Filmography> {
               border: Border.all(color: VyseColors.stroke),
             ),
             padding: const EdgeInsets.symmetric(vertical: 6),
-            child: AnimatedSize(
-              duration: const Duration(milliseconds: 420),
-              curve: Curves.easeInOutCubic,
-              alignment: Alignment.topCenter,
-              child: Column(children: [
-                for (final (i, c) in shown.indexed)
-                  FadeSlideIn(
-                    key: ValueKey('$_dept/${c.media.key}'),
-                    delay: Duration(milliseconds: 18 * (i % _preview).clamp(0, 14)),
-                    offset: 8,
-                    child: _CreditRow(
-                      credit: c,
-                      showYear: i == 0 || _year(shown[i - 1]) != _year(c),
-                      divider: i > 0 && _year(shown[i - 1]) != _year(c),
-                    ),
-                  ),
-              ]),
-            ),
+            // (at once on a TV, so Show all and Show less can keep their button in view)
+            child: tvLook ? rows : AnimatedSize(duration: const Duration(milliseconds: 420), curve: Curves.easeInOutCubic, alignment: Alignment.topCenter, child: rows),
           ),
         ),
         if (list.length > _preview) ...[
           const SizedBox(height: 12),
           Center(
-            child: Pressable(
-              onTap: () => setState(() => _all = !_all),
-              builder: (context, hovered, _) => AnimatedContainer(
-                duration: const Duration(milliseconds: 160),
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(18),
-                  color: VyseColors.ink.withValues(alpha: hovered ? .14 : .06),
-                ),
-                child: Text(_all ? 'Show less' : 'Show all ${list.length}',
-                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
-              ),
-            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              _Toggle(label: _all ? 'Show less' : 'Show all ${list.length}', focusNode: _toggle, onTap: () => _showAll(!_all)),
+              // On a TV, from the end of a long list, a way back up without holding Up through every row.
+              if (_all && tvLook) ...[
+                const SizedBox(width: 10),
+                _Toggle(label: 'Back to top', icon: Icons.arrow_upward_rounded, onTap: _toTop),
+              ],
+            ]),
           ),
         ],
       ]),
@@ -120,6 +148,32 @@ class _FilmographyState extends State<_Filmography> {
   }
 
   static String _year(Credit c) => c.media.year ?? 'Upcoming';
+}
+
+class _Toggle extends StatelessWidget {
+  const _Toggle({required this.label, required this.onTap, this.icon, this.focusNode});
+  final String label;
+  final IconData? icon;
+  final VoidCallback onTap;
+  final FocusNode? focusNode;
+
+  @override
+  Widget build(BuildContext context) => Pressable(
+        onTap: onTap,
+        focusNode: focusNode,
+        builder: (context, hovered, _) => AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            color: VyseColors.ink.withValues(alpha: hovered ? .14 : .06),
+          ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            if (icon != null) ...[Icon(icon, size: 16), const SizedBox(width: 6)],
+            Text(label, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+          ]),
+        ),
+      );
 }
 
 class _CreditRow extends StatelessWidget {
@@ -193,7 +247,7 @@ class _CreditRow extends StatelessWidget {
                   borderRadius: BorderRadius.circular(4),
                   border: Border.all(color: VyseColors.ink.withValues(alpha: .18)),
                 ),
-                child: Text(m.kind, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: VyseColors.textDim)),
+                child: Text(m.kind, style: TextStyle(fontSize: tvLook ? 12 : 10, fontWeight: FontWeight.w600, color: VyseColors.textDim)),
               ),
             ],
             const SizedBox(width: 12),
