@@ -2,7 +2,6 @@
 // makes a layer, an opacity or a blur.
 import 'package:flutter/material.dart';
 
-import '../core/layout.dart' show Layout;
 import '../core/tv_theme.dart';
 import '../dpad/dpad_traversal.dart' show DpadRail;
 import '../dpad/focus_chrome.dart' show FocusRingTarget;
@@ -460,6 +459,17 @@ class TvIndicatorRow extends StatelessWidget {
       ]);
 }
 
+/// Where the TV rail's icons and focus pill start: the Android TV overscan margin, as the page's
+/// right margin (`pageRight`).
+const tvRailEdge = 48.0;
+
+/// The TV rail's focus pill, a circle while the rail is collapsed.
+const tvRailPill = 40.0;
+
+/// The collapsed TV rail: the margin, the pill and a gap. Page content starts at 96
+/// (`Layout.inset`), so nothing of the page sits under it.
+const tvRailCollapsed = tvRailEdge + tvRailPill + 4;
+
 /// A function, not a widget: the rail's entries keep their own names where focus is described
 /// ("_RailItem in SideRail"), as the D-pad tests read them.
 Widget tvRailEntry(
@@ -474,11 +484,13 @@ Widget tvRailEntry(
 }) {
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
-    const pill = 40.0;
+    const pill = tvRailPill;
     return Pressable(
       onTap: onTap,
       focusNode: focusNode,
-      focusScale: TvTheme.maybeOf(context)?.listScale ?? 1.05,
+      // (not while open: grown from the middle of the open rail, the pill crossed the 48 px margin;
+      // the light pill says focus on its own)
+      focusScale: open ? 1 : TvTheme.maybeOf(context)?.listScale ?? 1.05,
       focusGlow: false,
       focusColor: _clear,
       builder: (context, focused, pressed) {
@@ -489,13 +501,13 @@ Widget tvRailEntry(
             child: AnimatedContainer(
               duration: TvTheme.colourChange,
               height: pill,
-              margin: const EdgeInsets.symmetric(horizontal: 12),
+              margin: EdgeInsets.only(left: tvRailEdge, right: open ? 16 : tvRailCollapsed - tvRailEdge - pill),
               decoration: BoxDecoration(
                 color: focused ? scheme.inverseSurface : (selected ? scheme.secondaryContainer : _clear),
                 borderRadius: BorderRadius.circular(pill / 2),
               ),
               child: Row(children: [
-                SizedBox(width: Layout.railCollapsed - 24, child: Center(child: icon(fg))),
+                SizedBox(width: pill, child: Center(child: icon(fg))),
                 Expanded(
                   child: AnimatedOpacity(
                     opacity: open ? 1 : 0,
