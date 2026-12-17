@@ -151,6 +151,9 @@ class _SourcesPageState extends State<SourcesPage> {
       ..covered = ok;
   }
   AddonTarget? _target;
+
+  /// The title couldn't be looked up, so no addon was asked.
+  bool _lookupFailed = false;
   late final Future<_Info> _info = _loadInfo();
   late final Future<String?> _logo = widget.anime != null ? Future.value() : HomeFeed.instance.logo(widget.media);
 
@@ -220,6 +223,17 @@ class _SourcesPageState extends State<SourcesPage> {
     unawaited(_play(s));
   }
 
+  /// Asks every addon again, after the title lookup failed or every addon did.
+  void _askAgain() {
+    setState(() {
+      _lookupFailed = false;
+      for (final a in _addons) {
+        _results[a.manifestUrl] = _initialResult(a);
+      }
+    });
+    _ask();
+  }
+
   Future<void> _ask() async {
     final AddonTarget t;
     try {
@@ -230,10 +244,11 @@ class _SourcesPageState extends State<SourcesPage> {
     } catch (_) {
       if (!mounted) return;
       setState(() {
+        _lookupFailed = true;
         for (final r in _results.values) {
           r
             ..loading = false
-            ..error = "Couldn't look the title up";
+            ..error = 'not asked';
         }
       });
       return;
@@ -410,6 +425,13 @@ class _SourcesPageState extends State<SourcesPage> {
   }
 
   bool get _loading => _results.values.any((r) => r.loading);
+
+  /// The addons that were to be asked, when not one of them answered.
+  List<Addon>? get _allFailed {
+    final asked = [for (final a in _addons) if (_results[a.manifestUrl]!.covered) a];
+    if (asked.isEmpty) return null;
+    return asked.every((a) => _results[a.manifestUrl]!.error != null && _results[a.manifestUrl]!.streams.isEmpty) ? asked : null;
+  }
   int get _torrents => _results.values.fold(0, (n, r) => n + r.torrents);
   bool get _filtered => _quality != null || _language != null || _source != null || _size != null || _kind != null;
 
@@ -765,7 +787,7 @@ class _SourcesPageState extends State<SourcesPage> {
                     label: a.name,
                     count: _results[a.manifestUrl]!.streams.length,
                     loading: _results[a.manifestUrl]!.loading,
-                    failed: _results[a.manifestUrl]!.error != null,
+                    error: _results[a.manifestUrl]!.error,
                     selected: _addon == a.manifestUrl,
                     onTap: () => setState(() => _addon = a.manifestUrl),
                   ),
@@ -820,6 +842,22 @@ class _SourcesPageState extends State<SourcesPage> {
         SliverPadding(
           padding: pad,
           sliver: SliverList.list(children: [for (var i = 0; i < 5; i++) const DpadLoading(child: _Skeleton())]),
+        ),
+      ];
+    }
+    final failed = _allFailed;
+    if (list.isEmpty && !_loading && (_lookupFailed || failed != null)) {
+      return [
+        one(
+          _Note(
+            title: _lookupFailed ? "Couldn't look this title up" : 'No addon answered',
+            text: _lookupFailed
+                ? 'Without it there is nothing to ask your addons. Check the connection and try again.'
+                : '${[for (final a in failed!) '${a.name} ${_results[a.manifestUrl]!.error}'].join(' · ')}. Check the connection and try again.',
+            actions: [
+              _Secondary(label: 'Try again', onTap: _askAgain, autofocus: true),
+            ],
+          ),
         ),
       ];
     }
