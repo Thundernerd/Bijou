@@ -63,6 +63,17 @@ abstract final class UpNext {
     return out == null || !out.isAfter(now) ? a.next : null;
   }
 
+  /// Caught up: the last episode played is finished and the one after it isn't out yet, with a known release
+  /// [at] (no guessed dates). From the cached answers only, so asks nothing; null when not caught up, unknown or over.
+  static ({PlayerEpisode next, DateTime at})? airing(WatchEntry e) {
+    final now = DateTime.now();
+    if (!couldHaveNext(e, now)) return null;
+    final a = _answers[e.media.key];
+    final next = a?.next, at = a?.airs;
+    if (a == null || a.after != _item(e) || next == null || at == null || !at.isAfter(now)) return null;
+    return (next: next, at: at);
+  }
+
   /// The episode a show carries on at: the last one played if it isn't finished, else the one after it (null: not
   /// known yet, or nothing after it). What the details' Play pill plays and where its episodes open.
   static PlayerEpisode? carryOn(WatchEntry e) {
@@ -197,6 +208,9 @@ abstract final class UpNext {
       next: next?.toPlayer(),
       // (an anime's that isn't out yet has a date even when nobody knows it: a week from now)
       out: next?.due,
+      airs: next == null || !next.upcoming
+          ? null
+          : (anime != null && anime.nextEpisode == next.number ? anime.nextEpisodeAt : null) ?? next.aired,
       over: next == null && await _over(e.media, anime),
     );
   }
@@ -232,7 +246,7 @@ abstract final class UpNext {
 }
 
 class _Answer {
-  const _Answer({required this.after, required this.asked, this.next, this.out, this.over = false});
+  const _Answer({required this.after, required this.asked, this.next, this.out, this.airs, this.over = false});
 
   final String after;
   final DateTime asked;
@@ -240,6 +254,9 @@ class _Answer {
   final PlayerEpisode? next;
 
   final DateTime? out;
+
+  /// When [next] is set to release, when that's known ([out] guesses a week ahead when it isn't).
+  final DateTime? airs;
 
   final bool over;
 
@@ -256,6 +273,7 @@ class _Answer {
     't': asked.millisecondsSinceEpoch,
     if (next case final n?) 'n': {'s': n.season, 'e': n.number, 'name': ?n.name, 'r': ?n.runtime},
     if (out case final o?) 'o': o.millisecondsSinceEpoch,
+    if (airs case final w?) 'w': w.millisecondsSinceEpoch,
     if (over) 'x': true,
   };
 
@@ -267,6 +285,7 @@ class _Answer {
         asked: DateTime.fromMillisecondsSinceEpoch(j['t'] as int),
         next: n == null ? null : PlayerEpisode(season: n['s'] as int, number: n['e'] as int, name: n['name'] as String?, runtime: n['r'] as int?),
         out: j['o'] == null ? null : DateTime.fromMillisecondsSinceEpoch(j['o'] as int),
+        airs: j['w'] == null ? null : DateTime.fromMillisecondsSinceEpoch(j['w'] as int),
         over: j['x'] == true,
       );
     } catch (_) {
