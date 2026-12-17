@@ -14,7 +14,7 @@ import '../../data/catalog/tmdb.dart';
 import '../../data/catalog/tmdb_reach.dart';
 import '../../data/sources/addons.dart';
 import '../../dpad/dpad_seek.dart' show DpadSlider;
-import '../../dpad/dpad_traversal.dart' show DpadRail, DpadStart;
+import '../../dpad/dpad_traversal.dart' show Dpad, DpadRail, DpadStart;
 import '../../widgets/back_link.dart';
 import '../../widgets/common.dart';
 import '../../widgets/dialogs/tmdb_help.dart' show installTmdbHelp;

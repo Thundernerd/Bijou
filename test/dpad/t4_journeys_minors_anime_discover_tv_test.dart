@@ -184,8 +184,10 @@ void main() {
     await Bed.settle(t, rounds: 4);
     expect(retry, findsNothing);
     expect(find.byWidgetPredicate((w) => w is Pressable && w.tooltip == 'Netflix'), findsOneWidget, reason: 'Retry loads the services');
-    expect(Bed.focused(), isNot('nothing'), reason: 'the ring is not lost with the Retry chip');
+    expect(FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<Pressable>()?.tooltip, 'Netflix',
+        reason: 'the ring moves from the Retry chip to the first service, not off to Show');
     debugPrint('after Retry: ${Bed.focused()}');
+    await Bed.picture(t, _pic('discover_providers_retried'));
   }, variant: tv);
 
   testWidgets('Anime and Discover grids: a focused card keeps 16 or more from its neighbours', (t) async {

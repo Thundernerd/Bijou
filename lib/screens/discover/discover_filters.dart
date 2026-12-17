@@ -587,10 +587,23 @@ class _ProviderPickerState extends State<_ProviderPicker> {
   /// On a TV, the name of the service under the ring: its tile is only a logo, and a tooltip never shows there.
   final _focused = ValueNotifier<String?>(null);
 
+  /// The first service's tile, where the ring goes when a Retry it was on brings the services.
+  final _first = FocusNode(debugLabel: 'first service');
+  var _refocus = false;
+
   @override
   void dispose() {
     _focused.dispose();
+    _first.dispose();
     super.dispose();
+  }
+
+  void _retry() {
+    // (the Retry chip goes once they load: if the ring was on it, it moves to the first tile, not off to Show)
+    _refocus = FocusManager.instance.primaryFocus?.context?.findAncestorStateOfType<_ProviderPickerState>() == this;
+    setState(() {
+      _providers = discoverProviders();
+    });
   }
 
   @override
@@ -601,9 +614,7 @@ class _ProviderPickerState extends State<_ProviderPicker> {
           if (list == null && snap.hasError) {
             return Wrap(spacing: 10, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
               Text("Couldn't load the streaming services", style: TextStyle(fontSize: tvLook ? 14 : 12, color: VyseColors.textDim)),
-              _Chip(label: 'Retry', selected: false, onTap: () => setState(() {
-                _providers = discoverProviders();
-              })),
+              _Chip(label: 'Retry', selected: false, onTap: _retry),
             ]);
           }
           if (list == null) {
@@ -616,10 +627,18 @@ class _ProviderPickerState extends State<_ProviderPicker> {
           for (final p in list) {
             _providerNames[p.id] = p.name;
           }
+          if (_refocus && list.isNotEmpty) {
+            _refocus = false;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              // (given, not just requested: the D-pad root would take a plain request, made after the chip vanished, as a stray)
+              if (mounted && _first.context != null) Dpad.giveFocus(_first);
+            });
+          }
           final tiles = Wrap(spacing: 8, runSpacing: 8, children: [
             for (final p in list)
               Pressable(
                 tooltip: p.name,
+                focusNode: identical(p, list.first) ? _first : null,
                 onTap: () => widget.onToggle(p.id),
                 onFocusChange: !tvLook
                     ? null
