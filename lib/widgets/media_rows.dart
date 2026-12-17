@@ -464,7 +464,9 @@ class Top10Card extends StatelessWidget {
   final int rank;
 
   @override
-  Widget build(BuildContext context) => OutlineCard(
+  Widget build(BuildContext context) {
+    final tv = tvLook;
+    return OutlineCard(
     label: media.title,
     onTap: () => openDetails(context, media),
     builder: (hovered) => Stack(
@@ -487,7 +489,8 @@ class Top10Card extends StatelessWidget {
             decoration: BoxDecoration(color: VyseColors.accent, borderRadius: BorderRadius.circular(3)),
             child: Text(
               'TOP 10',
-              style: TextStyle(fontSize: 8.5, fontWeight: FontWeight.w900, color: VyseColors.onAccent, letterSpacing: .3),
+              // (larger on a TV, where a row of backdrops keeps this card: 8.5 is unreadable from the sofa)
+              style: TextStyle(fontSize: tv ? 12 : 8.5, fontWeight: FontWeight.w900, color: VyseColors.onAccent, letterSpacing: .3),
             ),
           ),
         ),
@@ -523,9 +526,9 @@ class Top10Card extends StatelessWidget {
                         media.title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
+                        style: TextStyle(fontWeight: FontWeight.w700, fontSize: tv ? 14 : 12),
                       ),
-                      Text(media.year ?? '', style: TextStyle(fontSize: 10, color: VyseColors.textDim)),
+                      Text(media.year ?? '', style: TextStyle(fontSize: tv ? 12 : 10, fontWeight: tv ? FontWeight.w500 : null, color: VyseColors.textDim)),
                     ],
                   ),
                 ),
@@ -536,4 +539,5 @@ class Top10Card extends StatelessWidget {
       ],
     ),
   );
+  }
 }
