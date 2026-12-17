@@ -184,6 +184,8 @@ class _Navigation extends StatelessWidget {
   );
 }
 
+const _lockedWhy = 'At least one section stays on';
+
 class _NavRow extends StatelessWidget {
   const _NavRow({
     super.key,
@@ -233,7 +235,7 @@ class _NavRow extends StatelessWidget {
           ? Text(item.glyph!, style: TextStyle(fontSize: 16, height: 1, fontWeight: FontWeight.w700, color: tint))
           : Icon(on ? item.activeIcon : item.icon, size: 18, color: tint),
     );
-    final info = Wrap(
+    final tags = Wrap(
       spacing: 8,
       runSpacing: 6,
       crossAxisAlignment: WrapCrossAlignment.center,
@@ -243,6 +245,17 @@ class _NavRow extends StatelessWidget {
         if (!on) const SettingsKind('Hidden', Icons.visibility_off_outlined),
       ],
     );
+    // A TV shows no tooltips: why the switch does nothing is said under the name.
+    final info = tvLook && locked
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              tags,
+              const SizedBox(height: 4),
+              Text(_lockedWhy, style: TextStyle(fontSize: 13, color: VyseColors.textDim, height: 1.35)),
+            ],
+          )
+        : tags;
     final controls = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -250,7 +263,7 @@ class _NavRow extends StatelessWidget {
         SettingsIconAction(icon: Icons.arrow_downward_rounded, tooltip: 'Move down', onTap: index == count - 1 ? null : () => onMove(1)),
         const SizedBox(width: 8),
         Tooltip(
-          message: locked ? 'At least one section stays on' : (on ? 'Hide this section' : 'Show this section'),
+          message: locked ? _lockedWhy : (on ? 'Hide this section' : 'Show this section'),
           child: SettingsSwitch(value: on, onChanged: (v) => NavLayout.setOn(item, v)),
         ),
       ],
