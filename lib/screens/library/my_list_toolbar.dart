@@ -206,7 +206,9 @@ class _Toolbar extends StatelessWidget {
       ]);
     }
     return Row(children: [
-      SizedBox(width: 260, child: searchBox),
+      // 200, not 260: the labelled tools take room, and the chip strip needs enough of it that a chip
+      // DpadReveal snaps to the strip's start (near it, it scrolls right back to 0) still fits whole.
+      SizedBox(width: 200, child: searchBox),
       const SizedBox(width: 14),
       Expanded(child: chips),
       const SizedBox(width: 10),
