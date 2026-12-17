@@ -38,6 +38,7 @@ import com.vyse.player.exoplayer.DoviBridge
 import com.vyse.player.exoplayer.ExoPlayerPlugin
 import com.vyse.player.exoplayer.VideoDecodeCheck
 import com.vyse.player.mpv.MpvPlayerPlugin
+import com.vyse.player.mpv.OpenSslArmcapGuard
 import com.vyse.player.shared.DeviceQuirks
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.android.FlutterTextureView
@@ -88,6 +89,8 @@ class MainActivity : FlutterActivity() {
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
+    // Before super: that creates the Flutter engine, and either mpv path can follow from it.
+    OpenSslArmcapGuard.apply()
     super.onCreate(savedInstanceState)
     extractDeepLink(intent)?.let { pendingDeepLink = it }
     if (TvDetection.isTv(this)) installTextEditorProxy()
