@@ -309,7 +309,23 @@ class _AddonListsState extends State<_AddonLists> {
               if (snap.hasError) {
                 return Padding(
                   padding: const EdgeInsets.symmetric(vertical: 20),
-                  child: Text("Couldn't load this list from ${picked.$1.name}.", style: TextStyle(fontSize: 13.5, color: VyseColors.textDim)),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          "Couldn't load this list from ${picked.$1.name}. Check your connection and try again.",
+                          style: TextStyle(fontSize: 13.5, color: VyseColors.textDim),
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      SettingsSmallButton(
+                        label: 'Try again',
+                        icon: Icons.refresh_rounded,
+                        // (a failed list isn't kept, so asking again fetches it again)
+                        onTap: () => setState(() => _futureOf = null),
+                      ),
+                    ],
+                  ),
                 );
               }
               final found = snap.data;

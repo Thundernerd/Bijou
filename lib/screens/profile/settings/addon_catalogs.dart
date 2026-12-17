@@ -11,7 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/theme.dart';
-import '../../../dpad/dpad_traversal.dart' show DpadStart;
+import '../../../dpad/dpad_traversal.dart' show DpadLoading, DpadStart;
 import '../../../widgets/common.dart';
 import 'settings_kit.dart';
 
@@ -108,7 +108,7 @@ class _PluginCatalogList extends StatefulWidget {
 }
 
 class _PluginCatalogListState extends State<_PluginCatalogList> {
-  late final Future<PluginRepoInfo> _info = _read();
+  late Future<PluginRepoInfo> _info = _read();
   late final Set<String> _on = {...?widget.addon.browse};
 
   Future<PluginRepoInfo> _read() async {
@@ -136,25 +136,38 @@ class _PluginCatalogListState extends State<_PluginCatalogList> {
     future: _info,
     builder: (context, snap) {
       if (snap.hasError) {
+        debugPrint('[plugin catalogs] ${widget.addon.manifestUrl}: ${snap.error}');
         return Center(
-          child: Text("Couldn't read its plugins: ${snap.error}", textAlign: TextAlign.center, style: TextStyle(color: VyseColors.textDim)),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text("Couldn't read its plugins. Check your connection and try again.", textAlign: TextAlign.center, style: TextStyle(color: VyseColors.textDim)),
+              const SizedBox(height: 14),
+              SettingsSmallButton(label: 'Try again', icon: Icons.refresh_rounded, onTap: () => setState(() {
+                _info = _read();
+              })),
+            ],
+          ),
         );
       }
       final info = snap.data;
       if (info == null) {
-        return Center(
-          child: ValueListenableBuilder(
-            valueListenable: PluginRepos.installing,
-            builder: (context, i, _) => Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2)),
-                const SizedBox(height: 14),
-                Text(
-                  i == null || i.total == 0 ? 'Reading its plugins…' : 'Reading its plugins: ${i.done} of ${i.total}',
-                  style: TextStyle(fontSize: 13, color: VyseColors.textDim),
-                ),
-              ],
+        // first focus waits for the rows (the first one takes it), not falling on Done meanwhile
+        return DpadLoading(
+          child: Center(
+            child: ValueListenableBuilder(
+              valueListenable: PluginRepos.installing,
+              builder: (context, i, _) => Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2)),
+                  const SizedBox(height: 14),
+                  Text(
+                    i == null || i.total == 0 ? 'Reading its plugins…' : 'Reading its plugins: ${i.done} of ${i.total}',
+                    style: TextStyle(fontSize: 13, color: VyseColors.textDim),
+                  ),
+                ],
+              ),
             ),
           ),
         );
