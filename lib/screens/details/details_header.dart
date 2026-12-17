@@ -482,6 +482,9 @@ class _TvOverview extends StatelessWidget {
   }
 }
 
+/// The whole of a text a TV page cuts short (an overview, a person's other names), in a dialog whose Up and Down scroll it.
+Future<void> showFullText(BuildContext context, String title, String text) => _showOverview(context, title, text);
+
 Future<void> _showOverview(BuildContext context, String title, String text) => showDialog<void>(
   context: context,
   useRootNavigator: true,

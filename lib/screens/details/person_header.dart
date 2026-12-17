@@ -230,7 +230,7 @@ class _Stat extends StatelessWidget {
             child: Text(label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: VyseColors.textDim)),
+                style: TextStyle(fontSize: tvLook ? 12 : 11.5, fontWeight: FontWeight.w600, color: VyseColors.textDim)),
           ),
         ]),
       );
@@ -430,13 +430,7 @@ class _Facts extends StatelessWidget {
                             width: 96,
                             child: Text(row.$1, style: TextStyle(fontSize: 12, color: VyseColors.textFaint)),
                           ),
-                          Expanded(
-                            child: Text(row.$2,
-                                textAlign: TextAlign.right,
-                                maxLines: 3,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
-                          ),
+                          Expanded(child: _FactValue(label: row.$1, text: row.$2)),
                         ]),
                       ),
                     ),
@@ -444,5 +438,40 @@ class _Facts extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// A fact cut at three lines. On a TV, when it is cut, it is a stop that opens the whole of it
+/// (a long Also known as had nowhere else to be read).
+class _FactValue extends StatelessWidget {
+  const _FactValue({required this.label, required this.text});
+  final String label;
+  final String text;
+
+  static const _lines = 3;
+  static const _style = TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600);
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = Text(text, textAlign: TextAlign.right, maxLines: _lines, overflow: TextOverflow.ellipsis, style: _style);
+    if (!tvLook) return shown;
+    return LayoutBuilder(builder: (context, box) {
+      final painter = TextPainter(
+        text: TextSpan(text: text, style: DefaultTextStyle.of(context).style.merge(_style)),
+        maxLines: _lines,
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout(maxWidth: box.maxWidth);
+      final cut = painter.didExceedMaxLines;
+      painter.dispose();
+      if (!cut) return shown;
+      return Pressable(
+        onTap: () => showFullText(context, label, text),
+        tooltip: 'Read all of $label',
+        focusRadius: 8,
+        focusInset: const EdgeInsets.fromLTRB(-8, -4, -8, -4),
+        builder: (context, _, _) => shown,
+      );
+    });
   }
 }
