@@ -215,7 +215,7 @@ class _AnimePageState extends State<AnimePage> {
   Widget _showButton(BuildContext context, VoidCallback close, {double radius = 23}) => ValueListenableBuilder<int>(
         valueListenable: _changed,
         builder: (context, _, _) => tvLook
-            ? TvButton(label: _loading && (_reloading || _items.isEmpty) ? 'Loading…' : 'Show ${_countLabel(_total)}', onTap: close, minWidth: double.infinity)
+            ? TvButton(label: _loading && (_reloading || _items.isEmpty) ? 'Loading…' : 'Show ${_countLabel(_total)}', onTap: close, minWidth: double.infinity, tabular: true)
             : Pressable(
           onTap: close,
           builder: (context, hovered, pressed) => AnimatedScale(

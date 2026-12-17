@@ -111,13 +111,14 @@ class TvButton extends StatelessWidget {
     this.autofocus = false,
     this.railEntry = false,
     this.minWidth = 0,
+    this.tabular = false,
   });
 
-  const TvButton.outlined({super.key, required this.label, required this.onTap, this.icon, this.focusNode, this.autofocus = false, this.railEntry = false, this.minWidth = 0})
+  const TvButton.outlined({super.key, required this.label, required this.onTap, this.icon, this.focusNode, this.autofocus = false, this.railEntry = false, this.minWidth = 0, this.tabular = false})
       : outlined = true,
         subtitle = null;
 
-  const TvButton.wide({super.key, required this.label, required this.onTap, this.icon, required String this.subtitle, this.focusNode, this.autofocus = false, this.railEntry = false, this.minWidth = 0})
+  const TvButton.wide({super.key, required this.label, required this.onTap, this.icon, required String this.subtitle, this.focusNode, this.autofocus = false, this.railEntry = false, this.minWidth = 0, this.tabular = false})
       : outlined = false;
 
   final String label;
@@ -131,11 +132,16 @@ class TvButton extends StatelessWidget {
   final bool railEntry;
   final double minWidth;
 
+  /// Gives the label's digits one width each, for a label holding a count that changes, so the
+  /// text doesn't jiggle as it ticks.
+  final bool tabular;
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
     final wide = subtitle != null;
+    TextStyle figures(TextStyle s) => tabular ? s.copyWith(fontFeatures: const [FontFeature.tabularFigures()]) : s;
     final h = wide ? 56.0 : 40.0;
     return TvSurface(
       onTap: onTap,
@@ -165,12 +171,12 @@ class TvButton extends StatelessWidget {
           if (wide)
             Flexible(
               child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: _shape(text.titleSmall)),
+                Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: figures(_shape(text.titleSmall))),
                 Text(subtitle!, maxLines: 1, overflow: TextOverflow.ellipsis, style: _shape(text.bodySmall)),
               ]),
             )
           else
-            Text(label, maxLines: 1, style: _shape(text.labelLarge, fontWeight: FontWeight.w600)),
+            Text(label, maxLines: 1, style: figures(_shape(text.labelLarge, fontWeight: FontWeight.w600))),
         ]),
       ),
     );

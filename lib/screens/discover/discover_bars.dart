@@ -191,7 +191,7 @@ class _FiltersButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => tvLook
-      ? TvButton.outlined(icon: Icons.tune_rounded, label: count == 0 ? 'Filters' : 'Filters · $count', onTap: onTap)
+      ? TvButton.outlined(icon: Icons.tune_rounded, label: count == 0 ? 'Filters' : 'Filters · $count', onTap: onTap, tabular: true)
       : Pressable(
         onTap: onTap,
         builder: (context, hovered, pressed) => AnimatedScale(
