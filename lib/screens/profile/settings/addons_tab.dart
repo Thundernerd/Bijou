@@ -6,6 +6,8 @@ import '../../../data/sources/addon_source.dart' show CatalogPicker;
 import '../../../data/sources/addons.dart';
 import '../../../data/sources/plugins/js_plugins.dart' show PluginRepos;
 import '../plugin_index_page.dart';
+import '../../../core/tv_theme.dart' show tvLook;
+import '../../../dpad/dpad_traversal.dart' show DpadStart;
 import '../../../core/nav.dart' show ShellRoute;
 import '../../../data/catalog/meta_addons.dart' show MetaAddons;
 
@@ -193,7 +195,7 @@ class _AddonsTabState extends State<AddonsTab> {
                 child: Text('No addons yet. Paste one above.', style: TextStyle(fontSize: 13.5, color: VyseColors.textDim)),
               )
             else
-              for (final (i, a) in list.indexed) _AddonRow(addon: a, first: i == 0, last: i == list.length - 1),
+              for (final (i, a) in list.indexed) _AddonRow(key: ValueKey(a.manifestUrl), addon: a, first: i == 0, last: i == list.length - 1),
           ],
         ),
       ),
@@ -474,7 +476,8 @@ class _ListedAddon extends StatelessWidget {
 }
 
 class _AddonRow extends StatelessWidget {
-  const _AddonRow({required this.addon, required this.first, required this.last});
+  // keyed by its manifest, so Move up and Move down take the row, and the ring on it, along
+  const _AddonRow({super.key, required this.addon, required this.first, required this.last});
   final Addon addon;
   final bool first;
   final bool last;
@@ -542,7 +545,7 @@ class _AddonRow extends StatelessWidget {
                         decoration: BoxDecoration(shape: BoxShape.circle, color: ok ? const Color(0xFF3DDC97) : const Color(0xFFFF6B6B)),
                       ),
                       const SizedBox(width: 4),
-                      Text(ok ? 'Reachable' : 'Unreachable', style: TextStyle(fontSize: 11.5, color: ok ? const Color(0xFF3DDC97) : const Color(0xFFFF6B6B), fontWeight: FontWeight.w600)),
+                      Text(ok ? 'Reachable' : 'Unreachable', style: TextStyle(fontSize: tvLook ? 12 : 11.5, color: ok ? const Color(0xFF3DDC97) : const Color(0xFFFF6B6B), fontWeight: FontWeight.w600)),
                     ],
                   );
                 },
@@ -568,6 +571,7 @@ class _AddonRow extends StatelessWidget {
         ],
       ],
     );
+    if (tvLook) return _tv(context, logo, info);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 16),
       child: phone
@@ -591,6 +595,89 @@ class _AddonRow extends StatelessWidget {
     );
   }
 }
+
+extension on _AddonRow {
+  /// A TV shows no tooltips: each button says what it does, under the addon.
+  Widget _tv(BuildContext context, Widget logo, Widget info) {
+    final a = addon;
+    final can = a.source.actions;
+    // At the top (or the bottom) the arrow stays, inert, so the ring that moved it there is not dropped.
+    Widget move(String label, IconData icon, bool end, int by) => Opacity(
+      opacity: end ? .45 : 1,
+      child: SettingsSmallButton(label: label, icon: icon, onTap: end ? () {} : () => Addons.move(a, by)),
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              logo,
+              const SizedBox(width: 16),
+              Expanded(child: info),
+              const SizedBox(width: 16),
+              SettingsSwitch(value: a.enabled, onChanged: (on) => Addons.setEnabled(a, on)),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              move('Move up', Icons.arrow_upward_rounded, first, -1),
+              move('Move down', Icons.arrow_downward_rounded, last, 1),
+              if (can.configure case final url?)
+                SettingsSmallButton(label: 'Configure', icon: Icons.tune_rounded, onTap: () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication)),
+              if (can.pick == CatalogPicker.plugins)
+                SettingsSmallButton(label: 'Catalogs to browse', icon: Icons.view_carousel_outlined, onTap: () => showPluginCatalogs(context, a)),
+              if (can.pick == CatalogPicker.rows && AddonCatalogList.listed(a).isNotEmpty)
+                SettingsSmallButton(label: 'Rows on Home', icon: Icons.view_carousel_outlined, onTap: () => showAddonCatalogs(context, a)),
+              if (can.log) SettingsSmallButton(label: 'Plugin log', icon: Icons.receipt_long_rounded, onTap: () => showPluginLog(context)),
+              if (can.remove)
+                SettingsSmallButton(
+                  label: 'Remove',
+                  icon: Icons.delete_outline_rounded,
+                  danger: true,
+                  onTap: () async {
+                    if (await _confirmRemove(context, a)) Addons.remove(a);
+                  },
+                ),
+            ],
+          ),
+          if (can.configure != null) ...[
+            const SizedBox(height: 8),
+            Text('Configure opens its settings page. Then put the new link it gives you in Add an addon above.',
+                style: TextStyle(fontSize: 12.5, color: VyseColors.textDim, height: 1.35)),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+Future<bool> _confirmRemove(BuildContext context, Addon a) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: VyseColors.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text('Remove ${a.name}?', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+        content: Text(
+          'It leaves Your addons, with its rows and sources. You can install it again from its link.',
+          style: TextStyle(color: VyseColors.textDim),
+        ),
+        actions: [
+          DpadStart(child: TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel'))),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Remove', style: TextStyle(color: settingsDanger, fontWeight: FontWeight.w700)),
+          ),
+        ],
+      ),
+    ) ??
+    false;
 
 class _Initial extends StatelessWidget {
   const _Initial(this.name);

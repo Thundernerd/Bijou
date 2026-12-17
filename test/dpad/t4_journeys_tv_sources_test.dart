@@ -1,0 +1,123 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:vyse_tv/core/platform/platform_detector.dart';
+import 'package:vyse_tv/data/app_settings.dart';
+import 'package:vyse_tv/data/phone_edit/phone_session.dart';
+import 'package:vyse_tv/data/sources/addons.dart';
+import 'package:vyse_tv/data/sources/plugins/plugin_runtime.dart' show PluginLog;
+import 'package:vyse_tv/widgets/common.dart' show Pressable;
+
+import 'bed/fake_addons.dart';
+import 'bed/phase8_pages.dart' show openSettings;
+import 'harness.dart';
+
+/// Settings > Sources on a TV: the addon list, Install and Save, the plugin log.
+void main() {
+  setUpAll(() async {
+    await Bed.boot(as: TargetPlatform.android);
+    await TvDetectionService.getInstance(forceTv: true);
+    PhoneSession.testFactory = () => PhoneSession(server: 'https://relay.test');
+  });
+  tearDownAll(() => PhoneSession.testFactory = null);
+  final tv = OnScreens([Screens.tv]);
+  const pictures = 'majors/sources';
+
+  late FakeRoute route;
+  setUp(() {
+    route = Bed.http.route;
+    final lantern = Addon.fromManifest(lanternUrl, lanternManifest);
+    final kite = Addon.fromManifest(kiteUrl, kiteManifest);
+    AppSettings.addons.set(json.encode([lantern.toJson(), kite.toJson()]));
+    Addons.list.value = Addons.withBuiltIns([lantern, kite]);
+  });
+  tearDown(() {
+    Bed.http.route = route;
+    Bed.http.delay = null;
+    Addons.list.value = const [];
+    AppSettings.addons.set('[]');
+    AppSettings.debridProvider.set('');
+    PluginLog.lines.value = const [];
+  });
+
+  List<String> order() => [for (final a in Addons.list.value) a.name];
+
+  Finder row(String name) => find.ancestor(of: find.text(name), matching: find.byWidgetPredicate((w) => w.runtimeType.toString() == '_AddonRow')).first;
+
+  /// An addon's own control, by its words (a label on a TV; once only a tooltip).
+  Finder control(String addon, String label) {
+    final tip = find.descendant(of: row(addon), matching: find.byTooltip(label));
+    if (tip.evaluate().isNotEmpty) return tip.first;
+    return find.ancestor(of: find.descendant(of: row(addon), matching: find.text(label)), matching: find.byType(Pressable)).first;
+  }
+
+  /// The settings section headed [title] (its title starts with it).
+  Finder keySection(String title) =>
+      find.ancestor(of: find.textContaining(title), matching: find.byWidgetPredicate((w) => w.runtimeType.toString() == 'SettingsSection')).first;
+
+  Future<void> typeIn(WidgetTester t) async {
+    t.state<EditableTextState>(find.byType(EditableText).first).widget.focusNode.requestFocus();
+    await Bed.settle(t, rounds: 2);
+  }
+
+  bool focusIn(WidgetTester t, Finder f) {
+    final node = FocusManager.instance.primaryFocus;
+    return node != null && t.getRect(f).contains(node.rect.center);
+  }
+
+  testWidgets('Move up and Move down: the ring goes with the addon that moved, so a second OK does not move it back', (t) async {
+    await openSettings(t, 'Addons');
+    await Bed.dpadMode(t);
+    expect(order().take(2), ['Lantern', 'Kite']);
+    await Bed.focus(t, control('Kite', 'Move up'));
+    await Bed.picture(t, '$pictures/move_1_on_kite_move_up');
+    await Bed.ok(t);
+    expect(order().take(2), ['Kite', 'Lantern'], reason: 'Kite moved up');
+    await Bed.picture(t, '$pictures/move_2_after_ok');
+    expect(focusIn(t, row('Kite')), isTrue, reason: 'the ring is still on Kite (it is on ${Bed.focused()})');
+    expect(Bed.focused(), contains('Move up'));
+    await Bed.ok(t);
+    expect(order().take(2), ['Kite', 'Lantern'], reason: 'Kite is first: a second OK moves nothing, and never Lantern back');
+    expect(focusIn(t, row('Kite')), isTrue);
+
+    await Bed.focus(t, control('Kite', 'Move down'));
+    await Bed.ok(t);
+    expect(order().take(2), ['Lantern', 'Kite']);
+    expect(focusIn(t, row('Kite')), isTrue, reason: 'Move down too (the ring is on ${Bed.focused()})');
+    expect(Bed.focused(), contains('Move down'));
+  }, variant: tv);
+
+  testWidgets('an addon row on a TV says what each button does, and Remove asks first', (t) async {
+    Addons.setHealth(lanternUrl, AddonHealth.ok);
+    Addons.setHealth(kiteUrl, AddonHealth.unreachable);
+    await openSettings(t, 'Addons');
+    await Bed.dpadMode(t);
+    await Bed.focus(t, control('Lantern', 'Move down'));
+    await Bed.picture(t, '$pictures/row_labels');
+    for (final label in ['Move up', 'Move down', 'Rows on Home', 'Remove']) {
+      expect(find.descendant(of: row('Lantern'), matching: find.text(label)), findsOneWidget, reason: '"$label" is written on the button');
+    }
+    expect(find.descendant(of: row('Lantern'), matching: find.byType(Tooltip)), findsNothing, reason: 'nothing a TV only says in a tooltip');
+    final reachable = t.widget<Text>(find.text('Reachable'));
+    expect(reachable.style!.fontSize, greaterThanOrEqualTo(12));
+
+    await Bed.focus(t, control('Lantern', 'Remove'));
+    await Bed.ok(t);
+    expect(order(), contains('Lantern'), reason: 'one OK does not remove it');
+    expect(find.text('Remove Lantern?'), findsOneWidget);
+    await Bed.picture(t, '$pictures/remove_asks');
+    expect(Bed.focused(), contains('Cancel'), reason: 'the ring starts on Cancel');
+    await Bed.ok(t);
+    expect(order(), contains('Lantern'), reason: 'Cancel keeps it');
+    expect(find.text('Remove Lantern?'), findsNothing);
+    expect(focusIn(t, row('Lantern')), isTrue, reason: 'back on its Remove (the ring is on ${Bed.focused()})');
+
+    await Bed.ok(t);
+    await Bed.right(t);
+    expect(Bed.focused(), contains('Remove'));
+    await Bed.ok(t);
+    expect(order(), isNot(contains('Lantern')), reason: 'Remove removes it');
+  }, variant: tv);
+
+}
