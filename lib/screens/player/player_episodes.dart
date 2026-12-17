@@ -5,6 +5,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/layout.dart';
+import '../../core/lean.dart';
 import '../../core/theme.dart';
 import '../../data/app_settings.dart';
 import '../../data/catalog/episode_source.dart';
@@ -754,9 +755,9 @@ class _EdgeTrace extends CustomPainter {
       ..strokeWidth = 2
       ..strokeCap = StrokeCap.round
       ..color = VyseColors.accent;
-    canvas
-      ..drawPath(trace, glow)
-      ..drawPath(trace, line);
+    // (a blur redrawn every frame of a 10–60 s countdown is too much for a weak box: the line alone there)
+    if (!Lean.weak) canvas.drawPath(trace, glow);
+    canvas.drawPath(trace, line);
   }
 
   @override
