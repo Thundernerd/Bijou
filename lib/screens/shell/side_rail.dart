@@ -92,11 +92,13 @@ class _SideRailState extends State<SideRail> {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 320),
         curve: Curves.easeOutQuart,
-        width: _open ? Layout.railExpanded : Layout.railCollapsed,
+        // (on a TV wider, so its icons start inside the overscan margin: see tvRailEdge)
+        width: _open ? Layout.railExpanded : (tvLook ? tvRailCollapsed : Layout.railCollapsed),
         child: LayoutBuilder(builder: (context, c) {
           final itemH = c.maxHeight < 480 ? 38.0 : (c.maxHeight < 620 ? 46.0 : 60.0);
           return Column(children: [
-            SizedBox(height: top + (isDesktopNative ? 0 : (c.maxHeight < 480 ? 8 : 18))),
+            // (on a TV the mark clears the 27 px overscan margin at the top)
+            SizedBox(height: top + (tvLook ? 24 : (isDesktopNative ? 0 : (c.maxHeight < 480 ? 8 : 18)))),
             _RailBrand(open: _open),
             // (on a TV the y's tail hangs into this gap: it needs it all)
             SizedBox(height: tvLook ? 26 : (c.maxHeight < 480 ? 8 : (c.maxHeight < 620 ? 20 : 44))),
@@ -208,7 +210,11 @@ class _RailBrand extends StatelessWidget {
   Widget build(BuildContext context) => SizedBox(
         height: 44,
         child: Row(children: [
-          SizedBox(width: Layout.railCollapsed, child: Center(child: BijouMark(size: _mark))),
+          if (tvLook) ...[
+            const SizedBox(width: tvRailEdge),
+            SizedBox(width: tvRailPill, child: Center(child: BijouMark(size: _mark))),
+          ] else
+            SizedBox(width: Layout.railCollapsed, child: Center(child: BijouMark(size: _mark))),
           Expanded(
             child: AnimatedOpacity(
               opacity: open ? 1 : 0,
