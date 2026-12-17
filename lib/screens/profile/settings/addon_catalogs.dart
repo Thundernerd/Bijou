@@ -8,44 +8,85 @@ import '../../../data/catalog/meta_addons.dart' show MetaAddons;
 import '../../home/addon_home.dart' show AddonHome;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../core/theme.dart';
+import '../../../dpad/dpad_traversal.dart' show DpadStart;
 import '../../../widgets/common.dart';
 import 'settings_kit.dart';
 
-Future<void> showPluginLog(BuildContext context) => showDialog<void>(
-  context: context,
-  builder: (ctx) => AlertDialog(
-    backgroundColor: VyseColors.surface,
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-    title: const Text('Plugin log', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-    content: SizedBox(
-      width: double.maxFinite,
-      height: 360,
-      child: ValueListenableBuilder<List<String>>(
-        valueListenable: PluginLog.lines,
-        builder: (context, lines, _) => lines.isEmpty
-            ? Center(
-                child: Text('Nothing yet. Plugins write here when they look for a title.', textAlign: TextAlign.center, style: TextStyle(color: VyseColors.textDim)),
-              )
-            : ListView(
-                reverse: true,
-                children: [
-                  for (final l in lines.reversed)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
-                      child: Text(l, style: TextStyle(fontSize: 12, height: 1.35, fontFamily: 'monospace', color: VyseColors.textDim)),
-                    ),
-                ],
-              ),
+Future<void> showPluginLog(BuildContext context) => showDialog<void>(context: context, builder: (_) => const _PluginLogDialog());
+
+class _PluginLogDialog extends StatefulWidget {
+  const _PluginLogDialog();
+
+  @override
+  State<_PluginLogDialog> createState() => _PluginLogDialogState();
+}
+
+class _PluginLogDialogState extends State<_PluginLogDialog> {
+  final _log = ScrollController();
+
+  @override
+  void dispose() {
+    _log.dispose();
+    super.dispose();
+  }
+
+  /// The log has no stops of its own: Up and Down scroll it (to older lines and back) while the ring stays on
+  /// the buttons, as the update dialog's release notes do.
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    final key = event.logicalKey;
+    if (event is KeyUpEvent || (key != LogicalKeyboardKey.arrowDown && key != LogicalKeyboardKey.arrowUp) || !_log.hasClients) {
+      return KeyEventResult.ignored;
+    }
+    final p = _log.position;
+    // the list is reversed (newest at the bottom), so older lines are further along
+    final to = (p.pixels + p.viewportDimension * .6 * (key == LogicalKeyboardKey.arrowUp ? 1 : -1)).clamp(p.minScrollExtent, p.maxScrollExtent);
+    if ((to - p.pixels).abs() < 1) return KeyEventResult.ignored;
+    _log.animateTo(to, duration: const Duration(milliseconds: 200), curve: Curves.easeOutCubic);
+    return KeyEventResult.handled;
+  }
+
+  @override
+  Widget build(BuildContext context) => Focus(
+    canRequestFocus: false,
+    skipTraversal: true,
+    onKeyEvent: _onKey,
+    child: AlertDialog(
+      backgroundColor: VyseColors.surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      title: const Text('Plugin log', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+      content: SizedBox(
+        width: double.maxFinite,
+        height: 360,
+        child: ValueListenableBuilder<List<String>>(
+          valueListenable: PluginLog.lines,
+          builder: (context, lines, _) => lines.isEmpty
+              ? Center(
+                  child: Text('Nothing yet. Plugins write here when they look for a title.', textAlign: TextAlign.center, style: TextStyle(color: VyseColors.textDim)),
+                )
+              : ListView(
+                  controller: _log,
+                  reverse: true,
+                  children: [
+                    for (final l in lines.reversed)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 2),
+                        child: Text(l, style: TextStyle(fontSize: 12, height: 1.35, fontFamily: 'monospace', color: VyseColors.textDim)),
+                      ),
+                  ],
+                ),
+        ),
       ),
+      actions: [
+        SettingsSmallButton(label: 'Clear', icon: Icons.delete_sweep_outlined, onTap: PluginLog.clear),
+        // the ring starts here, not on Clear, where one stray OK wipes the log
+        DpadStart(child: SettingsSmallButton(label: 'Close', icon: Icons.close_rounded, primary: true, onTap: () => Navigator.pop(context))),
+      ],
     ),
-    actions: [
-      SettingsSmallButton(label: 'Clear', icon: Icons.delete_sweep_outlined, onTap: PluginLog.clear),
-      SettingsSmallButton(label: 'Close', icon: Icons.close_rounded, primary: true, onTap: () => Navigator.pop(ctx)),
-    ],
-  ),
-);
+  );
+}
 
 Future<void> showPluginCatalogs(BuildContext context, Addon a) => showDialog<void>(
   context: context,

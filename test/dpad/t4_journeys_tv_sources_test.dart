@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -8,6 +9,7 @@ import 'package:vyse_tv/data/app_settings.dart';
 import 'package:vyse_tv/data/phone_edit/phone_session.dart';
 import 'package:vyse_tv/data/sources/addons.dart';
 import 'package:vyse_tv/data/sources/plugins/plugin_runtime.dart' show PluginLog;
+import 'package:vyse_tv/screens/profile/settings/addon_catalogs.dart' show showPluginLog;
 import 'package:vyse_tv/widgets/common.dart' show Pressable;
 
 import 'bed/fake_addons.dart';
@@ -190,4 +192,26 @@ void main() {
     expect(find.descendant(of: keySection('Add an addon'), matching: find.textContaining('Type or paste')), findsOneWidget);
   }, variant: tv);
 
+  testWidgets('the plugin log: the ring starts on Close, and Up and Down scroll the log', (t) async {
+    PluginLog.lines.value = [for (var i = 0; i < 80; i++) '12:00:${(i % 60).toString().padLeft(2, '0')} [Plugin] line $i'];
+    await openSettings(t, 'Addons');
+    await Bed.dpadMode(t);
+    unawaited(showPluginLog(FocusManager.instance.primaryFocus!.context!));
+    await Bed.settle(t);
+    await Bed.picture(t, '$pictures/log_1_open');
+    expect(Bed.focused(), contains('Close'), reason: 'not on Clear, where one stray OK wipes the log');
+    final list = t.state<ScrollableState>(find.descendant(of: find.byType(AlertDialog), matching: find.byType(Scrollable)).first).position;
+    final was = list.pixels;
+    expect(find.text('12:00:00 [Plugin] line 0'), findsNothing, reason: 'the newest lines show first');
+    for (var i = 0; i < 40 && find.text('12:00:00 [Plugin] line 0').evaluate().isEmpty; i++) {
+      await Bed.up(t);
+    }
+    expect(list.pixels, isNot(was), reason: 'Up scrolled the log');
+    expect(find.text('12:00:00 [Plugin] line 0'), findsOneWidget, reason: 'to the oldest line');
+    await Bed.picture(t, '$pictures/log_2_scrolled_up');
+    await Bed.down(t);
+    expect(Bed.focused(), contains('Close'), reason: 'the ring stays on Close as the log scrolls');
+    expect(PluginLog.lines.value, hasLength(80));
+    await Bed.back(t);
+  }, variant: tv);
 }
