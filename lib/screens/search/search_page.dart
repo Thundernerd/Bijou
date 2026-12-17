@@ -26,7 +26,7 @@ import '../../widgets/dialogs/tmdb_help.dart' show installTmdbHelp;
 import '../../widgets/voice_search.dart';
 import '../../widgets/media_rows.dart';
 import '../../widgets/page_scrollbar.dart';
-import '../../widgets/section_chrome.dart' show NetImage, FilterChipPill, GenreChip, GenreLegend;
+import '../../widgets/section_chrome.dart' show NetImage, EmptyState, FilterChipPill, pageRight, GenreChip, GenreLegend;
 import '../../widgets/m3.dart';
 import '../../widgets/tv.dart';
 import '../../data/trackers/tracker_hub.dart';
@@ -188,7 +188,7 @@ class _SearchPageState extends State<SearchPage> {
               ),
             SliverToBoxAdapter(
               child: Padding(
-                padding: EdgeInsets.fromLTRB(inset, pushed ? 10 : top, phone ? 16 : 40, phone ? 18 : 30),
+                padding: EdgeInsets.fromLTRB(inset, pushed ? 10 : top, pageRight(context), phone ? 18 : 30),
                 child: Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 720),
@@ -283,7 +283,7 @@ class _LinkCard extends StatelessWidget {
     );
     final play = PillButton(label: 'Play', icon: Icons.play_arrow_rounded, primary: true, expand: phone, onTap: onPlay);
     return Padding(
-      padding: EdgeInsets.fromLTRB(Layout.inset(context), 6, phone ? 16 : 40, 0),
+      padding: EdgeInsets.fromLTRB(Layout.inset(context), 6, pageRight(context), 0),
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 720),

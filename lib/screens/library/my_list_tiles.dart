@@ -135,7 +135,7 @@ class _PosterTile extends StatelessWidget {
                       decoration: BoxDecoration(color: Colors.black.withValues(alpha: .7), borderRadius: BorderRadius.circular(6)),
                       child: ListenableBuilder(
                         listenable: SeasonLayouts.changed,
-                        builder: (_, _) => Text(SeasonLayouts.label(m, p.season, p.episode ?? 0), style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800)),
+                        builder: (_, _) => Text(SeasonLayouts.label(m, p.season, p.episode ?? 0), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
                       ),
                     ),
                   ),
@@ -225,7 +225,7 @@ class _RowTile extends StatelessWidget {
                     style: TextStyle(fontSize: phone ? 14.5 : 16, fontWeight: FontWeight.w800, letterSpacing: -.2),
                   ),
                   const SizedBox(height: 3),
-                  Text(meta, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: VyseColors.textDim)),
+                  Text(meta, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: VyseColors.textDim)),
                   if (p != null) ...[
                     const SizedBox(height: 6),
                     ListenableBuilder(

@@ -59,6 +59,12 @@ class VyseColors {
 
   static const alert = Color(0xFFFF6B5B);
 
+  /// Destructive actions (Delete, Remove, Clear all) and failures: the scheme's error colour, so it
+  /// follows the theme and light mode. [dangerSoft] is its lighter tint for text and icons on a red wash.
+  static Color get danger => _s.error;
+  static Color get onDanger => _s.onError;
+  static Color get dangerSoft => Color.lerp(danger, text, .4)!;
+
   static Color deeper(Color c) {
     final hsl = HSLColor.fromColor(c);
     return hsl.withHue((hsl.hue - 10) % 360).withLightness((hsl.lightness - .08).clamp(0, 1)).toColor();

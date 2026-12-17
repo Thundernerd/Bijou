@@ -4,13 +4,14 @@ import 'package:flutter/material.dart';
 import '../../core/layout.dart';
 import '../../core/nav.dart';
 import '../../core/theme.dart';
+import '../../core/tv_theme.dart' show TvTheme;
 import '../../data/catalog/season_layouts.dart';
 import '../../data/playback/watch_progress.dart';
 import '../../dpad/dpad_traversal.dart' show DpadStart;
 import '../../widgets/common.dart';
 import '../../widgets/voice_search.dart';
 import '../../widgets/page_scrollbar.dart';
-import '../../widgets/section_chrome.dart' show NetImage;
+import '../../widgets/section_chrome.dart' show NetImage, pageRight;
 import '../../data/trackers/tracker_hub.dart';
 import '../player/player_page.dart';
 
@@ -96,7 +97,7 @@ class _HistoryPageState extends State<HistoryPage> {
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: Text('Cancel', style: TextStyle(color: VyseColors.text))),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFFF4D4F), foregroundColor: Colors.white),
+            style: FilledButton.styleFrom(backgroundColor: VyseColors.danger, foregroundColor: VyseColors.onDanger),
             onPressed: () => Navigator.pop(context, true),
             child: const Text('Clear all', style: TextStyle(fontWeight: FontWeight.w800)),
           ),
@@ -110,7 +111,7 @@ class _HistoryPageState extends State<HistoryPage> {
   Widget build(BuildContext context) {
     final phone = Layout.isPhone(context);
     final side = phone ? 16.0 : Layout.inset(context);
-    final right = phone ? 16.0 : 40.0;
+    final right = pageRight(context);
     final top = Layout.windowChrome(context) + (phone ? 12 : 24);
 
     return ValueListenableBuilder<List<WatchEntry>>(
@@ -240,20 +241,20 @@ class _ClearButton extends StatelessWidget {
     onTap: onTap,
     builder: (context, hovered, pressed) => AnimatedScale(
       scale: pressed ? .96 : 1,
-      duration: const Duration(milliseconds: 120),
+      duration: TvTheme.colourChange,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
+        duration: TvTheme.colourChange,
         padding: EdgeInsets.symmetric(horizontal: compact ? 12 : 18, vertical: compact ? 9 : 12),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(14),
-          color: hovered ? const Color(0xFFFF4D4F).withValues(alpha: .18) : VyseColors.ink.withValues(alpha: .07),
-          border: Border.all(color: hovered ? const Color(0xFFFF4D4F).withValues(alpha: .4) : VyseColors.ink.withValues(alpha: .06)),
+          color: hovered ? VyseColors.danger.withValues(alpha: .18) : VyseColors.ink.withValues(alpha: .07),
+          border: Border.all(color: hovered ? VyseColors.danger.withValues(alpha: .4) : VyseColors.ink.withValues(alpha: .06)),
         ),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(Icons.delete_sweep_outlined, size: 18, color: hovered ? const Color(0xFFFF8A8C) : VyseColors.text),
+          Icon(Icons.delete_sweep_outlined, size: 18, color: hovered ? VyseColors.danger : VyseColors.text),
           if (!compact) ...[
             const SizedBox(width: 8),
-            Text('Clear all', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: hovered ? const Color(0xFFFFB3B4) : VyseColors.text)),
+            Text('Clear all', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: hovered ? VyseColors.dangerSoft : VyseColors.text)),
           ],
         ]),
       ),
@@ -282,7 +283,7 @@ class _Toolbar extends StatelessWidget {
               Pressable(
                 onTap: () => onFilter(f),
                 builder: (context, hovered, _) => AnimatedContainer(
-                  duration: const Duration(milliseconds: 170),
+                  duration: TvTheme.colourChange,
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(10),
@@ -340,13 +341,31 @@ class _Toolbar extends StatelessWidget {
   }
 }
 
-class _HistoryRow extends StatelessWidget {
+class _HistoryRow extends StatefulWidget {
   const _HistoryRow({required this.entry, required this.phone, this.first = false});
   final WatchEntry entry;
   final bool phone;
 
   /// Where the page starts: from the rail, the latest title rather than the red Clear all.
   final bool first;
+
+  @override
+  State<_HistoryRow> createState() => _HistoryRowState();
+}
+
+class _HistoryRowState extends State<_HistoryRow> {
+  /// The row's own stop. Delete hands focus to it before the row goes, so focus is restored onto the
+  /// row that slides into its place, not that row's Delete (repeated OK used to clear rows in a run).
+  final _row = FocusNode(debugLabel: 'history row');
+
+  WatchEntry get entry => widget.entry;
+  bool get phone => widget.phone;
+
+  @override
+  void dispose() {
+    _row.dispose();
+    super.dispose();
+  }
 
   void _play(BuildContext context) {
     final e = entry;
@@ -376,12 +395,13 @@ class _HistoryRow extends StatelessWidget {
 
     return Pressable(
       onTap: () => openDetails(context, m),
-      autofocus: first,
+      focusNode: _row,
+      autofocus: widget.first,
       builder: (context, hovered, pressed) => AnimatedScale(
         scale: pressed ? .99 : 1,
-        duration: const Duration(milliseconds: 120),
+        duration: TvTheme.colourChange,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
+          duration: TvTheme.colourChange,
           padding: EdgeInsets.all(phone ? 10 : 14),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
@@ -426,7 +446,7 @@ class _HistoryRow extends StatelessWidget {
                   const SizedBox(height: 3),
                   Text(
                     '$watchedEps episodes watched${e.episodesFinished > 0 ? ' · ${e.episodesFinished} finished' : ''}',
-                    style: TextStyle(fontSize: 11.5, color: VyseColors.textDim, fontWeight: FontWeight.w600),
+                    style: TextStyle(fontSize: 12, color: VyseColors.textDim, fontWeight: FontWeight.w600),
                   ),
                 ],
                 SizedBox(height: phone ? 8 : 10),
@@ -483,6 +503,7 @@ class _HistoryRow extends StatelessWidget {
               size: phone ? 36 : 42,
               danger: true,
               onTap: () {
+                _row.requestFocus();
                 WatchProgress.remove(m);
                 TrackerHub.historyRemoved(m);
               },
@@ -506,9 +527,9 @@ class _FinishedBadge extends StatelessWidget {
       border: Border.all(color: const Color(0xFF3DDC97).withValues(alpha: .35)),
     ),
     child: const Row(mainAxisSize: MainAxisSize.min, children: [
-      Icon(Icons.check_circle_rounded, size: 12, color: Color(0xFF3DDC97)),
+      Icon(Icons.check_circle_rounded, size: 13, color: Color(0xFF3DDC97)),
       SizedBox(width: 4),
-      Text('Finished', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Color(0xFF3DDC97))),
+      Text('Finished', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF3DDC97))),
     ]),
   );
 }
@@ -528,21 +549,21 @@ class _RowButton extends StatelessWidget {
     onTap: onTap,
     builder: (context, hovered, pressed) => AnimatedScale(
       scale: pressed ? .9 : (hovered ? 1.06 : 1),
-      duration: const Duration(milliseconds: 120),
+      duration: TvTheme.colourChange,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
+        duration: TvTheme.colourChange,
         width: size,
         height: size,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           color: primary
               ? VyseColors.ink.withValues(alpha: hovered ? 1 : .92)
-              : (danger && hovered ? const Color(0xFFFF4D4F).withValues(alpha: .22) : VyseColors.ink.withValues(alpha: hovered ? .12 : .07)),
+              : (danger && hovered ? VyseColors.danger.withValues(alpha: .22) : VyseColors.ink.withValues(alpha: hovered ? .12 : .07)),
         ),
         child: Icon(
           icon,
           size: size * .5,
-          color: primary ? Colors.black : (danger && hovered ? const Color(0xFFFF8A8C) : VyseColors.text),
+          color: primary ? Colors.black : (danger && hovered ? VyseColors.danger : VyseColors.text),
         ),
       ),
     ),
@@ -571,7 +592,7 @@ class _Empty extends StatelessWidget {
       Text(
         'Start anything and it shows up here, with how far you got.',
         textAlign: TextAlign.center,
-        style: TextStyle(fontSize: 13.5, color: VyseColors.textDim),
+        style: TextStyle(fontSize: 14, color: VyseColors.textDim),
       ),
       const SizedBox(height: 18),
       const DpadStart(child: PillButton(label: 'Find something', icon: Icons.search_rounded, onTap: openSearchSection)),

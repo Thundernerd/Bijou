@@ -23,7 +23,8 @@ import '../dpad/input_mode_tracker.dart';
 import 'common.dart';
 import 'voice_search.dart';
 
-double pageRight(BuildContext context) => Layout.isPhone(context) ? 16 : 40;
+// 48 on TV: the same overscan-safe margin as the left inset, so nothing sits in the outer 5%.
+double pageRight(BuildContext context) => Layout.isPhone(context) ? 16 : 48;
 
 double pageBottom(BuildContext context) =>
     Layout.isPhone(context) ? 180 + MediaQuery.paddingOf(context).bottom : 110;
@@ -443,7 +444,7 @@ class EmptyState extends StatelessWidget {
               const SizedBox(height: 16),
               Text(title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
               const SizedBox(height: 6),
-              Text(body, textAlign: TextAlign.center, style: TextStyle(color: VyseColors.textDim, fontSize: 13)),
+              Text(body, textAlign: TextAlign.center, style: TextStyle(color: VyseColors.textDim, fontSize: 14)),
               if (action != null) ...[
                 const SizedBox(height: 16),
                 DpadStart(child: PillButton(label: action!.$1, icon: actionIcon, onTap: action!.$2)),

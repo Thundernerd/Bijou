@@ -216,7 +216,7 @@ class _ResultsState extends State<_Results> {
         if (snap.hasError) {
           return ValueListenableBuilder<bool>(
             valueListenable: TmdbReach.offline,
-            builder: (context, offline, _) => _Empty(
+            builder: (context, offline, _) => EmptyState(
               icon: Icons.wifi_off_rounded,
               title: offline ? "You're offline" : "Couldn't reach TMDB",
               body: offline ? 'Connect to the internet and try again.' : 'Check your connection and try again.',
@@ -227,7 +227,7 @@ class _ResultsState extends State<_Results> {
         if (!snap.hasData) return _ResultsSkeleton(posterW: posterW);
 
         if (!Addons.tmdbOn && !MetaAddons.searchable) {
-          return const _Empty(
+          return const EmptyState(
             icon: Icons.extension_outlined,
             title: 'Nothing to search',
             body: 'TMDB is off and none of your metadata addons can search. Turn one on in Settings > Sources > Addons.',
@@ -241,7 +241,7 @@ class _ResultsState extends State<_Results> {
             return photo != 0 ? photo : b.popularity.compareTo(a.popularity);
           });
         if (found.isEmpty) {
-          return _Empty(
+          return EmptyState(
             icon: Icons.search_off_rounded,
             title: 'No results for "${widget.query}"',
             body: _respelling ? 'Looking for a better spelling…' : 'Check the spelling, or try a shorter title.',

@@ -47,6 +47,10 @@ class _PickForMeState extends State<_PickForMe> {
     tick();
   }
 
+  VoidCallback _settled(VoidCallback action) => () {
+        if (!_spinning) action();
+      };
+
   @override
   Widget build(BuildContext context) {
     final phone = Layout.isPhone(context);
@@ -64,7 +68,7 @@ class _PickForMeState extends State<_PickForMe> {
             color: VyseColors.bg.withValues(alpha: 0.97),
             borderRadius: BorderRadius.circular(24),
             border: Border.all(color: VyseColors.ink.withValues(alpha: .08)),
-            boxShadow: [BoxShadow(color: VyseColors.accent.withValues(alpha: _spinning ? .1 : .25), blurRadius: 40)],
+            boxShadow: Lean.weak ? null : [BoxShadow(color: VyseColors.accent.withValues(alpha: _spinning ? .1 : .25), blurRadius: 40)],
           ),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Text(
@@ -102,6 +106,8 @@ class _PickForMeState extends State<_PickForMe> {
               ]),
             ),
             const SizedBox(height: 18),
+            // IgnorePointer stops taps only; focus stays on these buttons through the spin, so OK is
+            // dropped by _settled until the pick lands (else it plays whichever title is passing).
             IgnorePointer(
               ignoring: _spinning,
               child: AnimatedOpacity(
@@ -112,14 +118,14 @@ class _PickForMeState extends State<_PickForMe> {
                     icon: Icons.play_arrow_rounded,
                     label: p == null ? 'Play' : 'Resume',
                     primary: true,
-                    onTap: () => widget.onPlay(m, p),
+                    onTap: _settled(() => widget.onPlay(m, p)),
                   ),
                   _DialogButton(
                     icon: Icons.info_outline_rounded,
                     label: 'Details',
-                    onTap: () => widget.onDetails(m),
+                    onTap: _settled(() => widget.onDetails(m)),
                   ),
-                  if (widget.pool.length > 1) _DialogButton(icon: Icons.casino_rounded, label: 'Spin again', onTap: _spin),
+                  if (widget.pool.length > 1) _DialogButton(icon: Icons.casino_rounded, label: 'Spin again', onTap: _settled(_spin)),
                 ]),
               ),
             ),

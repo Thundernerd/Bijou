@@ -8,6 +8,7 @@ import '../../core/layout.dart';
 import '../../core/nav.dart' show openSearchSection;
 import '../../core/platform/tizen_tv.dart';
 import '../../core/theme.dart';
+import '../../core/tv_theme.dart' show TvTheme;
 import '../../data/downloads/downloads.dart';
 import '../../data/playback/outside_play.dart';
 import '../../data/playback/stream_proxy.dart';
@@ -133,7 +134,7 @@ class _DownloadsPageState extends State<DownloadsPage> {
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep it')),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFFF4D4F), foregroundColor: Colors.white),
+            style: FilledButton.styleFrom(backgroundColor: VyseColors.danger, foregroundColor: VyseColors.onDanger),
             onPressed: () => Navigator.pop(ctx, true),
             child: Text(done ? 'Delete' : 'Remove', style: const TextStyle(fontWeight: FontWeight.w800)),
           ),
@@ -336,7 +337,7 @@ class _DownloadCard extends StatelessWidget {
               value: d.state == DownloadState.running && d.progress == null ? null : (d.progress ?? 0),
               minHeight: 5,
               backgroundColor: VyseColors.ink.withValues(alpha: .08),
-              color: failed ? const Color(0xFFFF6B6B) : (d.state == DownloadState.paused ? VyseColors.textFaint : VyseColors.accent),
+              color: failed ? VyseColors.danger : (d.state == DownloadState.paused ? VyseColors.textFaint : VyseColors.accent),
             ),
           ),
           const SizedBox(height: 7),
@@ -348,7 +349,7 @@ class _DownloadCard extends StatelessWidget {
           style: TextStyle(
             fontSize: 12,
             height: 1.35,
-            color: failed ? const Color(0xFFFF9C9C) : VyseColors.textDim,
+            color: failed ? VyseColors.dangerSoft : VyseColors.textDim,
             fontWeight: FontWeight.w500,
             fontFeatures: const [FontFeature.tabularFigures()],
           ),
@@ -418,20 +419,20 @@ class _Action extends StatelessWidget {
     onTap: onTap,
     autofocus: start,
     builder: (context, hovered, pressed) {
-      final fg = primary ? Colors.black : (danger && hovered ? const Color(0xFFFF8A8C) : VyseColors.text);
+      final fg = primary ? VyseColors.onPill : (danger && hovered ? VyseColors.danger : VyseColors.text);
       return AnimatedScale(
         scale: pressed ? .96 : 1,
-        duration: const Duration(milliseconds: 120),
+        duration: TvTheme.colourChange,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
+          duration: TvTheme.colourChange,
           height: 38,
           padding: EdgeInsets.symmetric(horizontal: label == null ? 10 : 14),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(11),
             color: primary
-                ? (hovered ? Colors.white : const Color(0xFFF1F1F5))
+                ? VyseColors.pill(hovered, rest: VyseColors.ink.withValues(alpha: .94), lit: VyseColors.ink)
                 : danger && hovered
-                ? const Color(0xFFFF4D4F).withValues(alpha: .16)
+                ? VyseColors.danger.withValues(alpha: .16)
                 : VyseColors.ink.withValues(alpha: hovered ? .14 : .07),
             border: primary ? null : Border.all(color: VyseColors.ink.withValues(alpha: .08)),
           ),

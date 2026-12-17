@@ -75,6 +75,7 @@ class _IdleState extends State<_Idle> {
                           offset: 6,
                           child: _SuggestionChip(
                             label: r,
+                            railEntry: i == 0,
                             onTap: () => widget.onPick(r),
                             onRemove: () => RecentSearches.remove(r),
                           ),
@@ -103,7 +104,7 @@ class _IdleState extends State<_Idle> {
                           FadeSlideIn(
                             delay: Duration(milliseconds: 30 * i),
                             offset: 6,
-                            child: _SuggestionChip(label: m.title, onTap: () => widget.onPick(m.title)),
+                            child: _SuggestionChip(label: m.title, railEntry: i == 0, onTap: () => widget.onPick(m.title)),
                           ),
                       ],
                     ),
@@ -162,7 +163,9 @@ class _ChipSection extends StatelessWidget {
         SizedBox(height: tvLook ? 14 : 10),
         if (lead != null) ...[lead!, SizedBox(height: tvLook ? 14 : 10)],
         // (the TV look: room for a chip to grow under focus)
-        Wrap(spacing: tvLook ? 12 : 8, runSpacing: tvLook ? 12 : 8, children: children),
+        // One rail, entered on its first chip: otherwise Down from the search box lands on whichever chip
+        // sits under the middle of the box.
+        DpadRail(child: Wrap(spacing: tvLook ? 12 : 8, runSpacing: tvLook ? 12 : 8, children: children)),
       ]);
 }
 
@@ -280,17 +283,18 @@ class _GenreMixState extends State<_GenreMix> {
       if (count != null && count.found == 0)
         Padding(
           padding: EdgeInsets.fromLTRB(inset, 0, right, 30),
-          child: Text('Nothing has all of these. Try fewer must-haves or exclusions.', style: TextStyle(fontSize: 13, color: VyseColors.textDim)),
+          child: Text('Nothing has all of these. Try fewer must-haves or exclusions.', style: TextStyle(fontSize: 14, color: VyseColors.textDim)),
         ),
     ]);
   }
 }
 
 class _SuggestionChip extends StatelessWidget {
-  const _SuggestionChip({required this.label, required this.onTap, this.onRemove});
+  const _SuggestionChip({required this.label, required this.onTap, this.onRemove, this.railEntry = false});
   final String label;
   final VoidCallback onTap;
   final VoidCallback? onRemove;
+  final bool railEntry;
 
   @override
   Widget build(BuildContext context) => classicLook ? _vyse(context) : _m3(context);
@@ -299,9 +303,9 @@ class _SuggestionChip extends StatelessWidget {
     final remove = onRemove;
     if (tvLook) {
       return remove == null
-          ? TvChip(label: label, onTap: onTap)
+          ? TvChip(label: label, onTap: onTap, railEntry: railEntry)
           : Row(mainAxisSize: MainAxisSize.min, children: [
-              TvChip(label: label, icon: Icons.history_rounded, onTap: onTap),
+              TvChip(label: label, icon: Icons.history_rounded, onTap: onTap, railEntry: railEntry),
               const SizedBox(width: 4),
               TvIconButton(icon: Icons.close_rounded, label: 'Remove $label', onTap: remove, size: 32),
             ]);
@@ -323,11 +327,12 @@ class _SuggestionChip extends StatelessWidget {
 
   Widget _vyse(BuildContext context) => Pressable(
         onTap: onTap,
+        railEntry: railEntry,
         builder: (context, hovered, pressed) => AnimatedScale(
           scale: pressed ? .95 : 1,
-          duration: const Duration(milliseconds: 120),
+          duration: TvTheme.colourChange,
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
+            duration: TvTheme.colourChange,
             padding: EdgeInsets.fromLTRB(12, 7, onRemove == null ? 12 : 6, 7),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(18),
