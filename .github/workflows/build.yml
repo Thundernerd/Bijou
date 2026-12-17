@@ -21,7 +21,7 @@ name: Build
 #   * [tizen] builds the Samsung TV packages, likewise by its own name only (the tizen job).
 #   * A pushed tag v<version> (the version in pubspec.yaml): a release. Linux, macOS, iOS,
 #     Android and Windows are built, and the release job at the end puts them on a GitHub
-#     release with the signed latest.json the updater reads. See "Making a release" in README.md.
+#     release with the signed latest.json the updater reads. See RELEASING.md.
 #
 # On a private repository the macOS and iOS jobs use up build minutes ten times
 # faster than the Linux ones, and Windows twice as fast.
