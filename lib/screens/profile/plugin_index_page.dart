@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/layout.dart';
 import '../../core/theme.dart';
+import '../../core/tv_theme.dart' show tvLook;
 import '../../data/app_settings.dart';
 import '../../data/sources/addons.dart';
 import '../../data/sources/plugins/plugin_index.dart';
@@ -519,7 +520,7 @@ class _Tag extends StatelessWidget {
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: strong ? VyseColors.accent : VyseColors.textDim),
+            style: TextStyle(fontSize: tvLook ? 12 : 11.5, fontWeight: FontWeight.w700, color: strong ? VyseColors.accent : VyseColors.textDim),
           ),
         ),
       ],
