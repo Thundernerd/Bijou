@@ -404,7 +404,15 @@ class TvChip extends StatelessWidget {
 }
 
 class TvTabRow extends StatelessWidget {
-  const TvTabRow({super.key, required this.tabs, required this.selected, required this.onSelect, this.selectOnFocus = true, this.underline = false});
+  const TvTabRow({
+    super.key,
+    required this.tabs,
+    required this.selected,
+    required this.onSelect,
+    this.selectOnFocus = true,
+    this.underline = false,
+    this.scroll = false,
+  });
   final List<String> tabs;
   final int selected;
   final ValueChanged<int> onSelect;
@@ -412,8 +420,34 @@ class TvTabRow extends StatelessWidget {
 
   final bool underline;
 
+  /// Scrolled sideways where the tabs don't fit, from the left of the space given.
+  final bool scroll;
+
+  /// How far past the scroller's box a focused tab may draw: it grows from its middle (TvSurface's
+  /// scale), and the scroller's own clip cut the first tab's left end, and every tab's top and bottom, square.
+  /// Not to the right, where the page puts its next control (Filters): there the room is padding instead.
+  static const growRoom = EdgeInsets.fromLTRB(16, 4, 0, 4);
+
   @override
-  Widget build(BuildContext context) => DpadRail(
+  Widget build(BuildContext context) {
+    final row = _row(context);
+    if (!scroll) return row;
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: ClipRect(
+        clipper: const _InflatedClip(growRoom),
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          clipBehavior: Clip.none,
+          // Room for the last tab's growth when scrolled to the end.
+          padding: const EdgeInsets.only(right: 16),
+          child: row,
+        ),
+      ),
+    );
+  }
+
+  Widget _row(BuildContext context) => DpadRail(
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           for (var i = 0; i < tabs.length; i++)
             Padding(
@@ -422,6 +456,20 @@ class TvTabRow extends StatelessWidget {
             ),
         ]),
       );
+}
+
+class _InflatedClip extends CustomClipper<Rect> {
+  const _InflatedClip(this.room);
+  final EdgeInsets room;
+
+  @override
+  Rect getClip(Size size) => room.inflateRect(Offset.zero & size);
+
+  @override
+  Rect getApproximateClipRect(Size size) => getClip(size);
+
+  @override
+  bool shouldReclip(_InflatedClip old) => old.room != room;
 }
 
 Widget tvTab(
