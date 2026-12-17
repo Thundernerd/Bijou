@@ -427,7 +427,7 @@ class _HistoryRow extends StatelessWidget {
                   const SizedBox(height: 3),
                   Text(
                     '$watchedEps episodes watched${e.episodesFinished > 0 ? ' · ${e.episodesFinished} finished' : ''}',
-                    style: TextStyle(fontSize: 11.5, color: VyseColors.textDim, fontWeight: FontWeight.w600),
+                    style: TextStyle(fontSize: 12, color: VyseColors.textDim, fontWeight: FontWeight.w600),
                   ),
                 ],
                 SizedBox(height: phone ? 8 : 10),
@@ -507,9 +507,9 @@ class _FinishedBadge extends StatelessWidget {
       border: Border.all(color: const Color(0xFF3DDC97).withValues(alpha: .35)),
     ),
     child: const Row(mainAxisSize: MainAxisSize.min, children: [
-      Icon(Icons.check_circle_rounded, size: 12, color: Color(0xFF3DDC97)),
+      Icon(Icons.check_circle_rounded, size: 13, color: Color(0xFF3DDC97)),
       SizedBox(width: 4),
-      Text('Finished', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Color(0xFF3DDC97))),
+      Text('Finished', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF3DDC97))),
     ]),
   );
 }
@@ -572,7 +572,7 @@ class _Empty extends StatelessWidget {
       Text(
         'Start anything and it shows up here, with how far you got.',
         textAlign: TextAlign.center,
-        style: TextStyle(fontSize: 13.5, color: VyseColors.textDim),
+        style: TextStyle(fontSize: 14, color: VyseColors.textDim),
       ),
       const SizedBox(height: 18),
       const DpadStart(child: PillButton(label: 'Find something', icon: Icons.search_rounded, onTap: openSearchSection)),
