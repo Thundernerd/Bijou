@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/core/platform/platform_detector.dart';
 import 'package:vyse_tv/screens/details/person_page.dart';
 
-import 'bed/fake_tmdb.dart' show shortBioPerson;
 import 'harness.dart';
 
 /// `--dart-define=SHOT=before` names the pictures as the look before the change.
