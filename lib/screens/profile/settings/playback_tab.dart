@@ -220,8 +220,11 @@ class _AutoplayOrder extends StatelessWidget {
                   child: child,
                 ),
               ),
+              // Keyed by what the step is, not where: a moved row keeps its element, so focus
+              // moves with it and a second OK on its arrow moves it further. (Two alike steps
+              // are told apart by which of them it is; swapping those changes nothing anyway.)
               itemBuilder: (context, i) => _StepRow(
-                key: ValueKey('$i ${steps[i].label}'),
+                key: ValueKey('${steps[i].label} #${steps.take(i).where((s) => s.label == steps[i].label).length}'),
                 step: steps[i],
                 index: i,
                 count: steps.length,
