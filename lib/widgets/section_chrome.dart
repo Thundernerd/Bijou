@@ -23,7 +23,8 @@ import '../dpad/input_mode_tracker.dart';
 import 'common.dart';
 import 'voice_search.dart';
 
-double pageRight(BuildContext context) => Layout.isPhone(context) ? 16 : 40;
+// 48 on TV: the same overscan-safe margin as the left inset, so nothing sits in the outer 5%.
+double pageRight(BuildContext context) => Layout.isPhone(context) ? 16 : 48;
 
 double pageBottom(BuildContext context) =>
     Layout.isPhone(context) ? 180 + MediaQuery.paddingOf(context).bottom : 110;

@@ -10,7 +10,7 @@ import '../../dpad/dpad_traversal.dart' show DpadStart;
 import '../../widgets/common.dart';
 import '../../widgets/voice_search.dart';
 import '../../widgets/page_scrollbar.dart';
-import '../../widgets/section_chrome.dart' show NetImage;
+import '../../widgets/section_chrome.dart' show NetImage, pageRight;
 import '../../data/trackers/tracker_hub.dart';
 import '../player/player_page.dart';
 
@@ -110,7 +110,7 @@ class _HistoryPageState extends State<HistoryPage> {
   Widget build(BuildContext context) {
     final phone = Layout.isPhone(context);
     final side = phone ? 16.0 : Layout.inset(context);
-    final right = phone ? 16.0 : 40.0;
+    final right = pageRight(context);
     final top = Layout.windowChrome(context) + (phone ? 12 : 24);
 
     return ValueListenableBuilder<List<WatchEntry>>(

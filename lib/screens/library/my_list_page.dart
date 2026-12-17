@@ -20,7 +20,7 @@ import '../../widgets/common.dart';
 import '../../widgets/voice_search.dart';
 import '../../widgets/media_rows.dart' show CardName, PosterGridDelegate, PosterNames, coverWidth, decodeWidth;
 import '../../widgets/page_scrollbar.dart';
-import '../../widgets/section_chrome.dart' show NetImage;
+import '../../widgets/section_chrome.dart' show NetImage, pageRight;
 import '../../data/trackers/tracker_hub.dart';
 import '../player/player_page.dart';
 
@@ -240,7 +240,7 @@ class _MyListPageState extends State<MyListPage> {
     final phone = Layout.isPhone(context);
     final ff = Layout.of(context);
     final side = phone ? 16.0 : Layout.inset(context);
-    final right = phone ? 16.0 : 40.0;
+    final right = pageRight(context);
     final top = Layout.windowChrome(context) + (phone ? 12 : 24);
 
     return ListenableBuilder(
