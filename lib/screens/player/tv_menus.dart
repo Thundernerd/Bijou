@@ -162,7 +162,7 @@ class TvRail extends StatelessWidget {
                   title.toUpperCase(),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, letterSpacing: 1.3, color: MenuInk.faint),
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 1.3, color: MenuInk.dim),
                 ),
               ),
               if (count != null) ...[const SizedBox(width: 8), TvCount(count!)],
@@ -237,7 +237,7 @@ class TvCount extends StatelessWidget {
     ),
     child: Text(
       '$count',
-      style: TextStyle(fontSize: 10.5, height: 1.35, fontWeight: FontWeight.w700, color: lit ? VyseColors.accent : MenuInk.dim, fontFeatures: const [FontFeature.tabularFigures()]),
+      style: TextStyle(fontSize: 12, height: 1.35, fontWeight: FontWeight.w700, color: lit ? VyseColors.accent : MenuInk.dim, fontFeatures: const [FontFeature.tabularFigures()]),
     ),
   );
 }
