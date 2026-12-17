@@ -10,6 +10,7 @@ import 'package:vyse_tv/widgets/common.dart' show BijouMark;
 import 'package:vyse_tv/widgets/media_rows.dart';
 import 'package:vyse_tv/widgets/tv.dart';
 
+import 'bed/fake_tmdb.dart' show shortBioPerson;
 import 'harness.dart';
 
 /// The shared TV look's pictures for the majors round: `--dart-define=SHOT=before` names them as
@@ -146,6 +147,29 @@ void main() {
     expect(Bed.focused(), contains('Known for'), reason: 'Down from Read more reaches Known for');
     expect(Bed.focusInView(), isTrue);
     await Bed.picture(t, _name('5c_person_down_to_known_for'));
+    await Bed.back(t);
+    expect(find.byType(PersonPage), findsNothing, reason: 'Back leaves the page');
+  }, variant: tv);
+
+  testWidgets('a Person page with a short biography starts on Known for, with the name still on screen', (t) async {
+    await Bed.pumpShell(t);
+    await Bed.dpadMode(t);
+    await Bed.push(t, const PersonPage(id: shortBioPerson, name: 'Clara Voss', profilePath: '/f571.jpg'));
+    await Bed.realIo(t, until: () => find.text('Known for').evaluate().isNotEmpty);
+    await Bed.settle(t, rounds: 6);
+    await Bed.picture(t, _name('5d_person_short_bio_landing'));
+    expect(find.text('Read more'), findsNothing, reason: 'the biography is short');
+    expect(Bed.focused(), contains('Known for'), reason: 'without Read more the page starts on Known for');
+    expect(Bed.focusInView(), isTrue, reason: 'the first card is fully in view');
+    final name = t.getRect(find.text('Clara Voss').first);
+    final card = FocusManager.instance.primaryFocus!.rect;
+    debugPrint('short bio landing: name $name, card $card');
+    expect(name.top, greaterThanOrEqualTo(0), reason: 'the name is on screen at landing: $name');
+    expect(name.bottom, lessThanOrEqualTo(540));
+    expect(card.bottom, lessThanOrEqualTo(540));
+    await Bed.down(t);
+    await Bed.settle(t, rounds: 4);
+    await Bed.picture(t, _name('5e_person_short_bio_down'));
     await Bed.back(t);
     expect(find.byType(PersonPage), findsNothing, reason: 'Back leaves the page');
   }, variant: tv);

@@ -46,16 +46,19 @@ class _Backdrop extends StatelessWidget {
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.person, required this.details, required this.heroTag});
+  const _Header({required this.person, required this.details, required this.heroTag, this.facts = true});
   final Person person;
   final PersonDetails? details;
   final String? heroTag;
+
+  /// Off on a TV, where the page puts the facts below Known for.
+  final bool facts;
 
   @override
   Widget build(BuildContext context) {
     final ff = Layout.of(context);
     final info = _Info(person: person, details: details);
-    final facts = _Facts(details: details);
+    final facts = this.facts ? _Facts(details: details) : null;
     switch (ff) {
       case FormFactor.desktop:
         final w = MediaQuery.sizeOf(context).width;
@@ -64,11 +67,12 @@ class _Header extends StatelessWidget {
           const SizedBox(width: 32),
           Expanded(child: info),
           const SizedBox(width: 32),
-          SizedBox(width: (w * .23).clamp(270.0, 340.0), child: facts),
+          if (facts != null) SizedBox(width: (w * .23).clamp(270.0, 340.0), child: facts),
         ]);
       case FormFactor.tablet:
         final top = Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          _Portrait(person: person, heroTag: heroTag, width: 170),
+          // (a little smaller on a TV, so the name and Known for under it fit one screen)
+          _Portrait(person: person, heroTag: heroTag, width: tvLook ? 140 : 170),
           const SizedBox(width: 26),
           Expanded(child: info),
         ]);
@@ -76,8 +80,7 @@ class _Header extends StatelessWidget {
           // (on a TV, Read more shows the photo and name with it: centred on its own, the page
           // scrolled the top of them away on landing)
           if (tvLook) DpadRevealBlock(child: top) else top,
-          const SizedBox(height: 26),
-          facts,
+          if (facts != null) ...[const SizedBox(height: 26), facts],
         ]);
       case FormFactor.phone:
         return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -90,8 +93,7 @@ class _Header extends StatelessWidget {
           _Bio(details: details),
           const SizedBox(height: 16),
           _Links(person: person, details: details),
-          const SizedBox(height: 22),
-          facts,
+          if (facts != null) ...[const SizedBox(height: 22), facts],
         ]);
     }
   }
