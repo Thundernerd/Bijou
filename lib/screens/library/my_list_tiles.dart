@@ -225,7 +225,7 @@ class _RowTile extends StatelessWidget {
                     style: TextStyle(fontSize: phone ? 14.5 : 16, fontWeight: FontWeight.w800, letterSpacing: -.2),
                   ),
                   const SizedBox(height: 3),
-                  Text(meta, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: VyseColors.textFaint)),
+                  Text(meta, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: VyseColors.textDim)),
                   if (p != null) ...[
                     const SizedBox(height: 6),
                     ListenableBuilder(

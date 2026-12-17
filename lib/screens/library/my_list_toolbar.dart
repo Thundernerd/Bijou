@@ -158,7 +158,7 @@ class _Toolbar extends StatelessWidget {
         decoration: InputDecoration(
           isDense: true,
           hintText: 'Search your list',
-          hintStyle: TextStyle(fontSize: 13.5, color: VyseColors.textFaint),
+          hintStyle: TextStyle(fontSize: 13.5, color: VyseColors.textDim),
           prefixIcon: Icon(Icons.search_rounded, size: 19, color: VyseColors.textFaint),
           suffixIcon: withVoiceSearch(
             search.text.isEmpty
@@ -234,7 +234,7 @@ class _Chip extends StatelessWidget {
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         Text(label, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: selected ? Colors.white : VyseColors.textDim)),
         const SizedBox(width: 6),
-        Text('$count', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: selected ? VyseColors.accent : VyseColors.textFaint)),
+        Text('$count', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: selected ? VyseColors.accent : VyseColors.textDim)),
       ]),
     ),
   );

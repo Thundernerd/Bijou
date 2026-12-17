@@ -297,7 +297,7 @@ class _Toolbar extends StatelessWidget {
                       const SizedBox(width: 6),
                       Text(
                         '${counts[f]}',
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: f == filter ? VyseColors.accent : VyseColors.textFaint),
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: f == filter ? VyseColors.accent : VyseColors.textDim),
                       ),
                     ],
                   ]),
@@ -315,7 +315,7 @@ class _Toolbar extends StatelessWidget {
         decoration: InputDecoration(
           isDense: true,
           hintText: 'Search history',
-          hintStyle: TextStyle(fontSize: 13.5, color: VyseColors.textFaint),
+          hintStyle: TextStyle(fontSize: 13.5, color: VyseColors.textDim),
           prefixIcon: Icon(Icons.search_rounded, size: 19, color: VyseColors.textFaint),
           suffixIcon: withVoiceSearch(
             search.text.isEmpty ? null : IconButton(icon: Icon(Icons.close_rounded, size: 17, color: VyseColors.textDim), onPressed: search.clear),
@@ -421,7 +421,7 @@ class _HistoryRow extends StatelessWidget {
                   if (e.finished) ...[const SizedBox(width: 8), const _FinishedBadge()],
                 ]),
                 const SizedBox(height: 4),
-                Text(meta, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: VyseColors.textFaint)),
+                Text(meta, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: VyseColors.textDim)),
                 if (m.isTv && watchedEps > 1) ...[
                   const SizedBox(height: 3),
                   Text(
