@@ -279,7 +279,11 @@ abstract final class Dpad {
       final held = _provisional;
       if (held == null || InputModeTracker.currentMode != InputMode.keyboard) return;
       if (!held.hasPrimaryFocus) {
-        _provisional = null;
+        // (only another stop taking focus ends it: a route's scope or a page's key handler holds
+        // focus for a moment as a page arrives, and the first focus comes back after. Dropped
+        // then, a Person page that loaded late stayed on Back instead of Known for.)
+        final now = FocusManager.instance.primaryFocus;
+        if (now == null || isStop(now)) _provisional = null;
         return;
       }
       final scope = held.nearestScope;

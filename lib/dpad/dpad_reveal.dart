@@ -20,9 +20,14 @@ class DpadInsets extends InheritedWidget {
 }
 
 class DpadRevealBlock extends StatelessWidget {
-  const DpadRevealBlock({super.key, required this.child});
+  const DpadRevealBlock({super.key, this.overInner = false, required this.child});
 
   final Widget child;
+
+  /// Also for what sits in a block of its own inside this one (a row's): revealing it shows this
+  /// block from its top as far as the view allows, as long as the item itself still fits below that
+  /// top. A Person page's name and its Known for row, on a TV.
+  final bool overInner;
 
   @override
   Widget build(BuildContext context) => child;
@@ -84,15 +89,22 @@ abstract final class DpadReveal {
     if (item == null) return;
     final window = _window(context);
 
-    Element? blockElement;
+    Element? blockElement, outerElement;
     context.visitAncestorElements((element) {
-      if (element.widget is DpadRevealBlock) {
-        blockElement = element;
+      final w = element.widget;
+      if (blockElement == null) {
+        if (w is DpadRevealBlock) blockElement = element;
+        return true;
+      }
+      // past the item's block, up to its list: one that is over the blocks inside it
+      if (w is DpadRevealBlock && w.overInner) {
+        outerElement = element;
         return false;
       }
-      return true;
+      return w is! Scrollable;
     });
     var block = _globalRect(blockElement?.findRenderObject());
+    var outer = _globalRect(outerElement?.findRenderObject());
 
     var scrollable = Scrollable.maybeOf(context);
     while (scrollable != null) {
@@ -106,7 +118,13 @@ abstract final class DpadReveal {
         if (vertical) {
           // a tall block starting above the view: show from its top so a Hero returns cleanly to the start
           final inThisList = blockElement != null && Scrollable.maybeOf(blockElement!) == scrollable;
-          if (inThisList && block != null && block.height + margin * 2 <= seen.height) {
+          final outerHere = outerElement != null && outer != null && Scrollable.maybeOf(outerElement!) == scrollable;
+          if (outerHere && item!.bottom - outer.top + margin * 2 <= seen.height) {
+            final shown = item.top >= seen.top + margin && item.bottom <= seen.bottom - margin;
+            delta = outer.height + margin * 2 <= seen.height
+                ? _towards(outer.top, outer.bottom, seen.top, seen.bottom, alignment, comfortable)
+                : (shown ? 0 : (outer.top - margin) - seen.top);
+          } else if (inThisList && block != null && block.height + margin * 2 <= seen.height) {
             delta = _towards(block.top, block.bottom, seen.top, seen.bottom, alignment, comfortable);
           } else if (inThisList && block != null && block.top < seen.top && (item!.bottom - block.top + margin * 2) <= seen.height) {
             delta = (block.top - margin) - seen.top;
@@ -132,6 +150,7 @@ abstract final class DpadReveal {
           final by = vertical ? Offset(0, shift) : Offset(shift, 0);
           item = item!.shift(by);
           block = block?.shift(by);
+          outer = outer?.shift(by);
         }
       }
       scrollable = Scrollable.maybeOf(scrollable.context);

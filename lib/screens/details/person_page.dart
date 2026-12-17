@@ -11,7 +11,9 @@ import '../../core/theme.dart';
 import '../../core/tv_theme.dart' show tvLook;
 import '../../core/lean.dart';
 import '../../data/catalog/tmdb.dart';
+import '../../dpad/dpad_reveal.dart' show DpadRevealBlock;
 import '../../dpad/dpad_root.dart' show backBindings;
+import '../../dpad/dpad_traversal.dart' show DpadStart;
 import '../../widgets/common.dart';
 import '../../widgets/hero_carousel.dart' show screenDecodeWidth;
 import '../../widgets/media_rows.dart';
@@ -76,6 +78,23 @@ class _PersonPageState extends State<PersonPage> {
               final d = snap.data;
               final person = d?.person ?? _seed;
               final backdrop = d?.knownFor.where((m) => m.backdropPath != null).firstOrNull;
+              final header = Padding(
+                padding: EdgeInsets.only(left: inset, right: right),
+                child: _Header(person: person, details: d, heroTag: widget.heroTag, facts: !tvLook),
+              );
+              // (never on Back: one OK on landing left the page. On a TV a long biography's Read more
+              // comes first, above, so the name stays in view.)
+              final knownFor = d == null || d.knownFor.isEmpty
+                  ? null
+                  : DpadStart(
+                      child: Shelf<Media>(
+                        title: 'Known for',
+                        load: () async => d.knownFor,
+                        itemWidth: _posterW(context),
+                        itemHeight: _posterW(context) * 1.5 + (tvLook ? TvCard.textHeight(context) : (PosterNames.on ? CardName.height : 0)),
+                        itemBuilder: (_, m, _) => PosterCard(media: m, heroTag: 'person/${widget.id}/${m.key}', named: PosterNames.on),
+                      ),
+                    );
 
               return Stack(children: [
                 Positioned.fill(child: _Backdrop(media: backdrop, scroll: _scroll)),
@@ -93,11 +112,16 @@ class _PersonPageState extends State<PersonPage> {
                         child: Align(alignment: Alignment.centerLeft, child: _BackButton(onTap: _back)),
                       ),
                       SizedBox(height: phone ? 8 : 14),
-                      Padding(
-                        padding: EdgeInsets.only(left: inset, right: right),
-                        child: _Header(person: person, details: d, heroTag: widget.heroTag),
-                      ),
-                      SizedBox(height: phone ? 28 : 40),
+                      // On a TV Known for sits right under the name, and the two are one reveal block:
+                      // landing on Known for keeps the name on screen. The facts go below it.
+                      if (tvLook && knownFor != null)
+                        DpadRevealBlock(
+                          overInner: true,
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [header, const SizedBox(height: 12), knownFor]),
+                        )
+                      else
+                        header,
+                      SizedBox(height: phone ? 28 : (tvLook && knownFor != null ? 8 : 40)),
                       if (snap.hasError)
                         Padding(
                           padding: EdgeInsets.only(left: inset),
@@ -115,14 +139,11 @@ class _PersonPageState extends State<PersonPage> {
                           child: const _RowSkeleton(),
                         )
                       else ...[
-                        if (d.knownFor.isNotEmpty)
-                          Shelf<Media>(
-                            title: 'Known for',
-                            load: () async => d.knownFor,
-                            itemWidth: _posterW(context),
-                            itemHeight: _posterW(context) * 1.5 + (tvLook ? TvCard.textHeight(context) : (PosterNames.on ? CardName.height : 0)),
-                            itemBuilder: (_, m, _) => PosterCard(media: m, heroTag: 'person/${widget.id}/${m.key}', named: PosterNames.on),
-                          ),
+                        if (!tvLook && knownFor != null) knownFor,
+                        if (tvLook) ...[
+                          Padding(padding: EdgeInsets.only(left: inset, right: right), child: _Facts(details: d)),
+                          const SizedBox(height: 28),
+                        ],
                         if (d.photos.length > 1)
                           Shelf<String>(
                             title: 'Photos',
@@ -134,7 +155,7 @@ class _PersonPageState extends State<PersonPage> {
                         if (d.credits.isNotEmpty)
                           Padding(
                             padding: EdgeInsets.only(left: inset, right: right),
-                            child: _Filmography(credits: d.credits),
+                            child: DpadStart(start: d.knownFor.isEmpty, child: _Filmography(credits: d.credits)),
                           ),
                       ],
                     ],

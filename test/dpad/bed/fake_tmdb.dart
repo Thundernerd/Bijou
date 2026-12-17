@@ -171,12 +171,17 @@ Map<String, dynamic> _season(int show, int season) => {
   ],
 };
 
+/// A person (Clara Voss) whose biography is a few lines with no Read more: their page starts on Known for.
+const shortBioPerson = 571;
+
 Map<String, dynamic> _personDetails(int id) {
   final n = id % 100;
   return {
     ..._person(n),
     'id': id,
-    'biography': '${_people[n % _people.length]} is a made-up person with a made-up career, written out at some length here so the biography wraps and can be opened.\n\nA second paragraph follows.',
+    'biography': id == shortBioPerson
+        ? '${_people[n % _people.length]} is a made-up person with a short career.'
+        : '${_people[n % _people.length]} is a made-up person with a made-up career, written out at some length here so the biography wraps and can be opened. It goes on about films that were never made, roles that were never played and prizes that were never given, so that even on a wide page it runs past five lines.\n\nA second paragraph follows.',
     'birthday': '1984-06-02',
     'place_of_birth': 'Leeds, England',
     'also_known_as': ['M. Ellison'],
