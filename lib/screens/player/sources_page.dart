@@ -814,10 +814,12 @@ class _SourcesPageState extends State<SourcesPage> {
       ];
     }
     if (list.isEmpty && _loading) {
+      // (marked as loading: an arrow toward the rows to come waits for them, instead of scrolling
+      // the page to look for a stop among the placeholders and back again)
       return [
         SliverPadding(
           padding: pad,
-          sliver: SliverList.list(children: [for (var i = 0; i < 5; i++) const _Skeleton()]),
+          sliver: SliverList.list(children: [for (var i = 0; i < 5; i++) const DpadLoading(child: _Skeleton())]),
         ),
       ];
     }
