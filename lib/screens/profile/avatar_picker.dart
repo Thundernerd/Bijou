@@ -526,13 +526,17 @@ class _ShowCast extends StatelessWidget {
                               color: VyseColors.surfaceHi,
                               border: Border.all(color: hovered ? Colors.white : Colors.transparent, width: 2),
                             ),
-                            child: CachedNetworkImage(
-                              imageUrl: c.photo,
-                              fit: BoxFit.cover,
-                              alignment: Alignment.topCenter,
-                              memCacheWidth: NetImage.decodeWidthFor(context, tile),
-                              fadeInDuration: const Duration(milliseconds: 200),
-                              errorWidget: (_, _, _) => Icon(Icons.person_rounded, color: VyseColors.textFaint),
+                            child: _Named(
+                              name: c.name,
+                              shown: hovered,
+                              child: CachedNetworkImage(
+                                imageUrl: c.photo,
+                                fit: BoxFit.cover,
+                                alignment: Alignment.topCenter,
+                                memCacheWidth: NetImage.decodeWidthFor(context, tile),
+                                fadeInDuration: const Duration(milliseconds: 200),
+                                errorWidget: (_, _, _) => Icon(Icons.person_rounded, color: VyseColors.textFaint),
+                              ),
                             ),
                           ),
                         ),
@@ -543,6 +547,40 @@ class _ShowCast extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// A TV shows no tooltips: the focused avatar says who it is, along its bottom.
+class _Named extends StatelessWidget {
+  const _Named({required this.name, required this.shown, required this.child});
+  final String name;
+  final bool shown;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!tvLook || !shown) return child;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        child,
+        Align(
+          alignment: Alignment.bottomCenter,
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(4, 3, 4, 4),
+            color: Colors.black.withValues(alpha: .78),
+            child: Text(
+              name,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 12, height: 1.2, fontWeight: FontWeight.w600, color: Colors.white),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -646,12 +684,16 @@ class _AvatarGroup extends StatelessWidget {
                         color: VyseColors.surfaceHi,
                         border: Border.all(color: hovered ? Colors.white : Colors.transparent, width: 2),
                       ),
-                      child: CachedNetworkImage(
-                        imageUrl: c.photo,
-                        fit: BoxFit.cover,
-                        memCacheWidth: 220,
-                        fadeInDuration: const Duration(milliseconds: 200),
-                        errorWidget: (_, _, _) => Icon(Icons.person_rounded, color: VyseColors.textFaint),
+                      child: _Named(
+                        name: c.name,
+                        shown: hovered,
+                        child: CachedNetworkImage(
+                          imageUrl: c.photo,
+                          fit: BoxFit.cover,
+                          memCacheWidth: 220,
+                          fadeInDuration: const Duration(milliseconds: 200),
+                          errorWidget: (_, _, _) => Icon(Icons.person_rounded, color: VyseColors.textFaint),
+                        ),
                       ),
                     ),
                   ),
