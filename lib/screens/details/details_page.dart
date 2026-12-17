@@ -40,6 +40,7 @@ import '../../widgets/page_scrollbar.dart';
 import '../../widgets/section_chrome.dart' show NetImage, pageRight;
 import '../../widgets/watched_marks.dart';
 import '../../widgets/m3.dart';
+import '../../widgets/dialogs/link_qr.dart' show showLinkQr;
 import '../../widgets/tv.dart';
 import '../../data/trackers/tracker_hub.dart';
 

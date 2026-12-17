@@ -267,7 +267,7 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage> {
             itemBuilder: (_, r, _) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               SizedBox(width: posterW, height: posterW * 1.5 + (PosterNames.on ? CardName.heightOf(context) : 0), child: AnimeCard(anime: r.anime, named: PosterNames.on)),
               const SizedBox(height: 6),
-              Text(r.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: VyseColors.textFaint)),
+              Text(r.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: tvLook ? 12 : 11, color: VyseColors.textFaint)),
             ]),
           ),
         ),
@@ -545,7 +545,7 @@ class _AnimeMetaLine extends StatelessWidget {
             decoration: BoxDecoration(borderRadius: BorderRadius.circular(4), border: Border.all(color: VyseColors.ink.withValues(alpha: .3))),
             child: Text(
               (animeStatuses[a.status] ?? a.status).toUpperCase(),
-              style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: VyseColors.textSoft),
+              style: TextStyle(fontSize: tvLook ? 12 : 10.5, fontWeight: FontWeight.w700, color: VyseColors.textSoft),
             ),
           ),
       ],
@@ -553,13 +553,23 @@ class _AnimeMetaLine extends StatelessWidget {
   }
 }
 
+/// An AniList page. A TV has no browser (opening one only got Android's "You don't have an app that can do
+/// this"), so there it is a QR code for the phone: the button and the character tiles stay where they are,
+/// and the shelf still scrolls through its stops.
+Future<void> _openAniList(BuildContext context, String url) => tvLook ? showLinkQr(context, url) : _open(context, url);
+
 class _AnimeGenreChip extends StatelessWidget {
   const _AnimeGenreChip({required this.label});
   final String label;
 
+  void _open(BuildContext context) => Navigator.of(context).push(ShellRoute(child: AnimePage(title: label, initial: AnimeQuery(genres: {label}))));
+
+  // On a TV the TV chip the other details page uses.
   @override
-  Widget build(BuildContext context) => Pressable(
-    onTap: () => Navigator.of(context).push(ShellRoute(child: AnimePage(title: label, initial: AnimeQuery(genres: {label})))),
+  Widget build(BuildContext context) => tvLook ? TvChip(label: label, onTap: () => _open(context)) : _chip(context);
+
+  Widget _chip(BuildContext context) => Pressable(
+    onTap: () => _open(context),
     builder: (context, hovered, _) => AnimatedContainer(
       duration: const Duration(milliseconds: 150),
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
@@ -634,7 +644,7 @@ class _AnimeBody extends StatelessWidget {
                   episodes: (_) async => [for (final e in await AnimeEpisodes(a).season(0)) if (!e.upcoming) e.toMark()],
                 ),
               if (onRandom != null) _RoundAction(icon: Icons.shuffle_rounded, tooltip: 'Random episode', onTap: onRandom!),
-              _RoundAction(icon: Icons.open_in_new_rounded, tooltip: 'Open on AniList', onTap: () => _open(context, link)),
+              _RoundAction(icon: Icons.open_in_new_rounded, tooltip: 'Open on AniList', onTap: () => _openAniList(context, link)),
             ],
           ),
         ),
@@ -707,7 +717,7 @@ class _CharacterTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = character;
     return Pressable(
-      onTap: c.url == null ? null : () => _open(context, c.url!),
+      onTap: c.url == null ? null : () => _openAniList(context, c.url!),
       builder: (context, hovered, pressed) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -743,14 +753,14 @@ class _CharacterTile extends StatelessWidget {
             c.name,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: hovered ? VyseColors.text : VyseColors.textSoft),
+            style: TextStyle(fontSize: tvLook ? 12 : 11.5, fontWeight: FontWeight.w600, color: hovered ? VyseColors.text : VyseColors.textSoft),
           ),
           const SizedBox(height: 2),
           Text(
             c.actor ?? c.roleLabel,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 10.5, color: VyseColors.textFaint),
+            style: TextStyle(fontSize: tvLook ? 12 : 10.5, color: VyseColors.textFaint),
           ),
         ],
       ),
