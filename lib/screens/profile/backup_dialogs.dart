@@ -47,7 +47,7 @@ class _ImportPreviewDialogState extends State<_ImportPreviewDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Review Backup Before Restoring', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+              const Text('Review backup before restoring', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
               const SizedBox(height: 6),
               Text(
                 'From ${p.deviceName} (${p.platform}) · Profile: ${p.profileName} · ${_formatReadableDate(p.exportedAt)}',

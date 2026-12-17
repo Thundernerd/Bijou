@@ -54,7 +54,7 @@ class _BubbleOfferDialogState extends State<_BubbleOfferDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Household Bubble Invite', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800)),
+            const Text('Household bubble invite', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800)),
             const SizedBox(height: 10),
             Text(
               '${widget.offer.senderDeviceName} (${widget.offer.senderPlatform}) wants to add this device to Bubble ${widget.offer.token.bubbleId}.',
@@ -95,7 +95,7 @@ class _BubbleOfferDialogState extends State<_BubbleOfferDialog> {
               children: [
                 DpadStart(
                   child: PillButton(
-                    label: _busy ? 'Joining…' : 'Join Bubble',
+                    label: _busy ? 'Joining…' : 'Join bubble',
                     icon: Icons.check_rounded,
                     primary: true,
                     onTap: _busy

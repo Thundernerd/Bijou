@@ -4,6 +4,7 @@ import '../../../data/sources/addon_source.dart' show CatalogPicker;
 import '../../../data/sources/addons.dart';
 import '../../../data/sources/plugins/js_plugins.dart' show PluginRepos;
 import '../plugin_index_page.dart';
+import '../panel_kit.dart' show plainError;
 import '../phone_edit_dialog.dart' show showPhoneEditDialog;
 import '../../../core/tv_theme.dart' show tvLook;
 import '../../../data/phone_edit/phone_session.dart' show PhoneSession;
@@ -66,7 +67,7 @@ class _AddonsTabState extends State<AddonsTab> {
           : '${a.name} is installed ($what).${a.catalogs.isNotEmpty ? ' Its catalogs are on Home, Discover and search.' : ''}';
     } catch (e) {
       _failed = true;
-      _message = '$e';
+      _message = plainError(e, "Couldn't add that addon. Check the link and your connection, then try again.");
     }
     if (mounted) setState(() => _busy = false);
   }
@@ -264,7 +265,7 @@ class _AddonListsState extends State<_AddonLists> {
     try {
       await Addons.install(a.manifestUrl);
     } catch (e) {
-      _failed[a.manifestUrl] = '$e';
+      _failed[a.manifestUrl] = plainError(e, "Couldn't install ${a.name}. Check your connection and try again.");
     }
     if (mounted) setState(() => _busy.remove(a.manifestUrl));
   }

@@ -589,7 +589,7 @@ void main() {
           await t.tap(find.text('Phone QR'));
           await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
           await t.pumpAndSettle();
-          expect(find.text('Scan with Phone Camera'), findsOneWidget);
+          expect(find.text('Scan with your phone camera'), findsOneWidget);
           await t.ensureVisible(find.text('Close'));
           await t.pumpAndSettle();
           await t.tap(find.text('Close'));
@@ -599,7 +599,7 @@ void main() {
           await t.pumpAndSettle();
           await t.tap(find.text('6-Digit Code'));
           await t.pumpAndSettle();
-          expect(find.text('Pair with 6-Digit Code'), findsOneWidget);
+          expect(find.text('Pair with a 6-digit code'), findsOneWidget);
           await t.ensureVisible(find.text('Cancel'));
           await t.pumpAndSettle();
           await t.tap(find.text('Cancel'));

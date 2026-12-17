@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:io' show Platform;
+import 'dart:io' show HttpException, Platform;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
@@ -86,7 +86,7 @@ class _LanSyncSettingsViewState extends State<LanSyncSettingsView> {
       if (!mounted) return;
       setState(() => _feedback = 'Bubble made. Add devices with Code & QR, or invite a TV nearby below.');
     } catch (e) {
-      if (mounted) setState(() => _feedback = 'Could not create bubble: $e');
+      if (mounted) setState(() => _feedback = plainError(e, "Couldn't make the bubble. Check this device is on your home network and try again."));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -111,7 +111,7 @@ class _LanSyncSettingsViewState extends State<LanSyncSettingsView> {
       );
       _sync.closePairPinWindow();
     } catch (e) {
-      if (mounted) setState(() => _feedback = 'Could not open pairing code: $e');
+      if (mounted) setState(() => _feedback = plainError(e, "Couldn't show a pairing code. Check this device is on your home network and try again."));
     }
   }
 
@@ -127,7 +127,7 @@ class _LanSyncSettingsViewState extends State<LanSyncSettingsView> {
       );
       _sync.closeWebPairSession();
     } catch (e) {
-      if (mounted) setState(() => _feedback = 'Could not open phone QR pairing: $e');
+      if (mounted) setState(() => _feedback = plainError(e, "Couldn't start phone pairing. Check this device is on your home network and try again."));
     }
   }
 
@@ -186,7 +186,8 @@ class _LanSyncSettingsViewState extends State<LanSyncSettingsView> {
                 if (ctx.mounted) {
                   setDlgState(() {
                     submitting = false;
-                    dialogErr = '$e'.replaceFirst('HttpException: ', '');
+                    // the other device's own words when it turned the code down; otherwise what to check
+                    dialogErr = e is HttpException ? e.message : plainError(e, "Couldn't reach that device. Check the address and code, and that both are on the same network.");
                   });
                 }
               }
@@ -237,7 +238,7 @@ class _LanSyncSettingsViewState extends State<LanSyncSettingsView> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          beacon != null ? 'Join ${beacon.deviceName}' : 'Pair with 6-Digit Code',
+                          beacon != null ? 'Join ${beacon.deviceName}' : 'Pair with a 6-digit code',
                           style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
                         ),
                         const SizedBox(height: 6),
@@ -320,7 +321,7 @@ class _LanSyncSettingsViewState extends State<LanSyncSettingsView> {
                               DpadStart(
                                 start: beacon != null,
                                 child: PillButton(
-                                  label: submitting ? 'Joining…' : 'Join Bubble',
+                                  label: submitting ? 'Joining…' : 'Join bubble',
                                   icon: Icons.login_rounded,
                                   primary: true,
                                   onTap: submitting ? () {} : submit,
@@ -366,7 +367,7 @@ class _LanSyncSettingsViewState extends State<LanSyncSettingsView> {
         setState(() => _feedback = 'Sent invite to ${target.deviceName} — press Join on that screen (Code $code).');
       }
     } catch (e) {
-      if (mounted) setState(() => _feedback = 'Could not invite ${target.deviceName}: $e');
+      if (mounted) setState(() => _feedback = plainError(e, "Couldn't invite ${target.deviceName}. Check it is on and on the same network, then try again."));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -387,7 +388,7 @@ class _LanSyncSettingsViewState extends State<LanSyncSettingsView> {
       _tokenCtrl.clear();
       if (mounted) setState(() => _feedback = 'Joined bubble ${parsed.bubbleId}.');
     } catch (e) {
-      if (mounted) setState(() => _feedback = 'Could not join bubble: $e');
+      if (mounted) setState(() => _feedback = plainError(e, "Couldn't join the bubble. Check the link is a whole bijou://bubble invite and both devices are on the same network."));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -399,7 +400,7 @@ class _LanSyncSettingsViewState extends State<LanSyncSettingsView> {
       _manualCtrl.clear();
       if (mounted) setState(() => _feedback = 'Saved manual peer endpoint.');
     } catch (e) {
-      if (mounted) setState(() => _feedback = '$e');
+      if (mounted) setState(() => _feedback = plainError(e, "Couldn't save that address. Enter it as host:port, for example 192.168.1.40:47832."));
     }
   }
 
@@ -484,7 +485,7 @@ class _LanSyncSettingsViewState extends State<LanSyncSettingsView> {
                       runSpacing: 10,
                       children: [
                         PanelButton(
-                          label: 'Join Bubble',
+                          label: 'Join bubble',
                           icon: Icons.check_rounded,
                           primary: true,
                           onTap: () => unawaited(_sync.acceptPendingPairOffer()),
@@ -634,7 +635,7 @@ class _LanSyncSettingsViewState extends State<LanSyncSettingsView> {
                             ),
                           ),
                           PanelButton(
-                            label: 'Join Bubble',
+                            label: 'Join bubble',
                             icon: Icons.login_rounded,
                             onTap: _busy ? null : _joinWithToken,
                           ),

@@ -147,14 +147,14 @@ class TvWebQrDialog extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      paired ? 'Connected!' : 'Scan with Phone Camera',
+                      paired ? 'Connected!' : 'Scan with your phone camera',
                       style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
                     ),
                     const SizedBox(height: 8),
                     Text(
                       paired
                           ? 'This TV has joined your household bubble (${node.config.value.bubbleId}).'
-                          : 'Copy the invite link on your phone, scan this QR with your phone camera, and paste it in the browser — zero typing on TV.',
+                          : 'Scan it, then in Bijou on that phone copy the bubble invite, paste it into the page that opened and tap Pair. Nothing to type on the TV.',
                       style: TextStyle(fontSize: 13.5, color: VyseColors.textDim, height: 1.4),
                     ),
                     const SizedBox(height: 12),

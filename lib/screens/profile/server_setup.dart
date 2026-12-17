@@ -33,7 +33,7 @@ class ServerSetupPage extends StatelessWidget {
               title: 'Connect to your server',
               blurb:
                   'Accounts keep My List, history and settings in step across your devices. '
-                  'They live on a VyseTV account server, such as one you run yourself.',
+                  'They live on a Bijou account server, such as one you run yourself.',
               done: () => _goOn(context),
               skipLabel: 'Continue without an account',
               onSkip: () async {

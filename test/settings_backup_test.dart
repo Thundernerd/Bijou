@@ -257,7 +257,7 @@ void main() {
           await t.pumpAndSettle();
           await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
           await t.pumpAndSettle();
-          expect(find.text('Export Backup'), findsOneWidget);
+          expect(find.text('Export backup'), findsOneWidget);
           expect(find.text('Import & Restore'), findsOneWidget);
           expect(find.text('Save Backup'), findsOneWidget);
         }
@@ -276,12 +276,12 @@ void main() {
         await t.ensureVisible(find.text('Restore...'));
         await t.pumpAndSettle();
         await t.tap(find.text('Restore...'));
-        for (var i = 0; i < 30 && find.text('Review Backup Before Restoring').evaluate().isEmpty; i++) {
+        for (var i = 0; i < 30 && find.text('Review backup before restoring').evaluate().isEmpty; i++) {
           await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
           await t.pump();
         }
         await t.pumpAndSettle();
-        expect(find.text('Review Backup Before Restoring'), findsOneWidget);
+        expect(find.text('Review backup before restoring'), findsOneWidget);
 
         await t.tap(find.textContaining('Restore ('));
         for (var i = 0; i < 30 && !store.mylist.containsKey('m42'); i++) {
