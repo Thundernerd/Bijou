@@ -108,6 +108,7 @@ class _Back extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Pressable(
+    tooltip: 'Back',
     onTap: onTap,
     builder: (context, hovered, _) => AnimatedContainer(
       duration: const Duration(milliseconds: 150),
