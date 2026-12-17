@@ -191,13 +191,26 @@ class _Results extends StatelessWidget {
     }
 
     if (c.items.isEmpty && cat != null) {
+      if (c.error != null) {
+        return SliverToBoxAdapter(
+          child: _Message(
+            icon: Icons.wifi_off_rounded,
+            title: "Couldn't reach ${cat.addon.name}",
+            body: 'Check your connection and try again.',
+            action: 'Retry',
+            onAction: c.retry,
+          ),
+        );
+      }
+      // (asking again for an empty list brings the same list: what helps is a wider genre, or another one)
+      final clearable = c.genre != null && !cat.catalog.genreRequired;
       return SliverToBoxAdapter(
         child: _Message(
-          icon: c.error != null ? Icons.wifi_off_rounded : Icons.travel_explore_rounded,
-          title: c.error != null ? "Couldn't reach ${cat.addon.name}" : 'Nothing here',
-          body: c.error != null ? 'Check your connection and try again.' : '${cat.addon.name} lists nothing here${c.genre == null ? '' : ' for ${c.genre}'}.',
-          action: 'Retry',
-          onAction: c.retry,
+          icon: Icons.travel_explore_rounded,
+          title: 'Nothing here',
+          body: '${cat.addon.name} lists nothing here${c.genre == null ? '' : ' for ${c.genre}'}.',
+          action: clearable ? 'Clear filters' : (onOpenFilters != null ? 'Change filters' : null),
+          onAction: clearable ? () => onPickGenre?.call(null) : onOpenFilters,
         ),
       );
     }
@@ -272,8 +285,10 @@ class _Message extends StatelessWidget {
   final IconData icon;
   final String title;
   final String body;
-  final String action;
-  final VoidCallback onAction;
+
+  /// None when nothing on the page would help.
+  final String? action;
+  final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) => FadeSlideIn(
@@ -290,8 +305,10 @@ class _Message extends StatelessWidget {
             Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
             const SizedBox(height: 6),
             Text(body, textAlign: TextAlign.center, style: TextStyle(color: VyseColors.textDim, fontSize: 13)),
-            const SizedBox(height: 18),
-            _Chip(label: action, selected: true, onTap: onAction),
+            if (action != null && onAction != null) ...[
+              const SizedBox(height: 18),
+              _Chip(label: action!, selected: true, onTap: onAction!),
+            ],
           ]),
         ),
       );

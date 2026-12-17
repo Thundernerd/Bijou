@@ -198,6 +198,12 @@ class _AnimePageState extends State<AnimePage> {
     }
   }
 
+  /// Empties the search and loads again, leaving the box open.
+  void _clearSearch() {
+    _search.clear();
+    _apply(_q.copyWith(search: ''));
+  }
+
   void _closeSearch() {
     final had = _search.text.isNotEmpty;
     _search.clear();
@@ -458,13 +464,22 @@ class _AnimePageState extends State<AnimePage> {
                 action: 'Retry',
                 onAction: _retry,
               )
-            : _Message(
-                icon: Icons.travel_explore_rounded,
-                title: 'Nothing matches',
-                body: _q.search.trim().isNotEmpty ? 'Try another name, or fewer filters.' : 'Try removing a filter or widening a range.',
-                action: 'Clear filters',
-                onAction: () => _apply(_q.cleared()),
-              ),
+            // (with only a search to blame, clearing the filters would change nothing: it offers to clear the search)
+            : _q.activeFilters == 0 && _q.search.trim().isNotEmpty
+                ? _Message(
+                    icon: Icons.search_off_rounded,
+                    title: 'Nothing matches',
+                    body: 'Try another name.',
+                    action: 'Clear search',
+                    onAction: _clearSearch,
+                  )
+                : _Message(
+                    icon: Icons.travel_explore_rounded,
+                    title: 'Nothing matches',
+                    body: _q.search.trim().isNotEmpty ? 'Try another name, or fewer filters.' : 'Try removing a filter or widening a range.',
+                    action: 'Clear filters',
+                    onAction: () => _apply(_q.cleared()),
+                  ),
       );
     }
     return SliverAnimatedOpacity(
