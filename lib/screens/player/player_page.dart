@@ -61,6 +61,7 @@ import 'sources_page.dart';
 import 'volume_slider.dart';
 import 'subtitle_sync.dart' show SyncNews;
 import 'subtitle_sync_panel.dart';
+import 'tv_menus.dart' show TvMenuFrame;
 import '../../core/platform/platform_detector.dart' show PlatformDetector;
 import '../../core/nav_sections.dart';
 
@@ -342,7 +343,9 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
 
   /// On a remote OK is the button under your thumb when an offer (Skip intro, next episode) comes up.
   void _okOnPicture() {
-    if (_openMenu == null && !_locked) {
+    // Locked (L on a keyboard) OK only shows the way out: Back.
+    if (_locked) return _flashUnlock();
+    if (_openMenu == null) {
       final next = _c.upNext;
       if (next != null) return _goTo(next.toPlayer(), next: true);
       if (_c.segNow != null) return _skipSegment();
@@ -382,7 +385,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
 
   EngineSettings get _engine => _c.engineSettings;
   int _zoom = 100; // %, this session only
-  int _audioDelayMs = 0;
 
   PictureShape _shape = PictureShape.remembered(AppSettings.pictureShape.value);
 
@@ -698,14 +700,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
         ? 'Brightness: as it comes'
         : (!_engine.adjustsBrightness && b > 100 ? 'Brighter needs the mpv player (Settings > Playback)' : 'Brightness $b%');
     _switch(note, () {});
-  }
-
-  void _setAudioDelay(int ms) {
-    final clamped = ms.clamp(-5000, 5000);
-    setState(() => _audioDelayMs = clamped);
-    unawaited(_engine.setAudioDelay(clamped));
-    final sign = clamped > 0 ? '+' : '';
-    _switch(clamped == 0 ? 'Audio sync: 0 ms' : 'Audio sync: $sign$clamped ms', () {});
   }
 
   Future<void> _takeSnapshot() async {
@@ -2104,6 +2098,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
       _panel = false;
     });
     if (locked) {
+      _focusPicture(); // (the controls are gone: OK on the picture shows the way out)
       _flashUnlock();
     } else {
       _lockHint = false;
@@ -2280,8 +2275,12 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     final phone = PlatformDetector.isMobile(context) && (Layout.isPhone(context) || (_touch && size.shortestSide < 600));
     final top = _fullscreen ? 0.0 : Layout.windowChrome(context);
     final bottomInset = MediaQuery.paddingOf(context).bottom;
-    final side = phone ? 16.0 : 32.0;
-    final dockH = (phone ? 112.0 : 118.0) + bottomInset;
+    // A TV can crop its edges (overscan): there everything keeps inside the menus' safe frame.
+    final side = phone ? 16.0 : (tvMenus ? TvMenuFrame.edge.left : 32.0);
+    final edgeV = tvMenus ? TvMenuFrame.edge.top : null;
+    final dockFloor = phone ? 8.0 : (edgeV ?? 12.0);
+    final floor = (edgeV ?? 24.0) + bottomInset;
+    final dockH = (phone ? 112.0 : 106.0 + dockFloor) + bottomInset;
     final barH = dockH + (phone ? 96.0 : 124.0);
     _panelOverDock = _panel && (size.height < 520 || tvMenus);
     if (size.height > 0) _engine.placeSubtitles(SubtitleStyle.basePosition);
@@ -2379,10 +2378,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                 if (_c.recovery.veiled) const Positioned.fill(child: ColoredBox(color: Colors.black)),
                 if (!_c.started)
                   Positioned.fill(child: RepaintBoundary(child: _Backdrop(media: widget.media))),
-                if (_c.loadingSources || (_c.buffering && (!phone || !_chromeUp)))
-                  Center(child: RepaintBoundary(child: _Spinner(note: _c.error ?? _note ?? _c.loadNote ?? (_c.torrent != null ? _c.torrentNote : null))))
-                else if (_c.failureNow case final f? when !(phone && _chromeUp))
-                  Center(child: RepaintBoundary(child: PlaybackProblem(title: f.title, why: f.why, hint: f.hint))),
                 if (_tapSkip != 0)
                   Positioned(
                     top: 0,
@@ -2391,7 +2386,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                     right: _tapSkip > 0 ? side + 24 : null,
                     child: Center(child: _SkipBadge(forward: _tapSkip > 0, seconds: _tapSkips * AppSettings.seekSeconds.value)),
                   ),
-                if (_held) Positioned(top: top + 18, left: 0, right: 0, child: const Center(child: _FastBadge())),
+                if (_held) Positioned(top: top + (edgeV ?? 18), left: 0, right: 0, child: const Center(child: _FastBadge())),
                 if (_warning case final w?)
                   Positioned(
                     left: side + 12 + MediaQuery.paddingOf(context).left,
@@ -2435,6 +2430,11 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                     ),
                   ),
                 ),
+                // Over the scrims: under them the message is dimmed whenever the controls are up.
+                if (_c.loadingSources || (_c.buffering && (!phone || !_chromeUp)))
+                  Center(child: RepaintBoundary(child: _Spinner(note: _c.error ?? _note ?? _c.loadNote ?? (_c.torrent != null ? _c.torrentNote : null))))
+                else if (_c.failureNow case final f? when !(phone && _chromeUp))
+                  Center(child: RepaintBoundary(child: PlaybackProblem(title: f.title, why: f.why, hint: f.hint))),
                 // mpv and Media3 draw their own subtitles; an LG TV's player hands the lines over as text.
                 if (!_engine.engineDrawsSubtitles)
                   Positioned.fill(
@@ -2452,7 +2452,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                   Align(
                     alignment: Alignment.topCenter,
                     child: Padding(
-                      padding: EdgeInsets.fromLTRB(side - 10, top + (phone ? 10 : 18), side - 10, 0),
+                      padding: EdgeInsets.fromLTRB(tvMenus ? side : side - 10, top + (phone ? 10 : (edgeV ?? 18)), tvMenus ? side : side - 10, 0),
                       child: DpadRail(onEdge: _picture.toWindowBar, child: Row(children: [
                         _IconBtn(icon: Icons.arrow_back_rounded, tooltip: 'Back (Esc)', onTap: _back),
                         const SizedBox(width: 8),
@@ -2481,7 +2481,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                   Align(
                     alignment: Alignment.bottomCenter,
                     child: Padding(
-                      padding: EdgeInsets.fromLTRB(side, 0, side, (phone ? 8 : 12) + bottomInset),
+                      padding: EdgeInsets.fromLTRB(side, 0, side, dockFloor + bottomInset),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2543,6 +2543,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                               onEpisodes: _c.store == null ? null : _toggleEpisodes,
                               onNext: _c.store == null && widget.anime == null ? null : _playNext,
                               onPrevious: _c.store == null ? null : _playPrevious,
+                              sourcesFirst: _c.failureNow != null,
                             )
                           else
                             PlayerDock(
@@ -2670,7 +2671,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                   duration: const Duration(milliseconds: 320),
                   curve: Curves.easeOutCubic,
                   right: side,
-                  bottom: _chrome && !_locked ? dockH + 10 : 24 + bottomInset,
+                  bottom: _chrome && !_locked ? dockH + 10 : floor,
                   child: AnimatedSwitcher(
                     duration: const Duration(milliseconds: 260),
                     transitionBuilder: (child, a) => FadeTransition(
@@ -2697,7 +2698,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                   right: side,
                   left: phone ? side : null,
                   width: phone ? null : 440,
-                  bottom: _chrome ? dockH + 10 : 24 + bottomInset,
+                  bottom: _chrome ? dockH + 10 : floor,
                   child: AnimatedSwitcher(
                     duration: const Duration(milliseconds: 320),
                     transitionBuilder: (child, a) => FadeTransition(
@@ -2975,29 +2976,22 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
             ),
         ]),
         ('CONTROLS', [
-          MenuStepper(
-            title: 'Audio sync',
-            detail: 'Shift audio forward/back for Bluetooth speakers or headphones',
-            label: _audioDelayMs == 0 ? '0 ms' : '${_audioDelayMs > 0 ? '+' : ''}$_audioDelayMs ms',
-            changed: _audioDelayMs != 0,
-            onMinus: () => _setAudioDelay(_audioDelayMs - 50),
-            onPlus: () => _setAudioDelay(_audioDelayMs + 50),
-            onReset: () => _setAudioDelay(0),
-          ),
           if (_engine.snapshotOffered)
             MenuRow(
               title: 'Take snapshot',
               detail: 'Save the current video frame as a PNG image',
               onTap: _takeSnapshot,
             ),
-          MenuRow(
-            title: _locked ? 'Unlock controls' : 'Lock screen controls',
-            detail: 'Prevent accidental taps or key presses (L)',
-            onTap: () {
-              setState(() => _panel = false);
-              _setLocked(!_locked);
-            },
-          ),
+          // (not on a TV: a remote makes no stray taps, and locked it would do nothing but Back)
+          if (!tvMenus)
+            MenuRow(
+              title: _locked ? 'Unlock controls' : 'Lock screen controls',
+              detail: 'Prevent accidental taps or key presses (L)',
+              onTap: () {
+                setState(() => _panel = false);
+                _setLocked(!_locked);
+              },
+            ),
         ]),
         if (_engine.shadersOffered)
           ('UPSCALING', [

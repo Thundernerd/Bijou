@@ -321,10 +321,10 @@ class _UnlockButton extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.fromLTRB(14, 12, 18, 12),
         decoration: BoxDecoration(color: Colors.black.withValues(alpha: .6), borderRadius: BorderRadius.circular(28)),
-        child: const Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(Icons.lock_rounded, size: 22),
-          SizedBox(width: 8),
-          Text('Tap to unlock', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.lock_rounded, size: 22),
+          const SizedBox(width: 8),
+          Text(tvMenus ? 'Press Back to unlock' : 'Tap to unlock', style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
         ]),
       ),
     ),
