@@ -242,6 +242,9 @@ abstract final class SeasonLayouts {
     return null;
   }
 
+  /// The layout shown for [m] if it's in (asked for once if not); null: TMDB's own seasons, or not here yet.
+  static SeasonLayout? known(Media m) => _known(m);
+
   static EpisodeSpot shown(Media m, int season, int episode) => _known(m)?.shown((season, episode)) ?? (season, episode);
 
   static String label(Media m, int? season, int episode, {String gap = ':'}) {

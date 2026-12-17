@@ -456,6 +456,7 @@ class MediaDetails {
     this.recommendations = const [],
     this.parts = const [],
     this.collection,
+    this.lastOut,
   });
 
   final Media media;
@@ -486,6 +487,9 @@ class MediaDetails {
 
   final ({int id, String name})? collection;
 
+  /// TMDB's last episode aired (its own season and number): one counted after it isn't out yet. Null: not known.
+  final (int season, int episode)? lastOut;
+
   Video? get trailer => videos.firstOrNull;
 
   MediaDetails withSeasons(List<Season> seasons) => MediaDetails(
@@ -513,6 +517,7 @@ class MediaDetails {
     recommendations: recommendations,
     parts: parts,
     collection: collection,
+    lastOut: lastOut,
   );
 
   factory MediaDetails.fromJson(Media base, Map<String, dynamic> j) {
@@ -601,6 +606,10 @@ class MediaDetails {
       recommendations: recs,
       collection: switch (obj(j['belongs_to_collection'])) {
         {'id': final int id} && final c when !tv => (id: id, name: '${c['name'] ?? ''}'),
+        _ => null,
+      },
+      lastOut: switch (obj(j['last_episode_to_air'])) {
+        {'season_number': final num s, 'episode_number': final num e} when tv => (s.toInt(), e.toInt()),
         _ => null,
       },
     );
