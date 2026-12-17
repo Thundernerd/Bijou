@@ -345,12 +345,15 @@ class TvListItem extends StatelessWidget {
 }
 
 class TvChip extends StatelessWidget {
-  const TvChip({super.key, required this.label, required this.onTap, this.selected = false, this.icon, this.focusNode});
+  const TvChip({super.key, required this.label, required this.onTap, this.selected = false, this.icon, this.focusNode, this.railEntry = false});
   final String label;
   final VoidCallback? onTap;
   final bool selected;
   final IconData? icon;
   final FocusNode? focusNode;
+
+  /// Where a DpadRail of chips is entered from across it (see FocusableWrapper.railEntry).
+  final bool railEntry;
 
   @override
   Widget build(BuildContext context) {
@@ -358,6 +361,7 @@ class TvChip extends StatelessWidget {
     return TvSurface(
       onTap: onTap,
       focusNode: focusNode,
+      railEntry: railEntry,
       // (TV M3's chips keep their size under focus: the light fill says it, and a long chip
       // grown by a tenth would cover its neighbours)
       scale: 1,
