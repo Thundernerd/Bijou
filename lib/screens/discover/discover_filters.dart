@@ -412,11 +412,12 @@ class _Segmented extends StatelessWidget {
                       builder: (context, hovered, _) => Center(
                         child: AnimatedDefaultTextStyle(
                           duration: Lean.time(const Duration(milliseconds: 200)),
-                          style: TextStyle(
+                          // (merged into the inherited style: on its own it would drop the app's font)
+                          style: DefaultTextStyle.of(context).style.merge(TextStyle(
                             fontSize: tvLook ? 14 : 12.5,
                             fontWeight: FontWeight.w600,
                             color: i == index ? VyseColors.text : (hovered ? VyseColors.text : VyseColors.textFaint),
-                          ),
+                          )),
                           child: Text(options[i]),
                         ),
                       ),
