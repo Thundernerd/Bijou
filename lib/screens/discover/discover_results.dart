@@ -109,20 +109,24 @@ class _Results extends StatelessWidget {
                   onOpenFilters: onOpenFilters,
                 ),
               const SizedBox(height: 16),
-              // (built only while reloading: an indeterminate bar left in the tree at no opacity still repaints every frame)
-              c.reloading
-                  ? FadeSlideIn(
-                      offset: 0,
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.all(Radius.circular(2)),
-                        child: LinearProgressIndicator(
-                          minHeight: 2,
-                          color: VyseColors.accent,
-                          backgroundColor: Color(0x14FFFFFF),
-                        ),
-                      ),
-                    )
-                  : const SizedBox(height: 2),
+              // (on a TV its ticker stops while nothing reloads: an indeterminate bar at no opacity still repaints every
+              // frame. Elsewhere it is as it was: its frames also let the cards' slide-in finish before the next arrow,
+              // and the windows crawl's walk is paced by them)
+              TickerMode(
+                enabled: c.reloading || !tvLook,
+                child: AnimatedOpacity(
+                  opacity: c.reloading ? 1 : 0,
+                  duration: const Duration(milliseconds: 200),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.all(Radius.circular(2)),
+                    child: LinearProgressIndicator(
+                      minHeight: 2,
+                      color: VyseColors.accent,
+                      backgroundColor: Color(0x14FFFFFF),
+                    ),
+                  ),
+                ),
+              ),
               const SizedBox(height: 10),
             ]),
           ),

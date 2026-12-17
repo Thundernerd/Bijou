@@ -15,6 +15,10 @@ import 'harness.dart';
 const _stage = String.fromEnvironment('STAGE', defaultValue: 'after');
 String _pic(String name) => 'majors/anime_discover/${_stage}_$name';
 
+/// Whether a progress bar on the page has its ticker running (one at no opacity still repaints every frame).
+bool _barTicking(WidgetTester t) =>
+    find.byType(LinearProgressIndicator).evaluate().any((e) => TickerMode.valuesOf(e).enabled);
+
 bool get _onCard => FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<OutlineCard>() != null;
 
 Future<void> _downToCard(WidgetTester t) async {
@@ -78,12 +82,12 @@ void main() {
     await Bed.pumpShell(t);
     await Bed.openSection(t, 'movies');
     await Bed.settle(t, rounds: 12);
-    expect(find.byType(LinearProgressIndicator), findsNothing, reason: 'no progress bar while nothing reloads');
+    expect(_barTicking(t), isFalse, reason: 'the progress bar does not tick while nothing reloads');
     expect(t.hasRunningAnimations, isFalse, reason: 'nothing repaints every frame on an idle Discover page');
     await Bed.openSection(t, 'anime');
     await Bed.settle(t, rounds: 12);
     expect(find.byType(AnimePage), findsOneWidget);
-    expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(_barTicking(t), isFalse);
     expect(t.hasRunningAnimations, isFalse, reason: 'nor on an idle Anime page');
   }, variant: tv);
 
