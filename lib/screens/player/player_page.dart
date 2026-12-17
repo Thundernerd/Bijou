@@ -343,7 +343,9 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
 
   /// On a remote OK is the button under your thumb when an offer (Skip intro, next episode) comes up.
   void _okOnPicture() {
-    if (_openMenu == null && !_locked) {
+    // Locked (L on a keyboard) OK only shows the way out: Back.
+    if (_locked) return _flashUnlock();
+    if (_openMenu == null) {
       final next = _c.upNext;
       if (next != null) return _goTo(next.toPlayer(), next: true);
       if (_c.segNow != null) return _skipSegment();
@@ -2096,6 +2098,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
       _panel = false;
     });
     if (locked) {
+      _focusPicture(); // (the controls are gone: OK on the picture shows the way out)
       _flashUnlock();
     } else {
       _lockHint = false;
@@ -2979,14 +2982,16 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
               detail: 'Save the current video frame as a PNG image',
               onTap: _takeSnapshot,
             ),
-          MenuRow(
-            title: _locked ? 'Unlock controls' : 'Lock screen controls',
-            detail: 'Prevent accidental taps or key presses (L)',
-            onTap: () {
-              setState(() => _panel = false);
-              _setLocked(!_locked);
-            },
-          ),
+          // (not on a TV: a remote makes no stray taps, and locked it would do nothing but Back)
+          if (!tvMenus)
+            MenuRow(
+              title: _locked ? 'Unlock controls' : 'Lock screen controls',
+              detail: 'Prevent accidental taps or key presses (L)',
+              onTap: () {
+                setState(() => _panel = false);
+                _setLocked(!_locked);
+              },
+            ),
         ]),
         if (_engine.shadersOffered)
           ('UPSCALING', [
