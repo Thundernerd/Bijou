@@ -11,6 +11,7 @@ import '../../core/theme.dart';
 import '../../core/tv_theme.dart' show tvLook;
 import '../../core/lean.dart';
 import '../../data/catalog/tmdb.dart';
+import '../../dpad/dpad_reveal.dart' show DpadRevealBlock;
 import '../../dpad/dpad_root.dart' show backBindings;
 import '../../dpad/dpad_traversal.dart' show DpadStart;
 import '../../widgets/common.dart';
@@ -116,8 +117,8 @@ class _PersonPageState extends State<PersonPage> {
                           child: const _RowSkeleton(),
                         )
                       else ...[
-                        // (the remote starts on what the person is known for, not on Back above it: one
-                        // OK on landing left the page)
+                        // (never on Back: one OK on landing left the page. On a TV a long biography's
+                        // Read more comes first, above, so the name stays in view.)
                         if (d.knownFor.isNotEmpty)
                           DpadStart(
                             child: Shelf<Media>(

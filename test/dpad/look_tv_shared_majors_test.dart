@@ -89,17 +89,29 @@ void main() {
     await Bed.picture(t, _name('6_posterless_tiles'));
   }, variant: tv);
 
-  testWidgets('a Person page starts on Known for, in view, not on Back; Back still leaves', (t) async {
+  testWidgets('a Person page starts on Read more with the name in view, not on Back; Down reaches Known for; Back still leaves', (t) async {
     await Bed.pumpShell(t);
     await Bed.dpadMode(t);
     await Bed.push(t, const PersonPage(id: 500, name: 'Mara Ellison', profilePath: '/f500.jpg'));
     await Bed.realIo(t, until: () => find.text('Known for').evaluate().isNotEmpty);
     await Bed.settle(t, rounds: 6);
-    expect(find.text('Known for'), findsWidgets);
     expect(Bed.focused(), isNot(contains("'Back'")), reason: 'one OK on landing must not leave the page');
-    expect(Bed.focused(), contains('PosterCard'), reason: 'the first stop is the first title the person is known for');
+    expect(Bed.focused(), contains('Read more'), reason: 'a long biography’s Read more is where the page starts');
     expect(Bed.focusInView(), isTrue);
+    final name = t.getRect(find.text('Mara Ellison').first);
+    expect(name.top, greaterThanOrEqualTo(0), reason: 'the name is on screen at landing: $name');
+    expect(name.bottom, lessThanOrEqualTo(540), reason: 'the name is on screen at landing: $name');
+    final page = t.state<ScrollableState>(find.descendant(of: find.byType(PersonPage), matching: find.byType(Scrollable)).first).position;
+    expect(page.pixels, 0, reason: 'the page stays at its top on landing');
+    for (final dead in ['IMDb', 'Instagram', 'Share']) {
+      expect(find.text(dead), findsNothing, reason: '$dead opens nothing on a TV');
+    }
     await Bed.picture(t, _name('5_person_landing'));
+    await Bed.down(t);
+    await Bed.settle(t, rounds: 4);
+    expect(Bed.focused(), contains('Known for'), reason: 'Down from Read more reaches Known for');
+    expect(Bed.focusInView(), isTrue);
+    await Bed.picture(t, _name('5c_person_down_to_known_for'));
     await Bed.back(t);
     expect(find.byType(PersonPage), findsNothing, reason: 'Back leaves the page');
   }, variant: tv);
