@@ -267,7 +267,7 @@ class _GenreMixState extends State<_GenreMix> {
               child: Row(children: [
                 Flexible(child: Text(shown.genreSummary, maxLines: 1, overflow: TextOverflow.ellipsis)),
                 if (count != null && count.total > 0)
-                  Text('  ·  ${fmtThousands(count.total)} titles', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: VyseColors.textFaint)),
+                  Text('  ·  ${fmtThousands(count.total)} titles', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: VyseColors.textDim)),
               ]),
             ),
             link('All', () => _seeAll(shown)),

@@ -112,6 +112,11 @@ const autofocus = <Reviewed>[
       'The word that confirms deleting the account: the box is about one text field, and opens with the caret in it.'),
   Reviewed('lib/screens/profile/avatar_picker.dart', 'autofocus: true,', 1,
       'The link of a picture: the box is about one text field, and opens with the caret in it.'),
+  Reviewed('lib/screens/library/my_list_page.dart',
+      "TextButton(autofocus: true, onPressed: () => Navigator.pop(context, false), child: Text('Cancel', style: TextStyle(color: VyseColors.text))),", 1,
+      'Remove titles from My List?: the safe answer is the one Enter gives, as Leave Bijou? does.'),
+  Reviewed('lib/screens/search/open_link.dart', "TextButton(autofocus: true, onPressed: cancel, child: const Text('Cancel')),", 1,
+      'The busy link dialog (Finding peers, Asking the debrid): Cancel is its only control, so it starts there.'),
 ];
 
 void _check(String kind, List<Reviewed> reviewed, {required bool everyFile}) {

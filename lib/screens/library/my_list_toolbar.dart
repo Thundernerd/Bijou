@@ -133,6 +133,7 @@ class _Toolbar extends StatelessWidget {
     required this.onSort,
     required this.onGrid,
     required this.onSelect,
+    this.selectFocus,
   });
   final TextEditingController search;
   final _Filter filter;
@@ -144,6 +145,7 @@ class _Toolbar extends StatelessWidget {
   final ValueChanged<_Sort> onSort;
   final ValueChanged<bool> onGrid;
   final VoidCallback onSelect;
+  final FocusNode? selectFocus;
 
   @override
   Widget build(BuildContext context) {
@@ -156,7 +158,7 @@ class _Toolbar extends StatelessWidget {
         decoration: InputDecoration(
           isDense: true,
           hintText: 'Search your list',
-          hintStyle: TextStyle(fontSize: 13.5, color: VyseColors.textFaint),
+          hintStyle: TextStyle(fontSize: 13.5, color: VyseColors.textDim),
           prefixIcon: Icon(Icons.search_rounded, size: 19, color: VyseColors.textFaint),
           suffixIcon: withVoiceSearch(
             search.text.isEmpty
@@ -180,7 +182,7 @@ class _Toolbar extends StatelessWidget {
       const SizedBox(width: 6),
       _ViewToggle(grid: grid, onGrid: onGrid),
       const SizedBox(width: 6),
-      _RoundTool(icon: Icons.checklist_rounded, tooltip: 'Select', onTap: onSelect),
+      _RoundTool(icon: Icons.checklist_rounded, tooltip: 'Select', onTap: onSelect, focusNode: selectFocus),
     ]);
     final chips = SingleChildScrollView(
       scrollDirection: Axis.horizontal,
@@ -232,22 +234,24 @@ class _Chip extends StatelessWidget {
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         Text(label, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: selected ? Colors.white : VyseColors.textDim)),
         const SizedBox(width: 6),
-        Text('$count', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: selected ? VyseColors.accent : VyseColors.textFaint)),
+        Text('$count', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: selected ? VyseColors.accent : VyseColors.textDim)),
       ]),
     ),
   );
 }
 
 class _RoundTool extends StatelessWidget {
-  const _RoundTool({required this.icon, required this.tooltip, required this.onTap});
+  const _RoundTool({required this.icon, required this.tooltip, required this.onTap, this.focusNode});
   final IconData icon;
   final String tooltip;
   final VoidCallback onTap;
+  final FocusNode? focusNode;
 
   @override
   Widget build(BuildContext context) => Pressable(
     tooltip: tooltip,
     onTap: onTap,
+    focusNode: focusNode,
     builder: (context, hovered, _) => AnimatedContainer(
       duration: const Duration(milliseconds: 150),
       width: 40,
@@ -354,10 +358,20 @@ class _SortMenu extends StatelessWidget {
 }
 
 class _SelectBar extends StatelessWidget {
-  const _SelectBar({super.key, required this.count, required this.total, required this.onAll, required this.onRemove, required this.onCancel});
+  const _SelectBar({
+    required this.count,
+    required this.total,
+    required this.doneFocus,
+    required this.onAll,
+    required this.onNone,
+    required this.onRemove,
+    required this.onCancel,
+  });
   final int count;
   final int total;
+  final FocusNode doneFocus;
   final VoidCallback onAll;
+  final VoidCallback onNone;
   final VoidCallback? onRemove;
   final VoidCallback onCancel;
 
@@ -371,19 +385,20 @@ class _SelectBar extends StatelessWidget {
       border: Border.all(color: VyseColors.accent.withValues(alpha: .3)),
     ),
     child: Row(children: [
-      _RoundTool(icon: Icons.close_rounded, tooltip: 'Done', onTap: onCancel),
+      _RoundTool(icon: Icons.close_rounded, tooltip: 'Done', onTap: onCancel, focusNode: doneFocus),
       const SizedBox(width: 10),
       Expanded(
         child: Text(
-          count == 0 ? 'Tap titles to select' : '$count selected',
+          count == 0 ? 'Select titles' : '$count selected',
           style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
           overflow: TextOverflow.ellipsis,
         ),
       ),
-      if (count < total)
+      // Stays in place once everything is picked (as Select none), so focus isn't dropped onto Remove.
+      if (total > 0)
         TextButton(
-          onPressed: onAll,
-          child: Text('Select all', style: TextStyle(color: VyseColors.text, fontWeight: FontWeight.w700)),
+          onPressed: count < total ? onAll : onNone,
+          child: Text(count < total ? 'Select all' : 'Select none', style: TextStyle(color: VyseColors.text, fontWeight: FontWeight.w700)),
         ),
       const SizedBox(width: 4),
       Pressable(

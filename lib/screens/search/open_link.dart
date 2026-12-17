@@ -153,37 +153,41 @@ Future<T?> _busy<T>(NavigatorState root, String text, Future<T> Function() work,
     useRootNavigator: true,
     barrierDismissible: false,
     barrierColor: Colors.black.withValues(alpha: .5),
-    builder: (ctx) => PopScope(
-      canPop: false,
-      child: Center(
-        child: Material(
-          color: VyseColors.surface,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: VyseColors.stroke)),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 10, 16),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2.2, color: VyseColors.accent)),
-                const SizedBox(width: 14),
-                Flexible(child: Text(text, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600))),
-                const SizedBox(width: 8),
-                TextButton(
-                  onPressed: () {
-                    if (open) {
-                      open = false;
-                      onCancel?.call();
-                      Navigator.of(ctx, rootNavigator: true).pop();
-                    }
-                  },
-                  child: const Text('Cancel'),
-                ),
-              ],
+    builder: (ctx) {
+      void cancel() {
+        if (!open) return;
+        open = false;
+        onCancel?.call();
+        Navigator.of(ctx, rootNavigator: true).pop();
+      }
+
+      // Back does what Cancel does: it is held only so the pop goes through [cancel].
+      return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) cancel();
+        },
+        child: Center(
+          child: Material(
+            color: VyseColors.surface,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: VyseColors.stroke)),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 10, 16),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2.2, color: VyseColors.accent)),
+                  const SizedBox(width: 14),
+                  Flexible(child: Text(text, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600))),
+                  const SizedBox(width: 8),
+                  TextButton(autofocus: true, onPressed: cancel, child: const Text('Cancel')),
+                ],
+              ),
             ),
           ),
         ),
-      ),
-    ),
+      );
+    },
   );
   unawaited(work().then<void>(
     (value) {

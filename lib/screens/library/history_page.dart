@@ -6,6 +6,7 @@ import '../../core/nav.dart';
 import '../../core/theme.dart';
 import '../../data/catalog/season_layouts.dart';
 import '../../data/playback/watch_progress.dart';
+import '../../dpad/dpad_traversal.dart' show DpadStart;
 import '../../widgets/common.dart';
 import '../../widgets/voice_search.dart';
 import '../../widgets/page_scrollbar.dart';
@@ -185,7 +186,7 @@ class _HistoryPageState extends State<HistoryPage> {
                 ),
               )
             else
-              for (final MapEntry(key: label, value: list) in groups.entries) ...[
+              for (final (g, MapEntry(key: label, value: list)) in groups.entries.indexed) ...[
                 SliverPadding(
                   padding: EdgeInsets.fromLTRB(side, 18, right, 8),
                   sliver: SliverToBoxAdapter(
@@ -213,7 +214,7 @@ class _HistoryPageState extends State<HistoryPage> {
                           key: ValueKey('h/${list[i].media.key}'),
                           delay: Duration(milliseconds: 20 * (i % 10)),
                           offset: 8,
-                          child: _HistoryRow(entry: list[i], phone: phone),
+                          child: _HistoryRow(entry: list[i], phone: phone, first: g == 0 && i == 0),
                         ),
                       ),
                     ),
@@ -296,7 +297,7 @@ class _Toolbar extends StatelessWidget {
                       const SizedBox(width: 6),
                       Text(
                         '${counts[f]}',
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: f == filter ? VyseColors.accent : VyseColors.textFaint),
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: f == filter ? VyseColors.accent : VyseColors.textDim),
                       ),
                     ],
                   ]),
@@ -314,7 +315,7 @@ class _Toolbar extends StatelessWidget {
         decoration: InputDecoration(
           isDense: true,
           hintText: 'Search history',
-          hintStyle: TextStyle(fontSize: 13.5, color: VyseColors.textFaint),
+          hintStyle: TextStyle(fontSize: 13.5, color: VyseColors.textDim),
           prefixIcon: Icon(Icons.search_rounded, size: 19, color: VyseColors.textFaint),
           suffixIcon: withVoiceSearch(
             search.text.isEmpty ? null : IconButton(icon: Icon(Icons.close_rounded, size: 17, color: VyseColors.textDim), onPressed: search.clear),
@@ -340,9 +341,12 @@ class _Toolbar extends StatelessWidget {
 }
 
 class _HistoryRow extends StatelessWidget {
-  const _HistoryRow({required this.entry, required this.phone});
+  const _HistoryRow({required this.entry, required this.phone, this.first = false});
   final WatchEntry entry;
   final bool phone;
+
+  /// Where the page starts: from the rail, the latest title rather than the red Clear all.
+  final bool first;
 
   void _play(BuildContext context) {
     final e = entry;
@@ -372,6 +376,7 @@ class _HistoryRow extends StatelessWidget {
 
     return Pressable(
       onTap: () => openDetails(context, m),
+      autofocus: first,
       builder: (context, hovered, pressed) => AnimatedScale(
         scale: pressed ? .99 : 1,
         duration: const Duration(milliseconds: 120),
@@ -416,7 +421,7 @@ class _HistoryRow extends StatelessWidget {
                   if (e.finished) ...[const SizedBox(width: 8), const _FinishedBadge()],
                 ]),
                 const SizedBox(height: 4),
-                Text(meta, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: VyseColors.textFaint)),
+                Text(meta, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: VyseColors.textDim)),
                 if (m.isTv && watchedEps > 1) ...[
                   const SizedBox(height: 3),
                   Text(
@@ -568,6 +573,8 @@ class _Empty extends StatelessWidget {
         textAlign: TextAlign.center,
         style: TextStyle(fontSize: 13.5, color: VyseColors.textDim),
       ),
+      const SizedBox(height: 18),
+      const DpadStart(child: PillButton(label: 'Find something', icon: Icons.search_rounded, onTap: openSearchSection)),
     ]),
   );
 }
