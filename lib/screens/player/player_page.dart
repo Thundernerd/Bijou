@@ -383,7 +383,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
 
   EngineSettings get _engine => _c.engineSettings;
   int _zoom = 100; // %, this session only
-  int _audioDelayMs = 0;
 
   PictureShape _shape = PictureShape.remembered(AppSettings.pictureShape.value);
 
@@ -699,14 +698,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
         ? 'Brightness: as it comes'
         : (!_engine.adjustsBrightness && b > 100 ? 'Brighter needs the mpv player (Settings > Playback)' : 'Brightness $b%');
     _switch(note, () {});
-  }
-
-  void _setAudioDelay(int ms) {
-    final clamped = ms.clamp(-5000, 5000);
-    setState(() => _audioDelayMs = clamped);
-    unawaited(_engine.setAudioDelay(clamped));
-    final sign = clamped > 0 ? '+' : '';
-    _switch(clamped == 0 ? 'Audio sync: 0 ms' : 'Audio sync: $sign$clamped ms', () {});
   }
 
   Future<void> _takeSnapshot() async {
@@ -2982,15 +2973,6 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
             ),
         ]),
         ('CONTROLS', [
-          MenuStepper(
-            title: 'Audio sync',
-            detail: 'Shift audio forward/back for Bluetooth speakers or headphones',
-            label: _audioDelayMs == 0 ? '0 ms' : '${_audioDelayMs > 0 ? '+' : ''}$_audioDelayMs ms',
-            changed: _audioDelayMs != 0,
-            onMinus: () => _setAudioDelay(_audioDelayMs - 50),
-            onPlus: () => _setAudioDelay(_audioDelayMs + 50),
-            onReset: () => _setAudioDelay(0),
-          ),
           if (_engine.snapshotOffered)
             MenuRow(
               title: 'Take snapshot',
