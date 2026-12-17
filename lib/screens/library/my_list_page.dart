@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import '../../core/layout.dart';
 import '../../core/nav.dart';
 import '../../core/theme.dart';
+import '../../core/tv_theme.dart' show TvTheme;
 import '../../core/lean.dart';
 import '../../data/app_settings.dart';
 import '../../data/catalog/season_layouts.dart';
@@ -329,7 +330,7 @@ class _MyListPageState extends State<MyListPage> {
                     SizedBox(height: 12),
                     Text('Nothing here matches', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
                     SizedBox(height: 4),
-                    Text('Try another filter or search', style: TextStyle(fontSize: 13, color: VyseColors.textDim)),
+                    Text('Try another filter or search', style: TextStyle(fontSize: 14, color: VyseColors.textDim)),
                   ]),
                 ),
               )
@@ -455,7 +456,7 @@ class _Empty extends StatelessWidget {
                 height: 120,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  boxShadow: [BoxShadow(color: VyseColors.accent.withValues(alpha: .18), blurRadius: 50, spreadRadius: 6)],
+                  boxShadow: Lean.weak ? null : [BoxShadow(color: VyseColors.accent.withValues(alpha: .18), blurRadius: 50, spreadRadius: 6)],
                 ),
               ),
               for (final side in const [-1.0, 1.0])
@@ -474,7 +475,7 @@ class _Empty extends StatelessWidget {
                           colors: [VyseColors.surface, VyseColors.bg],
                         ),
                         border: Border.all(color: VyseColors.ink.withValues(alpha: .07)),
-                        boxShadow: const [BoxShadow(color: Color(0x99000000), blurRadius: 14, offset: Offset(0, 6))],
+                        boxShadow: Lean.weak ? null : const [BoxShadow(color: Color(0x99000000), blurRadius: 14, offset: Offset(0, 6))],
                       ),
                     ),
                   ),
@@ -490,7 +491,7 @@ class _Empty extends StatelessWidget {
                     colors: [Color(0xFF242838), VyseColors.surface],
                   ),
                   border: Border.all(color: VyseColors.accent.withValues(alpha: .35)),
-                  boxShadow: const [BoxShadow(color: Color(0xB3000000), blurRadius: 20, offset: Offset(0, 10))],
+                  boxShadow: Lean.weak ? null : const [BoxShadow(color: Color(0xB3000000), blurRadius: 20, offset: Offset(0, 10))],
                 ),
                 child: Icon(Icons.bookmark_add_rounded, color: VyseColors.accent, size: 32),
               ),
@@ -502,7 +503,7 @@ class _Empty extends StatelessWidget {
           Text(
             'Select + or Save on any film or series and it lands here, ready for later.',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 13.5, height: 1.4, color: VyseColors.textDim),
+            style: TextStyle(fontSize: 14, height: 1.4, color: VyseColors.textDim),
           ),
           const SizedBox(height: 18),
           const DpadStart(child: PillButton(label: 'Find something', icon: Icons.search_rounded, onTap: openSearchSection)),

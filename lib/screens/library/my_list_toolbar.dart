@@ -67,7 +67,7 @@ class _Header extends StatelessWidget {
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(12),
                     gradient: LinearGradient(colors: [VyseColors.accent, VyseColors.accent.withValues(alpha: .55)]),
-                    boxShadow: [BoxShadow(color: VyseColors.accent.withValues(alpha: .35), blurRadius: 16)],
+                    boxShadow: Lean.weak ? null : [BoxShadow(color: VyseColors.accent.withValues(alpha: .35), blurRadius: 16)],
                   ),
                   child: Icon(Icons.bookmark_rounded, size: phone ? 20 : 24, color: Colors.black),
                 ),
@@ -99,9 +99,9 @@ class _PickButton extends StatelessWidget {
     onTap: onTap,
     builder: (context, hovered, pressed) => AnimatedScale(
       scale: pressed ? .95 : (hovered ? 1.03 : 1),
-      duration: const Duration(milliseconds: 140),
+      duration: TvTheme.colourChange,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
+        duration: TvTheme.colourChange,
         padding: EdgeInsets.symmetric(horizontal: compact ? 12 : 16, vertical: compact ? 9 : 11),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(24),
@@ -180,9 +180,12 @@ class _Toolbar extends StatelessWidget {
     final tools = Row(mainAxisSize: MainAxisSize.min, children: [
       _SortMenu(sort: sort, onSort: onSort, compact: phone),
       const SizedBox(width: 6),
-      _ViewToggle(grid: grid, onGrid: onGrid),
+      _ViewToggle(grid: grid, onGrid: onGrid, compact: phone),
       const SizedBox(width: 6),
-      _RoundTool(icon: Icons.checklist_rounded, tooltip: 'Select', onTap: onSelect, focusNode: selectFocus),
+      // Labelled like the Sort pill: a tooltip doesn't show on D-pad focus.
+      phone
+          ? _RoundTool(icon: Icons.checklist_rounded, tooltip: 'Select', onTap: onSelect, focusNode: selectFocus)
+          : _PillTool(icon: Icons.checklist_rounded, label: 'Select', onTap: onSelect, focusNode: selectFocus),
     ]);
     final chips = SingleChildScrollView(
       scrollDirection: Axis.horizontal,
@@ -223,7 +226,7 @@ class _Chip extends StatelessWidget {
   Widget build(BuildContext context) => Pressable(
     onTap: onTap,
     builder: (context, hovered, _) => AnimatedContainer(
-      duration: const Duration(milliseconds: 160),
+      duration: TvTheme.colourChange,
       padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(20),
@@ -234,18 +237,19 @@ class _Chip extends StatelessWidget {
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         Text(label, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: selected ? Colors.white : VyseColors.textDim)),
         const SizedBox(width: 6),
-        Text('$count', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: selected ? VyseColors.accent : VyseColors.textDim)),
+        Text('$count', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: selected ? VyseColors.accent : VyseColors.textDim)),
       ]),
     ),
   );
 }
 
 class _RoundTool extends StatelessWidget {
-  const _RoundTool({required this.icon, required this.tooltip, required this.onTap, this.focusNode});
+  const _RoundTool({required this.icon, required this.tooltip, required this.onTap, this.focusNode, this.size = 40});
   final IconData icon;
   final String tooltip;
   final VoidCallback onTap;
   final FocusNode? focusNode;
+  final double size;
 
   @override
   Widget build(BuildContext context) => Pressable(
@@ -253,9 +257,9 @@ class _RoundTool extends StatelessWidget {
     onTap: onTap,
     focusNode: focusNode,
     builder: (context, hovered, _) => AnimatedContainer(
-      duration: const Duration(milliseconds: 150),
-      width: 40,
-      height: 40,
+      duration: TvTheme.colourChange,
+      width: size,
+      height: size,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         color: VyseColors.ink.withValues(alpha: hovered ? .12 : .06),
@@ -265,33 +269,85 @@ class _RoundTool extends StatelessWidget {
   );
 }
 
-class _ViewToggle extends StatelessWidget {
-  const _ViewToggle({required this.grid, required this.onGrid});
-  final bool grid;
-  final ValueChanged<bool> onGrid;
+class _PillTool extends StatelessWidget {
+  const _PillTool({required this.icon, required this.label, required this.onTap, this.focusNode});
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final FocusNode? focusNode;
 
   @override
-  Widget build(BuildContext context) => Container(
-    height: 40,
-    padding: const EdgeInsets.all(3),
-    decoration: BoxDecoration(color: VyseColors.ink.withValues(alpha: .06), borderRadius: BorderRadius.circular(20)),
-    child: Row(mainAxisSize: MainAxisSize.min, children: [
-      for (final (g, icon, tip) in const [(true, Icons.grid_view_rounded, 'Posters'), (false, Icons.view_agenda_outlined, 'Rows')])
-        Pressable(
-          tooltip: tip,
-          onTap: () => onGrid(g),
-          builder: (context, hovered, _) => AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
-            width: 36,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(17),
-              color: grid == g ? VyseColors.ink.withValues(alpha: .16) : Colors.transparent,
-            ),
-            child: Icon(icon, size: 17, color: grid == g ? Colors.white : VyseColors.textDim),
-          ),
-        ),
-    ]),
+  Widget build(BuildContext context) => Pressable(
+    onTap: onTap,
+    focusNode: focusNode,
+    builder: (context, hovered, _) => AnimatedContainer(
+      duration: TvTheme.colourChange,
+      height: 40,
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      decoration: BoxDecoration(borderRadius: BorderRadius.circular(20), color: VyseColors.ink.withValues(alpha: hovered ? .12 : .06)),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(icon, size: 17),
+        const SizedBox(width: 7),
+        Text(label, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+      ]),
+    ),
   );
+}
+
+/// Off the phone one segment carries its name: the focused one, else the active one. So the label
+/// reads on D-pad focus (where a tooltip doesn't show) and the pill keeps about the same width.
+class _ViewToggle extends StatefulWidget {
+  const _ViewToggle({required this.grid, required this.onGrid, required this.compact});
+  final bool grid;
+  final ValueChanged<bool> onGrid;
+  final bool compact;
+
+  @override
+  State<_ViewToggle> createState() => _ViewToggleState();
+}
+
+class _ViewToggleState extends State<_ViewToggle> {
+  bool? _focused;
+
+  @override
+  Widget build(BuildContext context) {
+    final named = _focused ?? widget.grid;
+    return Container(
+      height: 40,
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(color: VyseColors.ink.withValues(alpha: .06), borderRadius: BorderRadius.circular(20)),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        for (final (g, icon, tip) in const [(true, Icons.grid_view_rounded, 'Posters'), (false, Icons.view_agenda_outlined, 'Rows')])
+          Pressable(
+            tooltip: tip,
+            onTap: () => widget.onGrid(g),
+            onFocusChange: (f) => setState(() => _focused = f ? g : (_focused == g ? null : _focused)),
+            builder: (context, hovered, _) {
+              final on = widget.grid == g;
+              final colour = on ? Colors.white : VyseColors.textDim;
+              final label = !widget.compact && named == g;
+              return AnimatedContainer(
+                duration: TvTheme.colourChange,
+                constraints: const BoxConstraints(minWidth: 36),
+                padding: EdgeInsets.symmetric(horizontal: label ? 11 : 0),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(17),
+                  color: on ? VyseColors.ink.withValues(alpha: .16) : Colors.transparent,
+                ),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(icon, size: 17, color: colour),
+                  if (label) ...[
+                    const SizedBox(width: 6),
+                    Text(tip, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: colour)),
+                  ],
+                ]),
+              );
+            },
+          ),
+      ]),
+    );
+  }
 }
 
 class _SortMenu extends StatelessWidget {
@@ -332,7 +388,7 @@ class _SortMenu extends StatelessWidget {
           tooltip: syncing ? 'Checking for new episodes…' : 'Sort',
           onTap: () => controller.isOpen ? controller.close() : controller.open(),
           builder: (context, hovered, _) => AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
+            duration: TvTheme.colourChange,
             height: 40,
             padding: EdgeInsets.symmetric(horizontal: compact ? 11 : 14),
             decoration: BoxDecoration(borderRadius: BorderRadius.circular(20), color: VyseColors.ink.withValues(alpha: hovered ? .12 : .06)),
@@ -376,16 +432,17 @@ class _SelectBar extends StatelessWidget {
   final VoidCallback onCancel;
 
   @override
+  // 40 high like the toolbar it replaces, so the grid below doesn't jump entering select mode.
   Widget build(BuildContext context) => Container(
-    height: 52,
-    padding: const EdgeInsets.symmetric(horizontal: 8),
+    height: 40,
+    padding: const EdgeInsets.symmetric(horizontal: 3),
     decoration: BoxDecoration(
-      borderRadius: BorderRadius.circular(26),
+      borderRadius: BorderRadius.circular(20),
       gradient: LinearGradient(colors: [VyseColors.accent.withValues(alpha: .18), VyseColors.accent.withValues(alpha: .05)]),
       border: Border.all(color: VyseColors.accent.withValues(alpha: .3)),
     ),
     child: Row(children: [
-      _RoundTool(icon: Icons.close_rounded, tooltip: 'Done', onTap: onCancel, focusNode: doneFocus),
+      _RoundTool(icon: Icons.close_rounded, tooltip: 'Done', onTap: onCancel, focusNode: doneFocus, size: 32),
       const SizedBox(width: 10),
       Expanded(
         child: Text(
@@ -405,18 +462,19 @@ class _SelectBar extends StatelessWidget {
         onTap: onRemove,
         builder: (context, hovered, _) => AnimatedOpacity(
           opacity: onRemove == null ? .4 : 1,
-          duration: const Duration(milliseconds: 150),
+          duration: TvTheme.colourChange,
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+            duration: TvTheme.colourChange,
+            height: 32,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(20),
-              color: const Color(0xFFFF4D4F).withValues(alpha: hovered ? .3 : .18),
+              borderRadius: BorderRadius.circular(16),
+              color: VyseColors.danger.withValues(alpha: hovered ? .3 : .18),
             ),
-            child: const Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(Icons.delete_outline_rounded, size: 17, color: Color(0xFFFF8A8C)),
-              SizedBox(width: 6),
-              Text('Remove', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Color(0xFFFFB3B4))),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(Icons.delete_outline_rounded, size: 17, color: VyseColors.danger),
+              const SizedBox(width: 6),
+              Text('Remove', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: VyseColors.dangerSoft)),
             ]),
           ),
         ),
