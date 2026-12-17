@@ -44,7 +44,13 @@ class _PillRow extends StatelessWidget {
   final ValueChanged<String> onPick;
 
   @override
-  Widget build(BuildContext context) => Align(
+  Widget build(BuildContext context) => tvLook
+      ? _tvTabs(
+          [for (final o in options) o.note == null ? o.label : '${o.label}  ${o.note}'],
+          options.indexWhere((o) => o.key == selected),
+          (i) => onPick(options[i].key),
+        )
+      : Align(
     alignment: Alignment.centerLeft,
     child: SingleChildScrollView(
       scrollDirection: Axis.horizontal,
@@ -106,13 +112,25 @@ class _PillRow extends StatelessWidget {
   );
 }
 
+/// A TV's row of choices: TV tabs, which start the page on the one chosen, scrolled sideways where they don't fit.
+/// OK picks one; only moving along them doesn't, as each pick loads the page again.
+Widget _tvTabs(List<String> labels, int selected, ValueChanged<int> onPick) => Align(
+      alignment: Alignment.centerLeft,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: TvTabRow(tabs: labels, selected: selected, onSelect: onPick, selectOnFocus: false),
+      ),
+    );
+
 class _SortBar extends StatelessWidget {
   const _SortBar({required this.sort, required this.onChanged});
   final SortBy sort;
   final ValueChanged<SortBy> onChanged;
 
   @override
-  Widget build(BuildContext context) => Align(
+  Widget build(BuildContext context) => tvLook
+      ? _tvTabs([for (final s in SortBy.values) s.label], SortBy.values.indexOf(sort), (i) => onChanged(SortBy.values[i]))
+      : Align(
         alignment: Alignment.centerLeft,
         child: SingleChildScrollView(
           scrollDirection: Axis.horizontal,
@@ -172,7 +190,9 @@ class _FiltersButton extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Pressable(
+  Widget build(BuildContext context) => tvLook
+      ? TvButton.outlined(icon: Icons.tune_rounded, label: count == 0 ? 'Filters' : 'Filters · $count', onTap: onTap)
+      : Pressable(
         onTap: onTap,
         builder: (context, hovered, pressed) => AnimatedScale(
           scale: pressed ? .94 : 1,
@@ -250,7 +270,7 @@ class _ActiveFilters extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
                     child: Text('Clear all',
                         style: TextStyle(
-                            fontSize: 12, fontWeight: FontWeight.w600, color: hovered ? VyseColors.accent : VyseColors.textDim)),
+                            fontSize: tvLook ? 14 : 12, fontWeight: FontWeight.w600, color: hovered ? VyseColors.accent : VyseColors.textDim)),
                   ),
                 ),
               ]),
@@ -283,10 +303,10 @@ class _RemovablePill extends StatelessWidget {
           border: Border.all(color: tint.withValues(alpha: .35)),
         ),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          if (mark != null) ...[Icon(mark, size: 13, color: tint), const SizedBox(width: 3)],
-          Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+          if (mark != null) ...[Icon(mark, size: tvLook ? 16 : 13, color: tint), const SizedBox(width: 3)],
+          Text(label, style: TextStyle(fontSize: tvLook ? 14 : 12, fontWeight: FontWeight.w600)),
           const SizedBox(width: 4),
-          Icon(Icons.close_rounded, size: 14, color: hovered ? VyseColors.text : VyseColors.textDim),
+          Icon(Icons.close_rounded, size: tvLook ? 16 : 14, color: hovered ? VyseColors.text : VyseColors.textDim),
         ]),
       ),
     );
@@ -325,7 +345,7 @@ class _ExtensionActiveFilters extends StatelessWidget {
                         border: Border.all(color: VyseColors.accent.withValues(alpha: .35)),
                       ),
                       child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        Text(genre, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                        Text(genre, style: TextStyle(fontSize: tvLook ? 14 : 12, fontWeight: FontWeight.w600)),
                         if (onOpenFilters != null) ...[
                           const SizedBox(width: 4),
                           Icon(Icons.tune_rounded, size: 13, color: hovered ? VyseColors.text : VyseColors.textDim),

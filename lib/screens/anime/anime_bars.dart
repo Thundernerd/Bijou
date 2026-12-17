@@ -6,8 +6,24 @@ class _SortBar extends StatelessWidget {
   final bool searching; // "Trending" orders by best match while there's a search
   final ValueChanged<AnimeSort> onChanged;
 
+  String _label(AnimeSort s) => searching && s == AnimeSort.trending ? 'Best match' : s.label;
+
+  // (a TV's are TV tabs, scrolled sideways where they don't fit; OK picks one, as each pick loads the page again)
   @override
-  Widget build(BuildContext context) => Align(
+  Widget build(BuildContext context) => tvLook
+      ? Align(
+          alignment: Alignment.centerLeft,
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: TvTabRow(
+              tabs: [for (final s in AnimeSort.values) _label(s)],
+              selected: AnimeSort.values.indexOf(sort),
+              onSelect: (i) => onChanged(AnimeSort.values[i]),
+              selectOnFocus: false,
+            ),
+          ),
+        )
+      : Align(
         alignment: Alignment.centerLeft,
         child: SingleChildScrollView(
           scrollDirection: Axis.horizontal,
@@ -43,7 +59,7 @@ class _SortBar extends StatelessWidget {
                           decoration: BoxDecoration(color: VyseColors.accent, shape: BoxShape.circle),
                         ),
                         Text(
-                          searching && s == AnimeSort.trending ? 'Best match' : s.label,
+                          _label(s),
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: on ? FontWeight.w700 : FontWeight.w600,
@@ -66,7 +82,9 @@ class _FiltersButton extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Pressable(
+  Widget build(BuildContext context) => tvLook
+      ? TvButton.outlined(icon: Icons.tune_rounded, label: count == 0 ? 'Filters' : 'Filters · $count', onTap: onTap)
+      : Pressable(
         onTap: onTap,
         builder: (context, hovered, pressed) => AnimatedScale(
           scale: pressed ? .94 : 1,
@@ -160,10 +178,10 @@ class _ActiveFilters extends StatelessWidget {
                           border: Border.all(color: tint.withValues(alpha: .35)),
                         ),
                         child: Row(mainAxisSize: MainAxisSize.min, children: [
-                          if (mark != null) ...[Icon(mark, size: 13, color: tint), const SizedBox(width: 3)],
-                          Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                          if (mark != null) ...[Icon(mark, size: tvLook ? 16 : 13, color: tint), const SizedBox(width: 3)],
+                          Text(label, style: TextStyle(fontSize: tvLook ? 14 : 12, fontWeight: FontWeight.w600)),
                           const SizedBox(width: 4),
-                          Icon(Icons.close_rounded, size: 14, color: VyseColors.textDim),
+                          Icon(Icons.close_rounded, size: tvLook ? 16 : 14, color: VyseColors.textDim),
                         ]),
                       );
                     },
@@ -173,7 +191,7 @@ class _ActiveFilters extends StatelessWidget {
                   builder: (context, hovered, _) => Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
                     child: Text('Clear all',
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: hovered ? VyseColors.accent : VyseColors.textDim)),
+                        style: TextStyle(fontSize: tvLook ? 14 : 12, fontWeight: FontWeight.w600, color: hovered ? VyseColors.accent : VyseColors.textDim)),
                   ),
                 ),
               ]),

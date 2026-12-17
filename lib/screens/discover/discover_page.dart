@@ -21,6 +21,8 @@ import '../../widgets/dialogs/tmdb_help.dart' show installTmdbHelp;
 import '../../widgets/media_rows.dart';
 import '../../widgets/page_scrollbar.dart';
 import '../../widgets/section_chrome.dart' show NetImage, GenreChip, GenreLegend, VyseSearchField;
+import '../../widgets/section_chrome.dart' as chrome show BackLink;
+import '../../widgets/tv.dart' show TvButton, TvTabRow;
 import '../home/addon_home.dart' show NoMetadata, afterBuild;
 import 'discover_catalog_group.dart';
 
@@ -360,7 +362,13 @@ class _DiscoverPageState extends State<DiscoverPage> {
                   top: false,
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(18, 8, 18, 14),
-                    child: Pressable(
+                    child: tvLook
+                        ? TvButton(
+                            label: _c.initialLoading || _c.reloading ? 'Loading…' : _applyButtonLabel,
+                            onTap: () => Navigator.pop(sheet),
+                            minWidth: double.infinity,
+                          )
+                        : Pressable(
                       onTap: () => Navigator.pop(sheet),
                       builder: (context, hovered, pressed) => AnimatedScale(
                         scale: pressed ? .97 : 1,
@@ -492,7 +500,10 @@ class _Header extends StatelessWidget {
     final phone = Layout.isPhone(context);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       if (canPop) ...[
-        Transform.translate(offset: const Offset(-8, 0), child: BackLink(onTap: () => Navigator.of(context).maybePop())),
+        // (a TV's Back is a TV button, which lines up with the title as it is)
+        tvLook
+            ? chrome.BackLink(onTap: () => Navigator.of(context).maybePop())
+            : Transform.translate(offset: const Offset(-8, 0), child: BackLink(onTap: () => Navigator.of(context).maybePop())),
         const SizedBox(height: 10),
       ],
       if (logo != null) ...[

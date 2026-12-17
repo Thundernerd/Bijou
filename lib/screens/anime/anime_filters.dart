@@ -106,11 +106,11 @@ class _AnimeFiltersState extends State<AnimeFilters> {
             return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               TextField(
                 controller: _tagSearch,
-                style: const TextStyle(fontSize: 13),
+                style: TextStyle(fontSize: tvLook ? 14 : 13),
                 decoration: InputDecoration(
                   isDense: true,
                   hintText: 'Find a tag: isekai, time travel, iyashikei…',
-                  hintStyle: TextStyle(color: VyseColors.textFaint, fontSize: 13),
+                  hintStyle: TextStyle(color: VyseColors.textFaint, fontSize: tvLook ? 14 : 13),
                   prefixIcon: Icon(Icons.sell_outlined, size: 17, color: VyseColors.textDim),
                   filled: true,
                   fillColor: VyseColors.ink.withValues(alpha: .05),
@@ -220,9 +220,9 @@ class _AnimeFiltersState extends State<AnimeFilters> {
       Row(children: [
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Doujin only', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+            Text('Doujin only', style: TextStyle(fontSize: tvLook ? 14 : 13, fontWeight: FontWeight.w600)),
             SizedBox(height: 2),
-            Text('Self-published, unlicensed works', style: TextStyle(fontSize: 11.5, color: VyseColors.textFaint)),
+            Text('Self-published, unlicensed works', style: TextStyle(fontSize: tvLook ? 12 : 11.5, color: VyseColors.textFaint)),
           ]),
         ),
         Switch(value: q.doujin, activeThumbColor: VyseColors.accent, onChanged: (v) => _set(q.copyWith(doujin: v))),
@@ -232,9 +232,9 @@ class _AnimeFiltersState extends State<AnimeFilters> {
         Row(children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Show adult anime', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+              Text('Show adult anime', style: TextStyle(fontSize: tvLook ? 14 : 13, fontWeight: FontWeight.w600)),
               SizedBox(height: 2),
-              Text('Hentai and other titles AniList marks 18+', style: TextStyle(fontSize: 11.5, color: VyseColors.textFaint)),
+              Text('Hentai and other titles AniList marks 18+', style: TextStyle(fontSize: tvLook ? 12 : 11.5, color: VyseColors.textFaint)),
             ]),
           ),
           Switch(value: false, activeThumbColor: VyseColors.accent, onChanged: (_) => _allowAdult()),
@@ -249,7 +249,7 @@ class _AnimeFiltersState extends State<AnimeFilters> {
           child: TextButton(
             style: TextButton.styleFrom(padding: EdgeInsets.zero, foregroundColor: VyseColors.textDim),
             onPressed: () => AppSettings.animeAdult.set(false),
-            child: const Text('Turn adult content off', style: TextStyle(fontSize: 12)),
+            child: Text('Turn adult content off', style: TextStyle(fontSize: tvLook ? 14 : 12)),
           ),
         ),
       ],
@@ -285,7 +285,7 @@ class _Label extends StatelessWidget {
           Text(text, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: VyseColors.textDim)),
           if (hint != null) ...[
             const SizedBox(width: 8),
-            Flexible(child: Text(hint!, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: VyseColors.textFaint))),
+            Flexible(child: Text(hint!, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: tvLook ? 12 : 11, color: VyseColors.textFaint))),
           ],
         ]),
       );
@@ -336,11 +336,11 @@ class _TriChip extends StatelessWidget {
               ),
             ),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              if (state == 2) ...[const Icon(Icons.remove_circle_outline_rounded, size: 13, color: Color(0xFFFF8A8C)), const SizedBox(width: 4)],
+              if (state == 2) ...[Icon(Icons.remove_circle_outline_rounded, size: tvLook ? 16 : 13, color: const Color(0xFFFF8A8C)), const SizedBox(width: 4)],
               Text(
                 label,
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: tvLook ? 14 : 12,
                   fontWeight: FontWeight.w600,
                   decoration: state == 2 ? TextDecoration.lineThrough : null,
                   decorationColor: const Color(0xFFFF8A8C),
@@ -384,7 +384,7 @@ class _YearPick extends StatelessWidget {
             border: Border.all(color: active ? VyseColors.accent.withValues(alpha: .5) : VyseColors.ink.withValues(alpha: .06)),
           ),
           child: Row(children: [
-            Expanded(child: Text(label, style: TextStyle(fontSize: 12.5, color: active ? VyseColors.text : VyseColors.textDim))),
+            Expanded(child: Text(label, style: TextStyle(fontSize: tvLook ? 14 : 12.5, color: active ? VyseColors.text : VyseColors.textDim))),
             Icon(Icons.expand_more_rounded, size: 16, color: VyseColors.textFaint),
           ]),
         ),

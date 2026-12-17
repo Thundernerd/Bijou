@@ -38,7 +38,7 @@ class _ExtensionFilterPanel extends StatelessWidget {
               builder: (context, hovered, _) => Text(
                 'Reset',
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: tvLook ? 14 : 12,
                   fontWeight: FontWeight.w600,
                   color: hovered ? VyseColors.text : VyseColors.accent,
                 ),
@@ -177,7 +177,7 @@ class _FilterPanel extends StatelessWidget {
       const SizedBox(height: 12),
       Row(children: [
         Expanded(
-          child: Text('Include upcoming releases', style: TextStyle(fontSize: 12.5, color: VyseColors.textDim)),
+          child: Text('Include upcoming releases', style: TextStyle(fontSize: tvLook ? 14 : 12.5, color: VyseColors.textDim)),
         ),
         _Toggle(value: q.upcoming, onChanged: (v) => onChanged(q.copyWith(upcoming: v))),
       ]),
@@ -350,12 +350,12 @@ class _Chip extends StatelessWidget {
             ),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               if (icon != null) ...[
-                Icon(icon, size: 13, color: selected ? VyseColors.accentHot : VyseColors.star),
+                Icon(icon, size: tvLook ? 16 : 13, color: selected ? VyseColors.accentHot : VyseColors.star),
                 const SizedBox(width: 4),
               ],
               Text(label,
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: tvLook ? 14 : 12,
                     fontWeight: FontWeight.w600,
                     color: selected ? Colors.black : (hovered ? VyseColors.text : VyseColors.textDim),
                   )),
@@ -408,7 +408,7 @@ class _Segmented extends StatelessWidget {
                       child: AnimatedDefaultTextStyle(
                         duration: const Duration(milliseconds: 200),
                         style: TextStyle(
-                          fontSize: 12.5,
+                          fontSize: tvLook ? 14 : 12.5,
                           fontWeight: FontWeight.w600,
                           color: i == index ? VyseColors.text : (hovered ? VyseColors.text : VyseColors.textFaint),
                         ),
@@ -512,7 +512,7 @@ class _MenuButton<T> extends StatelessWidget {
                 child: Text(label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 12.5, color: active ? VyseColors.text : VyseColors.textDim)),
+                    style: TextStyle(fontSize: tvLook ? 14 : 12.5, color: active ? VyseColors.text : VyseColors.textDim)),
               ),
               Icon(Icons.expand_more_rounded, size: 16, color: hovered ? VyseColors.text : VyseColors.textFaint),
             ]),

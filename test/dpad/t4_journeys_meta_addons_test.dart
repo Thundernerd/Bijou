@@ -286,7 +286,8 @@ void main() {
     expect(find.text('Filters'), findsOneWidget, reason: 'extension genres live in the Filters sheet like TMDB');
     await Bed.picture(t, 'meta_addons/discover_catalog');
 
-    await seek(t, '_FeedBar', key: Bed.down);
+    // (a TV's feeds are TV tabs, and the page starts on the one showing)
+    await seek(t, OnScreens.current == Screens.tv ? 'TvTabRow in _PillRow' : '_FeedBar', key: Bed.down);
     await seek(t, 'Filters', key: Bed.right);
     await Bed.ok(t);
     expect(find.text('Genres'), findsOneWidget);
