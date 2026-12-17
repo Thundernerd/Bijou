@@ -462,36 +462,3 @@ class _ResultsSkeleton extends StatelessWidget {
     );
   }
 }
-
-class _Empty extends StatelessWidget {
-  const _Empty({required this.icon, required this.title, required this.body, this.action});
-  final IconData icon;
-  final String title;
-  final String body;
-  final (String, VoidCallback)? action;
-
-  @override
-  Widget build(BuildContext context) => FadeSlideIn(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 60, horizontal: 24),
-          child: Center(
-            child: Column(children: [
-              Container(
-                width: 64,
-                height: 64,
-                decoration: BoxDecoration(shape: BoxShape.circle, color: VyseColors.ink.withValues(alpha: .05)),
-                child: Icon(icon, size: 28, color: VyseColors.textDim),
-              ),
-              const SizedBox(height: 16),
-              Text(title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 6),
-              Text(body, textAlign: TextAlign.center, style: TextStyle(color: VyseColors.textDim, fontSize: 13)),
-              if (action != null) ...[
-                const SizedBox(height: 16),
-                TextButton(onPressed: action!.$2, child: Text(action!.$1)),
-              ],
-            ]),
-          ),
-        ),
-      );
-}

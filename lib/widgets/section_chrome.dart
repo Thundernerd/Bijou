@@ -444,7 +444,7 @@ class EmptyState extends StatelessWidget {
               const SizedBox(height: 16),
               Text(title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
               const SizedBox(height: 6),
-              Text(body, textAlign: TextAlign.center, style: TextStyle(color: VyseColors.textDim, fontSize: 13)),
+              Text(body, textAlign: TextAlign.center, style: TextStyle(color: VyseColors.textDim, fontSize: 14)),
               if (action != null) ...[
                 const SizedBox(height: 16),
                 DpadStart(child: PillButton(label: action!.$1, icon: actionIcon, onTap: action!.$2)),
