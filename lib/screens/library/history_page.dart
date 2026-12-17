@@ -341,13 +341,31 @@ class _Toolbar extends StatelessWidget {
   }
 }
 
-class _HistoryRow extends StatelessWidget {
+class _HistoryRow extends StatefulWidget {
   const _HistoryRow({required this.entry, required this.phone, this.first = false});
   final WatchEntry entry;
   final bool phone;
 
   /// Where the page starts: from the rail, the latest title rather than the red Clear all.
   final bool first;
+
+  @override
+  State<_HistoryRow> createState() => _HistoryRowState();
+}
+
+class _HistoryRowState extends State<_HistoryRow> {
+  /// The row's own stop. Delete hands focus to it before the row goes, so focus is restored onto the
+  /// row that slides into its place, not that row's Delete (repeated OK used to clear rows in a run).
+  final _row = FocusNode(debugLabel: 'history row');
+
+  WatchEntry get entry => widget.entry;
+  bool get phone => widget.phone;
+
+  @override
+  void dispose() {
+    _row.dispose();
+    super.dispose();
+  }
 
   void _play(BuildContext context) {
     final e = entry;
@@ -377,7 +395,8 @@ class _HistoryRow extends StatelessWidget {
 
     return Pressable(
       onTap: () => openDetails(context, m),
-      autofocus: first,
+      focusNode: _row,
+      autofocus: widget.first,
       builder: (context, hovered, pressed) => AnimatedScale(
         scale: pressed ? .99 : 1,
         duration: TvTheme.colourChange,
@@ -484,6 +503,7 @@ class _HistoryRow extends StatelessWidget {
               size: phone ? 36 : 42,
               danger: true,
               onTap: () {
+                _row.requestFocus();
                 WatchProgress.remove(m);
                 TrackerHub.historyRemoved(m);
               },
