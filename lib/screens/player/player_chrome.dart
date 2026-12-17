@@ -4,6 +4,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/theme.dart';
+import '../../core/tv_theme.dart';
 import '../../dpad/dpad_traversal.dart' show DpadRail;
 import '../../dpad/input_mode_tracker.dart';
 import '../../data/sources/addons.dart' show Addon;
@@ -35,6 +36,9 @@ class NowPlaying extends StatelessWidget {
   final List<SourceBadge> badges;
   final VoidCallback onSource;
   final bool phone;
+
+  static const _chipInset = EdgeInsets.symmetric(horizontal: 10, vertical: 7);
+  static const _chipRadius = 10.0;
 
   @override
   Widget build(BuildContext context) {
@@ -72,28 +76,42 @@ class NowPlaying extends StatelessWidget {
             style: TextStyle(fontSize: phone ? 13 : 14.5, fontWeight: FontWeight.w600, color: const Color(0xE6FFFFFF)),
           ),
         ],
-        SizedBox(height: phone ? 6 : 8),
-        Pressable(
-          tooltip: 'Change source',
-          onTap: onSource,
-          builder: (context, hovered, _) => Wrap(
-            spacing: 9,
-            runSpacing: 5,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
+        SizedBox(height: phone ? 6 : 4),
+        // Off a phone it is a chip with room around it, so the ring reads as a stop of its own; pulled
+        // left by its inset so the line still starts under the title.
+        Transform.translate(
+          offset: Offset(phone ? 0 : -_chipInset.left, 0),
+          child: Pressable(
+            tooltip: 'Change source',
+            onTap: onSource,
+            focusRadius: _chipRadius,
+            builder: (context, hovered, _) => AnimatedContainer(
+              duration: TvTheme.colourChange,
+              padding: phone ? EdgeInsets.zero : _chipInset,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(_chipRadius),
+                color: Colors.white.withValues(alpha: hovered && !phone ? .1 : 0),
+              ),
+              child: Wrap(
+                spacing: 9,
+                runSpacing: 5,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  if (addon != null) ...[AddonLogo(addon: addon!, size: 18), const SizedBox(width: 7)],
-                  Text(
-                    source,
-                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: hovered ? Colors.white : const Color(0xB3FFFFFF)),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (addon != null) ...[AddonLogo(addon: addon!, size: 18), const SizedBox(width: 7)],
+                      Text(
+                        source,
+                        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: hovered ? Colors.white : const Color(0xB3FFFFFF)),
+                      ),
+                      Icon(Icons.chevron_right_rounded, size: 16, color: hovered ? Colors.white : const Color(0x80FFFFFF)),
+                    ],
                   ),
-                  Icon(Icons.chevron_right_rounded, size: 16, color: hovered ? Colors.white : const Color(0x80FFFFFF)),
+                  if (badges.isNotEmpty) BadgeRow(badges: badges, height: 14),
                 ],
               ),
-              if (badges.isNotEmpty) BadgeRow(badges: badges, height: 14),
-            ],
+            ),
           ),
         ),
       ],

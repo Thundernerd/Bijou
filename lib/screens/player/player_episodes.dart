@@ -679,14 +679,16 @@ class _UpNextCardState extends State<UpNextCard> with SingleTickerProviderStateM
                         style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1.2, color: VyseColors.accent),
                       ),
                     ),
+                    // (on a TV big enough to read as a stop of its own beside the card's ring)
+                    const SizedBox(width: 6),
                     Pressable(
                       tooltip: 'Dismiss',
                       onTap: widget.onDismiss,
                       builder: (context, h, _) => Container(
-                        width: 26,
-                        height: 26,
+                        width: tvMenus ? 34 : 26,
+                        height: tvMenus ? 34 : 26,
                         decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withValues(alpha: h ? .16 : .06)),
-                        child: const Icon(Icons.close_rounded, size: 15),
+                        child: Icon(Icons.close_rounded, size: tvMenus ? 19 : 15),
                       ),
                     ),
                   ]),
