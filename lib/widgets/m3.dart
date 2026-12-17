@@ -300,7 +300,8 @@ class M3Segments<T> extends StatelessWidget {
               if (i > 0) VerticalDivider(width: 1, thickness: 1, color: s.outline),
               Pressable(
                 onTap: () => onChanged(o),
-                focusRadius: 4,
+                // The end segments take the pill's own curve, so the ring and glow follow it (read from the fill below).
+                focusRadius: i == 0 || i == options.length - 1 ? null : 4,
                 builder: (context, hovered, pressed) {
                   final on = o == value;
                   final fg = on ? s.onSecondaryContainer : s.onSurface;
@@ -308,7 +309,14 @@ class M3Segments<T> extends StatelessWidget {
                     duration: _quick,
                     padding: const EdgeInsets.symmetric(horizontal: 14),
                     alignment: Alignment.center,
-                    color: _layer(on ? s.secondaryContainer : Colors.transparent, fg, hovered, pressed),
+                    // Rounded like the pill inside its 1px outline: a square fill would paint over the outline's curve.
+                    decoration: BoxDecoration(
+                      color: _layer(on ? s.secondaryContainer : Colors.transparent, fg, hovered, pressed),
+                      borderRadius: BorderRadius.horizontal(
+                        left: i == 0 ? const Radius.circular(19) : Radius.zero,
+                        right: i == options.length - 1 ? const Radius.circular(19) : Radius.zero,
+                      ),
+                    ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
