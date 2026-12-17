@@ -2431,9 +2431,11 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                   ),
                 ),
                 // Over the scrims: under them the message is dimmed whenever the controls are up.
-                if (_c.loadingSources || (_c.buffering && (!phone || !_chromeUp)))
-                  Center(child: RepaintBoundary(child: _Spinner(note: _c.error ?? _note ?? _c.loadNote ?? (_c.torrent != null ? _c.torrentNote : null))))
-                else if (_c.failureNow case final f? when !(phone && _chromeUp))
+                // (not through a TV menu's shade: it would turn over the menu's text)
+                if (_c.loadingSources || (_c.buffering && (!phone || !_chromeUp))) ...[
+                  if (!(tvMenus && _openMenu != null))
+                    Center(child: RepaintBoundary(child: _Spinner(note: _c.error ?? _note ?? _c.loadNote ?? (_c.torrent != null ? _c.torrentNote : null)))),
+                ] else if (_c.failureNow case final f? when !(phone && _chromeUp))
                   Center(child: RepaintBoundary(child: PlaybackProblem(title: f.title, why: f.why, hint: f.hint))),
                 // mpv and Media3 draw their own subtitles; an LG TV's player hands the lines over as text.
                 if (!_engine.engineDrawsSubtitles)
