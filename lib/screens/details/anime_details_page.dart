@@ -36,6 +36,10 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage> {
   String? _section;
   double? _blockH;
 
+  /// Measures of the block so far: only the first (the page settling) slides the gap; later ones
+  /// (details arriving while Play has focus) jump, so the header doesn't glide under the ring.
+  int _measures = 0;
+
   @override
   void dispose() {
     _scroll.dispose();
@@ -102,7 +106,7 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage> {
   Widget build(BuildContext context) {
     final phone = Layout.isPhone(context);
     final inset = Layout.inset(context);
-    final right = phone ? 16.0 : 40.0;
+    final right = pageRight(context);
 
     return Focus(
       autofocus: true,
@@ -128,17 +132,21 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage> {
                     final block = Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Padding(
-                          padding: EdgeInsets.only(left: inset, right: right),
-                          child: ValueListenableBuilder<List<WatchEntry>>(
-                            valueListenable: WatchProgress.entries,
-                            builder: (context, _, _) => _AnimeHeader(
-                              anime: a,
-                              loaded: d != null,
-                              heroTag: widget.heroTag,
-                              playLabel: _carryOn(a).$2,
-                              onPlay: () => _play(a),
-                              onRandom: a.isMovie || (a.aired ?? a.episodes ?? 0) < 2 ? null : _playRandom,
+                        // A block, so revealing Play brings the whole header (title, meta, overview) into view
+                        // rather than centring Play and leaving the title above the screen.
+                        DpadRevealBlock(
+                          child: Padding(
+                            padding: EdgeInsets.only(left: inset, right: right),
+                            child: ValueListenableBuilder<List<WatchEntry>>(
+                              valueListenable: WatchProgress.entries,
+                              builder: (context, _, _) => _AnimeHeader(
+                                anime: a,
+                                loaded: d != null,
+                                heroTag: widget.heroTag,
+                                playLabel: _carryOn(a).$2,
+                                onPlay: () => _play(a),
+                                onRandom: a.isMovie || (a.aired ?? a.episodes ?? 0) < 2 ? null : _playRandom,
+                              ),
                             ),
                           ),
                         ),
@@ -165,13 +173,18 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage> {
                           block,
                         ] else ...[
                           AnimatedContainer(
-                            duration: const Duration(milliseconds: 380),
+                            duration: _measures > 1 ? Duration.zero : Lean.time(const Duration(milliseconds: 380)),
                             curve: Curves.easeOutCubic,
                             height: _blockH == null ? MediaQuery.sizeOf(context).height * .2 : free.clamp(24.0, double.infinity),
                           ),
                           _MeasureSize(
                             onChange: (size) {
-                              if (mounted && size.height != _blockH) setState(() => _blockH = size.height);
+                              if (mounted && size.height != _blockH) {
+                                setState(() {
+                                  _blockH = size.height;
+                                  _measures++;
+                                });
+                              }
                             },
                             child: block,
                           ),
@@ -197,7 +210,7 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage> {
     };
     final videoW = ff == FormFactor.phone ? 240.0 : 300.0;
     final inset = Layout.inset(context);
-    final right = ff == FormFactor.phone ? 16.0 : 40.0;
+    final right = pageRight(context);
     final related = [for (final r in a.relations) if (r.anime.type == 'ANIME') r];
 
     final tabs = <(String, Widget)>[
@@ -590,11 +603,15 @@ class _AnimeBody extends StatelessWidget {
             constraints: const BoxConstraints(maxWidth: 680),
             child: ValueListenableBuilder<bool>(
               valueListenable: AppSettings.hideSpoilers,
-              builder: (context, hide, _) => Text(
-                hide ? 'Overview hidden by Spoiler Guard.' : (a.description.isNotEmpty ? a.description : (loaded ? 'No overview yet.' : '')),
-                textAlign: align,
-                style: TextStyle(color: VyseColors.textSoft, fontSize: compact ? 13.5 : 14, height: 1.65),
-              ),
+              builder: (context, hide, _) {
+                // On a TV four lines and a dialog for the rest, so Play and the tabs stay on the first screen.
+                if (tvLook && !hide && a.description.isNotEmpty) return _TvOverview(title: a.title, text: a.description);
+                return Text(
+                  hide ? 'Overview hidden by Spoiler Guard.' : (a.description.isNotEmpty ? a.description : (loaded ? 'No overview yet.' : '')),
+                  textAlign: align,
+                  style: TextStyle(color: VyseColors.textSoft, fontSize: compact ? 13.5 : 14, height: 1.65),
+                );
+              },
             ),
           ),
         ),
