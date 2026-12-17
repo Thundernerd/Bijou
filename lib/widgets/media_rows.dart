@@ -207,9 +207,15 @@ class CardName extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: text.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
+              // (each line held to the height TvCard.textHeight counts: see TvCard.strut)
+              Text(title,
+                  maxLines: 1, overflow: TextOverflow.ellipsis, strutStyle: TvCard.strut(text.titleSmall), style: text.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
               if (more)
-                Text(detail!, maxLines: 1, overflow: TextOverflow.ellipsis, style: text.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+                Text(detail!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    strutStyle: TvCard.strut(text.bodySmall),
+                    style: text.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
             ],
           ),
         ),

@@ -246,8 +246,10 @@ class TvCard extends StatelessWidget {
     );
     if (aspectRatio != null) frame = AspectRatio(aspectRatio: aspectRatio!, child: frame);
     final words = [
-      if (title != null) Text(title!, maxLines: 1, overflow: TextOverflow.ellipsis, style: text.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
-      if (subtitle != null) Text(subtitle!, maxLines: 1, overflow: TextOverflow.ellipsis, style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+      if (title != null)
+        Text(title!, maxLines: 1, overflow: TextOverflow.ellipsis, strutStyle: strut(text.titleSmall), style: text.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
+      if (subtitle != null)
+        Text(subtitle!, maxLines: 1, overflow: TextOverflow.ellipsis, strutStyle: strut(text.bodySmall), style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
     ];
     return Semantics(
       label: title == null ? label : null,
@@ -276,12 +278,21 @@ class TvCard extends StatelessWidget {
     );
   }
 
+  /// A line of the words under a card, exactly as tall as [textHeight] counts it: a glyph the font
+  /// lacks (a ★, a Japanese title) is drawn from a taller fallback font and grew its line past the
+  /// room the row gave it.
+  static StrutStyle strut(TextStyle? style) =>
+      StrutStyle(fontSize: style?.fontSize ?? _lineSize, height: style?.height ?? _lineHeight, forceStrutHeight: true);
+
+  static const _lineSize = 14.0, _lineHeight = 1.4;
+
   static double textHeight(BuildContext context, {bool subtitle = false}) {
     final text = Theme.of(context).textTheme;
     final scaler = MediaQuery.textScalerOf(context);
-    double line(TextStyle? s) => scaler.scale(s?.fontSize ?? 14) * (s?.height ?? 1.4);
-    // (rounded up: a row a hair shorter than its text overflows)
-    return (8 + line(text.titleSmall) + (subtitle ? line(text.bodySmall) : 0)).ceilToDouble();
+    // (each line rounded up: the text engine rounds a line to whole pixels, 15.96 to 16, and a row a
+    // hair shorter than its text overflows)
+    double line(TextStyle? s) => (scaler.scale(s?.fontSize ?? _lineSize) * (s?.height ?? _lineHeight)).ceilToDouble();
+    return 8 + line(text.titleSmall) + (subtitle ? line(text.bodySmall) : 0);
   }
 }
 
