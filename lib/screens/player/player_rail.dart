@@ -253,7 +253,7 @@ class _RailBubble extends StatelessWidget {
               chapter!,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 11, color: VyseDark.textDim),
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: VyseDark.textDim),
             ),
         ],
       ),

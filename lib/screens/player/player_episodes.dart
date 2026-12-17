@@ -5,6 +5,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/layout.dart';
+import '../../core/lean.dart';
 import '../../core/theme.dart';
 import '../../data/app_settings.dart';
 import '../../data/catalog/episode_source.dart';
@@ -539,7 +540,7 @@ class _EpisodeRow extends StatelessWidget {
                       const SizedBox(height: 3),
                       Text(
                         playing ? 'Now playing' : (seen ? '$meta  ·  Watched' : meta),
-                        style: TextStyle(fontSize: compact ? 11 : 11.5, fontWeight: FontWeight.w600, color: playing ? VyseColors.accent : MenuInk.dim),
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: playing ? VyseColors.accent : MenuInk.dim),
                       ),
                       if (!compact) ...[
                         const SizedBox(height: 4),
@@ -675,17 +676,19 @@ class _UpNextCardState extends State<UpNextCard> with SingleTickerProviderStateM
                     Expanded(
                       child: Text(
                         'UP NEXT  ·  ${switch (e.shown) {final at? => episodeLabel(at.$1, at.$2), _ => episodeLabel(e.season, e.number)}}',
-                        style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, letterSpacing: 1.2, color: VyseColors.accent),
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1.2, color: VyseColors.accent),
                       ),
                     ),
+                    // (on a TV big enough to read as a stop of its own beside the card's ring)
+                    const SizedBox(width: 6),
                     Pressable(
                       tooltip: 'Dismiss',
                       onTap: widget.onDismiss,
                       builder: (context, h, _) => Container(
-                        width: 26,
-                        height: 26,
+                        width: tvMenus ? 34 : 26,
+                        height: tvMenus ? 34 : 26,
                         decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withValues(alpha: h ? .16 : .06)),
-                        child: const Icon(Icons.close_rounded, size: 15),
+                        child: Icon(Icons.close_rounded, size: tvMenus ? 19 : 15),
                       ),
                     ),
                   ]),
@@ -754,9 +757,9 @@ class _EdgeTrace extends CustomPainter {
       ..strokeWidth = 2
       ..strokeCap = StrokeCap.round
       ..color = VyseColors.accent;
-    canvas
-      ..drawPath(trace, glow)
-      ..drawPath(trace, line);
+    // (a blur redrawn every frame of a 10–60 s countdown is too much for a weak box: the line alone there)
+    if (!Lean.weak) canvas.drawPath(trace, glow);
+    canvas.drawPath(trace, line);
   }
 
   @override

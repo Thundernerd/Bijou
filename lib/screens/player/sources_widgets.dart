@@ -108,6 +108,7 @@ class _Back extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Pressable(
+    tooltip: 'Back',
     onTap: onTap,
     builder: (context, hovered, _) => AnimatedContainer(
       duration: const Duration(milliseconds: 150),
@@ -159,7 +160,7 @@ class _Heading extends StatelessWidget {
           SizedBox(height: compact ? 10 : 16),
           Text(
             info.episode!.toUpperCase(),
-            style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, letterSpacing: 1.3, color: VyseDark.textDim),
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1.3, color: VyseDark.textDim),
           ),
           const SizedBox(height: 3),
           Text(
@@ -223,7 +224,7 @@ class _Tab extends StatelessWidget {
               else
                 Text(
                   '$count',
-                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: VyseDark.textFaint),
+                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: VyseDark.textFaint, fontFeatures: [FontFeature.tabularFigures()]),
                 ),
             ],
           ),
@@ -293,7 +294,7 @@ class _Dropdown<T> extends StatelessWidget {
           Expanded(
             child: Text(label, style: TextStyle(fontSize: 13.5, fontWeight: on ? FontWeight.w700 : FontWeight.w500)),
           ),
-          if (count != null) Text('$count', style: const TextStyle(fontSize: 12.5, color: VyseDark.textFaint)),
+          if (count != null) Text('$count', style: const TextStyle(fontSize: 12.5, color: VyseDark.textFaint, fontFeatures: [FontFeature.tabularFigures()])),
         ],
       ),
     ),

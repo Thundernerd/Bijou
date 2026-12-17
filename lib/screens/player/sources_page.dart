@@ -649,7 +649,7 @@ class _SourcesPageState extends State<SourcesPage> {
                               else
                                 Text(
                                   '${_everything.length}',
-                                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: VyseDark.textFaint),
+                                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: VyseDark.textFaint, fontFeatures: [FontFeature.tabularFigures()]),
                                 ),
                             ],
                           ),
