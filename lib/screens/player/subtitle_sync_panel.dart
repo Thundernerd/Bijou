@@ -161,7 +161,7 @@ class _SubtitleSyncPanelState extends State<SubtitleSyncPanel> {
       alignment: left ? Alignment.centerLeft : Alignment.center,
       heightFactor: 1,
       child: Text(
-        _flash ?? (cues.isEmpty ? 'Pick a subtitle first, then line it up here.' : 'Play, listen, then tap the line you just heard.'),
+        _flash ?? (cues.isEmpty ? 'Pick a subtitle first, then line it up here.' : (tvMenus ? 'Play, listen, then press OK on the line you just heard.' : 'Play, listen, then tap the line you just heard.')),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: TextStyle(fontSize: size, color: _flash == null ? VyseDark.textDim : VyseColors.accent),
@@ -382,7 +382,7 @@ class _SubtitleSyncPanelState extends State<SubtitleSyncPanel> {
           Center(child: _time(18)),
           const SizedBox(height: 24),
           Row(children: [
-            const Text('OFFSET', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.3, color: VyseDark.textFaint)),
+            const Text('OFFSET', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1.3, color: VyseDark.textFaint)),
             const SizedBox(width: 10),
             _offsetValue(),
           ]),
@@ -420,7 +420,7 @@ class _SubtitleSyncPanelState extends State<SubtitleSyncPanel> {
     ]),
     const SizedBox(height: 16),
     Row(children: [
-      const Text('OFFSET', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.3, color: VyseDark.textFaint)),
+      const Text('OFFSET', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1.3, color: VyseDark.textFaint)),
       const SizedBox(width: 10),
       _offsetValue(),
       const Spacer(),
@@ -549,7 +549,7 @@ class _CueRow extends StatelessWidget {
               Text(
                 _stamp(cue.start + offset),
                 style: TextStyle(
-                  fontSize: 11.5,
+                  fontSize: 12,
                   fontWeight: FontWeight.w600,
                   color: active ? VyseColors.accent : VyseDark.textFaint,
                   fontFeatures: const [FontFeature.tabularFigures()],
@@ -584,7 +584,7 @@ class _CueRow extends StatelessWidget {
                 child: Text(
                   'Sync  ${_signed(delta)}',
                   style: const TextStyle(
-                    fontSize: 11.5,
+                    fontSize: 12,
                     fontWeight: FontWeight.w800,
                     color: Colors.black,
                     fontFeatures: [FontFeature.tabularFigures()],
@@ -649,7 +649,7 @@ class _Nudge extends StatelessWidget {
         child: Text(
           label,
           style: TextStyle(
-            fontSize: 11.5,
+            fontSize: 12,
             fontWeight: FontWeight.w700,
             color: onTap == null ? VyseDark.textFaint : VyseDark.text,
             fontFeatures: const [FontFeature.tabularFigures()],
