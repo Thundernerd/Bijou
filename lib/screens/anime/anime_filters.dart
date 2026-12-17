@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../core/theme.dart';
+import '../../core/tv_theme.dart' show tvLook;
 import '../../data/anime/anilist.dart';
 import '../../data/app_settings.dart';
+import '../../dpad/dpad_seek.dart' show DpadSlider;
 import '../../widgets/common.dart';
 import '../../widgets/section_chrome.dart' show GenreChip, GenreLegend;
 
@@ -190,6 +192,7 @@ class _AnimeFiltersState extends State<AnimeFilters> {
         lo: q.episodesMin,
         hi: q.episodesMax,
         unit: '',
+        step: 1,
         onChanged: (lo, hi) => _set(q.copyWith(episodesMin: lo, episodesMax: hi), debounce: true),
       ),
       _Range(
@@ -198,6 +201,7 @@ class _AnimeFiltersState extends State<AnimeFilters> {
         lo: q.durationMin,
         hi: q.durationMax,
         unit: ' min',
+        step: 5,
         onChanged: (lo, hi) => _set(q.copyWith(durationMin: lo, durationMax: hi), debounce: true),
       ),
       _Range(
@@ -206,6 +210,7 @@ class _AnimeFiltersState extends State<AnimeFilters> {
         lo: q.scoreMin,
         hi: q.scoreMax,
         unit: '%',
+        step: 5,
         onChanged: (lo, hi) => _set(q.copyWith(scoreMin: lo, scoreMax: hi), debounce: true),
       ),
       const SizedBox(height: 18),
@@ -410,22 +415,22 @@ class _PercentState extends State<_Percent> {
         ]),
       ),
       SliderTheme(
-        data: SliderTheme.of(context).copyWith(
-          activeTrackColor: VyseColors.accent,
-          inactiveTrackColor: VyseColors.ink.withValues(alpha: .1),
-          thumbColor: Colors.white,
-          overlayColor: VyseColors.accent.withValues(alpha: .15),
-          trackHeight: 3,
-        ),
-        child: Slider(
+        data: _sliderLook(context),
+        child: _onTv(
           value: v,
           max: 100,
-          divisions: 20,
-          onChanged: (x) => setState(() => _dragging = x),
-          onChangeEnd: (x) {
-            setState(() => _dragging = null);
-            widget.onChanged(x.round());
-          },
+          step: 5,
+          onChanged: (x) => widget.onChanged(x.round()),
+          child: Slider(
+            value: v,
+            max: 100,
+            divisions: 20,
+            onChanged: (x) => setState(() => _dragging = x),
+            onChangeEnd: (x) {
+              setState(() => _dragging = null);
+              widget.onChanged(x.round());
+            },
+          ),
         ),
       ),
     ]);
@@ -434,9 +439,12 @@ class _PercentState extends State<_Percent> {
 
 /// At its ends a side means no limit.
 class _Range extends StatefulWidget {
-  const _Range({required this.label, required this.max, required this.lo, required this.hi, required this.unit, required this.onChanged});
+  const _Range({required this.label, required this.max, required this.lo, required this.hi, required this.unit, required this.step, required this.onChanged});
   final String label;
   final int max;
+
+  /// What one press of Left or Right moves a TV stop by.
+  final int step;
   final int? lo;
   final int? hi;
   final String unit;
@@ -450,6 +458,40 @@ class _RangeState extends State<_Range> {
   RangeValues? _dragging;
 
   RangeValues get _values => _dragging ?? RangeValues((widget.lo ?? 0).toDouble(), (widget.hi ?? widget.max).toDouble());
+
+  void _commit(int a, int b) => widget.onChanged(a == 0 ? null : a, b == widget.max ? null : b);
+
+  /// A RangeSlider's thumbs can't be reached with a remote, so a TV gets a From and a To, each its own stop;
+  /// moving one past the other takes the other along, like the year pickers.
+  List<Widget> _stops(int lo, int hi) {
+    final top = widget.max.toDouble();
+    return [
+      const SizedBox(height: 6),
+      _TvStop(
+        label: 'From',
+        value: lo.toDouble(),
+        max: top,
+        step: widget.step.toDouble(),
+        text: lo == 0 ? 'Any' : '$lo${widget.unit}',
+        onChanged: (x) {
+          final a = x.round();
+          _commit(a, a > hi ? a : hi);
+        },
+      ),
+      const SizedBox(height: 6),
+      _TvStop(
+        label: 'To',
+        value: hi.toDouble(),
+        max: top,
+        step: widget.step.toDouble(),
+        text: hi == widget.max ? 'Any' : '$hi${widget.unit}',
+        onChanged: (x) {
+          final b = x.round();
+          _commit(b < lo ? b : lo, b);
+        },
+      ),
+    ];
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -466,26 +508,77 @@ class _RangeState extends State<_Range> {
           Text(text, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: any ? VyseColors.textFaint : VyseColors.text)),
         ]),
       ),
-      SliderTheme(
-        data: SliderTheme.of(context).copyWith(
-          activeTrackColor: VyseColors.accent,
-          inactiveTrackColor: VyseColors.ink.withValues(alpha: .1),
-          thumbColor: Colors.white,
-          overlayColor: VyseColors.accent.withValues(alpha: .15),
-          trackHeight: 3,
+      if (tvLook)
+        ..._stops(lo, hi)
+      else
+        SliderTheme(
+          data: _sliderLook(context),
+          child: RangeSlider(
+            values: v,
+            max: widget.max.toDouble(),
+            divisions: widget.max,
+            onChanged: (r) => setState(() => _dragging = r),
+            onChangeEnd: (r) {
+              setState(() => _dragging = null);
+              _commit(r.start.round(), r.end.round());
+            },
+          ),
         ),
-        child: RangeSlider(
-          values: v,
-          max: widget.max.toDouble(),
-          divisions: widget.max,
-          onChanged: (r) => setState(() => _dragging = r),
-          onChangeEnd: (r) {
-            setState(() => _dragging = null);
-            final a = r.start.round(), b = r.end.round();
-            widget.onChanged(a == 0 ? null : a, b == widget.max ? null : b);
-          },
-        ),
-      ),
     ]);
+  }
+}
+
+SliderThemeData _sliderLook(BuildContext context) => SliderTheme.of(context).copyWith(
+      activeTrackColor: VyseColors.accent,
+      inactiveTrackColor: VyseColors.ink.withValues(alpha: .1),
+      thumbColor: Colors.white,
+      overlayColor: VyseColors.accent.withValues(alpha: .15),
+      trackHeight: 3,
+    );
+
+/// On a TV a Material slider would keep Up and Down too: there it is one stop that Left and Right step.
+Widget _onTv({required double value, required double max, required double step, required ValueChanged<double> onChanged, required Widget child}) =>
+    tvLook ? DpadSlider(value: value, max: max, step: step, onChanged: onChanged, child: child) : child;
+
+/// One end of a range on a TV: its name, a slider, and what it is set to.
+class _TvStop extends StatelessWidget {
+  const _TvStop({required this.label, required this.value, required this.max, required this.step, required this.text, required this.onChanged});
+  final String label;
+  final double value;
+  final double max;
+  final double step;
+  final String text;
+  final ValueChanged<double> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    const figures = [FontFeature.tabularFigures()];
+    final any = text == 'Any';
+    return DpadSlider(
+      value: value,
+      max: max,
+      step: step,
+      onChanged: onChanged,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: Row(children: [
+          SizedBox(width: 44, child: Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: VyseColors.textDim))),
+          Expanded(
+            child: SliderTheme(
+              data: _sliderLook(context),
+              child: Slider(value: value, max: max, divisions: (max / step).round(), onChanged: onChanged),
+            ),
+          ),
+          SizedBox(
+            width: 64,
+            child: Text(
+              text,
+              textAlign: TextAlign.right,
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, fontFeatures: figures, color: any ? VyseColors.textFaint : VyseColors.text),
+            ),
+          ),
+        ]),
+      ),
+    );
   }
 }
