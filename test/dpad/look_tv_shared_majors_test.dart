@@ -10,7 +10,6 @@ import 'package:vyse_tv/widgets/common.dart' show BijouMark;
 import 'package:vyse_tv/widgets/media_rows.dart';
 import 'package:vyse_tv/widgets/tv.dart';
 
-import 'bed/fake_tmdb.dart' show shortBioPerson;
 import 'harness.dart';
 
 /// The shared TV look's pictures for the majors round: `--dart-define=SHOT=before` names them as
