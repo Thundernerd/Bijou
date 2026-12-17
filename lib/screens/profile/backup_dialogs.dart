@@ -197,11 +197,13 @@ class _WebBridgeDialog extends StatelessWidget {
                   spacing: 10,
                   runSpacing: 10,
                   children: [
-                    PillButton(
-                      label: 'Copy URL',
-                      icon: Icons.copy_rounded,
-                      onTap: () => unawaited(Clipboard.setData(ClipboardData(text: session.url))),
-                    ),
+                    // (a TV has no clipboard to paste it from: the QR code is its way across)
+                    if (!tvLook)
+                      PillButton(
+                        label: 'Copy URL',
+                        icon: Icons.copy_rounded,
+                        onTap: () => unawaited(Clipboard.setData(ClipboardData(text: session.url))),
+                      ),
                     DpadStart(
                       child: PillButton(
                         label: 'Close',

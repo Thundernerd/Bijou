@@ -5,6 +5,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../core/theme.dart';
+import '../../core/tv_theme.dart';
 import '../../data/lan_sync/lan_bubble_sync.dart';
 import '../../data/lan_sync/lan_sync_models.dart';
 import '../../dpad/dpad_traversal.dart' show DpadStart;
@@ -78,7 +79,7 @@ class PinAndQrShareDialog extends StatelessWidget {
                       spacing: 10,
                       runSpacing: 8,
                       children: [
-                        PillButton(label: 'Copy Link', icon: Icons.copy_rounded, onTap: onCopyLink),
+                        if (!tvLook) PillButton(label: 'Copy Link', icon: Icons.copy_rounded, onTap: onCopyLink),
                         DpadStart(
                           child: PillButton(
                             label: 'Done',

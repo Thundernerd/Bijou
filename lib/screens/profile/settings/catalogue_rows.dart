@@ -112,7 +112,7 @@ class CatalogueStepper extends StatelessWidget {
         _RoundIcon(icon: Icons.remove_rounded, onTap: v > e.min ? () => e.write((v - e.step).clamp(e.min, e.max)) : null),
         SizedBox(
           width: valueWidth,
-          child: Text(e.label(v), textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700)),
+          child: Text(e.label(v), textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700, fontFeatures: [FontFeature.tabularFigures()])),
         ),
         _RoundIcon(icon: Icons.add_rounded, onTap: v < e.max ? () => e.write((v + e.step).clamp(e.min, e.max)) : null),
       ],
@@ -159,7 +159,9 @@ class _RoundIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Pressable(
-    onTap: onTap,
+    // At its limit it stays focusable and does nothing: a control that stopped taking focus
+    // while it had it sent focus off to another row.
+    onTap: onTap ?? () {},
     builder: (context, hovered, _) => Container(
       width: 36,
       height: 36,
@@ -167,7 +169,7 @@ class _RoundIcon extends StatelessWidget {
         shape: BoxShape.circle,
         color: VyseColors.ink.withValues(alpha: onTap == null ? .03 : (hovered ? .16 : .08)),
       ),
-      child: Icon(icon, size: 18, color: onTap == null ? VyseColors.textFaint : VyseColors.text),
+      child: Icon(icon, size: 18, color: onTap == null ? VyseColors.textFaint.withValues(alpha: .4) : VyseColors.text),
     ),
   );
 }

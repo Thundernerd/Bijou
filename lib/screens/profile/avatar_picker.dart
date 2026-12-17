@@ -3,15 +3,19 @@ import 'dart:convert';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter/services.dart' show KeyDownEvent, rootBundle;
 
 import '../../core/layout.dart';
 import '../../core/theme.dart';
+import '../../core/tv_theme.dart';
 import '../../data/account/account.dart';
 import '../../data/app_settings.dart';
 import '../../data/catalog/tmdb.dart';
+import '../../dpad/dpad_root.dart' show backBindings;
+import '../../dpad/dpad_traversal.dart' show Dpad, DpadRail;
 import '../../widgets/common.dart';
 import '../../widgets/section_chrome.dart';
+import '../../widgets/tv.dart' show TvChip;
 import '../../data/account/image_links.dart';
 import 'profile_page.dart';
 
@@ -108,7 +112,119 @@ class _AvatarPickerState extends State<_AvatarPicker> {
   void dispose() {
     _debounce?.cancel();
     _search.dispose();
+    _netflixScroll.dispose();
+    _railScroll.dispose();
+    _topNode.dispose();
     super.dispose();
+  }
+
+  // On a TV, a rail of first letters beside the Netflix sets (about a thousand avatars in a
+  // hundred sets) jumps to a set, and Top goes back to the first. So does Back from down the
+  // list; Back at the top closes the picker.
+  final _netflixScroll = ScrollController();
+  final _railScroll = ScrollController();
+  final _topNode = FocusNode(debugLabel: 'avatar jump top');
+  final _setKeys = <String, GlobalKey>{};
+  String? _jumpedTo;
+
+  GlobalKey _setKey(String title) => _setKeys.putIfAbsent(title, GlobalKey.new);
+
+  static String _letterOf(String title) {
+    final c = title.isEmpty ? '#' : title[0].toUpperCase();
+    return RegExp('[A-Z]').hasMatch(c) ? c : '#';
+  }
+
+  /// The list builds only the sets near what shows, so it is moved by what the built ones
+  /// measure until the set is built; then it is put at the top and its first avatar focused.
+  Future<void> _jumpTo(List<_NetflixSet> sets, int index, String letter) async {
+    setState(() => _jumpedTo = letter);
+    final target = _setKey(sets[index].title);
+    for (var tries = 0; tries < 12 && mounted && target.currentContext == null && _netflixScroll.hasClients; tries++) {
+      var first = -1, last = -1;
+      var height = 0.0;
+      for (var i = 0; i < sets.length; i++) {
+        final box = _setKeys[sets[i].title]?.currentContext?.findRenderObject();
+        if (box is! RenderBox || !box.hasSize) continue;
+        if (first < 0) first = i;
+        last = i;
+        height += box.size.height;
+      }
+      if (first < 0) break;
+      final each = height / (last - first + 1);
+      final p = _netflixScroll.position;
+      final by = index > last ? (index - last) * each : (index - first) * each;
+      p.jumpTo((p.pixels + by).clamp(p.minScrollExtent, p.maxScrollExtent));
+      await WidgetsBinding.instance.endOfFrame;
+    }
+    final at = target.currentContext;
+    if (!mounted || at == null || !at.mounted) return;
+    if (index == 0) {
+      _netflixScroll.jumpTo(0);
+    } else {
+      await Scrollable.ensureVisible(at);
+    }
+    if (!at.mounted) return;
+    final group = Focus.maybeOf(at, scopeOk: true, createDependency: false);
+    final avatar = group?.traversalDescendants.where(Dpad.isStop).firstOrNull;
+    avatar?.requestFocus();
+  }
+
+  bool _backToTop() {
+    if (!tvLook || !_netflix) return false;
+    double at(ScrollController c) => c.hasClients ? c.offset : 0;
+    if (at(_netflixScroll) <= 0 && at(_railScroll) <= 0) return false;
+    if (_netflixScroll.hasClients) _netflixScroll.jumpTo(0);
+    if (_railScroll.hasClients) _railScroll.jumpTo(0);
+    setState(() => _jumpedTo = null);
+    // (on its way: the letter that had focus scrolls away first, and focus is not healed meanwhile)
+    Dpad.choose(_topNode);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Dpad.giveFocus(_topNode);
+    });
+    return true;
+  }
+
+  Widget _jumpRail(List<_NetflixSet> sets) {
+    final letters = <String, int>{};
+    for (var i = 0; i < sets.length; i++) {
+      letters.putIfAbsent(_letterOf(sets[i].title), () => i);
+    }
+    return SizedBox(
+      width: 92,
+      child: DpadRail(
+        axis: Axis.vertical,
+        child: ListView(
+          controller: _railScroll,
+          padding: const EdgeInsets.fromLTRB(4, 8, 4, 24),
+          children: [
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TvChip(
+                key: const ValueKey('avatar jump top'),
+                focusNode: _topNode,
+                label: 'Top',
+                icon: Icons.vertical_align_top_rounded,
+                railEntry: _jumpedTo == null || !letters.containsKey(_jumpedTo),
+                onTap: () => unawaited(_jumpTo(sets, 0, 'top')),
+              ),
+            ),
+            for (final MapEntry(key: letter, value: i) in letters.entries)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: TvChip(
+                    key: ValueKey('avatar jump $letter'),
+                    label: letter,
+                    railEntry: _jumpedTo == letter,
+                    onTap: () => unawaited(_jumpTo(sets, i, letter)),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
   }
 
   static List<_Show> _parse(Map<String, dynamic> json, {bool? tv}) => [
@@ -204,7 +320,7 @@ class _AvatarPickerState extends State<_AvatarPicker> {
   Widget build(BuildContext context) {
     final phone = Layout.isPhone(context);
     final size = MediaQuery.sizeOf(context);
-    return Dialog(
+    final dialog = Dialog(
       backgroundColor: VyseColors.bg,
       insetPadding: EdgeInsets.all(phone ? 12 : 40),
       shape: RoundedRectangleBorder(
@@ -272,16 +388,36 @@ class _AvatarPickerState extends State<_AvatarPicker> {
                       if (sets.isEmpty) {
                         return EmptyState(icon: Icons.search_off_rounded, title: 'Nothing found', body: 'No Netflix avatars match "$_query".');
                       }
-                      return ListView.builder(
-                        padding: const EdgeInsets.fromLTRB(22, 8, 22, 24),
+                      final list = ListView.builder(
+                        controller: _netflixScroll,
+                        padding: EdgeInsets.fromLTRB(tvLook ? 12 : 22, 8, 22, 24),
                         itemCount: sets.length,
-                        itemBuilder: (context, i) => _AvatarGroup(
-                          key: ValueKey('nf/${sets[i].title}/${sets[i].icons.length}'),
-                          title: sets[i].title,
-                          icons: sets[i].icons,
-                          rounded: 8,
-                          onPick: (c) => _chooseNetflix(c, sets[i]),
-                        ),
+                        itemBuilder: (context, i) {
+                          final group = _AvatarGroup(
+                            key: ValueKey('nf/${sets[i].title}/${sets[i].icons.length}'),
+                            title: sets[i].title,
+                            icons: sets[i].icons,
+                            rounded: 8,
+                            onPick: (c) => _chooseNetflix(c, sets[i]),
+                          );
+                          if (!tvLook) return group;
+                          // (a node of its own, never a stop, holding the set's avatars: a jump
+                          // focuses the first of them)
+                          return Focus(
+                            key: ValueKey('nf/${sets[i].title}'),
+                            canRequestFocus: false,
+                            skipTraversal: true,
+                            child: KeyedSubtree(key: _setKey(sets[i].title), child: group),
+                          );
+                        },
+                      );
+                      if (!tvLook) return list;
+                      return Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Padding(padding: const EdgeInsets.only(left: 18), child: _jumpRail(sets)),
+                          Expanded(child: list),
+                        ],
                       );
                     },
                   ),
@@ -292,7 +428,18 @@ class _AvatarPickerState extends State<_AvatarPicker> {
                     future: _shows,
                     builder: (context, snap) {
                       if (snap.hasError) {
-                        return const EmptyState(icon: Icons.wifi_off_rounded, title: "Couldn't load shows", body: 'Check your connection and try again.');
+                        // (scrolls: the dialog leaves it little room on a TV)
+                        return SingleChildScrollView(
+                          child: EmptyState(
+                            icon: Icons.wifi_off_rounded,
+                            title: "Couldn't load shows",
+                            body: 'Check your connection and try again.',
+                            // a failed load is kept for every picker after it, so it is let go
+                            action: ('Try again', () => setState(() {
+                              _shows = _popular = _loadPopular();
+                            })),
+                          ),
+                        );
                       }
                       final shows = snap.data;
                       if (shows == null) return Center(child: CircularProgressIndicator(strokeWidth: 2, color: VyseColors.textDim));
@@ -316,6 +463,14 @@ class _AvatarPickerState extends State<_AvatarPicker> {
           ],
         ),
       ),
+    );
+    if (!tvLook) return dialog;
+    final back = backBindings(() {}).keys.whereType<SingleActivator>().map((k) => k.trigger).toSet();
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onKeyEvent: (_, event) => event is KeyDownEvent && back.contains(event.logicalKey) && _backToTop() ? KeyEventResult.handled : KeyEventResult.ignored,
+      child: dialog,
     );
   }
 }
@@ -439,7 +594,7 @@ class _SourceSwitch extends StatelessWidget {
                         ),
                       ],
                     ),
-                    Text(sub, style: TextStyle(fontSize: 10.5, color: VyseColors.textFaint)),
+                    Text(sub, style: TextStyle(fontSize: tvLook ? 12 : 10.5, color: tvLook ? VyseColors.textDim : VyseColors.textFaint)),
                   ],
                 ),
               ),

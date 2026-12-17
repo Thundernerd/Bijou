@@ -489,7 +489,7 @@ class SettingsKind extends StatelessWidget {
         children: [
           Icon(icon, size: 12, color: fg),
           const SizedBox(width: 4),
-          Text(label, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: fg)),
+          Text(label, style: TextStyle(fontSize: tvLook ? 12 : 11, fontWeight: FontWeight.w700, color: fg)),
         ],
       ),
     );
