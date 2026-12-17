@@ -223,7 +223,7 @@ class _Tab extends StatelessWidget {
               else
                 Text(
                   '$count',
-                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: VyseDark.textFaint),
+                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: VyseDark.textFaint, fontFeatures: [FontFeature.tabularFigures()]),
                 ),
             ],
           ),
@@ -293,7 +293,7 @@ class _Dropdown<T> extends StatelessWidget {
           Expanded(
             child: Text(label, style: TextStyle(fontSize: 13.5, fontWeight: on ? FontWeight.w700 : FontWeight.w500)),
           ),
-          if (count != null) Text('$count', style: const TextStyle(fontSize: 12.5, color: VyseDark.textFaint)),
+          if (count != null) Text('$count', style: const TextStyle(fontSize: 12.5, color: VyseDark.textFaint, fontFeatures: [FontFeature.tabularFigures()])),
         ],
       ),
     ),
