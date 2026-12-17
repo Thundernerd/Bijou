@@ -153,7 +153,7 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
       final raw = clip?.text?.trim() ?? '';
       if (raw.isEmpty) {
         final manual = await _promptPathDialog(
-          title: 'Paste Backup JSON',
+          title: 'Paste backup JSON',
           subtitle: 'Clipboard is empty. Paste Bijou backup JSON below:',
           initialValue: '',
           confirmLabel: 'Inspect',
@@ -175,7 +175,7 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
     final sep = Platform.pathSeparator;
     final initial = _folderPath.isNotEmpty ? '$_folderPath$sep' : '';
     final path = await _promptPathDialog(
-      title: 'Import Backup File',
+      title: 'Import backup file',
       subtitle: 'Enter the full path to a Bijou .json backup file:',
       initialValue: initial,
       confirmLabel: 'Open',
@@ -262,7 +262,7 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
           builder: (ctx) => AlertDialog(
             backgroundColor: VyseColors.surface,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            title: const Text('Delete Backup?', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+            title: const Text('Delete backup?', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
             content: Text('Delete ${info.fileName} from this device?', style: TextStyle(color: VyseColors.textDim)),
             actions: [
               TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
