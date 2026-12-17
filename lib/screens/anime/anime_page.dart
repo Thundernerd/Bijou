@@ -384,14 +384,16 @@ class _AnimePageState extends State<AnimePage> {
                 ]),
                 _ActiveFilters(query: _q, onChanged: _apply),
                 const SizedBox(height: 16),
-                AnimatedOpacity(
-                  opacity: _reloading ? 1 : 0,
-                  duration: const Duration(milliseconds: 200),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.all(Radius.circular(2)),
-                    child: LinearProgressIndicator(minHeight: 2, color: VyseColors.accent, backgroundColor: Color(0x14FFFFFF)),
-                  ),
-                ),
+                // (built only while reloading: an indeterminate bar left in the tree at no opacity still repaints every frame)
+                _reloading
+                    ? FadeSlideIn(
+                        offset: 0,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.all(Radius.circular(2)),
+                          child: LinearProgressIndicator(minHeight: 2, color: VyseColors.accent, backgroundColor: Color(0x14FFFFFF)),
+                        ),
+                      )
+                    : const SizedBox(height: 2),
                 const SizedBox(height: 10),
               ]),
             ),
