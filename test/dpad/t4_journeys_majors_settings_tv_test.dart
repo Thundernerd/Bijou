@@ -151,6 +151,8 @@ void main() {
     expect(button('Browser QR'), findsOneWidget, reason: 'a backup goes out by Browser QR');
     expect(button('Save Backup'), findsOneWidget, reason: 'or is saved on the TV');
     expect(t.getRect(button('Browser QR')).left, lessThan(t.getRect(button('Save Backup')).left), reason: 'Browser QR comes first');
+    expect(find.textContaining('the clipboard'), findsNothing, reason: 'nor does the part’s subtitle offer the clipboard');
+    expect(find.textContaining('by QR code, or saved on this TV'), findsOneWidget);
     await Bed.picture(t, '$_pics/backup_top');
     final scroll = find.descendant(of: find.byType(ProfilePage), matching: find.byType(Scrollable)).last;
     await t.scrollUntilVisible(find.text('Import & Restore'), 200, scrollable: scroll);

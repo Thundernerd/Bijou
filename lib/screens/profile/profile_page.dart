@@ -118,7 +118,7 @@ class _ProfilePageState extends State<ProfilePage> {
               ]),
             _Tab.devices => SettingsParts(tab: 'Devices & backup', open: _askedOf(_Tab.devices), parts: [
                 SettingsPart('LAN Sync', 'Watch history, lists and settings in step across your home network, no cloud', Icons.devices_rounded, (_) => const LanSyncSettingsView()),
-                SettingsPart('Backup & Restore', 'Your settings, libraries and addons to a file, the clipboard or a browser, and back', Icons.settings_backup_restore_rounded, (_) => const BackupSettingsView()),
+                SettingsPart('Backup & Restore', tvLook ? 'Your settings, libraries and addons to a phone or computer by QR code, or saved on this TV, and back' : 'Your settings, libraries and addons to a file, the clipboard or a browser, and back', Icons.settings_backup_restore_rounded, (_) => const BackupSettingsView()),
               ]),
             _Tab.about => SettingsParts(tab: 'About', open: _askedOf(_Tab.about), parts: [
                 SettingsPart('About Bijou', 'Its version, updates and where to find us', Icons.info_outline_rounded, (_) => const AboutTab()),
