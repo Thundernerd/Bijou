@@ -1,7 +1,5 @@
 import 'dart:async';
 
-import 'package:url_launcher/url_launcher.dart';
-
 import '../../../data/sources/addon_source.dart' show CatalogPicker;
 import '../../../data/sources/addons.dart';
 import '../../../data/sources/plugins/js_plugins.dart' show PluginRepos;
@@ -437,7 +435,7 @@ class _ListedAddon extends StatelessWidget {
         ? SettingsSmallButton(
             label: 'Set up',
             icon: Icons.tune_rounded,
-            onTap: () => launchUrl(Uri.parse(a.source.actions.configure ?? '${a.base}/configure'), mode: LaunchMode.externalApplication),
+            onTap: () => openSettingsLink(context, a.source.actions.configure ?? '${a.base}/configure'),
           )
         : SettingsSmallButton(label: 'Install', icon: Icons.add_rounded, primary: true, onTap: onInstall);
     final info = Column(
@@ -512,7 +510,7 @@ class _AddonRow extends StatelessWidget {
           SettingsIconAction(
             icon: Icons.tune_rounded,
             tooltip: 'Configure (then paste the new link above)',
-            onTap: () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
+            onTap: () => openSettingsLink(context, url),
           ),
         if (can.pick == CatalogPicker.plugins)
           SettingsIconAction(icon: Icons.view_carousel_outlined, tooltip: 'Catalogs to browse', onTap: () => showPluginCatalogs(context, a)),
@@ -636,7 +634,7 @@ extension on _AddonRow {
               move('Move up', Icons.arrow_upward_rounded, first, -1),
               move('Move down', Icons.arrow_downward_rounded, last, 1),
               if (can.configure case final url?)
-                SettingsSmallButton(label: 'Configure', icon: Icons.tune_rounded, onTap: () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication)),
+                SettingsSmallButton(label: 'Configure', icon: Icons.tune_rounded, onTap: () => openSettingsLink(context, url)),
               if (can.pick == CatalogPicker.plugins)
                 SettingsSmallButton(label: 'Catalogs to browse', icon: Icons.view_carousel_outlined, onTap: () => showPluginCatalogs(context, a)),
               if (can.pick == CatalogPicker.rows && AddonCatalogList.listed(a).isNotEmpty)
