@@ -408,7 +408,7 @@ class BackupWebBridge {
       if (req.method == 'GET' && req.uri.path == '/download') {
         final doc = _buildDocument();
         final stamp = _formatFileStamp(DateTime.fromMillisecondsSinceEpoch(doc.exportedAtMs));
-        final fileName = 'vysetv-backup-$stamp.json';
+        final fileName = '${VyseBackupService.backupPrefix}-$stamp.json';
         final bytes = utf8.encode(doc.encode(pretty: true));
         res.statusCode = HttpStatus.ok;
         res.headers.set(HttpHeaders.contentTypeHeader, 'application/json; charset=utf-8');
@@ -473,7 +473,7 @@ class BackupWebBridge {
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>Bijou Backup & Restore</title>
+<title>Bijou backup & restore</title>
 <style>
   body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background:#0b0c12; color:#eef1f8; margin:0; padding:24px 16px; }
   .card { max-width:520px; margin:0 auto; background:#151824; border:1px solid #262b3d; border-radius:16px; padding:22px; }
@@ -489,13 +489,13 @@ class BackupWebBridge {
 </head>
 <body>
 <div class="card">
-  <h1>Bijou Backup &amp; Restore</h1>
+  <h1>Bijou backup &amp; restore</h1>
   <p>Connected to <strong>$safeDevice</strong> (profile: $safeProfile). Selected backup holds ${p.totalItems} items across ${p.availableScopes.length} sections${p.containsCredentials ? ' (includes API keys)' : ''}.</p>
-  <a class="btn primary" href="/download?t=$safeToken">Download Backup (.json)</a>
+  <a class="btn primary" href="/download?t=$safeToken">Download backup (.json)</a>
   <hr/>
   <p style="margin-bottom:6px"><strong>Restore onto $safeDevice</strong> — upload a <code>.json</code> Bijou backup file from this phone or PC. You will review it on the device before anything is applied.</p>
   <input id="fileInput" type="file" accept=".json,application/json"/>
-  <button class="btn secondary" onclick="uploadBackup()">Send Backup File to Device</button>
+  <button class="btn secondary" onclick="uploadBackup()">Send backup file to device</button>
   <div id="status"></div>
 </div>
 <script>
@@ -528,6 +528,18 @@ class VyseBackupService {
   static const _singletonKinds = <String>{
     'settings',
   };
+
+  /// File name prefix of a backup the user saves.
+  static const backupPrefix = 'bijou-backup';
+
+  /// File name prefix of the snapshot taken before an import.
+  static const safetySnapshotPrefix = 'bijou-pre-import';
+
+  /// Snapshots from before the rename to Bijou; still marked as snapshots.
+  static const _legacySafetySnapshotPrefix = 'vysetv-pre-import';
+
+  static bool isSafetySnapshotName(String name) =>
+      name.startsWith('$safetySnapshotPrefix-') || name.startsWith('$_legacySafetySnapshotPrefix-');
 
   Directory? _testFolder;
   final revision = ValueNotifier<int>(0);
@@ -821,7 +833,7 @@ class VyseBackupService {
       await target.parent.create(recursive: true);
     } else {
       final dir = await backupDirectory();
-      final prefix = safetySnapshot ? 'vysetv-pre-import' : 'vysetv-backup';
+      final prefix = safetySnapshot ? safetySnapshotPrefix : backupPrefix;
       final stamp = _formatFileStamp(DateTime.fromMillisecondsSinceEpoch(doc.exportedAtMs));
       var candidate = File('${dir.path}${Platform.pathSeparator}$prefix-$stamp.json');
       var suffix = 1;
@@ -890,7 +902,7 @@ class VyseBackupService {
               sizeBytes: stat.size,
               modifiedAt: stat.modified,
               preview: doc.preview(),
-              isSafetySnapshot: name.startsWith('vysetv-pre-import-'),
+              isSafetySnapshot: isSafetySnapshotName(name),
             ),
           );
         } catch (_) {}

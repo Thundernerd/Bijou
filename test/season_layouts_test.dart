@@ -5,6 +5,8 @@ import 'package:vyse_tv/data/app_settings.dart';
 import 'package:vyse_tv/data/catalog/episode_source.dart';
 import 'package:vyse_tv/data/catalog/season_layouts.dart';
 import 'package:vyse_tv/data/catalog/tmdb.dart';
+import 'package:vyse_tv/data/playback/watch_progress.dart';
+import 'package:vyse_tv/screens/home/up_next.dart';
 import 'package:vyse_tv/screens/player/player_page.dart' show PlayerEpisode;
 
 import 'dpad/bed/fake_net.dart';
@@ -102,6 +104,25 @@ void main() {
     AppSettings.preferSeasonGroups.set(false);
     SeasonLayouts.pick(_show, 'cours');
     expect((await SeasonLayouts.of(_show))?.name, 'Cours');
+  });
+
+  test("where a finished episode carries on goes by the layout's order, in TMDB's own numbers", () async {
+    await SeasonLayouts.of(_show);
+    WatchEntry watched(int episode) => WatchEntry(
+      media: _show,
+      position: const Duration(minutes: 40),
+      duration: const Duration(minutes: 40),
+      updated: DateTime.now().subtract(UpNext.window * 2),
+      season: 1,
+      episode: episode,
+    );
+    // (TMDB counts one season of 12: the layout's own seasons are what the details show)
+    const tmdb = [Season(1, 'Season 1', 12, null, null)];
+    final after4 = UpNext.landing(watched(4), seasons: tmdb)!;
+    expect((after4.season, after4.number), (1, 5));
+    expect(SeasonLayouts.label(_show, after4.season, after4.number), 'S2:E1', reason: "the layout's season 2 first");
+    final last = UpNext.landing(watched(12), seasons: tmdb)!;
+    expect((last.season, last.number), (1, 12), reason: "the layout's last: that finale again");
   });
 
   test('a group without the newest episodes still shows them', () async {

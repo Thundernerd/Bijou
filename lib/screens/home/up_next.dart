@@ -8,6 +8,7 @@ import '../../data/catalog/tmdb.dart';
 import '../../data/playback/watch_progress.dart';
 import '../../data/profiles/profile_stores.dart';
 import '../../data/catalog/episode_source.dart';
+import '../../data/catalog/season_layouts.dart';
 import '../player/player_page.dart' show PlayerEpisode;
 
 /// Answers are cached on the device with the episode they follow, so reopening Home asks nothing; asked again only
@@ -68,6 +69,38 @@ abstract final class UpNext {
     if (e.blank || !e.media.isTv || e.season == null || e.episode == null) return null;
     return e.finished ? of(e) : PlayerEpisode(season: e.season!, number: e.episode!, name: e.episodeName);
   }
+
+  /// Where a show's details carry on, for their Play pill and where their episodes open: [carryOn] while it knows.
+  /// Past a finished episode with Up next not answering (not asked yet, or out of its [window]), the seasons say: the
+  /// next one they count if it's out by [lastOut] (TMDB's last aired), else the one watched, so after the finale Play
+  /// offers it again rather than going back to S1 E1. Null: nothing played.
+  static PlayerEpisode? landing(WatchEntry e, {List<Season> seasons = const [], EpisodeSpot? lastOut}) {
+    final known = carryOn(e);
+    if (known != null || e.blank || !e.media.isTv || e.season == null || e.episode == null) return known;
+    final watched = (e.season!, e.episode!);
+    final next = _following(e.media, watched, seasons);
+    if (next == null || (lastOut != null && next.$1 > 0 && _later(next, lastOut))) {
+      return PlayerEpisode(season: watched.$1, number: watched.$2, name: e.episodeName);
+    }
+    return PlayerEpisode(season: next.$1, number: next.$2);
+  }
+
+  /// TMDB's own season and number of the episode after [own], as the layout shown orders them, else as [seasons]
+  /// count them: the rest of its season, then the next season's first (none after season 0, as [EpisodeSource.after]).
+  static EpisodeSpot? _following(Media m, EpisodeSpot own, List<Season> seasons) {
+    if (SeasonLayouts.known(m) case final l?) {
+      final at = l.order.indexOf(own);
+      return at < 0 || at + 1 >= l.order.length ? null : l.order[at + 1];
+    }
+    final (s, n) = own;
+    final count = seasons.where((x) => x.number == s).firstOrNull?.episodes ?? 0;
+    if (n < count) return (s, n + 1);
+    if (s == 0) return null;
+    final later = [for (final x in seasons) if (x.number > s && x.episodes > 0) x.number];
+    return later.isEmpty ? null : (later.reduce((a, b) => a < b ? a : b), 1);
+  }
+
+  static bool _later(EpisodeSpot a, EpisodeSpot b) => a.$1 != b.$1 ? a.$1 > b.$1 : a.$2 > b.$2;
 
   static bool asking(WatchEntry e) => _queue.contains(e.media.key) || _inFlight?.$1 == e.media.key;
 

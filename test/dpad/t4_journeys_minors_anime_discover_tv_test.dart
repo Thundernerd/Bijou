@@ -7,6 +7,7 @@ import 'package:vyse_tv/screens/anime/anime_page.dart';
 import 'package:vyse_tv/screens/discover/discover_page.dart';
 import 'package:vyse_tv/widgets/common.dart';
 import 'package:vyse_tv/widgets/media_rows.dart' show OutlineCard;
+import 'package:vyse_tv/widgets/tv.dart' show TvButton;
 
 import 'bed/phase6_pages.dart' show pressOn;
 import 'harness.dart';
@@ -50,6 +51,10 @@ Future<(double, double)> _gaps(WidgetTester t) async {
   final below = cards.where((r) => (r.left - focused.left).abs() < 1 && r.top > focused.top).reduce((a, b) => a.top < b.top ? a : b);
   return (right.left - focused.right, below.top - focused.bottom);
 }
+
+/// The font features on the TV Show button's label.
+List<FontFeature>? _showFigures(WidgetTester t) =>
+    t.widget<Text>(find.descendant(of: find.byType(TvButton), matching: find.textContaining('Show ')).last).style?.fontFeatures;
 
 void main() {
   setUpAll(() async {
@@ -118,6 +123,7 @@ void main() {
     // (the sheet's Show button keeps 27 or more from the bottom edge)
     final show = t.getRect(find.ancestor(of: find.textContaining('Show '), matching: find.byType(Pressable)).last);
     debugPrint('Show button bottom gap: ${540 - show.bottom}');
+    expect(_showFigures(t), contains(const FontFeature.tabularFigures()), reason: "the Show button's count keeps one width per digit");
     expect(540 - show.bottom, greaterThanOrEqualTo(27));
     await Bed.back(t);
     await Bed.settle(t, rounds: 3);
@@ -138,6 +144,7 @@ void main() {
     expect(Bed.focused(), contains("'Movies'"), reason: 'Movies is the type in use');
     final show = t.getRect(find.ancestor(of: find.textContaining('Show '), matching: find.byType(Pressable)).last);
     debugPrint('Show button bottom gap: ${540 - show.bottom}');
+    expect(_showFigures(t), contains(const FontFeature.tabularFigures()), reason: "the Show button's count keeps one width per digit");
     expect(540 - show.bottom, greaterThanOrEqualTo(27));
     final tile = find.descendant(of: find.byType(BottomSheet), matching: find.byWidgetPredicate((w) => w is Pressable && w.tooltip != null && w.tooltip!.isNotEmpty));
     expect(tile, findsWidgets);
