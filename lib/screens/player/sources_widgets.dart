@@ -182,11 +182,13 @@ class _Heading extends StatelessWidget {
 }
 
 class _Tab extends StatelessWidget {
-  const _Tab({required this.label, required this.count, required this.loading, required this.selected, required this.onTap, this.failed = false});
+  const _Tab({required this.label, required this.count, required this.loading, required this.selected, required this.onTap, this.error});
   final String label;
   final int count;
   final bool loading;
-  final bool failed;
+
+  /// Why this addon has nothing ("took too long"), shown beside its name: a remote has no hover for a tooltip.
+  final String? error;
   final bool selected;
   final VoidCallback onTap;
 
@@ -213,11 +215,11 @@ class _Tab extends StatelessWidget {
               const SizedBox(width: 7),
               if (loading)
                 const SizedBox.square(dimension: 10, child: CircularProgressIndicator(strokeWidth: 1.5, color: VyseDark.textFaint))
-              else if (failed)
-                const Tooltip(
-                  message: "This addon didn't answer",
-                  child: Icon(Icons.error_outline_rounded, size: 14, color: Color(0xFFF26B6B)),
-                )
+              else if (error != null) ...[
+                const Icon(Icons.error_outline_rounded, size: 14, color: _failedRed),
+                const SizedBox(width: 4),
+                Text(error!, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: _failedRed)),
+              ]
               else
                 Text(
                   '$count',
@@ -238,6 +240,8 @@ class _Tab extends StatelessWidget {
     ),
   );
 }
+
+const _failedRed = Color(0xFFF26B6B);
 
 class _Dropdown<T> extends StatelessWidget {
   const _Dropdown({
@@ -350,13 +354,16 @@ class _ClearButton extends StatelessWidget {
 }
 
 class _Primary extends StatelessWidget {
-  const _Primary({required this.label, required this.onTap});
+  const _Primary({required this.label, required this.onTap, this.icon = Icons.play_arrow_rounded, this.autofocus = false});
   final String label;
   final VoidCallback onTap;
+  final IconData icon;
+  final bool autofocus;
 
   @override
   Widget build(BuildContext context) => Pressable(
     onTap: onTap,
+    autofocus: autofocus,
     builder: (context, hovered, pressed) => AnimatedScale(
       scale: pressed ? .97 : 1,
       duration: const Duration(milliseconds: 100),
@@ -368,7 +375,7 @@ class _Primary extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.play_arrow_rounded, size: 22, color: Colors.black),
+            Icon(icon, size: 22, color: Colors.black),
             const SizedBox(width: 6),
             Text(
               label,
@@ -382,13 +389,15 @@ class _Primary extends StatelessWidget {
 }
 
 class _Secondary extends StatelessWidget {
-  const _Secondary({required this.label, required this.onTap});
+  const _Secondary({required this.label, required this.onTap, this.autofocus = false});
   final String label;
   final VoidCallback onTap;
+  final bool autofocus;
 
   @override
   Widget build(BuildContext context) => Pressable(
     onTap: onTap,
+    autofocus: autofocus,
     builder: (context, hovered, pressed) => AnimatedContainer(
       duration: const Duration(milliseconds: 140),
       height: 42,
