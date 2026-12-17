@@ -62,6 +62,13 @@ abstract final class UpNext {
     return out == null || !out.isAfter(now) ? a.next : null;
   }
 
+  /// The episode a show carries on at: the last one played if it isn't finished, else the one after it (null: not
+  /// known yet, or nothing after it). What the details' Play pill plays and where its episodes open.
+  static PlayerEpisode? carryOn(WatchEntry e) {
+    if (e.blank || !e.media.isTv || e.season == null || e.episode == null) return null;
+    return e.finished ? of(e) : PlayerEpisode(season: e.season!, number: e.episode!, name: e.episodeName);
+  }
+
   static bool asking(WatchEntry e) => _queue.contains(e.media.key) || _inFlight?.$1 == e.media.key;
 
   static void lookUp(List<WatchEntry> entries) {
