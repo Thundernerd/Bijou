@@ -289,7 +289,7 @@ void main() {
     expect(find.text('Resume E2'), findsOneWidget, reason: 'part-way through episode 2: it says so');
     watched(2, toTheEnd: true);
     await Bed.settle(t, rounds: 2);
-    expect(find.text('Play E3'), findsOneWidget, reason: 'episode 2 finished: on to 3, not 2 again');
+    expect(find.text('Play E3'), findsNWidgets(2), reason: 'episode 2 finished: on to 3, not 2 again (the Play pill, and the episodes moved on to it)');
     watched(last, toTheEnd: true);
     await Bed.settle(t, rounds: 2);
     expect(find.text('Play'), findsOneWidget, reason: 'the last one out finished: from the first again, not the finale once more');

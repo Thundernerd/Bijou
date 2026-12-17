@@ -28,7 +28,7 @@ class _Actions extends ConsumerWidget {
                 resume = !saved.finished && saved.position > Duration.zero;
               } else if (saved.season != null && saved.episode != null) {
                 resume = !saved.finished;
-                at = resume ? PlayerEpisode(season: saved.season!, number: saved.episode!, name: saved.episodeName) : UpNext.of(saved);
+                at = UpNext.carryOn(saved);
               }
             }
             final which = at == null ? '' : ' ${SeasonLayouts.label(media, at.season, at.number)}';
