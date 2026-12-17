@@ -354,13 +354,16 @@ class _ClearButton extends StatelessWidget {
 }
 
 class _Primary extends StatelessWidget {
-  const _Primary({required this.label, required this.onTap});
+  const _Primary({required this.label, required this.onTap, this.icon = Icons.play_arrow_rounded, this.autofocus = false});
   final String label;
   final VoidCallback onTap;
+  final IconData icon;
+  final bool autofocus;
 
   @override
   Widget build(BuildContext context) => Pressable(
     onTap: onTap,
+    autofocus: autofocus,
     builder: (context, hovered, pressed) => AnimatedScale(
       scale: pressed ? .97 : 1,
       duration: const Duration(milliseconds: 100),
@@ -372,7 +375,7 @@ class _Primary extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.play_arrow_rounded, size: 22, color: Colors.black),
+            Icon(icon, size: 22, color: Colors.black),
             const SizedBox(width: 6),
             Text(
               label,

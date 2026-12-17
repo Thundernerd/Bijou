@@ -829,7 +829,8 @@ class _SourcesPageState extends State<SourcesPage> {
                 ? 'Install a Stremio addon in Settings › Sources › Addons and its sources show up here.'
                 : 'None of your enabled addons cover $category sources. Enable or install a $category extension in Settings › Sources › Addons.',
             actions: [
-              _Primary(label: 'Add addons', onTap: _openAddons),
+              // (the only way forward from here: where the page starts, not Back)
+              _Primary(label: 'Add addons', icon: Icons.add_rounded, onTap: _openAddons, autofocus: true),
             ],
           ),
         ),
