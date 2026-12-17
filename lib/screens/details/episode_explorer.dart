@@ -17,6 +17,7 @@ import '../../data/catalog/tmdb.dart';
 import '../../data/downloads/episode_batch.dart';
 import '../../data/playback/watch_progress.dart';
 import '../../dpad/dpad_traversal.dart' show Dpad, DpadRail, DpadStart;
+import '../home/up_next.dart';
 import '../player/player_page.dart';
 import '../../widgets/common.dart';
 import '../../widgets/section_chrome.dart' show NetImage;
@@ -51,9 +52,18 @@ class EpisodeExplorer extends StatefulWidget {
 }
 
 class _EpisodeExplorerState extends State<EpisodeExplorer> with SingleTickerProviderStateMixin {
-  late Season? _season = widget.seasons.isEmpty ? null : widget.seasons.firstWhere((s) => s.number == 1, orElse: () => widget.seasons.first);
-  late Future<List<Episode>> _episodes = widget.episodes ?? _load(_season!);
+  Season? _season;
+  late Future<List<Episode>> _episodes;
   int _picked = 0;
+
+  /// The episodes open where the show carries on (TMDB's own season and number, in the order tried); [_placed] once
+  /// the season showing has been placed on one. Asked again as Up next answers, until the viewer moves.
+  List<EpisodeSpot> _aims = const [];
+  bool _placed = true;
+  bool _moved = false;
+  bool _window = false;
+  bool _found = false;
+  FocusNode? _was;
   int _start = 0;
   int _size = 1 << 30;
   final _focus = FocusNode();
@@ -82,7 +92,89 @@ class _EpisodeExplorerState extends State<EpisodeExplorer> with SingleTickerProv
 
   double get _shown => _slide.isAnimating ? _from + (_to - _from) * Curves.easeOutCubic.transform(_slide.value) : _start.toDouble();
 
+  @override
+  void initState() {
+    super.initState();
+    final (season, aims) = _opening();
+    _season = season;
+    _aims = aims;
+    _placed = aims.isEmpty;
+    _episodes = widget.episodes ?? _load(season!);
+    UpNext.answered.addListener(_again);
+    WatchProgress.entries.addListener(_again);
+    FocusManager.instance.addListener(_focusMoved);
+    final entry = _entry;
+    if (entry != null && UpNext.couldHaveNext(entry) && UpNext.of(entry) == null && !UpNext.asking(entry)) {
+      UpNext.lookUp(WatchProgress.entries.value);
+    }
+  }
+
+  WatchEntry? get _entry => switch (widget.show ?? widget.marks) {
+    final title? => WatchProgress.find(title),
+    null => null,
+  };
+
+  /// The episode the details' Play pill would play, else the last one played (the show over, or Up next not here
+  /// yet), in a season this list has (a layout can show it under another); none of them: season 1's first.
+  (Season?, List<EpisodeSpot>) _opening() {
+    final entry = _entry;
+    final last = entry == null || entry.blank || entry.season == null || entry.episode == null ? null : (entry.season!, entry.episode!);
+    final next = switch (entry == null ? null : UpNext.carryOn(entry)) {
+      final e? => (e.season, e.number),
+      null => null,
+    };
+    final aims = [?next, if (last != next) ?last];
+    final seasons = widget.seasons;
+    if (seasons.isEmpty) return (null, aims);
+    final show = widget.show;
+    for (final (i, aim) in aims.indexed) {
+      final number = show == null ? aim.$1 : SeasonLayouts.shown(show, aim.$1, aim.$2).$1;
+      final season = seasons.where((s) => s.number == number).firstOrNull;
+      if (season != null) return (season, aims.sublist(i));
+    }
+    return (seasons.firstWhere((s) => s.number == 1, orElse: () => seasons.first), const []);
+  }
+
+  /// Up next answered, or the progress moved on: placed again, unless the viewer has moved or is in the episodes.
+  void _again() {
+    if (!mounted || _moved || _inHere(FocusManager.instance.primaryFocus)) return;
+    final (season, aims) = _opening();
+    final first = aims.firstOrNull;
+    if (season == _season && first == _aims.firstOrNull) return;
+    _slide.stop();
+    setState(() {
+      _aims = aims;
+      _placed = aims.isEmpty;
+      if (season != _season) {
+        _season = season;
+        _episodes = _load(season!);
+      }
+      _picked = 0;
+      _start = 0;
+      _found = false;
+    });
+  }
+
+  bool _inHere(FocusNode? n) => n?.context?.findAncestorStateOfType<_EpisodeExplorerState>() == this;
+
+  /// Down into the seasons (the kit enters a column at its top): on a TV the ring goes on to the episode placed, once
+  /// it's where the show carries on and the viewer hasn't moved.
+  void _focusMoved() {
+    final now = FocusManager.instance.primaryFocus, was = _was;
+    _was = now;
+    if (!tvLook || _moved || !_found || now == null || was == null || was.context == null || now.context == null) return;
+    if (!_inHere(now) || _inHere(was) || now.context!.findAncestorWidgetOfExactType<_SeasonNumber>() == null) return;
+    if (was.rect.bottom > now.rect.top + 1) return;
+    final shown = _shownNo;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final n = _buttons['$shown/play'];
+      if (!mounted || _moved || n == null || n.context == null || !n.canRequestFocus || FocusManager.instance.primaryFocus != now) return;
+      Dpad.giveFocus(n);
+    });
+  }
+
   void _moveTo(int start, {bool glide = true}) {
+    _moved = true;
     if (!glide || Lean.on) {
       _slide.stop();
       setState(() => _start = start);
@@ -95,6 +187,7 @@ class _EpisodeExplorerState extends State<EpisodeExplorer> with SingleTickerProv
   }
 
   void _select(int i, int count) {
+    _moved = true;
     final picked = i.clamp(0, count - 1);
     var start = _start;
     if (picked < start) start = picked;
@@ -115,6 +208,7 @@ class _EpisodeExplorerState extends State<EpisodeExplorer> with SingleTickerProv
   void _pickSeason(Season s) {
     if (s == _season) return;
     _slide.stop();
+    _moved = _placed = true;
     setState(() {
       _season = s;
       _episodes = _load(s);
@@ -125,6 +219,9 @@ class _EpisodeExplorerState extends State<EpisodeExplorer> with SingleTickerProv
 
   @override
   void dispose() {
+    UpNext.answered.removeListener(_again);
+    WatchProgress.entries.removeListener(_again);
+    FocusManager.instance.removeListener(_focusMoved);
     _slide.dispose();
     _focus.dispose();
     _goto.dispose();
@@ -253,6 +350,17 @@ class _EpisodeExplorerState extends State<EpisodeExplorer> with SingleTickerProv
             ),
           );
         }
+        if (!_placed) {
+          // Placed once its episodes are here, the window round it once its size is known (no glide).
+          _placed = true;
+          for (final aim in _aims) {
+            final k = eps.indexWhere((e) => (e.season, e.number) == aim);
+            if (k < 0) continue;
+            _picked = k;
+            _window = _found = true;
+            break;
+          }
+        }
         final i = _picked.clamp(0, eps.length - 1);
         _counted('${_season?.number}/${eps[i].shownNumber}');
         final title = widget.show ?? widget.marks;
@@ -295,7 +403,10 @@ class _EpisodeExplorerState extends State<EpisodeExplorer> with SingleTickerProv
                   onPlay: widget.onPlay,
                   compact: phone,
                   seen: seen(eps[i]),
-                  onMark: title == null || eps[i].upcoming ? null : () => setEpisodesWatched(context, title, [mark(eps[i])], watched: !seen(eps[i])),
+                  onMark: title == null || eps[i].upcoming ? null : () {
+                    _moved = true;
+                    setEpisodesWatched(context, title, [mark(eps[i])], watched: !seen(eps[i]));
+                  },
                   playNode: _button('play'),
                   markNode: _button('mark'),
                 ),
@@ -307,6 +418,11 @@ class _EpisodeExplorerState extends State<EpisodeExplorer> with SingleTickerProv
                   _size = phone ? 12 : (box.maxWidth / 34).floor().clamp(12, 30);
                   final long = eps.length > _size;
                   final last = math.max(0, eps.length - _size);
+                  if (_window) {
+                    _window = false;
+                    _slide.stop();
+                    _start = (i - _size ~/ 2).clamp(0, last);
+                  }
                   final target = long ? _start.clamp(0, last) : 0;
                   // mid-glide the window sits between two episodes: one extra stop slides in
                   final pos = long ? _shown.clamp(0.0, last.toDouble()) : 0.0;
@@ -314,6 +430,7 @@ class _EpisodeExplorerState extends State<EpisodeExplorer> with SingleTickerProv
                   final shift = pos - start;
                   final end = long ? math.min(eps.length, start + _size + (shift > 0 ? 1 : 0)) : eps.length;
                   void pick(int k) {
+                    _moved = true;
                     if (k != _picked) setState(() => _picked = k);
                     _focus.requestFocus();
                   }
@@ -363,13 +480,16 @@ class _EpisodeExplorerState extends State<EpisodeExplorer> with SingleTickerProv
                   out: out.length,
                   whole: _season != null,
                   done: whole,
-                  onTap: () => setEpisodesWatched(
-                    context,
-                    title,
-                    [for (final e in out) mark(e)],
-                    watched: !whole,
-                    what: _season == null ? 'All episodes' : _season!.label,
-                  ),
+                  onTap: () {
+                    _moved = true;
+                    setEpisodesWatched(
+                      context,
+                      title,
+                      [for (final e in out) mark(e)],
+                      watched: !whole,
+                      what: _season == null ? 'All episodes' : _season!.label,
+                    );
+                  },
                   onDownloadBatch: NavLayout.downloadsHere && widget.show != null && _season != null
                       ? () => _downloadSeasonBatch(context, widget.show!, _season!, out, seen)
                       : null,
