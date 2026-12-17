@@ -23,9 +23,9 @@ import '../../widgets/media_rows.dart' show CardName, PosterGridDelegate, Poster
 import '../../widgets/page_scrollbar.dart';
 import '../../widgets/section_chrome.dart' show NetImage, pageRight;
 import '../../data/trackers/tracker_hub.dart';
-import '../details/details_page.dart' show airsIn;
 import '../home/up_next.dart';
 import '../player/player_page.dart';
+import 'my_list_badge.dart';
 
 part 'my_list_toolbar.dart';
 part 'my_list_tiles.dart';
@@ -259,6 +259,10 @@ class _MyListPageState extends State<MyListPage> {
         final airing = {
           for (final e in WatchProgress.entries.value) e.media.key: ?UpNext.airing(e),
         };
+        // finished the last one played and the next is out (only one Up next knows): a badge, not "in progress"
+        final next = {
+          for (final e in WatchProgress.entries.value) e.media.key: ?UpNext.of(e),
+        };
         _selected.removeWhere((k) => !all.any((s) => s.media.key == k));
 
         final posterMax = switch (ff) {
@@ -368,6 +372,7 @@ class _MyListPageState extends State<MyListPage> {
                                     item: s,
                                     progress: progress[s.media.key],
                                     airing: airing[s.media.key],
+                                    next: next[s.media.key],
                                     selecting: _selecting,
                                     selected: _selected.contains(s.media.key),
                                     named: named,
@@ -400,6 +405,7 @@ class _MyListPageState extends State<MyListPage> {
                                 item: s,
                                 progress: progress[s.media.key],
                                 airing: airing[s.media.key],
+                                next: next[s.media.key],
                                 phone: phone,
                                 first: i == 0,
                                 selecting: _selecting,
