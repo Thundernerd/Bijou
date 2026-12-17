@@ -538,9 +538,18 @@ class _SearchField extends StatelessWidget {
   final ValueChanged<String> onChanged;
   final VoidCallback onClose;
 
+  /// On a TV, Back with something typed only leaves the field and keeps the search; the round button clears it.
+  void _back() {
+    if (!tvLook || controller.text.isEmpty) {
+      onClose();
+    } else if (!Dpad.stepOut(focus)) {
+      focus.unfocus();
+    }
+  }
+
   @override
   Widget build(BuildContext context) => CallbackShortcuts(
-        bindings: backBindings(onClose),
+        bindings: backBindings(_back),
         child: TextField(
           controller: controller,
           focusNode: focus,
