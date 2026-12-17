@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io' show Platform;
+import 'dart:math' as math;
 
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/foundation.dart';
@@ -32,7 +33,28 @@ class VyseColors {
   static Color get strokeHi => _s.onSurface.withValues(alpha: .2);
   static Color get text => _s.onSurface;
   static Color get textDim => _s.onSurfaceVariant;
-  static Color get textFaint => _s.outline;
+  /// The scheme's outline, but on a TV lifted toward [text] until it reads as text (≥ 4.5:1) on
+  /// both [bg] and [surface]: the navy scheme's outline was 3.4:1. Strokes keep `outline`.
+  static Color get textFaint => tvLook ? _readableFaint() : _s.outline;
+
+  static (ColorScheme, Color)? _faint;
+
+  static Color _readableFaint() {
+    final held = _faint;
+    if (held != null && identical(held.$1, _s)) return held.$2;
+    var c = _s.outline;
+    for (var i = 1; i <= 20 && (contrast(c, bg) < 4.5 || contrast(c, surface) < 4.5); i++) {
+      c = Color.lerp(_s.outline, text, i / 20)!;
+    }
+    _faint = (_s, c);
+    return c;
+  }
+
+  /// WCAG contrast ratio of two opaque colours.
+  static double contrast(Color a, Color b) {
+    final la = a.computeLuminance(), lb = b.computeLuminance();
+    return (math.max(la, lb) + .05) / (math.min(la, lb) + .05);
+  }
 
   static Color pill(bool hovered, {Color rest = Colors.white, Color lit = const Color(0xFFE6E7EE)}) =>
       light ? (hovered ? Color.lerp(text, bg, .18)! : text) : (hovered ? lit : rest);
