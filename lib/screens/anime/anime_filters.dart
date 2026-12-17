@@ -98,6 +98,7 @@ class _AnimeFiltersState extends State<AnimeFilters> {
           valueListenable: _tagSearch,
           builder: (context, v, _) {
             final picked = [...q.tags, ...q.tagsNot];
+            final about = {for (final t in tags) t.name: t.description};
             final find = v.text.trim().toLowerCase();
             final matches = find.isEmpty
                 ? const <AnimeTag>[]
@@ -119,8 +120,10 @@ class _AnimeFiltersState extends State<AnimeFilters> {
               ),
               if (picked.isNotEmpty || matches.isNotEmpty) const SizedBox(height: 10),
               Wrap(spacing: 6, runSpacing: 6, children: [
-                for (final t in picked) _TriChip(label: t, state: _state(t), onTap: () => _cycle(t)),
-                for (final t in matches) _TriChip(label: t.name, state: 0, tooltip: t.description, onTap: () => _cycle(t.name)),
+                // (keyed by name, and with the same tooltip either way, so a tag that moves from the matches
+                // to the picked ones is the same control and keeps the focus)
+                for (final t in picked) _TriChip(key: ValueKey(t), label: t, state: _state(t), tooltip: about[t], onTap: () => _cycle(t)),
+                for (final t in matches) _TriChip(key: ValueKey(t.name), label: t.name, state: 0, tooltip: t.description, onTap: () => _cycle(t.name)),
               ]),
               if (find.isNotEmpty && matches.isEmpty)
                 Padding(padding: EdgeInsets.only(top: 8), child: Text('No tag by that name', style: TextStyle(fontSize: 12, color: VyseColors.textFaint))),
@@ -300,7 +303,7 @@ class _Chip extends StatelessWidget {
 
 /// 0 off, 1 included, 2 excluded.
 class _TriChip extends StatelessWidget {
-  const _TriChip({required this.label, required this.state, required this.onTap, this.tooltip});
+  const _TriChip({super.key, required this.label, required this.state, required this.onTap, this.tooltip});
   final String label;
   final int state;
   final VoidCallback onTap;
