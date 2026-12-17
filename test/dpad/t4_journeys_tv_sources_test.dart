@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/core/platform/platform_detector.dart';
 import 'package:vyse_tv/data/app_settings.dart';
@@ -118,6 +119,48 @@ void main() {
     expect(Bed.focused(), contains('Remove'));
     await Bed.ok(t);
     expect(order(), isNot(contains('Lantern')), reason: 'Remove removes it');
+  }, variant: tv);
+
+  testWidgets('Install keeps the ring while it works and after', (t) async {
+    Bed.http.delay = (uri) => uri.host == 'slow.test' && uri.path.endsWith('manifest.json') ? const Duration(seconds: 2) : Duration.zero;
+    Bed.http.route = (method, uri) => uri.host == 'slow.test' ? FakeReply.json({...lanternManifest, 'id': 'test.slow', 'name': 'Slowpoke'}) : route(method, uri);
+    await openSettings(t, 'Addons');
+    await Bed.dpadMode(t);
+    await t.enterText(find.byType(TextField).first, 'https://slow.test/manifest.json');
+    await Bed.settle(t, rounds: 1);
+    final install = find.ancestor(of: find.text('Install'), matching: find.byType(Pressable)).first;
+    await Bed.focus(t, install);
+    await t.sendKeyEvent(LogicalKeyboardKey.enter);
+    await t.pump(const Duration(milliseconds: 300));
+    await t.pump(const Duration(milliseconds: 300));
+    await Bed.picture(t, '$pictures/install_busy');
+    expect(order(), isNot(contains('Slowpoke')), reason: 'still installing');
+    expect(Bed.focused(), contains('Install'), reason: 'the ring stays on the button while it works (it is on ${Bed.focused()})');
+    await Bed.settle(t, rounds: 20);
+    expect(order(), contains('Slowpoke'), reason: find.textContaining('Slowpoke').evaluate().map((e) => (e.widget as Text).data).join());
+    expect(Bed.focused(), contains('Install'), reason: 'and after (it is on ${Bed.focused()})');
+    await Bed.picture(t, '$pictures/install_done');
+    Bed.http.delay = null;
+    await Bed.settle(t, rounds: 12);
+  }, variant: tv);
+
+  testWidgets('Debrid Save keeps the ring while it checks the key and after', (t) async {
+    AppSettings.debridProvider.set('real-debrid');
+    Bed.http.delay = (uri) => uri.host.contains('real-debrid') ? const Duration(seconds: 2) : Duration.zero;
+    await openSettings(t, 'Debrid');
+    await Bed.dpadMode(t);
+    await t.enterText(find.byType(TextField).first, 'NOTAREALKEY0123456789');
+    await Bed.settle(t, rounds: 1);
+    final save = find.ancestor(of: find.text('Save'), matching: find.byType(Pressable)).first;
+    await Bed.focus(t, save);
+    await t.sendKeyEvent(LogicalKeyboardKey.enter);
+    await t.pump(const Duration(milliseconds: 300));
+    await t.pump(const Duration(milliseconds: 300));
+    await Bed.picture(t, '$pictures/debrid_busy');
+    expect(Bed.focused(), contains('Sav'), reason: 'the ring stays on the button while it checks (it is on ${Bed.focused()})');
+    await Bed.settle(t);
+    expect(Bed.focused(), contains('Save'), reason: 'and after (it is on ${Bed.focused()})');
+    await Bed.picture(t, '$pictures/debrid_done');
   }, variant: tv);
 
 }

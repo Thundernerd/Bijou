@@ -110,9 +110,10 @@ class _AddonsTabState extends State<AddonsTab> {
                       ),
                     ),
                     const SizedBox(width: 10),
-                    _busy
+                    // on a TV the button stays while it works: swapped for a spinner, it took the ring with it
+                    _busy && !tvLook
                         ? const SizedBox(width: 92, child: Center(child: SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))))
-                        : SettingsSmallButton(label: 'Install', icon: Icons.add_rounded, primary: true, onTap: _install),
+                        : SettingsSmallButton(label: _busy ? 'Installing…' : 'Install', icon: Icons.add_rounded, primary: true, onTap: _busy ? () {} : _install),
                   ],
                 ),
                 if (_busy)

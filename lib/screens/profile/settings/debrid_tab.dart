@@ -12,6 +12,7 @@ import '../../../widgets/common.dart';
 import '../../../data/settings_catalogue.dart';
 import 'catalogue_rows.dart';
 import 'settings_kit.dart';
+import '../../../core/tv_theme.dart' show tvLook;
 
 class DebridTab extends StatefulWidget {
   const DebridTab({super.key});
@@ -175,13 +176,14 @@ class _DebridTabState extends State<DebridTab> {
                             ),
                           ),
                           const SizedBox(width: 10),
-                          _busy
+                          // on a TV the button stays while it checks: swapped for a spinner, it took the ring with it
+                          _busy && !tvLook
                               ? const SizedBox(width: 92, child: Center(child: SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))))
                               : SettingsSmallButton(
-                                  label: _key.text.trim().isEmpty && Debrid.keyed.value.contains(p) ? 'Remove' : 'Save',
+                                  label: _busy ? 'Saving…' : (_key.text.trim().isEmpty && Debrid.keyed.value.contains(p) ? 'Remove' : 'Save'),
                                   icon: Icons.check_rounded,
                                   primary: true,
-                                  onTap: _save,
+                                  onTap: _busy ? () {} : _save,
                                 ),
                         ],
                       ),
