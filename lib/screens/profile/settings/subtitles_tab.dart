@@ -261,39 +261,37 @@ class _FontDialogState extends State<_FontDialog> {
                         ),
                       );
                     }
-                    return ListView.builder(
-                      itemCount: list.length,
-                      // (on a TV every row is built, so the current font can take the first focus wherever it is)
-                      cacheExtent: tvLook ? 100000 : null,
-                      itemBuilder: (context, i) {
-                        final f = list[i];
-                        final on = f.family == current;
-                        return Pressable(
-                          autofocus: tvLook && on && q.isEmpty,
-                          onTap: () => Navigator.of(context).pop(f.family),
-                          builder: (context, hovered, _) => Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-                            decoration: BoxDecoration(
-                              color: on ? VyseColors.accent.withValues(alpha: .14) : VyseColors.ink.withValues(alpha: hovered ? .06 : 0),
-                              borderRadius: BorderRadius.circular(9),
-                            ),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    f.name,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(fontFamily: f.preview, fontSize: 15, fontWeight: on ? FontWeight.w700 : FontWeight.w500),
-                                  ),
-                                ),
-                                if (on) Icon(Icons.check_rounded, size: 18, color: VyseColors.accent),
-                              ],
-                            ),
+                    Widget row(BuildContext context, int i) {
+                      final f = list[i];
+                      final on = f.family == current;
+                      return Pressable(
+                        autofocus: tvLook && on && q.isEmpty,
+                        onTap: () => Navigator.of(context).pop(f.family),
+                        builder: (context, hovered, _) => Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                          decoration: BoxDecoration(
+                            color: on ? VyseColors.accent.withValues(alpha: .14) : VyseColors.ink.withValues(alpha: hovered ? .06 : 0),
+                            borderRadius: BorderRadius.circular(9),
                           ),
-                        );
-                      },
-                    );
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  f.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(fontFamily: f.preview, fontSize: 15, fontWeight: on ? FontWeight.w700 : FontWeight.w500),
+                                ),
+                              ),
+                              if (on) Icon(Icons.check_rounded, size: 18, color: VyseColors.accent),
+                            ],
+                          ),
+                        ),
+                      );
+                    }
+                    // (on a TV every row is built, so the current font can take the first focus wherever it is)
+                    if (tvLook) return ListView(children: [for (var i = 0; i < list.length; i++) row(context, i)]);
+                    return ListView.builder(itemCount: list.length, itemBuilder: row);
                   },
                 ),
               ),
