@@ -136,7 +136,7 @@ class _CatalogShelfState extends State<CatalogShelf> {
     return Shelf<Object>(
       title: ref.title,
       titleWidget: CatalogTitle(ref: ref),
-      // A failing addon shows Shelf's error row and its Retry rather than vanishing.
+      hideOnError: true,
       load: () async {
         final l = Unreleased.browsing(await MetaAddons.page(ref.addon, ref.catalog));
         final shape = MetaAddons.shapeOf(ref);
