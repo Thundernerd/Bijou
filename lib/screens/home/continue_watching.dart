@@ -108,6 +108,22 @@ class _ContinueWatchingRowState extends State<ContinueWatchingRow> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         ShelfHeader(
           title: 'Continue watching',
+          // On a TV the card's menu (Mark as watched, Remove, Go to show) is only a long-press away: say so.
+          titleWidget: tv
+              ? Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    const Flexible(child: Text('Continue watching', maxLines: 1, overflow: TextOverflow.ellipsis)),
+                    const SizedBox(width: 14),
+                    Text(
+                      'Hold OK for more',
+                      maxLines: 1,
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                    ),
+                  ],
+                )
+              : null,
           onPrev: phone || entries.length < 3 ? null : () => _page(-1),
           onNext: phone || entries.length < 3 ? null : () => _page(1),
         ),
