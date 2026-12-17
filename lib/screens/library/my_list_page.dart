@@ -440,6 +440,8 @@ class _Empty extends StatelessWidget {
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 13.5, height: 1.4, color: VyseColors.textDim),
           ),
+          const SizedBox(height: 18),
+          const DpadStart(child: PillButton(label: 'Find something', icon: Icons.search_rounded, onTap: openSearchSection)),
         ]),
       ),
     ),

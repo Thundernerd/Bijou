@@ -84,6 +84,13 @@ class AppShell extends StatefulWidget {
     if (route != null && route.isActive) rootNavigatorKey.currentState?.popUntil((r) => r == route);
     return s._nav(s._current).currentState;
   }
+
+  /// Switches to section [id], as picking it in the rail or bar does: the way forward from an empty page.
+  static void show(String id) {
+    final s = _AppShellState._live;
+    if (s == null || !s.mounted) return;
+    s._select(id);
+  }
 }
 
 class _AppShellState extends State<AppShell> {

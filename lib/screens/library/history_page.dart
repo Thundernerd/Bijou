@@ -6,6 +6,7 @@ import '../../core/nav.dart';
 import '../../core/theme.dart';
 import '../../data/catalog/season_layouts.dart';
 import '../../data/playback/watch_progress.dart';
+import '../../dpad/dpad_traversal.dart' show DpadStart;
 import '../../widgets/common.dart';
 import '../../widgets/voice_search.dart';
 import '../../widgets/page_scrollbar.dart';
@@ -568,6 +569,8 @@ class _Empty extends StatelessWidget {
         textAlign: TextAlign.center,
         style: TextStyle(fontSize: 13.5, color: VyseColors.textDim),
       ),
+      const SizedBox(height: 18),
+      const DpadStart(child: PillButton(label: 'Find something', icon: Icons.search_rounded, onTap: openSearchSection)),
     ]),
   );
 }

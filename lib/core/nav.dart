@@ -39,6 +39,9 @@ NavigatorState besideRail(BuildContext context) {
   return AppShell.uncover() ?? nav;
 }
 
+/// The Search section, through the shell: the way forward from an empty My List, History or Downloads.
+void openSearchSection() => AppShell.show('search');
+
 class ShellRoute<T> extends PageRouteBuilder<T> {
   ShellRoute({required Widget child, super.settings})
       : super(

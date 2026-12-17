@@ -421,11 +421,12 @@ class GenreLegend extends StatelessWidget {
 }
 
 class EmptyState extends StatelessWidget {
-  const EmptyState({super.key, required this.icon, required this.title, required this.body, this.action});
+  const EmptyState({super.key, required this.icon, required this.title, required this.body, this.action, this.actionIcon = Icons.refresh_rounded});
   final IconData icon;
   final String title;
   final String body;
   final (String, VoidCallback)? action;
+  final IconData actionIcon;
 
   @override
   Widget build(BuildContext context) => FadeSlideIn(
@@ -445,7 +446,7 @@ class EmptyState extends StatelessWidget {
               Text(body, textAlign: TextAlign.center, style: TextStyle(color: VyseColors.textDim, fontSize: 13)),
               if (action != null) ...[
                 const SizedBox(height: 16),
-                PillButton(label: action!.$1, icon: Icons.refresh_rounded, onTap: action!.$2),
+                DpadStart(child: PillButton(label: action!.$1, icon: actionIcon, onTap: action!.$2)),
               ],
             ]),
           ),

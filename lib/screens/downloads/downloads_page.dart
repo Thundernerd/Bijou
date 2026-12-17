@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/layout.dart';
+import '../../core/nav.dart' show openSearchSection;
 import '../../core/platform/tizen_tv.dart';
 import '../../core/theme.dart';
 import '../../data/downloads/downloads.dart';
@@ -205,11 +206,13 @@ class _DownloadsPageState extends State<DownloadsPage> {
                   ),
                 ),
                 if (all.isEmpty)
-                  const SliverToBoxAdapter(
+                  SliverToBoxAdapter(
                     child: EmptyState(
                       icon: Icons.download_outlined,
                       title: 'Nothing downloaded yet',
                       body: "While something plays, open the player's More menu and choose Download.",
+                      action: ('Find something', openSearchSection),
+                      actionIcon: Icons.search_rounded,
                     ),
                   )
                 else
