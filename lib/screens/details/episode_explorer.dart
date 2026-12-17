@@ -8,6 +8,7 @@ import '../../core/format.dart';
 import '../../core/layout.dart';
 import '../../core/nav_sections.dart' show NavLayout;
 import '../../core/theme.dart';
+import '../../core/tv_theme.dart' show tvLook;
 import '../../data/app_settings.dart';
 import '../../data/catalog/episode_source.dart';
 import '../../data/catalog/season_layouts.dart';
@@ -18,6 +19,7 @@ import '../../dpad/dpad_traversal.dart' show Dpad, DpadRail, DpadStart;
 import '../player/player_page.dart';
 import '../../widgets/common.dart';
 import '../../widgets/section_chrome.dart' show NetImage;
+import '../../widgets/tv.dart' show TvButton;
 import '../../widgets/watched_marks.dart';
 import 'episode_timeline.dart';
 
@@ -100,8 +102,14 @@ class _EpisodeExplorerState extends State<EpisodeExplorer> with SingleTickerProv
     if (start != _start) _moveTo(start);
   }
 
-  /// A failed season shows empty; picking it again retries.
-  Future<List<Episode>> _load(Season s) => widget.source!.season(s.number).catchError((Object _) => const <Episode>[]);
+  /// A failed season shows an error with Try again (picking the same season again does nothing).
+  Future<List<Episode>> _load(Season s) => widget.source!.season(s.number);
+
+  void _retry() {
+    final season = _season;
+    if (season == null) return;
+    setState(() => _episodes = _load(season));
+  }
 
   void _pickSeason(Season s) {
     if (s == _season) return;
@@ -205,6 +213,27 @@ class _EpisodeExplorerState extends State<EpisodeExplorer> with SingleTickerProv
     final stage = FutureBuilder<List<Episode>>(
       future: _episodes,
       builder: (context, snap) {
+        if (snap.hasError && snap.connectionState == ConnectionState.done) {
+          final canRetry = _season != null && widget.source != null;
+          return SizedBox(
+            height: 200,
+            child: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    _season == null ? "Couldn't load the episodes." : "Couldn't load this season's episodes.",
+                    style: TextStyle(color: VyseColors.textDim),
+                  ),
+                  if (canRetry) ...[
+                    const SizedBox(height: 14),
+                    tvLook ? TvButton(icon: Icons.refresh_rounded, label: 'Try again', onTap: _retry) : TextButton(onPressed: _retry, child: const Text('Try again')),
+                  ],
+                ],
+              ),
+            ),
+          );
+        }
         final eps = snap.data;
         if (eps == null) {
           return SizedBox(
