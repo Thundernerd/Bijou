@@ -47,7 +47,11 @@ class AnimeCard extends StatelessWidget {
                     color: tint.withValues(alpha: .35),
                     padding: const EdgeInsets.all(12),
                     alignment: Alignment.center,
-                    child: Text(a.title, textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: VyseColors.textDim)),
+                    child: Text(a.title,
+                        textAlign: TextAlign.center,
+                        maxLines: 5,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: VyseColors.textDim)),
                   )
                 : CachedNetworkImage(
                     imageUrl: cover,

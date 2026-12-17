@@ -181,7 +181,7 @@ class _FilterPanel extends StatelessWidget {
         Expanded(
           child: Text('Include upcoming releases', style: TextStyle(fontSize: tvLook ? 14 : 12.5, color: VyseColors.textDim)),
         ),
-        _Toggle(value: q.upcoming, onChanged: (v) => onChanged(q.copyWith(upcoming: v))),
+        _Toggle(label: 'Include upcoming releases', value: q.upcoming, onChanged: (v) => onChanged(q.copyWith(upcoming: v))),
       ]),
       const _Label('Rating'),
       Wrap(spacing: 6, runSpacing: 6, children: [
@@ -430,34 +430,39 @@ class _Segmented extends StatelessWidget {
 }
 
 class _Toggle extends StatelessWidget {
-  const _Toggle({required this.value, required this.onChanged});
+  const _Toggle({required this.label, required this.value, required this.onChanged});
+  final String label;
   final bool value;
   final ValueChanged<bool> onChanged;
 
   @override
-  Widget build(BuildContext context) => Pressable(
-        onTap: () => onChanged(!value),
-        builder: (context, hovered, _) => AnimatedContainer(
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOutCubic,
-          width: 36,
-          height: 21,
-          padding: const EdgeInsets.all(2.5),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(11),
-            color: value ? VyseColors.accent : VyseColors.ink.withValues(alpha: hovered ? .2 : .13),
-          ),
-          child: AnimatedAlign(
-            duration: const Duration(milliseconds: 260),
-            curve: Curves.easeOutBack,
-            alignment: value ? Alignment.centerRight : Alignment.centerLeft,
-            child: Container(
-              width: 16,
-              height: 16,
-              decoration: const BoxDecoration(
-                shape: BoxShape.circle,
-                color: Colors.white,
-                boxShadow: [BoxShadow(color: Colors.black26, blurRadius: 4, offset: Offset(0, 1))],
+  Widget build(BuildContext context) => Semantics(
+        toggled: value,
+        label: label,
+        child: Pressable(
+          onTap: () => onChanged(!value),
+          builder: (context, hovered, _) => AnimatedContainer(
+            duration: Lean.time(const Duration(milliseconds: 220)),
+            curve: Curves.easeOutCubic,
+            width: 36,
+            height: 21,
+            padding: const EdgeInsets.all(2.5),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(11),
+              color: value ? VyseColors.accent : VyseColors.ink.withValues(alpha: hovered ? .2 : .13),
+            ),
+            child: AnimatedAlign(
+              duration: Lean.time(const Duration(milliseconds: 260)),
+              curve: Curves.easeOutBack,
+              alignment: value ? Alignment.centerRight : Alignment.centerLeft,
+              child: Container(
+                width: 16,
+                height: 16,
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.white,
+                  boxShadow: [BoxShadow(color: Colors.black26, blurRadius: 4, offset: Offset(0, 1))],
+                ),
               ),
             ),
           ),

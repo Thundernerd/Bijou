@@ -347,6 +347,8 @@ class _DiscoverCard extends StatelessWidget {
                     alignment: Alignment.center,
                     child: Text(media.title,
                         textAlign: TextAlign.center,
+                        maxLines: 5,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: VyseColors.textDim)),
                   )
                 : CachedNetworkImage(
