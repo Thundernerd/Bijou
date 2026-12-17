@@ -6,7 +6,9 @@ import '../../../data/sources/addon_source.dart' show CatalogPicker;
 import '../../../data/sources/addons.dart';
 import '../../../data/sources/plugins/js_plugins.dart' show PluginRepos;
 import '../plugin_index_page.dart';
+import '../phone_edit_dialog.dart' show showPhoneEditDialog;
 import '../../../core/tv_theme.dart' show tvLook;
+import '../../../data/phone_edit/phone_session.dart' show PhoneSession;
 import '../../../dpad/dpad_traversal.dart' show DpadStart;
 import '../../../core/nav.dart' show ShellRoute;
 import '../../../data/catalog/meta_addons.dart' show MetaAddons;
@@ -76,7 +78,7 @@ class _AddonsTabState extends State<AddonsTab> {
     children: [
       SettingsSection(
         title: 'Add an addon',
-        subtitle: 'Paste a Stremio addon link, or a plugin repository (a repo.json or a scraper list). Metadata addons add their catalogs to Home, Discover and search; '
+        subtitle: '${tvLook ? 'Type or paste' : 'Paste'} a Stremio addon link, or a plugin repository (a repo.json or a scraper list). Metadata addons add their catalogs to Home, Discover and search; '
             'stream addons and plugins fill the sources screen; subtitle addons add their files to every video.',
         children: [
           Padding(
@@ -116,6 +118,10 @@ class _AddonsTabState extends State<AddonsTab> {
                         : SettingsSmallButton(label: _busy ? 'Installing…' : 'Install', icon: Icons.add_rounded, primary: true, onTap: _busy ? () {} : _install),
                   ],
                 ),
+                if (tvLook && PhoneSession.available) ...[
+                  const SizedBox(height: 12),
+                  SettingsSmallButton(label: 'Edit on your phone', icon: Icons.qr_code_2_rounded, onTap: () => showPhoneEditDialog(context)),
+                ],
                 if (_busy)
                   ValueListenableBuilder(
                     valueListenable: PluginRepos.installing,

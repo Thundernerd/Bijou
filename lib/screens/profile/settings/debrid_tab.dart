@@ -13,6 +13,8 @@ import '../../../data/settings_catalogue.dart';
 import 'catalogue_rows.dart';
 import 'settings_kit.dart';
 import '../../../core/tv_theme.dart' show tvLook;
+import '../../../data/phone_edit/phone_session.dart' show PhoneSession;
+import '../phone_edit_dialog.dart' show showPhoneEditDialog;
 
 class DebridTab extends StatefulWidget {
   const DebridTab({super.key});
@@ -155,7 +157,7 @@ class _DebridTabState extends State<DebridTab> {
                               onChanged: (_) => setState(() {}),
                               style: const TextStyle(fontSize: 14),
                               decoration: InputDecoration(
-                                hintText: 'Paste your ${p.label} API key',
+                                hintText: '${tvLook ? 'Type or paste' : 'Paste'} your ${p.label} API key',
                                 hintStyle: TextStyle(color: VyseColors.textFaint),
                                 isDense: true,
                                 filled: true,
@@ -187,6 +189,10 @@ class _DebridTabState extends State<DebridTab> {
                                 ),
                         ],
                       ),
+                      if (tvLook && PhoneSession.available) ...[
+                        const SizedBox(height: 12),
+                        SettingsSmallButton(label: 'Edit on your phone', icon: Icons.qr_code_2_rounded, onTap: () => showPhoneEditDialog(context)),
+                      ],
                       const SizedBox(height: 12),
                       Row(children: [
                         Pressable(

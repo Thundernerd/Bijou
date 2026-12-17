@@ -163,4 +163,31 @@ void main() {
     await Bed.picture(t, '$pictures/debrid_done');
   }, variant: tv);
 
+  testWidgets('the debrid key: Edit on your phone beside the field, and Type or paste', (t) async {
+    AppSettings.debridProvider.set('real-debrid');
+    await openSettings(t, 'Debrid');
+    await Bed.dpadMode(t);
+    await typeIn(t);
+    await Bed.picture(t, '$pictures/debrid_key');
+    expect(find.descendant(of: keySection('Real-Debrid key'), matching: find.text('Edit on your phone')), findsOneWidget);
+    expect(find.descendant(of: keySection('Real-Debrid key'), matching: find.textContaining('Type or paste')), findsOneWidget);
+  }, variant: tv);
+
+  testWidgets('Addons and the TMDB key: Edit on your phone beside the fields', (t) async {
+    await openSettings(t, 'Addons');
+    await Bed.dpadMode(t);
+    await Bed.focus(t, find.ancestor(of: find.text('Add your key'), matching: find.byType(Pressable)).first);
+    await Bed.ok(t);
+    await Bed.picture(t, '$pictures/tmdb_dialog');
+    expect(find.descendant(of: find.byType(AlertDialog), matching: find.textContaining('Type or paste')), findsOneWidget);
+    expect(find.descendant(of: find.byType(AlertDialog), matching: find.text('Edit on your phone')), findsOneWidget);
+    Navigator.of(t.element(find.byType(AlertDialog))).pop();
+    await Bed.settle(t, rounds: 2);
+    expect(find.byType(AlertDialog), findsNothing);
+    await typeIn(t);
+    await Bed.picture(t, '$pictures/addon_link');
+    expect(find.descendant(of: keySection('Add an addon'), matching: find.text('Edit on your phone')), findsOneWidget);
+    expect(find.descendant(of: keySection('Add an addon'), matching: find.textContaining('Type or paste')), findsOneWidget);
+  }, variant: tv);
+
 }

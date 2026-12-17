@@ -9,6 +9,9 @@ import '../../../core/theme.dart';
 import '../../../data/settings_catalogue.dart';
 import '../../../widgets/common.dart';
 import 'settings_kit.dart';
+import '../../../core/tv_theme.dart' show tvLook;
+import '../../../data/phone_edit/phone_session.dart' show PhoneSession;
+import '../phone_edit_dialog.dart' show showPhoneEditDialog;
 
 class TmdbKeySection extends StatelessWidget {
   const TmdbKeySection({super.key});
@@ -113,12 +116,16 @@ class _TmdbKeyDialogState extends State<_TmdbKeyDialog> {
             cursorColor: VyseColors.accent,
             style: const TextStyle(fontSize: 14),
             decoration: InputDecoration(
-              hintText: 'Paste your API key or API Read Access Token',
+              hintText: '${tvLook ? 'Type or paste' : 'Paste'} your API key or API Read Access Token',
               hintStyle: TextStyle(color: VyseColors.textFaint, fontSize: 14),
               errorText: _error,
               errorMaxLines: 3,
             ),
           ),
+          if (tvLook && PhoneSession.available) ...[
+            const SizedBox(height: 14),
+            SettingsSmallButton(label: 'Edit on your phone', icon: Icons.qr_code_2_rounded, onTap: () => showPhoneEditDialog(context)),
+          ],
         ],
       ),
     ),
