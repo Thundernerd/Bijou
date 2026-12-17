@@ -6,6 +6,7 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../core/theme.dart';
+import '../../core/tv_theme.dart';
 import '../../data/account/account_sync.dart' show SyncSource;
 import '../../data/account/settings_backup.dart';
 import '../../data/lan_sync/lan_bubble_sync.dart';
@@ -414,34 +415,50 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
                 ),
               ),
             ),
+            // A TV has no clipboard to speak of and no file picker (Save As asks for a whole path to
+            // be typed): there a phone or computer takes the backup through Browser QR, or it is
+            // saved here.
             PanelRow(
               title: 'Save or send it',
-              subtitle: _folderPath.isEmpty ? 'To a file here, the clipboard, or another device through its browser.' : 'Saved in $_folderPath',
+              subtitle: _folderPath.isNotEmpty
+                  ? 'Saved in $_folderPath'
+                  : tvLook
+                  ? 'To a phone or computer through its browser (scan Browser QR), or to a file on this TV.'
+                  : 'To a file here, the clipboard, or another device through its browser.',
               below: Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: [
+                  if (tvLook)
+                    PanelButton(
+                      label: 'Browser QR',
+                      icon: Icons.qr_code_2_rounded,
+                      primary: true,
+                      onTap: _busy ? null : () => unawaited(_openWebBridge()),
+                    ),
                   PanelButton(
                     label: 'Save Backup',
                     icon: Icons.save_alt_rounded,
-                    primary: true,
+                    primary: !tvLook,
                     onTap: _busy ? null : () => unawaited(_saveBackupFile()),
                   ),
-                  PanelButton(
-                    label: 'Save As...',
-                    icon: Icons.drive_file_rename_outline_rounded,
-                    onTap: _busy ? null : () => unawaited(_saveBackupFile(askCustomPath: true)),
-                  ),
-                  PanelButton(
-                    label: 'Copy JSON',
-                    icon: Icons.copy_all_rounded,
-                    onTap: _busy ? null : () => unawaited(_copyBackupJson()),
-                  ),
-                  PanelButton(
-                    label: 'Browser QR',
-                    icon: Icons.qr_code_2_rounded,
-                    onTap: _busy ? null : () => unawaited(_openWebBridge()),
-                  ),
+                  if (!tvLook) ...[
+                    PanelButton(
+                      label: 'Save As...',
+                      icon: Icons.drive_file_rename_outline_rounded,
+                      onTap: _busy ? null : () => unawaited(_saveBackupFile(askCustomPath: true)),
+                    ),
+                    PanelButton(
+                      label: 'Copy JSON',
+                      icon: Icons.copy_all_rounded,
+                      onTap: _busy ? null : () => unawaited(_copyBackupJson()),
+                    ),
+                    PanelButton(
+                      label: 'Browser QR',
+                      icon: Icons.qr_code_2_rounded,
+                      onTap: _busy ? null : () => unawaited(_openWebBridge()),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -453,24 +470,29 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
           children: [
             PanelRow(
               title: 'Restore from somewhere else',
-              subtitle: 'A .json file, JSON on the clipboard, or a file sent from a phone or computer\'s browser.',
+              subtitle: tvLook
+                  ? 'A backup sent from a phone or computer\'s browser: scan Receive QR with it. Backups saved on this TV are below.'
+                  : 'A .json file, JSON on the clipboard, or a file sent from a phone or computer\'s browser.',
               below: Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  PanelButton(
-                    label: 'Paste JSON',
-                    icon: Icons.content_paste_go_rounded,
-                    onTap: _busy ? null : () => unawaited(_pasteJsonImport()),
-                  ),
-                  PanelButton(
-                    label: 'Open File',
-                    icon: Icons.folder_open_rounded,
-                    onTap: _busy ? null : () => unawaited(_importFromFilePath()),
-                  ),
+                  if (!tvLook) ...[
+                    PanelButton(
+                      label: 'Paste JSON',
+                      icon: Icons.content_paste_go_rounded,
+                      onTap: _busy ? null : () => unawaited(_pasteJsonImport()),
+                    ),
+                    PanelButton(
+                      label: 'Open File',
+                      icon: Icons.folder_open_rounded,
+                      onTap: _busy ? null : () => unawaited(_importFromFilePath()),
+                    ),
+                  ],
                   PanelButton(
                     label: 'Receive QR',
                     icon: Icons.upload_file_rounded,
+                    primary: tvLook,
                     onTap: _busy ? null : () => unawaited(_openWebBridge()),
                   ),
                 ],
@@ -515,11 +537,12 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
                         primary: true,
                         onTap: _busy ? null : () => unawaited(_restoreSavedFile(f)),
                       ),
-                      PanelButton(
-                        label: 'Copy JSON',
-                        icon: Icons.copy_rounded,
-                        onTap: _busy ? null : () => unawaited(_copySavedFile(f)),
-                      ),
+                      if (!tvLook)
+                        PanelButton(
+                          label: 'Copy JSON',
+                          icon: Icons.copy_rounded,
+                          onTap: _busy ? null : () => unawaited(_copySavedFile(f)),
+                        ),
                       PanelButton(
                         label: 'Delete',
                         icon: Icons.delete_outline_rounded,

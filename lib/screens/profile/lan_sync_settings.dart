@@ -10,6 +10,7 @@ import '../../core/platform/platform_detector.dart';
 import '../../core/platform/tizen_tv.dart';
 import '../../core/platform/webos.dart';
 import '../../core/theme.dart';
+import '../../core/tv_theme.dart';
 import '../../data/lan_sync/lan_bubble_sync.dart';
 import '../../data/lan_sync/lan_sync_models.dart';
 import '../../dpad/dpad_traversal.dart' show DpadStart;
@@ -565,11 +566,12 @@ class _LanSyncSettingsViewState extends State<LanSyncSettingsView> {
                             icon: Icons.qr_code_scanner_rounded,
                             onTap: _busy ? null : _openQrScanner,
                           ),
-                        PanelButton(
-                          label: 'Copy invite link',
-                          icon: Icons.copy_rounded,
-                          onTap: _copyInvite,
-                        ),
+                        if (!tvLook)
+                          PanelButton(
+                            label: 'Copy invite link',
+                            icon: Icons.copy_rounded,
+                            onTap: _copyInvite,
+                          ),
                         PanelButton(
                           label: 'Sync now',
                           icon: Icons.sync_rounded,
@@ -595,39 +597,42 @@ class _LanSyncSettingsViewState extends State<LanSyncSettingsView> {
                       ),
                     ),
                 ],
-                PanelRow(
-                  title: _showManualLink ? 'An invite link' : 'Have a bijou://bubble link?',
-                  subtitle: _showManualLink
-                      ? 'Only needed where finding devices and QR codes cannot work.'
-                      : 'Paste one here to join that bubble.',
-                  below: Wrap(
-                    spacing: 10,
-                    runSpacing: 10,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      PanelButton(
-                        label: _showManualLink ? 'Hide' : 'Paste a link',
-                        icon: _showManualLink ? Icons.expand_less_rounded : Icons.link_rounded,
-                        onTap: () => setState(() => _showManualLink = !_showManualLink),
-                      ),
-                      if (_showManualLink) ...[
-                        SizedBox(
-                          width: 240,
-                          child: TextField(
-                            controller: _tokenCtrl,
-                            autocorrect: false,
-                            decoration: _lanField('bijou://bubble?… invite link'),
-                          ),
-                        ),
+                // A TV has no clipboard to paste a link from, and typing one is no way in: it
+                // joins by Phone QR, a 6-digit code or an invite (above).
+                if (!tvLook)
+                  PanelRow(
+                    title: _showManualLink ? 'An invite link' : 'Have a bijou://bubble link?',
+                    subtitle: _showManualLink
+                        ? 'Only needed where finding devices and QR codes cannot work.'
+                        : 'Paste one here to join that bubble.',
+                    below: Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
                         PanelButton(
-                          label: 'Join Bubble',
-                          icon: Icons.login_rounded,
-                          onTap: _busy ? null : _joinWithToken,
+                          label: _showManualLink ? 'Hide' : 'Paste a link',
+                          icon: _showManualLink ? Icons.expand_less_rounded : Icons.link_rounded,
+                          onTap: () => setState(() => _showManualLink = !_showManualLink),
                         ),
+                        if (_showManualLink) ...[
+                          SizedBox(
+                            width: 240,
+                            child: TextField(
+                              controller: _tokenCtrl,
+                              autocorrect: false,
+                              decoration: _lanField('bijou://bubble?… invite link'),
+                            ),
+                          ),
+                          PanelButton(
+                            label: 'Join Bubble',
+                            icon: Icons.login_rounded,
+                            onTap: _busy ? null : _joinWithToken,
+                          ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
-                ),
                 if (_feedback != null)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 14),
