@@ -61,6 +61,7 @@ import 'sources_page.dart';
 import 'volume_slider.dart';
 import 'subtitle_sync.dart' show SyncNews;
 import 'subtitle_sync_panel.dart';
+import 'tv_menus.dart' show TvMenuFrame;
 import '../../core/platform/platform_detector.dart' show PlatformDetector;
 import '../../core/nav_sections.dart';
 
@@ -2280,8 +2281,12 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     final phone = PlatformDetector.isMobile(context) && (Layout.isPhone(context) || (_touch && size.shortestSide < 600));
     final top = _fullscreen ? 0.0 : Layout.windowChrome(context);
     final bottomInset = MediaQuery.paddingOf(context).bottom;
-    final side = phone ? 16.0 : 32.0;
-    final dockH = (phone ? 112.0 : 118.0) + bottomInset;
+    // A TV can crop its edges (overscan): there everything keeps inside the menus' safe frame.
+    final side = phone ? 16.0 : (tvMenus ? TvMenuFrame.edge.left : 32.0);
+    final edgeV = tvMenus ? TvMenuFrame.edge.top : null;
+    final dockFloor = phone ? 8.0 : (edgeV ?? 12.0);
+    final floor = (edgeV ?? 24.0) + bottomInset;
+    final dockH = (phone ? 112.0 : 106.0 + dockFloor) + bottomInset;
     final barH = dockH + (phone ? 96.0 : 124.0);
     _panelOverDock = _panel && (size.height < 520 || tvMenus);
     if (size.height > 0) _engine.placeSubtitles(SubtitleStyle.basePosition);
@@ -2387,7 +2392,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                     right: _tapSkip > 0 ? side + 24 : null,
                     child: Center(child: _SkipBadge(forward: _tapSkip > 0, seconds: _tapSkips * AppSettings.seekSeconds.value)),
                   ),
-                if (_held) Positioned(top: top + 18, left: 0, right: 0, child: const Center(child: _FastBadge())),
+                if (_held) Positioned(top: top + (edgeV ?? 18), left: 0, right: 0, child: const Center(child: _FastBadge())),
                 if (_warning case final w?)
                   Positioned(
                     left: side + 12 + MediaQuery.paddingOf(context).left,
@@ -2453,7 +2458,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                   Align(
                     alignment: Alignment.topCenter,
                     child: Padding(
-                      padding: EdgeInsets.fromLTRB(side - 10, top + (phone ? 10 : 18), side - 10, 0),
+                      padding: EdgeInsets.fromLTRB(tvMenus ? side : side - 10, top + (phone ? 10 : (edgeV ?? 18)), tvMenus ? side : side - 10, 0),
                       child: DpadRail(onEdge: _picture.toWindowBar, child: Row(children: [
                         _IconBtn(icon: Icons.arrow_back_rounded, tooltip: 'Back (Esc)', onTap: _back),
                         const SizedBox(width: 8),
@@ -2482,7 +2487,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                   Align(
                     alignment: Alignment.bottomCenter,
                     child: Padding(
-                      padding: EdgeInsets.fromLTRB(side, 0, side, (phone ? 8 : 12) + bottomInset),
+                      padding: EdgeInsets.fromLTRB(side, 0, side, dockFloor + bottomInset),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2672,7 +2677,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                   duration: const Duration(milliseconds: 320),
                   curve: Curves.easeOutCubic,
                   right: side,
-                  bottom: _chrome && !_locked ? dockH + 10 : 24 + bottomInset,
+                  bottom: _chrome && !_locked ? dockH + 10 : floor,
                   child: AnimatedSwitcher(
                     duration: const Duration(milliseconds: 260),
                     transitionBuilder: (child, a) => FadeTransition(
@@ -2699,7 +2704,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                   right: side,
                   left: phone ? side : null,
                   width: phone ? null : 440,
-                  bottom: _chrome ? dockH + 10 : 24 + bottomInset,
+                  bottom: _chrome ? dockH + 10 : floor,
                   child: AnimatedSwitcher(
                     duration: const Duration(milliseconds: 320),
                     transitionBuilder: (child, a) => FadeTransition(
