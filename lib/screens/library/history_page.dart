@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../core/layout.dart';
 import '../../core/nav.dart';
 import '../../core/theme.dart';
+import '../../core/tv_theme.dart' show TvTheme;
 import '../../data/catalog/season_layouts.dart';
 import '../../data/playback/watch_progress.dart';
 import '../../dpad/dpad_traversal.dart' show DpadStart;
@@ -96,7 +97,7 @@ class _HistoryPageState extends State<HistoryPage> {
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: Text('Cancel', style: TextStyle(color: VyseColors.text))),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFFF4D4F), foregroundColor: Colors.white),
+            style: FilledButton.styleFrom(backgroundColor: VyseColors.danger, foregroundColor: VyseColors.onDanger),
             onPressed: () => Navigator.pop(context, true),
             child: const Text('Clear all', style: TextStyle(fontWeight: FontWeight.w800)),
           ),
@@ -240,20 +241,20 @@ class _ClearButton extends StatelessWidget {
     onTap: onTap,
     builder: (context, hovered, pressed) => AnimatedScale(
       scale: pressed ? .96 : 1,
-      duration: const Duration(milliseconds: 120),
+      duration: TvTheme.colourChange,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
+        duration: TvTheme.colourChange,
         padding: EdgeInsets.symmetric(horizontal: compact ? 12 : 18, vertical: compact ? 9 : 12),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(14),
-          color: hovered ? const Color(0xFFFF4D4F).withValues(alpha: .18) : VyseColors.ink.withValues(alpha: .07),
-          border: Border.all(color: hovered ? const Color(0xFFFF4D4F).withValues(alpha: .4) : VyseColors.ink.withValues(alpha: .06)),
+          color: hovered ? VyseColors.danger.withValues(alpha: .18) : VyseColors.ink.withValues(alpha: .07),
+          border: Border.all(color: hovered ? VyseColors.danger.withValues(alpha: .4) : VyseColors.ink.withValues(alpha: .06)),
         ),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(Icons.delete_sweep_outlined, size: 18, color: hovered ? const Color(0xFFFF8A8C) : VyseColors.text),
+          Icon(Icons.delete_sweep_outlined, size: 18, color: hovered ? VyseColors.danger : VyseColors.text),
           if (!compact) ...[
             const SizedBox(width: 8),
-            Text('Clear all', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: hovered ? const Color(0xFFFFB3B4) : VyseColors.text)),
+            Text('Clear all', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: hovered ? VyseColors.dangerSoft : VyseColors.text)),
           ],
         ]),
       ),
@@ -282,7 +283,7 @@ class _Toolbar extends StatelessWidget {
               Pressable(
                 onTap: () => onFilter(f),
                 builder: (context, hovered, _) => AnimatedContainer(
-                  duration: const Duration(milliseconds: 170),
+                  duration: TvTheme.colourChange,
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(10),
@@ -379,9 +380,9 @@ class _HistoryRow extends StatelessWidget {
       autofocus: first,
       builder: (context, hovered, pressed) => AnimatedScale(
         scale: pressed ? .99 : 1,
-        duration: const Duration(milliseconds: 120),
+        duration: TvTheme.colourChange,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
+          duration: TvTheme.colourChange,
           padding: EdgeInsets.all(phone ? 10 : 14),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
@@ -528,21 +529,21 @@ class _RowButton extends StatelessWidget {
     onTap: onTap,
     builder: (context, hovered, pressed) => AnimatedScale(
       scale: pressed ? .9 : (hovered ? 1.06 : 1),
-      duration: const Duration(milliseconds: 120),
+      duration: TvTheme.colourChange,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
+        duration: TvTheme.colourChange,
         width: size,
         height: size,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           color: primary
               ? VyseColors.ink.withValues(alpha: hovered ? 1 : .92)
-              : (danger && hovered ? const Color(0xFFFF4D4F).withValues(alpha: .22) : VyseColors.ink.withValues(alpha: hovered ? .12 : .07)),
+              : (danger && hovered ? VyseColors.danger.withValues(alpha: .22) : VyseColors.ink.withValues(alpha: hovered ? .12 : .07)),
         ),
         child: Icon(
           icon,
           size: size * .5,
-          color: primary ? Colors.black : (danger && hovered ? const Color(0xFFFF8A8C) : VyseColors.text),
+          color: primary ? Colors.black : (danger && hovered ? VyseColors.danger : VyseColors.text),
         ),
       ),
     ),
