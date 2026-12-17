@@ -85,7 +85,7 @@ void main() {
     expect(Bed.focused(), allOf(contains('_DownloadCard'), contains('Try again')), reason: 'Down from there reaches the third row');
     await Bed.right(t);
     expect(Bed.focused(), contains('_DownloadCard'));
-    expect(Bed.focused(), isNot(contains("'")), reason: 'the third row’s Remove (an icon, so it has no words)');
+    expect(Bed.focused(), contains("'Remove'"), reason: 'the third row’s Remove, an icon named by its tooltip');
 
     await Bed.ok(t);
     await Bed.settle(t, rounds: 3);

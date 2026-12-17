@@ -72,6 +72,38 @@ class WalkReport {
   }
 }
 
+/// What a stop with no text of its own is called: a [Tooltip] above it, else a [Semantics] label
+/// on it or above it. Only the stop's own widget is searched (up to the first app class, which
+/// is the control itself, or a few levels at most), never the page's.
+String? _ownLabel(BuildContext context) {
+  final above = <Widget>[];
+  var depth = 0;
+  context.visitAncestorElements((e) {
+    final w = e.widget;
+    if (_appClasses.containsKey(w.runtimeType.toString().split('<').first) || w is Scrollable || w is DpadRevealBlock || w is ModalBarrier) {
+      return false;
+    }
+    above.add(w);
+    return ++depth < 24;
+  });
+  for (final w in above) {
+    if (w is Tooltip && (w.message ?? w.richMessage?.toPlainText() ?? '').isNotEmpty) return w.message ?? w.richMessage!.toPlainText();
+  }
+  String? semantics(Widget w) => w is Semantics && (w.properties.label ?? '').isNotEmpty ? w.properties.label : null;
+  String? below;
+  void visit(Element e) {
+    below ??= semantics(e.widget);
+    if (below == null) e.visitChildren(visit);
+  }
+
+  (context as Element).visitChildren(visit);
+  if (below != null) return below;
+  for (final w in above) {
+    if (semantics(w) case final label?) return label;
+  }
+  return null;
+}
+
 (String id, String label) describeStop(FocusNode node) {
   final context = node.context!;
   final names = <String>[];
@@ -100,6 +132,8 @@ class WalkReport {
   }
 
   (context as Element).visitChildren(visit);
+  // An icon-only control is named by what it is called rather than by its glyph.
+  if (text == null || text!.startsWith('icon ')) text = _ownLabel(context) ?? text;
 
   var rect = node.rect;
   var scrollable = Scrollable.maybeOf(context);
