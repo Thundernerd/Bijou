@@ -109,11 +109,12 @@ class _PosterTile extends StatelessWidget {
             duration: const Duration(milliseconds: 170),
             clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(borderRadius: BorderRadius.circular(9), color: VyseColors.surface),
+            // Picked titles show by the check and by the others dimming, not an accent outline the focus ring would be mistaken for.
             foregroundDecoration: BoxDecoration(
               borderRadius: BorderRadius.circular(9),
               border: Border.all(
-                color: selected ? VyseColors.accent : (hovered ? Colors.white : VyseColors.ink.withValues(alpha: .05)),
-                width: selected || hovered ? 2 : 1,
+                color: hovered ? Colors.white : VyseColors.ink.withValues(alpha: .05),
+                width: hovered ? 2 : 1,
               ),
             ),
             child: Stack(fit: StackFit.expand, children: [
@@ -135,6 +136,14 @@ class _PosterTile extends StatelessWidget {
                   ),
                 Positioned(left: 0, right: 0, bottom: 0, child: _ProgressLine(fraction: p.fraction)),
               ],
+              if (selecting)
+                Positioned.fill(
+                  child: AnimatedOpacity(
+                    opacity: selected ? 0 : 1,
+                    duration: const Duration(milliseconds: 150),
+                    child: const ColoredBox(color: Color(0x8C000000)),
+                  ),
+                ),
               if (selecting) Positioned(top: 7, right: 7, child: _Check(on: selected)),
             ]),
           ),
@@ -182,8 +191,9 @@ class _RowTile extends StatelessWidget {
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(14),
-              color: selected ? VyseColors.accent.withValues(alpha: .1) : VyseColors.ink.withValues(alpha: hovered ? .07 : .035),
-              border: Border.all(color: selected ? VyseColors.accent.withValues(alpha: .6) : VyseColors.ink.withValues(alpha: hovered ? .14 : .05)),
+              // Neutral when picked (the check says so): an accent edge would read as the focus ring.
+              color: VyseColors.ink.withValues(alpha: selected ? .12 : (hovered ? .07 : .035)),
+              border: Border.all(color: VyseColors.ink.withValues(alpha: selected ? .3 : (hovered ? .14 : .05))),
             ),
             child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               AspectRatio(
