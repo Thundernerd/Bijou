@@ -385,29 +385,29 @@ class _TriChip extends StatelessWidget {
               borderRadius: BorderRadius.circular(8),
               color: switch (state) {
                 1 => Colors.white,
-                2 => const Color(0x33FF4D4F),
+                2 => VyseColors.danger.withValues(alpha: .2),
                 _ => VyseColors.ink.withValues(alpha: hovered ? .12 : .05),
               },
               border: Border.all(
                 color: switch (state) {
                   1 => Colors.white,
-                  2 => const Color(0x99FF4D4F),
+                  2 => VyseColors.danger.withValues(alpha: .6),
                   _ => VyseColors.ink.withValues(alpha: .06),
                 },
               ),
             ),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              if (state == 2) ...[Icon(Icons.remove_circle_outline_rounded, size: tvLook ? 16 : 13, color: const Color(0xFFFF8A8C)), const SizedBox(width: 4)],
+              if (state == 2) ...[Icon(Icons.remove_circle_outline_rounded, size: tvLook ? 16 : 13, color: VyseColors.dangerSoft), const SizedBox(width: 4)],
               Text(
                 label,
                 style: TextStyle(
                   fontSize: tvLook ? 14 : 12,
                   fontWeight: FontWeight.w600,
                   decoration: state == 2 ? TextDecoration.lineThrough : null,
-                  decorationColor: const Color(0xFFFF8A8C),
+                  decorationColor: VyseColors.dangerSoft,
                   color: switch (state) {
                     1 => Colors.black,
-                    2 => const Color(0xFFFF8A8C),
+                    2 => VyseColors.dangerSoft,
                     _ => hovered ? VyseColors.text : VyseColors.textDim,
                   },
                 ),

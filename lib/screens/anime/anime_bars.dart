@@ -42,17 +42,17 @@ class _SortBar extends StatelessWidget {
                   builder: (context, hovered, pressed) {
                     final on = s == sort;
                     return AnimatedContainer(
-                      duration: const Duration(milliseconds: 220),
+                      duration: Lean.time(const Duration(milliseconds: 220)),
                       curve: Curves.easeOutCubic,
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(9),
-                        color: on ? const Color(0xFF242842) : VyseColors.ink.withValues(alpha: hovered ? .05 : 0),
-                        boxShadow: on ? [BoxShadow(color: Colors.black.withValues(alpha: .35), blurRadius: 10, offset: const Offset(0, 3))] : null,
+                        color: on ? VyseColors.surfaceHi : VyseColors.ink.withValues(alpha: hovered ? .05 : 0),
+                        boxShadow: on && !Lean.weak ? [BoxShadow(color: Colors.black.withValues(alpha: .35), blurRadius: 10, offset: const Offset(0, 3))] : null,
                       ),
                       child: Row(mainAxisSize: MainAxisSize.min, children: [
                         AnimatedContainer(
-                          duration: const Duration(milliseconds: 220),
+                          duration: Lean.time(const Duration(milliseconds: 220)),
                           width: on ? 6 : 0,
                           height: 6,
                           margin: EdgeInsets.only(right: on ? 7 : 0),

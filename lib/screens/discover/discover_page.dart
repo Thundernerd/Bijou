@@ -295,13 +295,13 @@ class _DiscoverPageState extends State<DiscoverPage> {
                           height: 46,
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
-                            color: hovered ? Colors.white : const Color(0xFFF1F1F5),
+                            color: VyseColors.pill(hovered, rest: const Color(0xFFF1F1F5), lit: Colors.white),
                             borderRadius: BorderRadius.circular(23),
                           ),
                           child: _c.initialLoading || _c.reloading
-                              ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black))
+                              ? SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2, color: VyseColors.onPill))
                               : Text(_applyButtonLabel,
-                                  style: const TextStyle(color: Colors.black, fontWeight: FontWeight.w700, fontSize: 14)),
+                                  style: TextStyle(color: VyseColors.onPill, fontWeight: FontWeight.w700, fontSize: 14, fontFeatures: _figures)),
                         ),
                       ),
                     ),
@@ -382,7 +382,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
                               ? const SizedBox.square(
                                   dimension: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black))
                               : Text(_applyButtonLabel,
-                                  style: const TextStyle(color: Colors.black, fontWeight: FontWeight.w700, fontSize: 14)),
+                                  style: const TextStyle(color: Colors.black, fontWeight: FontWeight.w700, fontSize: 14, fontFeatures: _figures)),
                         ),
                       ),
                     ),
@@ -470,6 +470,9 @@ class _DiscoverPageState extends State<DiscoverPage> {
   }
 }
 
+/// Digits of one width, so a count that changes doesn't make its line jump.
+const _figures = [FontFeature.tabularFigures()];
+
 class _Haze extends StatelessWidget {
   const _Haze();
 
@@ -529,7 +532,7 @@ class _Header extends StatelessWidget {
             Text('  ·  ', style: TextStyle(color: VyseColors.textFaint, fontSize: 13)),
             TweenAnimationBuilder<double>(
               tween: Tween(end: total.toDouble()),
-              duration: const Duration(milliseconds: 700),
+              duration: Lean.time(const Duration(milliseconds: 700)),
               curve: Curves.easeOutCubic,
               builder: (_, v, _) => Text('${fmtThousands(v.round())} titles',
                   style: TextStyle(color: VyseColors.textFaint, fontSize: 13, fontFeatures: [FontFeature.tabularFigures()])),

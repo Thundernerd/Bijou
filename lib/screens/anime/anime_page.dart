@@ -224,10 +224,11 @@ class _AnimePageState extends State<AnimePage> {
             child: Container(
               height: 46,
               alignment: Alignment.center,
-              decoration: BoxDecoration(color: hovered ? Colors.white : const Color(0xFFF1F1F5), borderRadius: BorderRadius.circular(radius)),
+              decoration: BoxDecoration(color: VyseColors.pill(hovered, rest: const Color(0xFFF1F1F5), lit: Colors.white), borderRadius: BorderRadius.circular(radius)),
               child: _loading && (_reloading || _items.isEmpty)
-                  ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black))
-                  : Text('Show ${_countLabel(_total)}', style: const TextStyle(color: Colors.black, fontWeight: FontWeight.w700, fontSize: 14)),
+                  ? SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2, color: VyseColors.onPill))
+                  : Text('Show ${_countLabel(_total)}',
+                      style: TextStyle(color: VyseColors.onPill, fontWeight: FontWeight.w700, fontSize: 14, fontFeatures: const [FontFeature.tabularFigures()])),
             ),
           ),
         ),
@@ -359,7 +360,7 @@ class _AnimePageState extends State<AnimePage> {
                       const SizedBox(height: 6),
                       Text(
                         _total > 0 ? 'From AniList  ·  ${_countLabel(_total)}' : 'From AniList',
-                        style: TextStyle(color: VyseColors.textDim, fontSize: 13),
+                        style: TextStyle(color: VyseColors.textDim, fontSize: 13, fontFeatures: const [FontFeature.tabularFigures()]),
                       ),
                     ]),
                   ),
@@ -410,7 +411,7 @@ class _AnimePageState extends State<AnimePage> {
                     duration: const Duration(milliseconds: 200),
                     child: ClipRRect(
                       borderRadius: BorderRadius.all(Radius.circular(2)),
-                      child: LinearProgressIndicator(minHeight: 2, color: VyseColors.accent, backgroundColor: Color(0x14FFFFFF)),
+                      child: LinearProgressIndicator(minHeight: 2, color: VyseColors.accent, backgroundColor: VyseColors.stroke),
                     ),
                   ),
                 ),
@@ -487,7 +488,7 @@ class _AnimePageState extends State<AnimePage> {
     }
     return SliverAnimatedOpacity(
       opacity: _reloading ? .35 : 1,
-      duration: const Duration(milliseconds: 220),
+      duration: Lean.time(const Duration(milliseconds: 220)),
       sliver: SliverGrid(
         gridDelegate: delegate,
         delegate: SliverChildBuilderDelegate(

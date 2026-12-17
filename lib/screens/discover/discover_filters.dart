@@ -386,7 +386,7 @@ class _Segmented extends StatelessWidget {
           final w = c.maxWidth / options.length;
           return Stack(children: [
             AnimatedPositioned(
-              duration: const Duration(milliseconds: 320),
+              duration: Lean.time(const Duration(milliseconds: 320)),
               curve: Curves.easeOutBack,
               left: index * w,
               top: 0,
@@ -396,7 +396,7 @@ class _Segmented extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: VyseColors.ink.withValues(alpha: .14),
                   borderRadius: BorderRadius.circular(7),
-                  boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .25), blurRadius: 8, offset: const Offset(0, 2))],
+                  boxShadow: Lean.weak ? null : [BoxShadow(color: Colors.black.withValues(alpha: .25), blurRadius: 8, offset: const Offset(0, 2))],
                 ),
               ),
             ),
@@ -660,7 +660,7 @@ class _ProviderPickerState extends State<_ProviderPicker> {
                         top: -4,
                         child: AnimatedScale(
                           scale: on ? 1 : 0,
-                          duration: const Duration(milliseconds: 220),
+                          duration: Lean.time(const Duration(milliseconds: 220)),
                           curve: Curves.easeOutBack,
                           child: Container(
                             width: 16,

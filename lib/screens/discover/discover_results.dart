@@ -122,7 +122,7 @@ class _Results extends StatelessWidget {
                     child: LinearProgressIndicator(
                       minHeight: 2,
                       color: VyseColors.accent,
-                      backgroundColor: Color(0x14FFFFFF),
+                      backgroundColor: VyseColors.stroke,
                     ),
                   ),
                 ),
@@ -242,7 +242,7 @@ class _Results extends StatelessWidget {
 
     return SliverAnimatedOpacity(
       opacity: c.reloading ? .35 : 1,
-      duration: const Duration(milliseconds: 220),
+      duration: Lean.time(const Duration(milliseconds: 220)),
       sliver: SliverGrid(
         gridDelegate: delegate,
         delegate: SliverChildBuilderDelegate(
