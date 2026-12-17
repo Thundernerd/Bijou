@@ -114,13 +114,8 @@ class _PillRow extends StatelessWidget {
 
 /// A TV's row of choices: TV tabs, which start the page on the one chosen, scrolled sideways where they don't fit.
 /// OK picks one; only moving along them doesn't, as each pick loads the page again.
-Widget _tvTabs(List<String> labels, int selected, ValueChanged<int> onPick) => Align(
-      alignment: Alignment.centerLeft,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: TvTabRow(tabs: labels, selected: selected, onSelect: onPick, selectOnFocus: false),
-      ),
-    );
+Widget _tvTabs(List<String> labels, int selected, ValueChanged<int> onPick) =>
+    TvTabRow(tabs: labels, selected: selected, onSelect: onPick, selectOnFocus: false, scroll: true);
 
 class _SortBar extends StatelessWidget {
   const _SortBar({required this.sort, required this.onChanged});

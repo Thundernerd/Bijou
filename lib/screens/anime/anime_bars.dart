@@ -11,17 +11,12 @@ class _SortBar extends StatelessWidget {
   // (a TV's are TV tabs, scrolled sideways where they don't fit; OK picks one, as each pick loads the page again)
   @override
   Widget build(BuildContext context) => tvLook
-      ? Align(
-          alignment: Alignment.centerLeft,
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: TvTabRow(
-              tabs: [for (final s in AnimeSort.values) _label(s)],
-              selected: AnimeSort.values.indexOf(sort),
-              onSelect: (i) => onChanged(AnimeSort.values[i]),
-              selectOnFocus: false,
-            ),
-          ),
+      ? TvTabRow(
+          tabs: [for (final s in AnimeSort.values) _label(s)],
+          selected: AnimeSort.values.indexOf(sort),
+          onSelect: (i) => onChanged(AnimeSort.values[i]),
+          selectOnFocus: false,
+          scroll: true,
         )
       : Align(
         alignment: Alignment.centerLeft,
