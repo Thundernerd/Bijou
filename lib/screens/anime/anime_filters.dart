@@ -20,9 +20,6 @@ class AnimeFilters extends StatefulWidget {
 }
 
 class _AnimeFiltersState extends State<AnimeFilters> {
-  final _genres = AniList.genres();
-  final _tags = AniList.tags();
-  final _sites = AniList.streamingSites();
   final _tagSearch = TextEditingController();
 
   @override
@@ -85,7 +82,7 @@ class _AnimeFiltersState extends State<AnimeFilters> {
       const GenreLegend(),
       const SizedBox(height: 10),
       _Loaded<List<String>>(
-        future: _genres,
+        load: AniList.genres,
         builder: (genres) => Wrap(spacing: 6, runSpacing: 6, children: [
           for (final g in genres)
             if (_adult || !adultGenres.contains(g)) GenreChip(label: g, mode: q.genreMode(g), onTap: () => _set(q.cycleGenre(g))),
@@ -93,7 +90,7 @@ class _AnimeFiltersState extends State<AnimeFilters> {
       ),
       const _Label('Tags', hint: 'Tap once to include, twice to exclude'),
       _Loaded<List<AnimeTag>>(
-        future: _tags,
+        load: AniList.tags,
         builder: (tags) => ValueListenableBuilder<TextEditingValue>(
           valueListenable: _tagSearch,
           builder: (context, v, _) {
@@ -174,7 +171,7 @@ class _AnimeFiltersState extends State<AnimeFilters> {
       ]),
       const _Label('Streaming on'),
       _Loaded<List<StreamingSite>>(
-        future: _sites,
+        load: AniList.streamingSites,
         builder: (sites) => Wrap(spacing: 6, runSpacing: 6, children: [
           for (final s in sites) _Chip(label: s.name, selected: q.streaming.contains(s.name), onTap: () => _set(q.copyWith(streaming: _flip(q.streaming, s.name)))),
         ]),
@@ -257,17 +254,32 @@ class _AnimeFiltersState extends State<AnimeFilters> {
   }
 }
 
-class _Loaded<T> extends StatelessWidget {
-  const _Loaded({required this.future, required this.builder});
-  final Future<T> future;
+/// What AniList lists, and when it couldn't be reached, a line saying so with a Retry that asks again.
+class _Loaded<T> extends StatefulWidget {
+  const _Loaded({required this.load, required this.builder});
+  final Future<T> Function() load;
   final Widget Function(T value) builder;
 
   @override
+  State<_Loaded<T>> createState() => _LoadedState<T>();
+}
+
+class _LoadedState<T> extends State<_Loaded<T>> {
+  late var _future = widget.load();
+
+  @override
   Widget build(BuildContext context) => FutureBuilder<T>(
-        future: future,
+        future: _future,
         builder: (context, s) {
-          if (s.hasData) return builder(s.data as T);
-          if (s.hasError) return Text("Couldn't load these from AniList", style: TextStyle(fontSize: 12, color: VyseColors.textFaint));
+          if (s.hasData) return widget.builder(s.data as T);
+          if (s.hasError) {
+            return Wrap(spacing: 10, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              Text("Couldn't load these from AniList", style: TextStyle(fontSize: tvLook ? 14 : 12, color: VyseColors.textDim)),
+              _Chip(label: 'Retry', selected: false, onTap: () => setState(() {
+                _future = widget.load();
+              })),
+            ]);
+          }
           return const Shimmer(child: SkeletonBox(width: double.infinity, height: 64, radius: 8));
         },
       );

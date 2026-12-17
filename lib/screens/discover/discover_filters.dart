@@ -530,14 +530,35 @@ class _ProviderPicker extends StatefulWidget {
   State<_ProviderPicker> createState() => _ProviderPickerState();
 }
 
+/// Where the filters get the streaming services from (a test makes it fail).
+@visibleForTesting
+Future<List<WatchProvider>> Function() discoverProviders = () => HomeFeed.instance.providers();
+
 class _ProviderPickerState extends State<_ProviderPicker> {
-  late final _providers = HomeFeed.instance.providers();
+  var _providers = discoverProviders();
+
+  /// On a TV, the name of the service under the ring: its tile is only a logo, and a tooltip never shows there.
+  final _focused = ValueNotifier<String?>(null);
+
+  @override
+  void dispose() {
+    _focused.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => FutureBuilder<List<WatchProvider>>(
         future: _providers,
         builder: (context, snap) {
           final list = snap.data;
+          if (list == null && snap.hasError) {
+            return Wrap(spacing: 10, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              Text("Couldn't load the streaming services", style: TextStyle(fontSize: tvLook ? 14 : 12, color: VyseColors.textDim)),
+              _Chip(label: 'Retry', selected: false, onTap: () => setState(() {
+                _providers = discoverProviders();
+              })),
+            ]);
+          }
           if (list == null) {
             return Shimmer(
               child: Wrap(spacing: 8, runSpacing: 8, children: [
