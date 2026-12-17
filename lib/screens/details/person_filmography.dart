@@ -284,12 +284,16 @@ class _RowSkeleton extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const SkeletonBox(width: 80, height: 14, radius: 4),
           const SizedBox(height: 14),
-          Row(children: [
-            for (var i = 0; i < 7; i++) ...[
-              const SkeletonBox(width: 130, height: 195, radius: 7),
-              const SizedBox(width: 10),
-            ],
-          ]),
+          // (as many tiles as fit the width, up to 7: seven run 970 wide, more than a TV or a laptop gives)
+          LayoutBuilder(builder: (context, box) {
+            final n = ((box.maxWidth + 10) / 140).floor().clamp(1, 7);
+            return Row(children: [
+              for (var i = 0; i < n; i++) ...[
+                if (i > 0) const SizedBox(width: 10),
+                const SkeletonBox(width: 130, height: 195, radius: 7),
+              ],
+            ]);
+          }),
         ]),
       );
 }

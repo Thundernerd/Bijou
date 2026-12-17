@@ -59,7 +59,7 @@ void main() {
     setUp(() async {
       SharedPreferences.setMockInitialValues({});
       await AppSettings.initialize();
-      tempDir = await Directory.systemTemp.createTemp('vysetv_backup_test_');
+      tempDir = await Directory.systemTemp.createTemp('bijou_backup_test_');
       VyseBackupService.instance.useFolder(tempDir);
     });
 
@@ -180,6 +180,8 @@ void main() {
         var files = await VyseBackupService.instance.listLocalBackups();
         expect(files.length, 1);
         expect(files.first.file.path, saved.path);
+        expect(files.first.fileName, startsWith('bijou-backup-'));
+        expect(files.first.isSafetySnapshot, isFalse);
 
         VyseBackupDocument? receivedUpload;
         final bridge = BackupWebBridge(
@@ -200,6 +202,7 @@ void main() {
           final dlReq = await client.getUrl(Uri.parse('http://127.0.0.1:${session.port}/download?t=${session.token}'));
           final dlRes = await dlReq.close();
           expect(dlRes.statusCode, HttpStatus.ok);
+          expect(dlRes.headers.value('content-disposition'), matches(RegExp(r'filename="bijou-backup-[0-9-]+\.json"')));
           final body = await utf8.decodeStream(dlRes);
           final downloadedDoc = VyseBackupDocument.parseJsonOrThrow(body);
           expect(downloadedDoc.categories['video']?['mylist']?.containsKey('m1'), isTrue);
@@ -221,6 +224,56 @@ void main() {
           await node.dispose();
         }
       }, _TestHttpOverrides());
+    });
+
+    test('writes bijou- names; old vysetv- files still list, restore, and count as snapshots', () async {
+      final store = _MemStore()..mylist['m_old'] = {'title': 'Alien'};
+      final prefs = await SharedPreferences.getInstance();
+      final node = LanBubbleNode(
+        prefs: prefs,
+        enableUdp: false,
+        bindAddress: InternetAddress.loopbackIPv4,
+        initialIdentity: const LanDeviceIdentity(deviceId: 'devN', deviceName: 'Name Host', platform: 'windows'),
+      );
+      await node.initialize(store.sources(), overridePort: 0);
+      try {
+        final doc = await VyseBackupService.instance.exportDocument(
+          scopes: VyseBackupScopes.fullNoCredentialsPreset,
+          sources: store.sources(),
+          lanNode: node,
+        );
+
+        final snapshot = await VyseBackupService.instance.saveToFile(doc, safetySnapshot: true);
+        expect(snapshot.uri.pathSegments.last, startsWith('bijou-pre-import-'));
+
+        final sep = Platform.pathSeparator;
+        final oldBackup = File('${tempDir.path}${sep}vysetv-backup-20250101-120000.json');
+        await oldBackup.writeAsString(doc.encode(pretty: true));
+        final oldSnapshot = File('${tempDir.path}${sep}vysetv-pre-import-20250101-120500.json');
+        await oldSnapshot.writeAsString(doc.encode(pretty: true));
+
+        final files = await VyseBackupService.instance.listLocalBackups();
+        final byName = {for (final f in files) f.fileName: f};
+        expect(byName.keys, containsAll([snapshot.uri.pathSegments.last, 'vysetv-backup-20250101-120000.json', 'vysetv-pre-import-20250101-120500.json']));
+        expect(byName[snapshot.uri.pathSegments.last]!.isSafetySnapshot, isTrue);
+        expect(byName['vysetv-pre-import-20250101-120500.json']!.isSafetySnapshot, isTrue);
+        expect(byName['vysetv-backup-20250101-120000.json']!.isSafetySnapshot, isFalse);
+
+        // The old backup still restores.
+        final restoreInto = _MemStore();
+        final read = await VyseBackupService.instance.readBackupFile(byName['vysetv-backup-20250101-120000.json']!.file);
+        await VyseBackupService.instance.applyDocument(
+          read,
+          scopes: VyseBackupScopes.fullNoCredentialsPreset,
+          replaceExisting: false,
+          createSafetySnapshot: false,
+          sources: restoreInto.sources(),
+          lanNode: node,
+        );
+        expect(restoreInto.mylist.keys, contains('m_old'));
+      } finally {
+        await node.dispose();
+      }
     });
 
     testWidgets('BackupSettingsView renders cleanly on Phone & TV and saves + restores backups via preview dialog', (t) async {

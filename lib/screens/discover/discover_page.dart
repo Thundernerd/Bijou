@@ -368,6 +368,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
                             label: _c.initialLoading || _c.reloading ? 'Loading…' : _applyButtonLabel,
                             onTap: () => Navigator.pop(sheet),
                             minWidth: double.infinity,
+                            tabular: true,
                           )
                         : Pressable(
                       onTap: () => Navigator.pop(sheet),
