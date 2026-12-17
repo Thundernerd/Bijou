@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/theme.dart';
+import '../../core/tv_theme.dart';
 import '../../core/platform/apple_tv.dart' show AppleTv;
 import '../../core/platform/platform_detector.dart' show PlatformDetector;
 import '../../core/platform/tizen_tv.dart' show LinuxTv;
@@ -178,14 +179,11 @@ class _FlagBad extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => IconButton(
+  Widget build(BuildContext context) => _RowIcon(
     tooltip: bad ? 'Clear bad source flag' : 'Report wrong title / bad file',
-    onPressed: onTap,
-    icon: Icon(bad ? Icons.flag_rounded : Icons.outlined_flag_rounded),
-    iconSize: 18,
+    onTap: onTap,
+    icon: bad ? Icons.flag_rounded : Icons.outlined_flag_rounded,
     color: bad ? const Color(0xFFFF6B6B) : VyseDark.textDim,
-    padding: EdgeInsets.zero,
-    constraints: const BoxConstraints.tightFor(width: 28, height: 28),
   );
 }
 
@@ -194,17 +192,37 @@ class _CopyMagnet extends StatelessWidget {
   final AddonStream stream;
 
   @override
-  Widget build(BuildContext context) => IconButton(
+  Widget build(BuildContext context) => _RowIcon(
     tooltip: 'Copy magnet link',
-    onPressed: () {
+    onTap: () {
       Clipboard.setData(ClipboardData(text: Torrents.magnet(stream.infoHash!, trackers: stream.trackers, title: stream.release)));
       showToast(context, const Text('Magnet link copied', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)), icon: Icons.link_rounded);
     },
-    icon: const Icon(Icons.link_rounded),
-    iconSize: 18,
+    icon: Icons.link_rounded,
     color: VyseDark.textDim,
-    padding: EdgeInsets.zero,
-    constraints: const BoxConstraints.tightFor(width: 28, height: 28),
+  );
+}
+
+/// A row's small icon action: a D-pad stop that wears the app's ring, like every other.
+class _RowIcon extends StatelessWidget {
+  const _RowIcon({required this.tooltip, required this.onTap, required this.icon, required this.color});
+  final String tooltip;
+  final VoidCallback onTap;
+  final IconData icon;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Pressable(
+    tooltip: tooltip,
+    onTap: onTap,
+    focusRadius: 14,
+    builder: (context, hovered, _) => AnimatedContainer(
+      duration: TvTheme.colourChange,
+      width: 28,
+      height: 28,
+      decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withValues(alpha: hovered ? .1 : 0)),
+      child: Icon(icon, size: 18, color: hovered && color == VyseDark.textDim ? VyseDark.text : color),
+    ),
   );
 }
 
