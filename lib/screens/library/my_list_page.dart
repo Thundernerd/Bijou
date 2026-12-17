@@ -23,6 +23,8 @@ import '../../widgets/media_rows.dart' show CardName, PosterGridDelegate, Poster
 import '../../widgets/page_scrollbar.dart';
 import '../../widgets/section_chrome.dart' show NetImage, pageRight;
 import '../../data/trackers/tracker_hub.dart';
+import '../details/details_page.dart' show airsIn;
+import '../home/up_next.dart';
 import '../player/player_page.dart';
 
 part 'my_list_toolbar.dart';
@@ -97,6 +99,8 @@ class _MyListPageState extends State<MyListPage> {
   void initState() {
     super.initState();
     _search.addListener(() => setState(() {}));
+    // As Continue watching asks: answers it already has are kept, so only new or stale shows are asked, one at a time.
+    UpNext.lookUp(WatchProgress.entries.value);
   }
 
   @override
@@ -245,12 +249,16 @@ class _MyListPageState extends State<MyListPage> {
     final top = Layout.windowChrome(context) + (phone ? 12 : 24);
 
     return ListenableBuilder(
-      listenable: Listenable.merge([MyList.items, WatchProgress.entries, AppSettings.myListGrid, AppSettings.myListSort, LatestRelease.dates]),
+      listenable: Listenable.merge([MyList.items, WatchProgress.entries, AppSettings.myListGrid, AppSettings.myListSort, LatestRelease.dates, UpNext.answered]),
       builder: (context, _) {
         final all = MyList.items.value;
         // unfinished only: finished titles count as "not started" again here
         final progress = {for (final e in WatchProgress.entries.value) if (!e.finished && e.position > Duration.zero) e.media.key: e};
         final shown = _visible(all, progress);
+        // caught up: the last episode played is finished and the next isn't out yet (Up next's cached answers)
+        final airing = {
+          for (final e in WatchProgress.entries.value) e.media.key: ?UpNext.airing(e),
+        };
         _selected.removeWhere((k) => !all.any((s) => s.media.key == k));
 
         final posterMax = switch (ff) {
@@ -359,6 +367,7 @@ class _MyListPageState extends State<MyListPage> {
                                   child: _PosterTile(
                                     item: s,
                                     progress: progress[s.media.key],
+                                    airing: airing[s.media.key],
                                     selecting: _selecting,
                                     selected: _selected.contains(s.media.key),
                                     named: named,
@@ -390,6 +399,7 @@ class _MyListPageState extends State<MyListPage> {
                               child: _RowTile(
                                 item: s,
                                 progress: progress[s.media.key],
+                                airing: airing[s.media.key],
                                 phone: phone,
                                 first: i == 0,
                                 selecting: _selecting,

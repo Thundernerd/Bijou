@@ -107,11 +107,11 @@ class _Scrims extends StatelessWidget {
               left: 0,
               top: 0,
               bottom: 0,
-              width: tvRailCollapsed + 40,
+              width: Layout.railCollapsed + 40,
               child: GradientBox(
                 gradient: LinearGradient(
                   colors: [bg.withValues(alpha: .85 * t), bg.withValues(alpha: .85 * t), bg.withValues(alpha: 0)],
-                  stops: const [0, tvRailCollapsed / (tvRailCollapsed + 40), 1],
+                  stops: const [0, Layout.railCollapsed / (Layout.railCollapsed + 40), 1],
                 ),
               ),
             ),

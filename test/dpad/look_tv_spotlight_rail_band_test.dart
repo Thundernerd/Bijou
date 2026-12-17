@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/core/baked_gradient.dart';
+import 'package:vyse_tv/core/layout.dart';
 import 'package:vyse_tv/core/platform/platform_detector.dart';
 import 'package:vyse_tv/widgets/hero_carousel.dart';
 import 'package:vyse_tv/widgets/tv.dart';
@@ -30,13 +31,13 @@ void main() {
     expect(t.getSize(find.byType(HeroCarousel)).height, OnScreens.current.size.height, reason: 'in the spotlight');
     final band = find.descendant(
       of: find.byType(HeroCarousel),
-      matching: find.byWidgetPredicate((w) => w is Positioned && w.left == 0 && w.width == tvRailCollapsed + 40),
+      matching: find.byWidgetPredicate((w) => w is Positioned && w.left == 0 && w.width == Layout.railCollapsed + 40),
     );
     expect(band, findsOneWidget);
     final g = t.widget<GradientBox>(find.descendant(of: band, matching: find.byType(GradientBox))).gradient as LinearGradient;
     expect(g.colors.first.a, greaterThanOrEqualTo(.8), reason: 'dark enough for ≥ 3:1 icons over a white picture');
     expect(g.colors[1].a, g.colors.first.a, reason: 'full strength across the whole rail');
-    expect(g.stops![1] * (tvRailCollapsed + 40), moreOrLessEquals(tvRailCollapsed, epsilon: .5));
+    expect(g.stops![1] * (Layout.railCollapsed + 40), moreOrLessEquals(Layout.railCollapsed, epsilon: .5));
     await Bed.picture(t, _name('4_spotlight'));
   }, variant: tv);
 }
