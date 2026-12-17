@@ -408,7 +408,7 @@ class BackupWebBridge {
       if (req.method == 'GET' && req.uri.path == '/download') {
         final doc = _buildDocument();
         final stamp = _formatFileStamp(DateTime.fromMillisecondsSinceEpoch(doc.exportedAtMs));
-        final fileName = 'vysetv-backup-$stamp.json';
+        final fileName = '${VyseBackupService.backupPrefix}-$stamp.json';
         final bytes = utf8.encode(doc.encode(pretty: true));
         res.statusCode = HttpStatus.ok;
         res.headers.set(HttpHeaders.contentTypeHeader, 'application/json; charset=utf-8');
@@ -528,6 +528,18 @@ class VyseBackupService {
   static const _singletonKinds = <String>{
     'settings',
   };
+
+  /// File name prefix of a backup the user saves.
+  static const backupPrefix = 'bijou-backup';
+
+  /// File name prefix of the snapshot taken before an import.
+  static const safetySnapshotPrefix = 'bijou-pre-import';
+
+  /// Snapshots from before the rename to Bijou; still marked as snapshots.
+  static const _legacySafetySnapshotPrefix = 'vysetv-pre-import';
+
+  static bool isSafetySnapshotName(String name) =>
+      name.startsWith('$safetySnapshotPrefix-') || name.startsWith('$_legacySafetySnapshotPrefix-');
 
   Directory? _testFolder;
   final revision = ValueNotifier<int>(0);
@@ -821,7 +833,7 @@ class VyseBackupService {
       await target.parent.create(recursive: true);
     } else {
       final dir = await backupDirectory();
-      final prefix = safetySnapshot ? 'vysetv-pre-import' : 'vysetv-backup';
+      final prefix = safetySnapshot ? safetySnapshotPrefix : backupPrefix;
       final stamp = _formatFileStamp(DateTime.fromMillisecondsSinceEpoch(doc.exportedAtMs));
       var candidate = File('${dir.path}${Platform.pathSeparator}$prefix-$stamp.json');
       var suffix = 1;
@@ -890,7 +902,7 @@ class VyseBackupService {
               sizeBytes: stat.size,
               modifiedAt: stat.modified,
               preview: doc.preview(),
-              isSafetySnapshot: name.startsWith('vysetv-pre-import-'),
+              isSafetySnapshot: isSafetySnapshotName(name),
             ),
           );
         } catch (_) {}
