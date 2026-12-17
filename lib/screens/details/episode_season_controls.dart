@@ -45,15 +45,24 @@ class _LayoutMenuState extends State<_LayoutMenu> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, fontWeight: id == now ? FontWeight.w800 : FontWeight.w500)),
-                      if (detail != null) Text(detail, style: TextStyle(fontSize: 11, color: VyseColors.textFaint)),
+                      Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, fontWeight: id == now ? FontWeight.w800 : FontWeight.w500)),
+                      if (detail != null) Text(detail, style: TextStyle(fontSize: 12, color: VyseColors.textFaint)),
                     ],
                   ),
                 ),
               ),
             ),
         ],
-        builder: (context, controller, _) => Pressable(
+        builder: (context, controller, _) => tvLook
+            ? Tooltip(
+                message: 'Episode order',
+                child: TvButton.outlined(
+                  icon: Icons.layers_outlined,
+                  label: choices.where((c) => c.$1 == now).firstOrNull?.$2 ?? 'TMDB default',
+                  onTap: () => controller.isOpen ? controller.close() : controller.open(),
+                ),
+              )
+            : Pressable(
           tooltip: 'Episode order',
           onTap: () => controller.isOpen ? controller.close() : controller.open(),
           builder: (context, hovered, _) => AnimatedContainer(
@@ -112,23 +121,26 @@ class _SeasonNumber extends StatelessWidget {
                   letterSpacing: -2,
                   foreground: Paint()
                     ..style = PaintingStyle.stroke
-                    ..strokeWidth = 1.4
-                    ..color = VyseColors.ink.withValues(alpha: hovered ? .7 : .28),
+                    // At rest about 5:1 on the page (V1): a thin outline needs the margin.
+                    ..strokeWidth = 2
+                    ..color = VyseColors.ink.withValues(alpha: hovered ? .85 : .5),
                 ),
         );
         final meta = AnimatedOpacity(
           opacity: selected || hovered ? 1 : 0,
-          duration: const Duration(milliseconds: 180),
+          duration: Lean.time(const Duration(milliseconds: 180)),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
+              // A named season's title, readable from the D-pad rather than only in the tooltip.
+              if (season.named) Text(season.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
               Text(
                 season.number == 0 ? 'Specials' : '${season.episodes} episodes',
-                style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
               ),
               if (season.year != null)
-                Text(season.year!, style: TextStyle(fontSize: 11, color: VyseColors.textFaint)),
+                Text(season.year!, style: TextStyle(fontSize: 12, color: VyseColors.textFaint)),
             ],
           ),
         );
@@ -139,7 +151,7 @@ class _SeasonNumber extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               AnimatedContainer(
-                duration: const Duration(milliseconds: 220),
+                duration: Lean.time(const Duration(milliseconds: 220)),
                 curve: Curves.easeOutCubic,
                 width: 3,
                 height: selected ? 30 : 0,
@@ -148,7 +160,8 @@ class _SeasonNumber extends StatelessWidget {
               ),
               numeral,
               const SizedBox(width: 10),
-              meta,
+              // (a horizontal list gives unbounded width: Flexible only in the vertical one)
+              if (horizontal) meta else Flexible(child: meta),
             ],
           ),
         );
@@ -164,7 +177,14 @@ class _MarkEpisode extends StatelessWidget {
   final FocusNode? focusNode;
 
   @override
-  Widget build(BuildContext context) => Pressable(
+  Widget build(BuildContext context) => tvLook
+      ? TvButton.outlined(
+          icon: seen ? Icons.check_circle_rounded : Icons.check_circle_outline_rounded,
+          label: seen ? 'Watched' : 'Mark watched',
+          onTap: onTap,
+          focusNode: focusNode,
+        )
+      : Pressable(
     onTap: onTap,
     focusNode: focusNode,
     builder: (context, hovered, pressed) => AnimatedScale(
@@ -213,6 +233,13 @@ class _SeasonMarks extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
         style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: seen > 0 ? watchedGreen : VyseColors.textFaint),
       ),
+      if (tvLook)
+        TvButton.outlined(
+          icon: done ? Icons.remove_done_rounded : Icons.done_all_rounded,
+          label: 'Mark ${whole ? 'season' : 'all'} ${done ? 'unwatched' : 'watched'}',
+          onTap: onTap,
+        )
+      else
       Pressable(
         onTap: onTap,
         builder: (context, hovered, pressed) => AnimatedContainer(
@@ -237,7 +264,9 @@ class _SeasonMarks extends StatelessWidget {
           ),
         ),
       ),
-      if (onDownloadBatch != null)
+      if (onDownloadBatch != null && tvLook)
+        TvButton.outlined(icon: Icons.download_rounded, label: 'Download episodes…', onTap: onDownloadBatch)
+      else if (onDownloadBatch != null)
         Pressable(
           onTap: onDownloadBatch!,
           builder: (context, hovered, pressed) => AnimatedContainer(

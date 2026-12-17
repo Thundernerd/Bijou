@@ -4,10 +4,13 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/lean.dart';
 import '../../core/theme.dart';
+import '../../core/tv_theme.dart' show tvLook;
 import '../../data/catalog/episode_source.dart';
 import '../../widgets/common.dart';
 import '../../widgets/section_chrome.dart' show NetImage;
+import '../../widgets/tv.dart' show TvIconButton;
 import '../../widgets/watched_marks.dart';
 
 class EpisodeTimeline extends StatefulWidget {
@@ -87,7 +90,7 @@ class EpisodeTimelineState extends State<EpisodeTimeline> {
                     child: Container(height: 2, color: VyseColors.ink.withValues(alpha: .1)),
                   ),
                   AnimatedPositioned(
-                    duration: const Duration(milliseconds: 260),
+                    duration: Lean.time(const Duration(milliseconds: 260)),
                     curve: Curves.easeOutCubic,
                     left: _pad,
                     width: math.max(0, fillTo - _pad),
@@ -167,17 +170,25 @@ class EpisodeRangeBar extends StatelessWidget {
         children: [
           Text(
             'EPISODES ${start + 1}–${start + size}',
-            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.4, color: VyseColors.accent),
+            // Tabular, so the label holds still as the window moves.
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 1.4,
+              color: VyseColors.accent,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
           ),
           const SizedBox(width: 8),
-          Text('of $total', style: TextStyle(fontSize: 11, color: VyseColors.textFaint)),
+          Text('of $total', style: TextStyle(fontSize: 12, color: VyseColors.textFaint, fontFeatures: const [FontFeature.tabularFigures()])),
           const Spacer(),
           _JumpBox(controller: goto, total: total, onJump: onJump),
           const SizedBox(width: 6),
-          _StepButton(icon: Icons.chevron_left_rounded, onTap: start == 0 ? null : () => onStep(_clamp(start - size))),
+          _StepButton(icon: Icons.chevron_left_rounded, label: 'Previous episodes', onTap: start == 0 ? null : () => onStep(_clamp(start - size))),
           const SizedBox(width: 4),
           _StepButton(
             icon: Icons.chevron_right_rounded,
+            label: 'Next episodes',
             onTap: start + size >= total ? null : () => onStep(_clamp(start + size)),
           ),
         ],
@@ -215,7 +226,7 @@ class EpisodeRangeBar extends StatelessWidget {
                       child: Container(width: 2, height: 10, color: VyseColors.text),
                     ),
                     AnimatedPositioned(
-                      duration: const Duration(milliseconds: 140),
+                      duration: Lean.time(const Duration(milliseconds: 140)),
                       curve: Curves.easeOutCubic,
                       left: winX,
                       width: winW,
@@ -242,13 +253,17 @@ class EpisodeRangeBar extends StatelessWidget {
 }
 
 class _StepButton extends StatelessWidget {
-  const _StepButton({required this.icon, required this.onTap});
+  const _StepButton({required this.icon, required this.label, required this.onTap});
   final IconData icon;
+  final String label;
   final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) => Pressable(
+  Widget build(BuildContext context) => tvLook
+      ? TvIconButton(icon: icon, label: label, onTap: onTap)
+      : Pressable(
     onTap: onTap,
+    tooltip: label,
     builder: (context, hovered, _) => AnimatedContainer(
       duration: const Duration(milliseconds: 140),
       width: 28,
@@ -350,11 +365,11 @@ class _Stop extends StatelessWidget {
         const SizedBox(height: 4),
         AnimatedOpacity(
           opacity: showNumber ? 1 : 0,
-          duration: const Duration(milliseconds: 150),
+          duration: Lean.time(const Duration(milliseconds: 150)),
           child: Text(
             '$number',
             style: TextStyle(
-              fontSize: 11,
+              fontSize: 12,
               fontWeight: picked ? FontWeight.w800 : FontWeight.w600,
               color: picked ? VyseColors.text : VyseColors.textFaint,
               fontFeatures: const [FontFeature.tabularFigures()],
@@ -403,7 +418,7 @@ class _HoverCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text('Episode ${episode.shownNumber}', style: TextStyle(fontSize: 10, color: VyseColors.textFaint)),
+              Text('Episode ${episode.shownNumber}', style: TextStyle(fontSize: 12, color: VyseColors.textFaint)),
               Text(
                 episode.name,
                 maxLines: 1,

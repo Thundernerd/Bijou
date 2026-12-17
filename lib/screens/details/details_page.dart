@@ -37,7 +37,7 @@ import 'episode_explorer.dart';
 import '../../widgets/hero_carousel.dart' show backdropSize, screenDecodeWidth;
 import '../../widgets/media_rows.dart';
 import '../../widgets/page_scrollbar.dart';
-import '../../widgets/section_chrome.dart' show NetImage;
+import '../../widgets/section_chrome.dart' show NetImage, pageRight;
 import '../../widgets/watched_marks.dart';
 import '../../widgets/m3.dart';
 import '../../widgets/tv.dart';
@@ -65,6 +65,10 @@ class _DetailsPageState extends ConsumerState<DetailsPage> {
   /// On wide screens the gap above is sized so this block sits on the first screen's bottom edge.
   double? _blockH;
 
+  /// Measures of the block so far: only the first (the page settling) slides the gap; later ones
+  /// (details arriving while Play has focus) jump, so the header doesn't glide under the ring.
+  int _measures = 0;
+
   @override
   void dispose() {
     _scroll.dispose();
@@ -86,7 +90,7 @@ class _DetailsPageState extends ConsumerState<DetailsPage> {
   Widget build(BuildContext context) {
     final phone = Layout.isPhone(context);
     final inset = Layout.inset(context);
-    final right = phone ? 16.0 : 40.0;
+    final right = pageRight(context);
     final details = ref.watch(detailsProvider(widget.media));
     // On a refetch the old value stays until the new one is in; an error shows only the error.
     final d = details.hasError ? null : details.value;
@@ -151,13 +155,18 @@ class _DetailsPageState extends ConsumerState<DetailsPage> {
                           block,
                         ] else ...[
                           AnimatedContainer(
-                            duration: const Duration(milliseconds: 380),
+                            duration: _measures > 1 ? Duration.zero : Lean.time(const Duration(milliseconds: 380)),
                             curve: Curves.easeOutCubic,
                             height: _blockH == null ? MediaQuery.sizeOf(context).height * .2 : free.clamp(24.0, double.infinity),
                           ),
                           _MeasureSize(
                             onChange: (size) {
-                              if (mounted && size.height != _blockH) setState(() => _blockH = size.height);
+                              if (mounted && size.height != _blockH) {
+                                setState(() {
+                                  _blockH = size.height;
+                                  _measures++;
+                                });
+                              }
                             },
                             child: block,
                           ),
@@ -186,7 +195,7 @@ class _DetailsPageState extends ConsumerState<DetailsPage> {
     final videoW = tv ? 260.0 : (ff == FormFactor.phone ? 240.0 : 300.0);
 
     final inset = Layout.inset(context);
-    final right = ff == FormFactor.phone ? 16.0 : 40.0;
+    final right = pageRight(context);
     String count(int n, String one) => '$n ${n == 1 ? one : '${one}s'}';
 
     final tabs = <(String, Widget)>[
