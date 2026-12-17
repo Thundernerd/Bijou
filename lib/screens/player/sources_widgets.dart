@@ -230,18 +230,23 @@ class _Tab extends StatelessWidget {
     decoration: BoxDecoration(color: VyseColors.accent, borderRadius: BorderRadius.circular(1)),
   );
 
-  // On a TV the ring goes evenly round the name and its line (the gap to the next tab sits
-  // outside it); the 16 each side is what the row is pulled back by in the sources page.
+  // On a TV the ring goes evenly round the name alone; the line and the gap to the next tab sit
+  // outside it, so the name is in the middle of its ring whether selected or not. The 16 each
+  // side is what the row is pulled back by in the sources page.
   Widget _tv(BuildContext context) => Padding(
     padding: const EdgeInsets.only(right: 8),
-    child: Pressable(
-      onTap: onTap,
-      railEntry: selected,
-      builder: (context, hovered, _) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [_name(hovered), const SizedBox(height: 6), _underline]),
+    child: Column(mainAxisSize: MainAxisSize.min, children: [
+      Pressable(
+        onTap: onTap,
+        railEntry: selected,
+        builder: (context, hovered, _) => Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: _name(hovered),
+        ),
       ),
-    ),
+      const SizedBox(height: 4),
+      _underline,
+    ]),
   );
 
   @override
