@@ -215,7 +215,11 @@ class _HomePageState extends State<HomePage> {
       );
     }
     perfMark(value ? 'enter spotlight' : 'leave spotlight');
+    // A remote on Home goes to the slide's Play: in the spotlight Left and Right page the slides, so the button that
+    // held focus before (My List, Details) would act on a title the viewer never chose. Not from the rail.
+    final onHome = _focus.hasFocus;
     setState(() => _immersive = value);
+    if (value && onHome) _heroKey.currentState?.focusPlay();
     if (!value) {
       _lastExit = DateTime.now();
       _armIdle();

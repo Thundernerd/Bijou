@@ -57,6 +57,17 @@ class HeroCarouselState extends State<HeroCarousel> {
 
   bool _held = false;
 
+  /// The TV look's Play button, so the spotlight can put the remote on it: in the spotlight Left and Right change the
+  /// slide under whatever button holds focus, so OK must only ever play the slide shown, never toggle My List for it.
+  final _play = FocusNode(debugLabel: 'hero Play');
+
+  /// Moves focus to the slide's Play button (the TV look only: elsewhere there is no node to move to). True if it did.
+  bool focusPlay() {
+    if (!tvLook || _play.context == null) return false;
+    _play.requestFocus();
+    return true;
+  }
+
   void _onFocus(bool on) {
     if (!tvLook || on == _held) return;
     _held = on;
@@ -88,6 +99,7 @@ class HeroCarouselState extends State<HeroCarousel> {
   @override
   void dispose() {
     _auto?.cancel();
+    _play.dispose();
     super.dispose();
   }
 

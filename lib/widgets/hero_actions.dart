@@ -73,6 +73,7 @@ extension on _Actions {
           label: 'Play',
           icon: Icons.play_arrow_rounded,
           minWidth: 96,
+          focusNode: context.findAncestorStateOfType<HeroCarouselState>()?._play,
           onTap: () => openPlayer(context, media, episode: media.isTv ? const PlayerEpisode(season: 1, number: 1) : null),
         ),
         const SizedBox(width: 12),
@@ -229,43 +230,66 @@ class _KeyHints extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // A TV is read from the sofa: 13 px, and every key the spotlight answers to (OK plays the slide shown: the
+    // spotlight puts focus on Play). Down brings the rows back, so "more", not "back".
+    final tv = tvLook;
     final style = TextStyle(
-      fontSize: 11,
-      color: VyseColors.textFaint,
+      fontSize: tv ? 13 : 11,
+      color: tv ? VyseColors.textDim : VyseColors.textFaint,
       fontWeight: FontWeight.w500,
     );
+    if (!tv) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _Key('←'),
+          SizedBox(width: 3),
+          _Key('→'),
+          Text('  to browse', style: style),
+          SizedBox(width: 16),
+          _Key('↓'),
+          Text('  to go back', style: style),
+        ],
+      );
+    }
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        _Key('←'),
-        SizedBox(width: 3),
-        _Key('→'),
-        Text('  to browse', style: style),
-        SizedBox(width: 16),
-        _Key('↓'),
-        Text('  to go back', style: style),
+        _Key('←', tv: true),
+        SizedBox(width: 4),
+        _Key('→', tv: true),
+        Text('  browse', style: style),
+        SizedBox(width: 20),
+        _Key('OK', tv: true),
+        Text('  play', style: style),
+        SizedBox(width: 20),
+        _Key('↓', tv: true),
+        Text('  more', style: style),
       ],
     );
   }
 }
 
 class _Key extends StatelessWidget {
-  const _Key(this.glyph);
+  const _Key(this.glyph, {this.tv = false});
   final String glyph;
+  final bool tv;
 
   @override
   Widget build(BuildContext context) => Container(
-    width: 17,
-    height: 17,
+    constraints: BoxConstraints(minWidth: tv ? 22 : 17),
+    height: tv ? 22 : 17,
+    padding: tv ? const EdgeInsets.symmetric(horizontal: 4) : null,
     alignment: Alignment.center,
     decoration: BoxDecoration(
-      borderRadius: BorderRadius.circular(4),
+      borderRadius: BorderRadius.circular(tv ? 5 : 4),
       border: Border.all(color: VyseColors.strokeHi),
     ),
     child: Text(
       glyph,
       style: TextStyle(
-        fontSize: 9.5,
+        fontSize: tv ? 12 : 9.5,
+        fontWeight: tv ? FontWeight.w600 : null,
         color: VyseColors.textDim,
         height: 1,
       ),
