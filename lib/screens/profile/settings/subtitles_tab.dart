@@ -7,6 +7,8 @@ import '../../../data/playback/player_engine.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme.dart';
+import '../../../core/tv_theme.dart' show tvLook;
+import '../../../dpad/dpad_traversal.dart' show DpadLoading;
 import '../../../data/app_settings.dart';
 import '../../../data/subtitles/subtitle_style.dart';
 import '../../../widgets/common.dart';
@@ -223,7 +225,8 @@ class _FontDialogState extends State<_FontDialog> {
               const SizedBox(height: 12),
               TextField(
                 controller: _search,
-                autofocus: true,
+                // on a TV the dialog starts on the current font, not on a field that opens the keyboard
+                autofocus: !tvLook,
                 onChanged: (_) => setState(() {}),
                 style: const TextStyle(fontSize: 14),
                 decoration: InputDecoration(
@@ -243,37 +246,52 @@ class _FontDialogState extends State<_FontDialog> {
                   builder: (context, snap) {
                     final q = _search.text.trim().toLowerCase();
                     final list = [for (final f in snap.data ?? const <SubtitleFontChoice>[]) if (q.isEmpty || f.name.toLowerCase().contains(q)) f];
-                    if (!snap.hasData) return const Center(child: CircularProgressIndicator(strokeWidth: 2));
-                    return ListView.builder(
-                      itemCount: list.length,
-                      itemBuilder: (context, i) {
-                        final f = list[i];
-                        final on = f.family == current;
-                        return Pressable(
-                          onTap: () => Navigator.of(context).pop(f.family),
-                          builder: (context, hovered, _) => Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-                            decoration: BoxDecoration(
-                              color: on ? VyseColors.accent.withValues(alpha: .14) : VyseColors.ink.withValues(alpha: hovered ? .06 : 0),
-                              borderRadius: BorderRadius.circular(9),
-                            ),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    f.name,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(fontFamily: f.preview, fontSize: 15, fontWeight: on ? FontWeight.w700 : FontWeight.w500),
-                                  ),
-                                ),
-                                if (on) Icon(Icons.check_rounded, size: 18, color: VyseColors.accent),
-                              ],
-                            ),
+                    if (!snap.hasData) return const DpadLoading(child: Center(child: CircularProgressIndicator(strokeWidth: 2)));
+                    if (list.isEmpty) {
+                      return Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.search_off_rounded, size: 28, color: VyseColors.textDim),
+                            const SizedBox(height: 10),
+                            Text('No fonts match "${_search.text.trim()}"', textAlign: TextAlign.center, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                            const SizedBox(height: 4),
+                            Text('Try another name, or clear the search.', textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: VyseColors.textDim)),
+                          ],
+                        ),
+                      );
+                    }
+                    Widget row(BuildContext context, int i) {
+                      final f = list[i];
+                      final on = f.family == current;
+                      return Pressable(
+                        autofocus: tvLook && on && q.isEmpty,
+                        onTap: () => Navigator.of(context).pop(f.family),
+                        builder: (context, hovered, _) => Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                          decoration: BoxDecoration(
+                            color: on ? VyseColors.accent.withValues(alpha: .14) : VyseColors.ink.withValues(alpha: hovered ? .06 : 0),
+                            borderRadius: BorderRadius.circular(9),
                           ),
-                        );
-                      },
-                    );
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  f.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(fontFamily: f.preview, fontSize: 15, fontWeight: on ? FontWeight.w700 : FontWeight.w500),
+                                ),
+                              ),
+                              if (on) Icon(Icons.check_rounded, size: 18, color: VyseColors.accent),
+                            ],
+                          ),
+                        ),
+                      );
+                    }
+                    // (on a TV every row is built, so the current font can take the first focus wherever it is)
+                    if (tvLook) return ListView(children: [for (var i = 0; i < list.length; i++) row(context, i)]);
+                    return ListView.builder(itemCount: list.length, itemBuilder: row);
                   },
                 ),
               ),

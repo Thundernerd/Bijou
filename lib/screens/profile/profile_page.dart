@@ -8,6 +8,7 @@ import 'server_setup.dart' show showServerSheet;
 import 'phone_edit_dialog.dart';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/layout.dart';
 import '../../core/theme.dart';
@@ -73,6 +74,9 @@ class _ProfilePageState extends State<ProfilePage> {
           : null;
   final _scroll = ScrollController();
 
+  /// Each tab's content, to find its first stop when Right comes from the rail.
+  final _contents = <_Tab, FocusNode>{};
+
   @override
   void initState() {
     super.initState();
@@ -84,6 +88,9 @@ class _ProfilePageState extends State<ProfilePage> {
   @override
   void dispose() {
     _scroll.dispose();
+    for (final n in _contents.values) {
+      n.dispose();
+    }
     super.dispose();
   }
 
@@ -92,10 +99,31 @@ class _ProfilePageState extends State<ProfilePage> {
         _asked = (tab: t, part: null, n: (_asked?.n ?? 0) + 1);
       });
 
+  /// The tabs select on OK, so on a TV Right from a focused tab that isn't the selected one would go into the
+  /// selected tab's content: it selects that tab, then goes into its content.
+  KeyEventResult _rightFrom(_Tab t, KeyEvent event) {
+    if (!tvLook || t == _tab || event is! KeyDownEvent || event.logicalKey != LogicalKeyboardKey.arrowRight) return KeyEventResult.ignored;
+    _pick(t);
+    _enter(t);
+    return KeyEventResult.handled;
+  }
+
+  void _enter(_Tab t, [int tries = 0]) => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!mounted || _tab != t) return;
+    final content = _contents[t];
+    final scope = content?.nearestScope;
+    final stop = content == null || scope == null ? null : Dpad.firstStop(scope, where: (n) => n.ancestors.contains(content));
+    if (stop != null) return stop.requestFocus();
+    if (tries < 5) _enter(t, tries + 1);
+  });
+
   Widget _content() => AnimatedSwitcher(
     duration: Lean.on ? Duration.zero : const Duration(milliseconds: 220),
-    child: KeyedSubtree(
+    child: Focus(
       key: ValueKey(_tab),
+      focusNode: _contents.putIfAbsent(_tab, () => FocusNode(debugLabel: 'settings ${_tab.label}', canRequestFocus: false, skipTraversal: true)),
+      canRequestFocus: false,
+      skipTraversal: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -195,7 +223,15 @@ class _ProfilePageState extends State<ProfilePage> {
                                     child: DpadRail(
                                       axis: Axis.vertical,
                                       child: Column(
-                                        children: [for (final t in _Tab.values) _SideItem(tab: t, selected: _tab == t, onTap: () => _pick(t))],
+                                        children: [
+                                          for (final t in _Tab.values)
+                                            Focus(
+                                              canRequestFocus: false,
+                                              skipTraversal: true,
+                                              onKeyEvent: (_, event) => _rightFrom(t, event),
+                                              child: _SideItem(tab: t, selected: _tab == t, onTap: () => _pick(t)),
+                                            ),
+                                        ],
                                       ),
                                     ),
                                   ),

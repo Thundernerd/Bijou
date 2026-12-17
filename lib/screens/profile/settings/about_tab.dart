@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme.dart';
+import '../../../core/tv_theme.dart' show tvLook;
 import '../../../data/app_settings.dart';
 import '../../../data/updates/updater.dart';
 import '../../../data/usage/usage_count.dart';
@@ -72,7 +73,7 @@ class AboutTab extends StatelessWidget {
           SettingsRow(
             title: 'Discord',
             subtitle: 'News, help and a place to say what you want next.',
-            trailing: SettingsSmallButton(label: 'Join', icon: Icons.open_in_new_rounded, onTap: () => openDiscord(context)),
+            trailing: SettingsSmallButton(label: 'Join', icon: Icons.open_in_new_rounded, onTap: () => tvLook ? openSettingsLink(context, discordInvite) : openDiscord(context)),
           ),
         ],
       ),

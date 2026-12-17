@@ -6,6 +6,14 @@ import '../../widgets/common.dart';
 import '../../widgets/m3.dart';
 import '../../widgets/tv.dart' show TvButton;
 
+/// What went wrong, said for the viewer: a message already written for people is kept; anything else (an exception's
+/// own text) goes to the log, and [fallback] says what happened and what to do.
+String plainError(Object e, String fallback) {
+  if (e is String && e.isNotEmpty) return e;
+  debugPrint('$fallback ($e)');
+  return fallback;
+}
+
 class PanelSection extends StatelessWidget {
   const PanelSection({super.key, required this.title, required this.children, this.subtitle});
   final String title;

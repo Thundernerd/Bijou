@@ -1,11 +1,10 @@
 import 'dart:async';
 
-import 'package:url_launcher/url_launcher.dart';
-
 import '../../../data/sources/addon_source.dart' show CatalogPicker;
 import '../../../data/sources/addons.dart';
 import '../../../data/sources/plugins/js_plugins.dart' show PluginRepos;
 import '../plugin_index_page.dart';
+import '../panel_kit.dart' show plainError;
 import '../phone_edit_dialog.dart' show showPhoneEditDialog;
 import '../../../core/tv_theme.dart' show tvLook, TvTheme;
 import '../../../widgets/tv.dart' show TvSurface;
@@ -69,7 +68,7 @@ class _AddonsTabState extends State<AddonsTab> {
           : '${a.name} is installed ($what).${a.catalogs.isNotEmpty ? ' Its catalogs are on Home, Discover and search.' : ''}';
     } catch (e) {
       _failed = true;
-      _message = '$e';
+      _message = plainError(e, "Couldn't add that addon. Check the link and your connection, then try again.");
     }
     if (mounted) setState(() => _busy = false);
   }
@@ -267,7 +266,7 @@ class _AddonListsState extends State<_AddonLists> {
     try {
       await Addons.install(a.manifestUrl);
     } catch (e) {
-      _failed[a.manifestUrl] = '$e';
+      _failed[a.manifestUrl] = plainError(e, "Couldn't install ${a.name}. Check your connection and try again.");
     }
     if (mounted) setState(() => _busy.remove(a.manifestUrl));
   }
@@ -312,7 +311,23 @@ class _AddonListsState extends State<_AddonLists> {
               if (snap.hasError) {
                 return Padding(
                   padding: const EdgeInsets.symmetric(vertical: 20),
-                  child: Text("Couldn't load this list from ${picked.$1.name}.", style: TextStyle(fontSize: 13.5, color: VyseColors.textDim)),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          "Couldn't load this list from ${picked.$1.name}. Check your connection and try again.",
+                          style: TextStyle(fontSize: 13.5, color: VyseColors.textDim),
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      SettingsSmallButton(
+                        label: 'Try again',
+                        icon: Icons.refresh_rounded,
+                        // (a failed list isn't kept, so asking again fetches it again)
+                        onTap: () => setState(() => _futureOf = null),
+                      ),
+                    ],
+                  ),
                 );
               }
               final found = snap.data;
@@ -438,7 +453,7 @@ class _ListedAddon extends StatelessWidget {
         ? SettingsSmallButton(
             label: 'Set up',
             icon: Icons.tune_rounded,
-            onTap: () => launchUrl(Uri.parse(a.source.actions.configure ?? '${a.base}/configure'), mode: LaunchMode.externalApplication),
+            onTap: () => openSettingsLink(context, a.source.actions.configure ?? '${a.base}/configure'),
           )
         : SettingsSmallButton(label: 'Install', icon: Icons.add_rounded, primary: true, onTap: onInstall);
     final info = Column(
@@ -513,7 +528,7 @@ class _AddonRow extends StatelessWidget {
           SettingsIconAction(
             icon: Icons.tune_rounded,
             tooltip: 'Configure (then paste the new link above)',
-            onTap: () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
+            onTap: () => openSettingsLink(context, url),
           ),
         if (can.pick == CatalogPicker.plugins)
           SettingsIconAction(icon: Icons.view_carousel_outlined, tooltip: 'Catalogs to browse', onTap: () => showPluginCatalogs(context, a)),
@@ -631,7 +646,7 @@ extension on _AddonRow {
             _TvAddonAction('Move up', Icons.arrow_upward_rounded, () => Addons.move(a, -1), inert: first),
             _TvAddonAction('Move down', Icons.arrow_downward_rounded, () => Addons.move(a, 1), inert: last),
             if (can.configure case final url?)
-              _TvAddonAction('Configure', Icons.tune_rounded, () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication)),
+              _TvAddonAction('Configure', Icons.tune_rounded, () => openSettingsLink(context, url)),
             if (can.pick == CatalogPicker.plugins)
               _TvAddonAction('Catalogs to browse', Icons.view_carousel_outlined, () => showPluginCatalogs(context, a)),
             if (can.pick == CatalogPicker.rows && AddonCatalogList.listed(a).isNotEmpty)

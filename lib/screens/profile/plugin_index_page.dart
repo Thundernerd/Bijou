@@ -10,6 +10,7 @@ import '../../data/sources/plugins/plugin_index.dart';
 import '../../dpad/dpad_traversal.dart';
 import '../../widgets/common.dart';
 import '../../widgets/section_chrome.dart' show NetImage;
+import 'panel_kit.dart' show plainError;
 
 enum _Kind {
   all('All'),
@@ -89,7 +90,7 @@ class _PluginIndexPageState extends State<PluginIndexPage> {
       final d = await PluginIndex.load(fresh: fresh);
       if (mounted) setState(() => _data = d);
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = plainError(e, "Couldn't load the plugin list. Check your connection and try again."));
     }
     if (mounted) setState(() => _loading = false);
   }
@@ -106,7 +107,7 @@ class _PluginIndexPageState extends State<PluginIndexPage> {
       final a = await Addons.install(p.url);
       if (mounted) showToast(context, Text('${a.name} is in Your addons (${a.description}).', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)), icon: Icons.check_circle_rounded);
     } catch (e) {
-      _failed[p.url] = '$e';
+      _failed[p.url] = plainError(e, "Couldn't install ${p.name}. Check your connection and try again.");
     }
     if (mounted) setState(() => _busy.remove(p.url));
   }

@@ -1,7 +1,5 @@
 import 'dart:async';
 
-import 'package:url_launcher/url_launcher.dart';
-
 
 import 'package:flutter/material.dart';
 
@@ -196,7 +194,7 @@ class _DebridTabState extends State<DebridTab> {
                       const SizedBox(height: 12),
                       Row(children: [
                         Pressable(
-                          onTap: () => launchUrl(Uri.parse(p.keyPage), mode: LaunchMode.externalApplication),
+                          onTap: () => openSettingsLink(context, p.keyPage),
                           builder: (context, hovered, _) => Text(
                             'Get your key from ${p.label} ↗',
                             style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: hovered ? VyseColors.text : VyseColors.accent),

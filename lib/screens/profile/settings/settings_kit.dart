@@ -3,6 +3,7 @@ import 'dart:async';
 
 
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/theme.dart';
 import '../../../core/tv_theme.dart';
@@ -11,12 +12,20 @@ import '../../../dpad/dpad_traversal.dart';
 import '../../../dpad/dpad_root.dart' show DpadBackScope, backBindings;
 import '../../../dpad/input_mode_tracker.dart' show InputMode, InputModeTracker;
 import '../../../widgets/common.dart';
+import '../../../widgets/dialogs/link_qr.dart' show showLinkQr;
 import '../../../widgets/m3.dart';
 import '../../../widgets/tv.dart';
 
 Color get settingsCard => VyseColors.surface;
 
 const settingsDanger = Color(0xFFF26B6B);
+
+/// A web page: on a TV a QR code to open on a phone (most TVs have no browser, and Android then says only that no
+/// app can do this); elsewhere the browser.
+Future<void> openSettingsLink(BuildContext context, String url) async {
+  if (tvLook) return showLinkQr(context, url);
+  await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+}
 
 class SettingsSmallButton extends StatelessWidget {
   const SettingsSmallButton({super.key, required this.label, required this.onTap, this.icon, this.primary = false, this.danger = false});

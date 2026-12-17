@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../../core/layout.dart';
 import '../../core/theme.dart';
+import '../../core/tv_theme.dart' show tvLook;
 import '../../data/account/account.dart';
 import '../../widgets/common.dart';
 
@@ -251,8 +252,39 @@ class _AccountFormState extends State<_AccountForm> {
     }
   }
 
+  bool get _typed => [_identity, _email, _username, _name, _password, _current, _code].any((c) => c.text.isNotEmpty);
+
+  /// Back on a TV is one press away from any field: with something typed it asks before the form goes.
+  Future<void> _onBack(bool didPop) async {
+    if (didPop) return;
+    final navigator = Navigator.of(context);
+    if (_typed) {
+      final discard = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: VyseColors.surface,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: const Text('Discard what you typed?', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+          content: Text('The form closes and what you typed is lost.', style: TextStyle(color: VyseColors.textDim)),
+          actions: [
+            TextButton(autofocus: true, onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep editing')),
+            TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Discard', style: TextStyle(fontWeight: FontWeight.w700))),
+          ],
+        ),
+      );
+      if (discard != true || !mounted) return;
+    }
+    navigator.pop();
+  }
+
   @override
   Widget build(BuildContext context) {
+    final form = _form(context);
+    if (!tvLook) return form;
+    return PopScope(canPop: false, onPopInvokedWithResult: (didPop, _) => _onBack(didPop), child: form);
+  }
+
+  Widget _form(BuildContext context) {
     final phone = Layout.isPhone(context);
     return Padding(
       padding: EdgeInsets.fromLTRB(phone ? 20 : 30, phone ? 14 : 26, phone ? 20 : 30, phone ? 22 : 28),
@@ -277,7 +309,8 @@ class _AccountFormState extends State<_AccountForm> {
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(13),
                   gradient: LinearGradient(colors: [VyseColors.accent, VyseColors.accent.withValues(alpha: .55)]),
-                  boxShadow: [BoxShadow(color: VyseColors.accent.withValues(alpha: .35), blurRadius: 16)],
+                  // the TV look: nothing blurred to draw at rest
+                  boxShadow: tvLook ? null : [BoxShadow(color: VyseColors.accent.withValues(alpha: .35), blurRadius: 16)],
                 ),
                 child: const Icon(Icons.person_rounded, color: Colors.black),
               ),
@@ -655,7 +688,7 @@ class AccountSubmit extends StatelessWidget {
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(14),
           color: enabled || busy ? (hovered ? Colors.white : VyseColors.ink.withValues(alpha: .93)) : VyseColors.ink.withValues(alpha: .1),
-          boxShadow: [if (enabled && hovered) BoxShadow(color: VyseColors.ink.withValues(alpha: .2), blurRadius: 18)],
+          boxShadow: [if (enabled && hovered && !tvLook) BoxShadow(color: VyseColors.ink.withValues(alpha: .2), blurRadius: 18)],
         ),
         child: busy
             ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.black))

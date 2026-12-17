@@ -103,9 +103,9 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
     if (askCustomPath) {
       final stamp = _formatStamp(DateTime.now());
       final sep = Platform.pathSeparator;
-      final suggested = _folderPath.isNotEmpty ? '$_folderPath${sep}vysetv-backup-$stamp.json' : 'vysetv-backup-$stamp.json';
+      final suggested = _folderPath.isNotEmpty ? '$_folderPath${sep}bijou-backup-$stamp.json' : 'bijou-backup-$stamp.json';
       customPath = await _promptPathDialog(
-        title: 'Save Backup As',
+        title: 'Save backup as',
         subtitle: 'Enter the full destination path for your .json backup file.',
         initialValue: suggested,
         confirmLabel: 'Save',
@@ -121,7 +121,7 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
       final p = doc.preview();
       _toast('Saved ${p.totalItems} items to ${saved.path}');
     } catch (e) {
-      _toast('Backup failed: $e', icon: Icons.error_outline_rounded);
+      _toast(plainError(e, "Couldn't save the backup. Check the folder can be written to and try again."), icon: Icons.error_outline_rounded);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -141,7 +141,7 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
       final kb = (jsonText.length / 1024).toStringAsFixed(1);
       _toast('Copied ${doc.preview().totalItems} items ($kb KB JSON) to clipboard');
     } catch (e) {
-      _toast('Copy failed: $e', icon: Icons.error_outline_rounded);
+      _toast(plainError(e, "Couldn't copy the backup. Try again, or save it to a file."), icon: Icons.error_outline_rounded);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -167,7 +167,7 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
       final doc = VyseBackupDocument.parseJsonOrThrow(raw);
       await _openImportPreview(doc, sourceLabel: 'Clipboard JSON');
     } catch (e) {
-      _toast('$e', icon: Icons.error_outline_rounded);
+      _toast(plainError(e, "That isn't a Bijou backup. Copy the whole backup file and try again."), icon: Icons.error_outline_rounded);
     }
   }
 
@@ -185,7 +185,7 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
       final doc = await _svc.readBackupFile(File(path.trim()));
       await _openImportPreview(doc, sourceLabel: path.trim());
     } catch (e) {
-      _toast('Could not open file: $e', icon: Icons.error_outline_rounded);
+      _toast(plainError(e, "Couldn't open that file as a Bijou backup. Check the path and try again."), icon: Icons.error_outline_rounded);
     }
   }
 
@@ -198,7 +198,7 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
     try {
       snapshotDoc = await _buildExportDoc();
     } catch (e) {
-      _toast('$e', icon: Icons.error_outline_rounded);
+      _toast(plainError(e, "Couldn't put the backup together. Try again."), icon: Icons.error_outline_rounded);
       return;
     }
 
@@ -226,7 +226,7 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
         builder: (ctx) => _WebBridgeDialog(session: session, preview: snapshotDoc.preview()),
       );
     } catch (e) {
-      _toast('Could not start browser transfer: $e', icon: Icons.error_outline_rounded);
+      _toast(plainError(e, "Couldn't start the browser transfer. Check this device is on your home network and try again."), icon: Icons.error_outline_rounded);
     } finally {
       await bridge.stop();
     }
@@ -241,7 +241,7 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
       final doc = await _svc.readBackupFile(info.file);
       await _openImportPreview(doc, sourceLabel: info.fileName);
     } catch (e) {
-      _toast('Could not read ${info.fileName}: $e', icon: Icons.error_outline_rounded);
+      _toast(plainError(e, "Couldn't read ${info.fileName}. It may be damaged, or not a Bijou backup."), icon: Icons.error_outline_rounded);
     }
   }
 
@@ -251,7 +251,7 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
       await Clipboard.setData(ClipboardData(text: text));
       _toast('Copied ${info.fileName} to clipboard');
     } catch (e) {
-      _toast('Copy failed: $e', icon: Icons.error_outline_rounded);
+      _toast(plainError(e, "Couldn't copy ${info.fileName}. Try again."), icon: Icons.error_outline_rounded);
     }
   }
 
@@ -309,7 +309,7 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
       final warnPart = res.warnings.isNotEmpty ? ' (${res.warnings.length} note${res.warnings.length == 1 ? '' : 's'})' : '';
       _toast('Restored ${res.appliedItems} items across ${res.appliedScopes.length} sections$removedPart$warnPart');
     } catch (e) {
-      _toast('Restore failed: $e', icon: Icons.error_outline_rounded);
+      _toast(plainError(e, "Couldn't restore the backup. Check it is a whole Bijou backup and try again."), icon: Icons.error_outline_rounded);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -382,7 +382,7 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         PanelSection(
-          title: 'Export Backup',
+          title: 'Export backup',
           subtitle: 'Your setup, lists and preferences in one .json file, to keep or to move to another device.',
           children: [
             PanelRow(
