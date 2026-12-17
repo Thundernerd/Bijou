@@ -761,7 +761,7 @@ class _SeedPicker extends StatelessWidget {
             elevation: const WidgetStatePropertyAll(18),
             shadowColor: const WidgetStatePropertyAll(Color(0xCC000000)),
             padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(vertical: 8)),
-            maximumSize: WidgetStatePropertyAll(Size(phone ? 300 : 340, 440)),
+            maximumSize: WidgetStatePropertyAll(Size(_SeedItem.menuWidth(phone), 440)),
             shape: WidgetStatePropertyAll(
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: VyseColors.ink.withValues(alpha: .08))),
             ),
@@ -820,54 +820,62 @@ class _SeedItem extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
 
+  static double menuWidth(bool phone) => phone ? 300 : 340;
+  static const _padding = 10.0;
+
   @override
   Widget build(BuildContext context) => DpadStart(
     start: selected,
     child: MenuItemButton(
       onPressed: onTap,
       style: ButtonStyle(
-        padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 10, vertical: 6)),
+        padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: _padding, vertical: 6)),
         overlayColor: WidgetStatePropertyAll(VyseColors.ink.withValues(alpha: .06)),
         minimumSize: const WidgetStatePropertyAll(Size(260, 0)),
       ),
-      child: Row(children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(5),
-          child: SizedBox(
-            width: 30,
-            height: 45,
-            child: media.poster() == null
-                ? ColoredBox(color: VyseColors.surface)
-                : CachedNetworkImage(
-                    imageUrl: media.poster()!,
-                    httpHeaders: netImageHeaders(media.poster()!),
-                    fit: BoxFit.cover,
-                    memCacheWidth: decodeWidth(context, 30),
-                    errorWidget: (_, _, _) => ColoredBox(color: VyseColors.surface),
-                  ),
+      // No wider than the menu: the menu lays its items out at their natural width and clips them, so a long
+      // title made the item, and the focus ring round it, run far past the menu's edge.
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: menuWidth(Layout.isPhone(context)) - _padding * 2),
+        child: Row(children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(5),
+            child: SizedBox(
+              width: 30,
+              height: 45,
+              child: media.poster() == null
+                  ? ColoredBox(color: VyseColors.surface)
+                  : CachedNetworkImage(
+                      imageUrl: media.poster()!,
+                      httpHeaders: netImageHeaders(media.poster()!),
+                      fit: BoxFit.cover,
+                      memCacheWidth: decodeWidth(context, 30),
+                      errorWidget: (_, _, _) => ColoredBox(color: VyseColors.surface),
+                    ),
+            ),
           ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            Text(
-              media.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 14, fontWeight: selected ? FontWeight.w800 : FontWeight.w600, color: selected ? Colors.white : VyseColors.textSoft),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              [media.kind, media.year ?? ''].where((s) => s.isNotEmpty).join('  ·  '),
-              style: TextStyle(fontSize: 12, color: VyseColors.textFaint),
-            ),
-          ]),
-        ),
-        if (selected) ...[
-          const SizedBox(width: 8),
-          Icon(Icons.check_rounded, size: 18, color: VyseColors.accent),
-        ],
-      ]),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+              Text(
+                media.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 14, fontWeight: selected ? FontWeight.w800 : FontWeight.w600, color: selected ? Colors.white : VyseColors.textSoft),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                [media.kind, media.year ?? ''].where((s) => s.isNotEmpty).join('  ·  '),
+                style: TextStyle(fontSize: 12, color: VyseColors.textFaint),
+              ),
+            ]),
+          ),
+          if (selected) ...[
+            const SizedBox(width: 8),
+            Icon(Icons.check_rounded, size: 18, color: VyseColors.accent),
+          ],
+        ]),
+      ),
     ),
   );
 }
