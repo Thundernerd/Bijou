@@ -136,7 +136,7 @@ class _CatalogShelfState extends State<CatalogShelf> {
     return Shelf<Object>(
       title: ref.title,
       titleWidget: CatalogTitle(ref: ref),
-      hideOnError: true,
+      // A failing addon shows Shelf's error row and its Retry rather than vanishing.
       load: () async {
         final l = Unreleased.browsing(await MetaAddons.page(ref.addon, ref.catalog));
         final shape = MetaAddons.shapeOf(ref);
@@ -280,7 +280,7 @@ class NoMetadata extends StatelessWidget {
           Text(
             message,
             textAlign: TextAlign.center,
-            style: TextStyle(color: VyseColors.textDim, fontSize: 13),
+            style: TextStyle(color: VyseColors.textDim, fontSize: 14),
           ),
           const SizedBox(height: 18),
           Pressable(
@@ -292,7 +292,7 @@ class NoMetadata extends StatelessWidget {
                 borderRadius: BorderRadius.circular(20),
                 color: hovered ? Colors.white : const Color(0xFFF1F1F5),
               ),
-              child: const Text('Open Addons', style: TextStyle(color: Colors.black, fontWeight: FontWeight.w700, fontSize: 13)),
+              child: const Text('Open Addons', style: TextStyle(color: Colors.black, fontWeight: FontWeight.w700, fontSize: 14)),
             ),
           ),
         ],
