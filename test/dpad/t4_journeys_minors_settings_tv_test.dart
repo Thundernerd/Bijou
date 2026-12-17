@@ -193,7 +193,7 @@ void main() {
     dir.deleteSync(recursive: true);
     dir.createSync();
     await openSettings(t, 'Sources', part: 'Addons');
-    final browse = find.ancestor(of: _inProfile('Catalogs to browse'), matching: find.byType(Pressable)).first;
+    final browse = find.byKey(const ValueKey('addon-action:Catalogs to browse'));
     await t.scrollUntilVisible(browse, 200, scrollable: find.descendant(of: find.byType(ProfilePage), matching: find.byType(Scrollable)).first);
     await pressOn(t, browse);
     await Bed.realIo(t, until: () => find.text('Turk').evaluate().isNotEmpty);
@@ -210,7 +210,7 @@ void main() {
       AppSettings.addons.set('[]');
     });
     await openSettings(t, 'Sources', part: 'Addons');
-    final browse = find.ancestor(of: _inProfile('Catalogs to browse'), matching: find.byType(Pressable)).first;
+    final browse = find.byKey(const ValueKey('addon-action:Catalogs to browse'));
     await t.scrollUntilVisible(browse, 200, scrollable: find.descendant(of: find.byType(ProfilePage), matching: find.byType(Scrollable)).first);
 
     PluginRepos.debugReset();
