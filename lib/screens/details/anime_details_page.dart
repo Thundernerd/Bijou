@@ -262,7 +262,8 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage> {
             title: 'Seasons, films and side stories',
             load: () async => related,
             itemWidth: posterW,
-            itemHeight: posterW * 1.5 + (PosterNames.on ? CardName.heightOf(context) : 0) + 22,
+            // (the gap and the caption under the card: a 12 px caption on a TV is two points taller)
+            itemHeight: posterW * 1.5 + (PosterNames.on ? CardName.heightOf(context) : 0) + (tvLook ? 24 : 22),
             spacing: 14,
             itemBuilder: (_, r, _) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               SizedBox(width: posterW, height: posterW * 1.5 + (PosterNames.on ? CardName.heightOf(context) : 0), child: AnimeCard(anime: r.anime, named: PosterNames.on)),
