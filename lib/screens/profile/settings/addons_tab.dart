@@ -6,7 +6,8 @@ import '../../../data/sources/plugins/js_plugins.dart' show PluginRepos;
 import '../plugin_index_page.dart';
 import '../panel_kit.dart' show plainError;
 import '../phone_edit_dialog.dart' show showPhoneEditDialog;
-import '../../../core/tv_theme.dart' show tvLook;
+import '../../../core/tv_theme.dart' show tvLook, TvTheme;
+import '../../../widgets/tv.dart' show TvSurface;
 import '../../../data/phone_edit/phone_session.dart' show PhoneSession;
 import '../../../dpad/dpad_traversal.dart' show DpadStart;
 import '../../../core/nav.dart' show ShellRoute;
@@ -619,15 +620,11 @@ class _AddonRow extends StatelessWidget {
 }
 
 extension on _AddonRow {
-  /// A TV shows no tooltips: each button says what it does, under the addon.
+  /// A TV shows no tooltips: a row of round icons under the addon, and beside them the name of the
+  /// one the ring is on.
   Widget _tv(BuildContext context, Widget logo, Widget info) {
     final a = addon;
     final can = a.source.actions;
-    // At the top (or the bottom) the arrow stays, inert, so the ring that moved it there is not dropped.
-    Widget move(String label, IconData icon, bool end, int by) => Opacity(
-      opacity: end ? .45 : 1,
-      child: SettingsSmallButton(label: label, icon: icon, onTap: end ? () {} : () => Addons.move(a, by)),
-    );
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 16),
       child: Column(
@@ -644,35 +641,104 @@ extension on _AddonRow {
             ],
           ),
           const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              move('Move up', Icons.arrow_upward_rounded, first, -1),
-              move('Move down', Icons.arrow_downward_rounded, last, 1),
-              if (can.configure case final url?)
-                SettingsSmallButton(label: 'Configure', icon: Icons.tune_rounded, onTap: () => openSettingsLink(context, url)),
-              if (can.pick == CatalogPicker.plugins)
-                SettingsSmallButton(label: 'Catalogs to browse', icon: Icons.view_carousel_outlined, onTap: () => showPluginCatalogs(context, a)),
-              if (can.pick == CatalogPicker.rows && AddonCatalogList.listed(a).isNotEmpty)
-                SettingsSmallButton(label: 'Rows on Home', icon: Icons.view_carousel_outlined, onTap: () => showAddonCatalogs(context, a)),
-              if (can.log) SettingsSmallButton(label: 'Plugin log', icon: Icons.receipt_long_rounded, onTap: () => showPluginLog(context)),
-              if (can.remove)
-                SettingsSmallButton(
-                  label: 'Remove',
-                  icon: Icons.delete_outline_rounded,
-                  danger: true,
-                  onTap: () async {
-                    if (await _confirmRemove(context, a)) Addons.remove(a);
-                  },
-                ),
-            ],
-          ),
+          _TvAddonActions([
+            // At the top (or the bottom) the arrow stays, inert, so the ring that moved it there is not dropped.
+            _TvAddonAction('Move up', Icons.arrow_upward_rounded, () => Addons.move(a, -1), inert: first),
+            _TvAddonAction('Move down', Icons.arrow_downward_rounded, () => Addons.move(a, 1), inert: last),
+            if (can.configure case final url?)
+              _TvAddonAction('Configure', Icons.tune_rounded, () => openSettingsLink(context, url)),
+            if (can.pick == CatalogPicker.plugins)
+              _TvAddonAction('Catalogs to browse', Icons.view_carousel_outlined, () => showPluginCatalogs(context, a)),
+            if (can.pick == CatalogPicker.rows && AddonCatalogList.listed(a).isNotEmpty)
+              _TvAddonAction('Rows on Home', Icons.view_carousel_outlined, () => showAddonCatalogs(context, a)),
+            if (can.log) _TvAddonAction('Plugin log', Icons.receipt_long_rounded, () => showPluginLog(context)),
+            if (can.remove)
+              _TvAddonAction('Remove', Icons.delete_outline_rounded, danger: true, () async {
+                if (await _confirmRemove(context, a)) Addons.remove(a);
+              }),
+          ]),
           if (can.configure != null) ...[
             const SizedBox(height: 8),
             Text('Configure opens its settings page. Then put the new link it gives you in Add an addon above.',
                 style: TextStyle(fontSize: 12.5, color: VyseColors.textDim, height: 1.35)),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+class _TvAddonAction {
+  const _TvAddonAction(this.label, this.icon, this.onTap, {this.inert = false, this.danger = false});
+  final String label;
+  final IconData icon;
+  final VoidCallback onTap;
+  final bool inert, danger;
+}
+
+/// An addon's actions on a TV: round icon buttons, and beside them one line naming the focused
+/// one. The line is always there, empty while the ring is elsewhere, so nothing moves.
+class _TvAddonActions extends StatefulWidget {
+  const _TvAddonActions(this.actions);
+  final List<_TvAddonAction> actions;
+
+  static const size = 40.0;
+
+  @override
+  State<_TvAddonActions> createState() => _TvAddonActionsState();
+}
+
+class _TvAddonActionsState extends State<_TvAddonActions> {
+  String? _on;
+
+  void _focus(String label, bool focused) {
+    if (focused) {
+      setState(() => _on = label);
+    } else if (_on == label) {
+      setState(() => _on = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    const size = _TvAddonActions.size;
+    return SizedBox(
+      height: size,
+      child: Row(
+        children: [
+          for (final (i, x) in widget.actions.indexed) ...[
+            // the 1.1 scale grows each button 2 px a side: 12 px apart they never touch
+            if (i > 0) const SizedBox(width: 12),
+            Opacity(
+              opacity: x.inert ? .45 : 1,
+              child: TvSurface(
+                key: ValueKey('addon-action:${x.label}'),
+                tooltip: x.label,
+                onTap: x.inert ? () {} : x.onTap,
+                onFocusChange: (on) => _focus(x.label, on),
+                radius: BorderRadius.circular(size / 2),
+                width: size,
+                height: size,
+                scale: TvTheme.maybeOf(context)?.buttonScale,
+                content: x.danger ? settingsDanger : scheme.onSurface,
+                focusedContainer: x.danger ? settingsDanger : scheme.onSurface,
+                focusedContent: scheme.onInverseSurface,
+                restingBorder: BorderSide(color: (x.danger ? settingsDanger : scheme.outline).withValues(alpha: .6)),
+                child: Center(child: Icon(x.icon, size: size * .5)),
+              ),
+            ),
+          ],
+          const SizedBox(width: 16),
+          Expanded(
+            child: Text(
+              _on ?? '',
+              key: const ValueKey('addon-action-caption'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: VyseColors.textDim),
+            ),
+          ),
         ],
       ),
     );

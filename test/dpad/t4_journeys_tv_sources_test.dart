@@ -48,12 +48,12 @@ void main() {
 
   Finder row(String name) => find.ancestor(of: find.text(name), matching: find.byWidgetPredicate((w) => w.runtimeType.toString() == '_AddonRow')).first;
 
-  /// An addon's own control, by its words (a label on a TV; once only a tooltip).
-  Finder control(String addon, String label) {
-    final tip = find.descendant(of: row(addon), matching: find.byTooltip(label));
-    if (tip.evaluate().isNotEmpty) return tip.first;
-    return find.ancestor(of: find.descendant(of: row(addon), matching: find.text(label)), matching: find.byType(Pressable)).first;
-  }
+  /// An addon's own action button on a TV, by its key (an icon, named by its label to TalkBack).
+  Finder control(String addon, String label) => find.descendant(of: row(addon), matching: find.byKey(ValueKey('addon-action:$label'))).first;
+
+  /// The line beside an addon's icons that names the focused one.
+  Finder caption(String addon) => find.descendant(of: row(addon), matching: find.byKey(const ValueKey('addon-action-caption')));
+  String captionText(WidgetTester t, String addon) => t.widget<Text>(caption(addon)).data!;
 
   /// The settings section headed [title] (its title starts with it).
   Finder keySection(String title) =>
@@ -79,7 +79,7 @@ void main() {
     expect(order().take(2), ['Kite', 'Lantern'], reason: 'Kite moved up');
     await Bed.picture(t, '$pictures/move_2_after_ok');
     expect(focusIn(t, row('Kite')), isTrue, reason: 'the ring is still on Kite (it is on ${Bed.focused()})');
-    expect(Bed.focused(), contains('Move up'));
+    expect(focusIn(t, control('Kite', 'Move up')), isTrue);
     await Bed.ok(t);
     expect(order().take(2), ['Kite', 'Lantern'], reason: 'Kite is first: a second OK moves nothing, and never Lantern back');
     expect(focusIn(t, row('Kite')), isTrue);
@@ -88,20 +88,23 @@ void main() {
     await Bed.ok(t);
     expect(order().take(2), ['Lantern', 'Kite']);
     expect(focusIn(t, row('Kite')), isTrue, reason: 'Move down too (the ring is on ${Bed.focused()})');
-    expect(Bed.focused(), contains('Move down'));
+    expect(focusIn(t, control('Kite', 'Move down')), isTrue);
   }, variant: tv);
 
-  testWidgets('an addon row on a TV says what each button does, and Remove asks first', (t) async {
+  testWidgets('an addon row on a TV names each icon to TalkBack, and Remove asks first', (t) async {
     Addons.setHealth(lanternUrl, AddonHealth.ok);
     Addons.setHealth(kiteUrl, AddonHealth.unreachable);
     await openSettings(t, 'Addons');
     await Bed.dpadMode(t);
     await Bed.focus(t, control('Lantern', 'Move down'));
     await Bed.picture(t, '$pictures/row_labels');
+    final semantics = t.ensureSemantics();
+    await t.pump();
     for (final label in ['Move up', 'Move down', 'Rows on Home', 'Remove']) {
-      expect(find.descendant(of: row('Lantern'), matching: find.text(label)), findsOneWidget, reason: '"$label" is written on the button');
+      expect(find.descendant(of: control('Lantern', label), matching: find.byTooltip(label)), findsOneWidget, reason: 'the icon carries its name');
+      expect(find.semantics.byPredicate((n) => n.tooltip == label), findsAny, reason: 'TalkBack reads "$label"');
     }
-    expect(find.descendant(of: row('Lantern'), matching: find.byType(Tooltip)), findsNothing, reason: 'nothing a TV only says in a tooltip');
+    semantics.dispose();
     final reachable = t.widget<Text>(find.text('Reachable'));
     expect(reachable.style!.fontSize, greaterThanOrEqualTo(12));
 
@@ -114,13 +117,42 @@ void main() {
     await Bed.ok(t);
     expect(order(), contains('Lantern'), reason: 'Cancel keeps it');
     expect(find.text('Remove Lantern?'), findsNothing);
-    expect(focusIn(t, row('Lantern')), isTrue, reason: 'back on its Remove (the ring is on ${Bed.focused()})');
+    expect(focusIn(t, control('Lantern', 'Remove')), isTrue, reason: 'back on its Remove (the ring is on ${Bed.focused()})');
 
     await Bed.ok(t);
     await Bed.right(t);
     expect(Bed.focused(), contains('Remove'));
     await Bed.ok(t);
     expect(order(), isNot(contains('Lantern')), reason: 'Remove removes it');
+  }, variant: tv);
+
+  testWidgets('the compact action row: the focused icon is named beside the row, and the row never changes height', (t) async {
+    await openSettings(t, 'Addons');
+    await Bed.dpadMode(t);
+    double height() => t.getSize(row('Kite')).height;
+    expect(captionText(t, 'Kite'), isEmpty, reason: 'nothing named while the ring is elsewhere');
+    final was = height();
+    await Bed.focus(t, control('Kite', 'Move up'));
+    await Bed.picture(t, 'minors/sources-buttons/after_kite_move_up');
+    final labels = ['Move up', 'Move down', 'Rows on Home', 'Remove'];
+    for (final (i, label) in labels.indexed) {
+      if (i > 0) await Bed.right(t);
+      expect(focusIn(t, control('Kite', label)), isTrue, reason: 'the ring is on $label (${Bed.focused()})');
+      expect(captionText(t, 'Kite'), label, reason: 'the line names the focused icon');
+      expect(captionText(t, 'Lantern'), isEmpty, reason: "and only in that addon's row");
+      expect(height(), was, reason: 'focus inside the row moves nothing');
+    }
+    final style = t.widget<Text>(caption('Kite')).style!;
+    expect(style.fontSize, greaterThanOrEqualTo(12));
+    await Bed.picture(t, 'minors/sources-buttons/after_kite_remove');
+
+    final remove = t.getRect(control('Kite', 'Remove'));
+    final rows = t.getRect(control('Kite', 'Rows on Home'));
+    expect(remove.left - rows.right, greaterThanOrEqualTo(8), reason: 'a 1.1 scale leaves a gap between neighbours');
+
+    await Bed.focus(t, find.ancestor(of: find.text('Install'), matching: find.byType(Pressable)).first);
+    expect(captionText(t, 'Kite'), isEmpty, reason: 'the ring left the row: its line empties');
+    expect(height(), was, reason: 'and still nothing moves');
   }, variant: tv);
 
   testWidgets('Install keeps the ring while it works and after', (t) async {
