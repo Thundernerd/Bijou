@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/layout.dart';
 import '../../core/theme.dart';
+import '../../core/tv_theme.dart' show tvLook;
 import '../../data/account/account.dart';
 import '../../widgets/common.dart';
 import 'account_sheet.dart' show AccountField, AccountSubmit;
@@ -183,7 +184,8 @@ class _ServerFormState extends State<ServerForm> {
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(13),
                   gradient: LinearGradient(colors: [VyseColors.accent, VyseColors.accent.withValues(alpha: .55)]),
-                  boxShadow: [BoxShadow(color: VyseColors.accent.withValues(alpha: .35), blurRadius: 16)],
+                  // the TV look: nothing blurred to draw at rest
+                  boxShadow: tvLook ? null : [BoxShadow(color: VyseColors.accent.withValues(alpha: .35), blurRadius: 16)],
                 ),
                 child: const Icon(Icons.dns_rounded, color: Colors.black),
               ),

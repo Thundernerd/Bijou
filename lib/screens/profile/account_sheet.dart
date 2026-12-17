@@ -309,7 +309,8 @@ class _AccountFormState extends State<_AccountForm> {
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(13),
                   gradient: LinearGradient(colors: [VyseColors.accent, VyseColors.accent.withValues(alpha: .55)]),
-                  boxShadow: [BoxShadow(color: VyseColors.accent.withValues(alpha: .35), blurRadius: 16)],
+                  // the TV look: nothing blurred to draw at rest
+                  boxShadow: tvLook ? null : [BoxShadow(color: VyseColors.accent.withValues(alpha: .35), blurRadius: 16)],
                 ),
                 child: const Icon(Icons.person_rounded, color: Colors.black),
               ),
@@ -687,7 +688,7 @@ class AccountSubmit extends StatelessWidget {
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(14),
           color: enabled || busy ? (hovered ? Colors.white : VyseColors.ink.withValues(alpha: .93)) : VyseColors.ink.withValues(alpha: .1),
-          boxShadow: [if (enabled && hovered) BoxShadow(color: VyseColors.ink.withValues(alpha: .2), blurRadius: 18)],
+          boxShadow: [if (enabled && hovered && !tvLook) BoxShadow(color: VyseColors.ink.withValues(alpha: .2), blurRadius: 18)],
         ),
         child: busy
             ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.black))
