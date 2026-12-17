@@ -206,7 +206,7 @@ class _TitleBlock extends StatelessWidget {
       ),
       const SizedBox(height: 12),
       AnimatedSize(
-        duration: const Duration(milliseconds: 300),
+        duration: Lean.time(const Duration(milliseconds: 300)),
         curve: Curves.easeOutCubic,
         alignment: centered ? Alignment.topCenter : Alignment.topLeft,
         child: details == null || details!.genres.isEmpty
@@ -285,7 +285,7 @@ class _MetaLine extends StatelessWidget {
             ),
             child: Text(
               d!.certification!,
-              style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: VyseColors.textDim),
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: VyseColors.textDim),
             ),
           ),
       ],
@@ -330,7 +330,7 @@ class _GenreChip extends StatelessWidget {
         return Container(
           padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
           decoration: BoxDecoration(borderRadius: BorderRadius.circular(8), border: Border.all(color: VyseColors.ink.withValues(alpha: .16))),
-          child: Text(label, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: VyseColors.textDim)),
+          child: Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: VyseColors.textDim)),
         );
       }
       final genre = r.catalog.genres.firstWhere((g) => g.toLowerCase() == label.toLowerCase());
@@ -347,7 +347,7 @@ class _GenreChip extends StatelessWidget {
         duration: const Duration(milliseconds: 150),
         padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
         decoration: BoxDecoration(borderRadius: BorderRadius.circular(6), color: VyseColors.ink.withValues(alpha: .08)),
-        child: Text(label, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: VyseColors.textDim)),
+        child: Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: VyseColors.textDim)),
       );
       if (r == null) return chip;
       final genre = r.catalog.genres.firstWhere((g) => g.toLowerCase() == label.toLowerCase());
@@ -357,7 +357,7 @@ class _GenreChip extends StatelessWidget {
           duration: const Duration(milliseconds: 150),
           padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
           decoration: BoxDecoration(borderRadius: BorderRadius.circular(6), color: VyseColors.ink.withValues(alpha: hovered ? .16 : .08)),
-          child: Text(label, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: hovered ? VyseColors.text : VyseColors.textDim)),
+          child: Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: hovered ? VyseColors.text : VyseColors.textDim)),
         ),
       );
     }
@@ -375,7 +375,7 @@ class _GenreChip extends StatelessWidget {
       ),
       child: Text(
         label,
-        style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: hovered ? VyseColors.text : VyseColors.textDim),
+        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: hovered ? VyseColors.text : VyseColors.textDim),
       ),
     ),
   );
@@ -401,7 +401,7 @@ class _Body extends StatelessWidget {
             child: Text(
               '"$tagline"',
               textAlign: align,
-              style: TextStyle(color: VyseColors.textDim, fontSize: 13.5, fontStyle: FontStyle.italic),
+              style: TextStyle(color: VyseColors.textDim, fontSize: 14, fontStyle: FontStyle.italic),
             ),
           ),
           const SizedBox(height: 10),

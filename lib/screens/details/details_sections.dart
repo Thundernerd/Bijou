@@ -33,8 +33,10 @@ class _FactsPanel extends StatelessWidget {
         (
           media.isTv ? 'Network' : 'Studio',
           Wrap(
-            spacing: 4,
-            runSpacing: 2,
+            // A focused link's ring reaches past its text (FocusTheme.textLinkInset plus the ring):
+            // room for it, so it doesn't sit against the next name.
+            spacing: 14,
+            runSpacing: 6,
             children: [for (final (i, s) in studios.indexed) _StudioLink(studio: s, last: i == studios.length - 1)],
           ),
         ),
@@ -67,7 +69,7 @@ class _FactsPanel extends StatelessWidget {
           ),
         );
         return AnimatedSize(
-          duration: const Duration(milliseconds: 320),
+          duration: Lean.time(const Duration(milliseconds: 320)),
           curve: Curves.easeOutCubic,
           alignment: Alignment.topLeft,
           child: d == null
@@ -133,7 +135,7 @@ class _FranchiseCard extends StatelessWidget {
           ? Container(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
               decoration: BoxDecoration(color: Colors.black.withValues(alpha: .72), borderRadius: BorderRadius.circular(4)),
-              child: const Text('Viewing', style: TextStyle(fontSize: 11, height: 1.2, fontWeight: FontWeight.w800, color: Colors.white)),
+              child: const Text('Viewing', style: TextStyle(fontSize: 12, height: 1.2, fontWeight: FontWeight.w800, color: Colors.white)),
             )
           : ValueListenableBuilder<List<WatchEntry>>(
               valueListenable: WatchProgress.entries,
