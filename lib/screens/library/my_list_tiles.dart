@@ -72,6 +72,7 @@ class _PosterTile extends StatelessWidget {
     required this.onTap,
     required this.onLongPress,
     this.named = false,
+    this.first = false,
   });
   final SavedTitle item;
   final WatchEntry? progress;
@@ -82,6 +83,9 @@ class _PosterTile extends StatelessWidget {
 
   final bool named;
 
+  /// Where the page starts (from the rail, the first title rather than Can't decide?).
+  final bool first;
+
   @override
   Widget build(BuildContext context) {
     final m = item.media;
@@ -90,6 +94,7 @@ class _PosterTile extends StatelessWidget {
       onLongPress: onLongPress,
       child: Pressable(
         onTap: onTap,
+        autofocus: first,
         focusInset: named ? EdgeInsets.only(bottom: CardName.heightOf(context)) : EdgeInsets.zero,
         builder: (context, hovered, pressed) => named
             ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -160,6 +165,7 @@ class _RowTile extends StatelessWidget {
     required this.selected,
     required this.onTap,
     required this.onLongPress,
+    this.first = false,
   });
   final SavedTitle item;
   final WatchEntry? progress;
@@ -168,6 +174,7 @@ class _RowTile extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
+  final bool first;
 
   @override
   Widget build(BuildContext context) {
@@ -183,6 +190,7 @@ class _RowTile extends StatelessWidget {
       onLongPress: onLongPress,
       child: Pressable(
         onTap: onTap,
+        autofocus: first,
         builder: (context, hovered, pressed) => AnimatedScale(
           scale: pressed ? .985 : 1,
           duration: const Duration(milliseconds: 120),

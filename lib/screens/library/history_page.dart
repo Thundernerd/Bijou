@@ -186,7 +186,7 @@ class _HistoryPageState extends State<HistoryPage> {
                 ),
               )
             else
-              for (final MapEntry(key: label, value: list) in groups.entries) ...[
+              for (final (g, MapEntry(key: label, value: list)) in groups.entries.indexed) ...[
                 SliverPadding(
                   padding: EdgeInsets.fromLTRB(side, 18, right, 8),
                   sliver: SliverToBoxAdapter(
@@ -214,7 +214,7 @@ class _HistoryPageState extends State<HistoryPage> {
                           key: ValueKey('h/${list[i].media.key}'),
                           delay: Duration(milliseconds: 20 * (i % 10)),
                           offset: 8,
-                          child: _HistoryRow(entry: list[i], phone: phone),
+                          child: _HistoryRow(entry: list[i], phone: phone, first: g == 0 && i == 0),
                         ),
                       ),
                     ),
@@ -341,9 +341,12 @@ class _Toolbar extends StatelessWidget {
 }
 
 class _HistoryRow extends StatelessWidget {
-  const _HistoryRow({required this.entry, required this.phone});
+  const _HistoryRow({required this.entry, required this.phone, this.first = false});
   final WatchEntry entry;
   final bool phone;
+
+  /// Where the page starts: from the rail, the latest title rather than the red Clear all.
+  final bool first;
 
   void _play(BuildContext context) {
     final e = entry;
@@ -373,6 +376,7 @@ class _HistoryRow extends StatelessWidget {
 
     return Pressable(
       onTap: () => openDetails(context, m),
+      autofocus: first,
       builder: (context, hovered, pressed) => AnimatedScale(
         scale: pressed ? .99 : 1,
         duration: const Duration(milliseconds: 120),
