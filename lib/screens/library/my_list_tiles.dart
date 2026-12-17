@@ -12,8 +12,35 @@ String _ago(DateTime t) {
 
 typedef _Airing = ({PlayerEpisode next, DateTime at});
 
-/// A caught-up show's next episode and when it's out, as anime cards show theirs ("S2:E5 · 3d 4h").
-String _airingLabel(Media m, _Airing a) => '${SeasonLayouts.label(m, a.next.season, a.next.number)} · ${airsIn(a.at)}';
+/// The tile's [tileBadge], kept current as the season layouts change; accent unless part-watched, as anime cards show
+/// what's coming. [icon] marks what kind it is where there's room (the row's detail line).
+Widget _badgeText(TileBadge? Function() badge, {required FontWeight weight, bool icon = false}) => ListenableBuilder(
+  listenable: SeasonLayouts.changed,
+  builder: (_, _) {
+    final b = badge();
+    if (b == null) return const SizedBox.shrink();
+    final glyph = !icon
+        ? null
+        : switch (b.kind) {
+            TileBadgeKind.airing => (Icons.schedule_rounded, 'Caught up, next'),
+            TileBadgeKind.next => (Icons.skip_next_rounded, 'Up next'),
+            TileBadgeKind.watching => null,
+          };
+    return Text.rich(
+      TextSpan(children: [
+        if (glyph case (final i, final label))
+          WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: Padding(padding: const EdgeInsets.only(right: 4), child: Icon(i, size: 14, color: VyseColors.accent, semanticLabel: label)),
+          ),
+        TextSpan(text: b.text),
+      ]),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(fontSize: 12, fontWeight: weight, color: b.kind == TileBadgeKind.watching ? null : VyseColors.accent),
+    );
+  },
+);
 
 /// Decoded at the size it's drawn ([width] real pixels, or from the box): an addon's poster can be 2000px wide.
 Widget _img(String? url, {int? width}) {
@@ -77,6 +104,7 @@ class _PosterTile extends StatelessWidget {
     required this.onTap,
     required this.onLongPress,
     this.airing,
+    this.next,
     this.named = false,
     this.first = false,
   });
@@ -85,6 +113,9 @@ class _PosterTile extends StatelessWidget {
 
   /// Set when caught up with a known next episode: shown where an in-progress title shows its episode.
   final _Airing? airing;
+
+  /// Set when the last episode played is finished and the next is out: shown there too.
+  final PlayerEpisode? next;
   final bool selecting;
   final bool selected;
   final VoidCallback onTap;
@@ -134,22 +165,7 @@ class _PosterTile extends StatelessWidget {
             child: Stack(fit: StackFit.expand, children: [
               // The decode width is worked out outside the Hero so its flight back keeps this copy.
               LayoutBuilder(builder: (context, c) => Hero(tag: 'mylist/${m.key}', child: _img(m.poster(), width: decodeWidth(context, coverWidth(c))))),
-              if (p != null) ...[
-                if (p.season != null && p.episode != null)
-                  Positioned(
-                    top: 7,
-                    left: 7,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                      decoration: BoxDecoration(color: Colors.black.withValues(alpha: .7), borderRadius: BorderRadius.circular(6)),
-                      child: ListenableBuilder(
-                        listenable: SeasonLayouts.changed,
-                        builder: (_, _) => Text(SeasonLayouts.label(m, p.season, p.episode ?? 0), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
-                      ),
-                    ),
-                  ),
-                Positioned(left: 0, right: 0, bottom: 0, child: _ProgressLine(fraction: p.fraction)),
-              ] else if (airing case final a?)
+              if (tileBadge(m, progress: p, airing: airing, next: next) != null)
                 Positioned(
                   top: 7,
                   left: 7,
@@ -159,18 +175,11 @@ class _PosterTile extends StatelessWidget {
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
                       decoration: BoxDecoration(color: Colors.black.withValues(alpha: .7), borderRadius: BorderRadius.circular(6)),
-                      child: ListenableBuilder(
-                        listenable: SeasonLayouts.changed,
-                        builder: (_, _) => Text(
-                          _airingLabel(m, a),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: VyseColors.accent),
-                        ),
-                      ),
+                      child: _badgeText(() => tileBadge(m, progress: p, airing: airing, next: next), weight: FontWeight.w800),
                     ),
                   ),
                 ),
+              if (p != null) Positioned(left: 0, right: 0, bottom: 0, child: _ProgressLine(fraction: p.fraction)),
               if (selecting)
                 Positioned.fill(
                   child: AnimatedOpacity(
@@ -196,11 +205,13 @@ class _RowTile extends StatelessWidget {
     required this.onTap,
     required this.onLongPress,
     this.airing,
+    this.next,
     this.first = false,
   });
   final SavedTitle item;
   final WatchEntry? progress;
   final _Airing? airing;
+  final PlayerEpisode? next;
   final bool phone;
   final bool selecting;
   final bool selected;
@@ -263,30 +274,15 @@ class _RowTile extends StatelessWidget {
                     ListenableBuilder(
                       listenable: SeasonLayouts.changed,
                       builder: (_, _) => Text(
-                        [if (p.season != null && p.episode != null) SeasonLayouts.label(m, p.season, p.episode ?? 0), _left(p.left)].join('  ·  '),
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: VyseColors.accent),
-                      ),
-                    ),
-                  ] else if (airing case final a?) ...[
-                    const SizedBox(height: 6),
-                    ListenableBuilder(
-                      listenable: SeasonLayouts.changed,
-                      builder: (_, _) => Text.rich(
-                        TextSpan(children: [
-                          WidgetSpan(
-                            alignment: PlaceholderAlignment.middle,
-                            child: Padding(
-                              padding: const EdgeInsets.only(right: 4),
-                              child: Icon(Icons.schedule_rounded, size: 14, color: VyseColors.accent, semanticLabel: 'Caught up, next'),
-                            ),
-                          ),
-                          TextSpan(text: _airingLabel(m, a)),
-                        ]),
+                        [?tileBadge(m, progress: p, gap: '  ·  ')?.text, _left(p.left)].join('  ·  '),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: VyseColors.accent),
                       ),
                     ),
+                  ] else if (airing != null || next != null) ...[
+                    const SizedBox(height: 6),
+                    _badgeText(() => tileBadge(m, airing: airing, next: next), weight: FontWeight.w700, icon: true),
                   ] else if (!phone && m.overview.isNotEmpty) ...[
                     const SizedBox(height: 6),
                     Text(m.overview, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, height: 1.35, color: VyseColors.textDim)),
