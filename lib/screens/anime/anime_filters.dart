@@ -7,7 +7,9 @@ import '../../core/tv_theme.dart' show tvLook;
 import '../../data/anime/anilist.dart';
 import '../../data/app_settings.dart';
 import '../../dpad/dpad_seek.dart' show DpadSlider;
+import '../../dpad/dpad_traversal.dart' show DpadStart;
 import '../../widgets/common.dart';
+import '../../widgets/voice_search.dart';
 import '../../widgets/section_chrome.dart' show GenreChip, GenreLegend;
 
 class AnimeFilters extends StatefulWidget {
@@ -123,6 +125,7 @@ class _AnimeFiltersState extends State<AnimeFilters> {
                   hintText: 'Find a tag: isekai, time travel, iyashikei…',
                   hintStyle: TextStyle(color: VyseColors.textFaint, fontSize: tvLook ? 14 : 13),
                   prefixIcon: Icon(Icons.sell_outlined, size: 17, color: VyseColors.textDim),
+                  suffixIcon: withVoiceSearch(null, controller: _tagSearch, prompt: 'Find a tag'),
                   filled: true,
                   fillColor: VyseColors.ink.withValues(alpha: .05),
                   contentPadding: const EdgeInsets.symmetric(vertical: 10),
@@ -177,6 +180,7 @@ class _AnimeFiltersState extends State<AnimeFilters> {
           child: _YearPick(
             label: q.yearFrom == null ? 'From any year' : 'From ${q.yearFrom}',
             active: q.yearFrom != null,
+            selected: q.yearFrom,
             first: year,
             onPicked: (y) => _set(q.copyWith(yearFrom: y, yearTo: y != null && q.yearTo != null && q.yearTo! < y ? y : q.yearTo)),
           ),
@@ -186,6 +190,7 @@ class _AnimeFiltersState extends State<AnimeFilters> {
           child: _YearPick(
             label: q.yearTo == null ? 'To any year' : 'To ${q.yearTo}',
             active: q.yearTo != null,
+            selected: q.yearTo,
             first: year,
             onPicked: (y) => _set(q.copyWith(yearTo: y, yearFrom: y != null && q.yearFrom != null && q.yearFrom! > y ? y : q.yearFrom)),
           ),
@@ -414,22 +419,31 @@ class _TriChip extends StatelessWidget {
 }
 
 class _YearPick extends StatelessWidget {
-  const _YearPick({required this.label, required this.active, required this.first, required this.onPicked});
+  const _YearPick({required this.label, required this.active, required this.first, required this.onPicked, this.selected});
   final String label;
   final bool active;
   final int first;
   final ValueChanged<int?> onPicked;
+  final int? selected;
+
+  /// Where the menu opens: the year picked, else this year (not the top of 80-odd years).
+  int get _start => selected ?? DateTime.now().year;
 
   @override
   Widget build(BuildContext context) => PopupMenuButton<int>(
         tooltip: '',
+        initialValue: _start,
         color: VyseColors.surfaceHi,
         constraints: const BoxConstraints(maxHeight: 320, minWidth: 140),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: BorderSide(color: VyseColors.stroke)),
         onSelected: (y) => onPicked(y == 0 ? null : y),
         itemBuilder: (_) => [
           const PopupMenuItem(value: 0, height: 34, child: Text('Any year', style: TextStyle(fontSize: 13))),
-          for (var y = first; y >= 1940; y--) PopupMenuItem(value: y, height: 34, child: Text('$y', style: const TextStyle(fontSize: 13))),
+          for (var y = first; y >= 1940; y--)
+            if (tvLook && y == _start)
+              _StartItem(PopupMenuItem(value: y, height: 34, child: Text('$y', style: const TextStyle(fontSize: 13))))
+            else
+              PopupMenuItem(value: y, height: 34, child: Text('$y', style: const TextStyle(fontSize: 13))),
         ],
         child: Container(
           height: 36,
@@ -445,6 +459,26 @@ class _YearPick extends StatelessWidget {
           ]),
         ),
       );
+}
+
+/// On a TV, the menu item a remote starts on when the menu opens.
+class _StartItem<T> extends PopupMenuEntry<T> {
+  const _StartItem(this.item);
+  final PopupMenuItem<T> item;
+
+  @override
+  double get height => item.height;
+
+  @override
+  bool represents(T? value) => item.represents(value);
+
+  @override
+  State<_StartItem<T>> createState() => _StartItemState<T>();
+}
+
+class _StartItemState<T> extends State<_StartItem<T>> {
+  @override
+  Widget build(BuildContext context) => DpadStart(child: widget.item);
 }
 
 /// 0 means no minimum.

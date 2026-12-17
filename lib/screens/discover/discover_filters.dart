@@ -151,6 +151,7 @@ class _FilterPanel extends StatelessWidget {
           child: _MenuButton<int?>(
             label: q.yearFrom?.toString() ?? 'From',
             active: q.yearFrom != null,
+            fallback: _thisYear,
             options: [(null, 'Any'), for (var y = _thisYear + 2; y >= 1920; y--) (y, '$y')],
             onSelected: (y) => onChanged(q.copyWith(
               yearFrom: y,
@@ -166,6 +167,7 @@ class _FilterPanel extends StatelessWidget {
           child: _MenuButton<int?>(
             label: q.yearTo?.toString() ?? 'To',
             active: q.yearTo != null,
+            fallback: _thisYear,
             options: [(null, 'Any'), for (var y = _thisYear + 2; y >= 1920; y--) (y, '$y')],
             onSelected: (y) => onChanged(q.copyWith(
               yearTo: y,
@@ -486,18 +488,29 @@ class _StartItemState<T> extends State<_StartItem<T>> {
 }
 
 class _MenuButton<T> extends StatelessWidget {
-  const _MenuButton({required this.label, required this.active, required this.options, required this.onSelected});
+  const _MenuButton({required this.label, required this.active, required this.options, required this.onSelected, this.fallback});
   final String label;
   final bool active;
   final List<(T, String)> options;
   final ValueChanged<T> onSelected;
 
+  /// Where the menu opens when nothing in it is chosen (a year menu: this year, not the top of a hundred).
+  final T? fallback;
+
+  /// The item the menu opens on: the one chosen, else [fallback]'s; -1 for the top.
+  int get _start {
+    final chosen = options.indexWhere((o) => o.$2 == label);
+    return chosen >= 0 || fallback == null ? chosen : options.indexWhere((o) => o.$1 == fallback);
+  }
+
   Future<void> _open(BuildContext context) async {
     final box = context.findRenderObject()! as RenderBox;
     final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
     final topLeft = box.localToGlobal(Offset(0, box.size.height + 4), ancestor: overlay);
+    final start = _start;
     final picked = await showMenu<int>(
       context: context,
+      initialValue: start >= 0 ? start : null,
       position: RelativeRect.fromRect(topLeft & Size(box.size.width, 0), Offset.zero & overlay.size),
       constraints: BoxConstraints(minWidth: box.size.width, maxWidth: box.size.width + 60, maxHeight: 320),
       color: VyseColors.surfaceHi,
@@ -505,20 +518,22 @@ class _MenuButton<T> extends StatelessWidget {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: BorderSide(color: VyseColors.stroke)),
       items: [
         for (var i = 0; i < options.length; i++)
-          PopupMenuItem<int>(
-            value: i,
-            height: 34,
-            child: Text(options[i].$2,
-                style: TextStyle(
-                  fontSize: 13,
-                  color: options[i].$2 == label ? VyseColors.accent : VyseColors.text,
-                  fontWeight: options[i].$2 == label ? FontWeight.w700 : FontWeight.w500,
-                )),
-          ),
+          if (tvLook && i == start) _StartItem(_item(i)) else _item(i),
       ],
     );
     if (picked != null) onSelected(options[picked].$1);
   }
+
+  PopupMenuItem<int> _item(int i) => PopupMenuItem<int>(
+        value: i,
+        height: 34,
+        child: Text(options[i].$2,
+            style: TextStyle(
+              fontSize: 13,
+              color: options[i].$2 == label ? VyseColors.accent : VyseColors.text,
+              fontWeight: options[i].$2 == label ? FontWeight.w700 : FontWeight.w500,
+            )),
+      );
 
   @override
   Widget build(BuildContext context) => Builder(
