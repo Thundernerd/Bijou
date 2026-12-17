@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter/services.dart';
 
 import '../../core/layout.dart';
+import '../../core/lean.dart';
 import '../../core/platform/platform_detector.dart' show PlatformDetector;
 import '../../core/logs/perf.dart';
 import '../../core/theme.dart';
@@ -571,7 +572,7 @@ class _FadeAway extends StatelessWidget {
   @override
   Widget build(BuildContext context) => TweenAnimationBuilder<double>(
     tween: Tween(end: hidden ? 1 : 0),
-    duration: const Duration(milliseconds: 380),
+    duration: Lean.time(const Duration(milliseconds: 380)),
     curve: Curves.easeOut,
     child: child,
     builder: (context, t, child) => Stack(
@@ -642,15 +643,20 @@ class _Footer extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 10),
-        Pressable(
-          onTap: () => openDiscord(context),
-          builder: (context, hovered, _) => Padding(
-            padding: const EdgeInsets.fromLTRB(0, 6, 16, 6),
-            child: Text(
-              'Discord',
-              style: TextStyle(
-                fontSize: 12,
-                color: hovered ? VyseColors.text : VyseColors.textFaint,
+        // Even padding keeps the focus ring off the "D"; pulled back by the same 8 so the word
+        // still lines up with the wordmark above.
+        Transform.translate(
+          offset: const Offset(-8, 0),
+          child: Pressable(
+            onTap: () => openDiscord(context),
+            builder: (context, hovered, _) => Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              child: Text(
+                'Discord',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: hovered ? VyseColors.text : VyseColors.textFaint,
+                ),
               ),
             ),
           ),
@@ -658,7 +664,7 @@ class _Footer extends StatelessWidget {
         const SizedBox(height: 8),
         Text(
           'This product uses the TMDB API but is not endorsed or certified by TMDB.',
-          style: TextStyle(fontSize: 11, color: VyseColors.textFaint),
+          style: TextStyle(fontSize: 12, color: VyseColors.textFaint),
         ),
       ],
     ),
@@ -800,7 +806,7 @@ class _MenuLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
-    child: Text(text, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, letterSpacing: 1.2, color: VyseColors.textFaint)),
+    child: Text(text, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1.2, color: VyseColors.textFaint)),
   );
 }
 
@@ -844,12 +850,12 @@ class _SeedItem extends StatelessWidget {
               media.title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 13.5, fontWeight: selected ? FontWeight.w800 : FontWeight.w600, color: selected ? Colors.white : VyseColors.textSoft),
+              style: TextStyle(fontSize: 14, fontWeight: selected ? FontWeight.w800 : FontWeight.w600, color: selected ? Colors.white : VyseColors.textSoft),
             ),
             const SizedBox(height: 2),
             Text(
               [media.kind, media.year ?? ''].where((s) => s.isNotEmpty).join('  ·  '),
-              style: TextStyle(fontSize: 11, color: VyseColors.textFaint),
+              style: TextStyle(fontSize: 12, color: VyseColors.textFaint),
             ),
           ]),
         ),
