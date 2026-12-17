@@ -105,48 +105,50 @@ class _SeasonNumber extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final label = season.number == 0 ? 'SP' : season.number.toString().padLeft(2, '0');
-    return Pressable(
-      tooltip: season.name,
-      onTap: onTap,
-      railEntry: selected,
-      builder: (context, hovered, _) {
-        final numeral = Text(
-          label,
-          style: selected
-              ? TextStyle(fontSize: 46, height: 1, fontWeight: FontWeight.w900, letterSpacing: -2, color: VyseColors.text)
-              : TextStyle(
-                  fontSize: 46,
-                  height: 1,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: -2,
-                  foreground: Paint()
-                    ..style = PaintingStyle.stroke
-                    // At rest about 5:1 on the page (V1): a thin outline needs the margin.
-                    ..strokeWidth = 2
-                    ..color = VyseColors.ink.withValues(alpha: hovered ? .85 : .5),
+    // The gap to the next season sits outside the Pressable, and the room round the row inside it
+    // is even: with the whole gap inside, the ring wrapped it and the row sat at the top of its ring.
+    return Padding(
+      padding: EdgeInsets.only(bottom: horizontal ? 0 : 2, right: horizontal ? 20 : 0),
+      child: Pressable(
+        tooltip: season.name,
+        onTap: onTap,
+        railEntry: selected,
+        builder: (context, hovered, _) {
+          final numeral = Text(
+            label,
+            style: selected
+                ? TextStyle(fontSize: 46, height: 1, fontWeight: FontWeight.w900, letterSpacing: -2, color: VyseColors.text)
+                : TextStyle(
+                    fontSize: 46,
+                    height: 1,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: -2,
+                    foreground: Paint()
+                      ..style = PaintingStyle.stroke
+                      // At rest about 5:1 on the page (V1): a thin outline needs the margin.
+                      ..strokeWidth = 2
+                      ..color = VyseColors.ink.withValues(alpha: hovered ? .85 : .5),
+                  ),
+          );
+          final meta = AnimatedOpacity(
+            opacity: selected || hovered ? 1 : 0,
+            duration: Lean.time(const Duration(milliseconds: 180)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // A named season's title, readable from the D-pad rather than only in the tooltip.
+                if (season.named) Text(season.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                Text(
+                  season.number == 0 ? 'Specials' : '${season.episodes} episodes',
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
                 ),
-        );
-        final meta = AnimatedOpacity(
-          opacity: selected || hovered ? 1 : 0,
-          duration: Lean.time(const Duration(milliseconds: 180)),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // A named season's title, readable from the D-pad rather than only in the tooltip.
-              if (season.named) Text(season.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
-              Text(
-                season.number == 0 ? 'Specials' : '${season.episodes} episodes',
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-              ),
-              if (season.year != null)
-                Text(season.year!, style: TextStyle(fontSize: 12, color: VyseColors.textFaint)),
-            ],
-          ),
-        );
-        return Padding(
-          padding: EdgeInsets.only(bottom: horizontal ? 0 : 10, right: horizontal ? 20 : 0),
-          child: Row(
+                if (season.year != null)
+                  Text(season.year!, style: TextStyle(fontSize: 12, color: VyseColors.textFaint)),
+              ],
+            ),
+          );
+          final row = Row(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
@@ -163,9 +165,10 @@ class _SeasonNumber extends StatelessWidget {
               // (a horizontal list gives unbounded width: Flexible only in the vertical one)
               if (horizontal) meta else Flexible(child: meta),
             ],
-          ),
-        );
-      },
+          );
+          return horizontal ? row : Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: row);
+        },
+      ),
     );
   }
 }
