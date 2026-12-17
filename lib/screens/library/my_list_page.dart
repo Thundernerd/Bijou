@@ -14,6 +14,7 @@ import '../../data/catalog/season_layouts.dart';
 import '../../data/catalog/latest_release.dart';
 import '../../data/catalog/tmdb.dart';
 import '../../data/playback/watch_progress.dart';
+import '../../dpad/dpad_root.dart' show DpadBackScope;
 import '../../dpad/dpad_traversal.dart' show DpadStart;
 import '../../widgets/common.dart';
 import '../../widgets/voice_search.dart';
@@ -82,6 +83,12 @@ class _MyListPageState extends State<MyListPage> {
   bool _selecting = false;
   final _selected = <String>{};
 
+  /// The Select tool and the select bar's Done: focus moves between them as select mode starts and ends,
+  /// since the bar replaces the toolbar under the focused control.
+  final _selectTool = FocusNode(debugLabel: 'my list select');
+  final _doneTool = FocusNode(debugLabel: 'my list done');
+  final _bar = FocusNode(debugLabel: 'my list select bar', canRequestFocus: false, skipTraversal: true);
+
   _Sort get _sort => _Sort.values[AppSettings.myListSort.value.clamp(0, _Sort.values.length - 1)];
   bool get _grid => AppSettings.myListGrid.value;
 
@@ -95,6 +102,9 @@ class _MyListPageState extends State<MyListPage> {
   void dispose() {
     _scroll.dispose();
     _search.dispose();
+    _selectTool.dispose();
+    _doneTool.dispose();
+    _bar.dispose();
     super.dispose();
   }
 
@@ -164,18 +174,69 @@ class _MyListPageState extends State<MyListPage> {
     if (_selected.isEmpty) _selecting = false;
   });
 
-  void _startSelect([String? key]) => setState(() {
-    _selecting = true;
-    if (key != null) _selected.add(key);
+  void _startSelect([String? key]) {
+    setState(() {
+      _selecting = true;
+      if (key != null) _selected.add(key);
+    });
+    // From the Select tool (a long-pressed card keeps its focus): the tool is about to go.
+    if (key == null) _focusAfterFrame(_doneTool);
+  }
+
+  /// [toTool]: back to the Select tool even when focus isn't in the select bar now (after the Remove dialog).
+  void _endSelect({bool toTool = false}) {
+    final fromBar = toTool || _bar.hasFocus;
+    setState(() {
+      _selecting = false;
+      _selected.clear();
+    });
+    if (fromBar) _focusAfterFrame(_selectTool);
+  }
+
+  void _focusAfterFrame(FocusNode node) => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted && node.context != null) node.requestFocus();
   });
 
-  void _endSelect() => setState(() {
-    _selecting = false;
-    _selected.clear();
-  });
+  Future<void> _confirmRemove() async {
+    final keys = {..._selected};
+    if (keys.isEmpty) return;
+    final n = keys.length;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: VyseColors.bg,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text('Remove ${n == 1 ? 'this title' : '$n titles'} from My List?', style: const TextStyle(fontWeight: FontWeight.w800)),
+        content: Text(
+          "Your watch progress stays. You can save ${n == 1 ? 'it' : 'them'} again from ${n == 1 ? 'its' : 'their'} page.",
+          style: TextStyle(color: VyseColors.textDim, height: 1.4),
+        ),
+        actions: [
+          TextButton(autofocus: true, onPressed: () => Navigator.pop(context, false), child: Text('Cancel', style: TextStyle(color: VyseColors.text))),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFFF4D4F), foregroundColor: Colors.white),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Remove', style: TextStyle(fontWeight: FontWeight.w800)),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    TrackerHub.myListRemove(keys);
+    _endSelect(toTool: true);
+  }
+
+  /// Back in select mode ends it, as Done does, before it would leave the page.
+  bool _onBack() {
+    if (!_selecting) return false;
+    _endSelect();
+    return true;
+  }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => DpadBackScope(onBack: _onBack, child: _page(context));
+
+  Widget _page(BuildContext context) {
     final phone = Layout.isPhone(context);
     final ff = Layout.of(context);
     final side = phone ? 16.0 : Layout.inset(context);
@@ -217,18 +278,18 @@ class _MyListPageState extends State<MyListPage> {
                   child: AnimatedSwitcher(
                     duration: const Duration(milliseconds: 200),
                     child: _selecting
-                        ? _SelectBar(
+                        ? Focus(
                             key: const ValueKey('select'),
-                            count: _selected.length,
-                            total: shown.length,
-                            onAll: () => setState(() => _selected.addAll(shown.map((s) => s.media.key))),
-                            onRemove: _selected.isEmpty
-                                ? null
-                                : () {
-                                    TrackerHub.myListRemove({..._selected});
-                                    _endSelect();
-                                  },
-                            onCancel: _endSelect,
+                            focusNode: _bar,
+                            child: _SelectBar(
+                              count: _selected.length,
+                              total: shown.length,
+                              doneFocus: _doneTool,
+                              onAll: () => setState(() => _selected.addAll(shown.map((s) => s.media.key))),
+                              onNone: () => setState(_selected.clear),
+                              onRemove: _selected.isEmpty ? null : _confirmRemove,
+                              onCancel: () => _endSelect(toTool: true),
+                            ),
                           )
                         : _Toolbar(
                             key: const ValueKey('tools'),
@@ -252,6 +313,7 @@ class _MyListPageState extends State<MyListPage> {
                             onSort: (s) => AppSettings.myListSort.set(s.index),
                             onGrid: (g) => AppSettings.myListGrid.set(g),
                             onSelect: () => _startSelect(),
+                            selectFocus: _selectTool,
                           ),
                   ),
                 ),
