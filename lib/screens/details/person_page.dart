@@ -12,6 +12,7 @@ import '../../core/tv_theme.dart' show tvLook;
 import '../../core/lean.dart';
 import '../../data/catalog/tmdb.dart';
 import '../../dpad/dpad_root.dart' show backBindings;
+import '../../dpad/dpad_traversal.dart' show DpadStart;
 import '../../widgets/common.dart';
 import '../../widgets/hero_carousel.dart' show screenDecodeWidth;
 import '../../widgets/media_rows.dart';
@@ -115,13 +116,17 @@ class _PersonPageState extends State<PersonPage> {
                           child: const _RowSkeleton(),
                         )
                       else ...[
+                        // (the remote starts on what the person is known for, not on Back above it: one
+                        // OK on landing left the page)
                         if (d.knownFor.isNotEmpty)
-                          Shelf<Media>(
-                            title: 'Known for',
-                            load: () async => d.knownFor,
-                            itemWidth: _posterW(context),
-                            itemHeight: _posterW(context) * 1.5 + (tvLook ? TvCard.textHeight(context) : (PosterNames.on ? CardName.height : 0)),
-                            itemBuilder: (_, m, _) => PosterCard(media: m, heroTag: 'person/${widget.id}/${m.key}', named: PosterNames.on),
+                          DpadStart(
+                            child: Shelf<Media>(
+                              title: 'Known for',
+                              load: () async => d.knownFor,
+                              itemWidth: _posterW(context),
+                              itemHeight: _posterW(context) * 1.5 + (tvLook ? TvCard.textHeight(context) : (PosterNames.on ? CardName.height : 0)),
+                              itemBuilder: (_, m, _) => PosterCard(media: m, heroTag: 'person/${widget.id}/${m.key}', named: PosterNames.on),
+                            ),
                           ),
                         if (d.photos.length > 1)
                           Shelf<String>(
@@ -134,7 +139,7 @@ class _PersonPageState extends State<PersonPage> {
                         if (d.credits.isNotEmpty)
                           Padding(
                             padding: EdgeInsets.only(left: inset, right: right),
-                            child: _Filmography(credits: d.credits),
+                            child: DpadStart(start: d.knownFor.isEmpty, child: _Filmography(credits: d.credits)),
                           ),
                       ],
                     ],
