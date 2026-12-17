@@ -5,12 +5,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/core/platform/platform_detector.dart';
 import 'package:vyse_tv/data/anime/anilist.dart';
 import 'package:vyse_tv/data/downloads/downloads.dart';
+import 'package:vyse_tv/data/playback/watch_progress.dart';
 import 'package:vyse_tv/dpad/dpad_traversal.dart';
 import 'package:vyse_tv/screens/details/details_page.dart';
 import 'package:vyse_tv/screens/details/person_page.dart';
+import 'package:vyse_tv/screens/home/up_next.dart';
 import 'package:vyse_tv/widgets/common.dart';
 import 'package:vyse_tv/widgets/tv.dart';
 
+import 'bed/fake_anilist.dart' show fakeAniList;
 import 'harness.dart';
 
 /// People (600 to 609) with more credits than the filmography shows at first, and other names too long for
@@ -192,6 +195,39 @@ void main() {
     await Bed.back(t);
     expect(find.text('Open it on your phone'), findsNothing);
   }, variant: tv);
+
+  for (final (watched, expected) in const [(12, 12), (5, 6)])
+    testWidgets('Anime: E$watched watched to the end, the Play pill offers E$expected, where the episodes sit${watched == 12 ? ' (not E1 after the finale)' : ''}', (t) async {
+      final was = Bed.http.route;
+      Bed.http.route = (method, uri) {
+        if (uri.host != 'graphql.anilist.co') return was(method, uri);
+        final data = fakeAniList();
+        final inner = data['data']! as Map<String, Object?>;
+        // (an id of its own: the bed's AniList answers every title with one, and what a test began loading for it
+        // can't be waited on in another)
+        inner['Media'] = {...inner['Media']! as Map<String, Object?>, 'id': 9500 + watched, 'format': 'TV', 'episodes': 12, 'status': 'FINISHED'};
+        return FakeReply.json(data);
+      };
+      addTearDown(() => Bed.http.route = was);
+      final saved = WatchProgress.entries.value;
+      addTearDown(() => WatchProgress.entries.value = saved);
+      UpNext.debugReset();
+      addTearDown(UpNext.debugReset);
+      final anime = Anime.fromMedia(Bed.catalogue[watched == 12 ? 83 : 84]);
+      final details = await t.runAsync(() => AniList.details(anime.id));
+      WatchProgress.record(details!.media, position: const Duration(minutes: 23, seconds: 50), duration: const Duration(minutes: 24), season: 0, episode: watched);
+      expect(WatchProgress.find(details.media)?.finished, isTrue);
+
+      await Bed.pumpShell(t);
+      await Bed.push(t, AnimeDetailsPage(anime: anime));
+      await Bed.settle(t, rounds: 8);
+      // (until the list below is in, and Up next has answered)
+      await Bed.realIo(t, until: () => find.widgetWithText(TvButton, 'Play E$expected').evaluate().length > 1, wait: const Duration(seconds: 2));
+      await Bed.settle(t, rounds: 4);
+      final labels = [for (final b in t.widgetList<TvButton>(find.byType(TvButton))) b.label];
+      expect(labels.where((l) => l == 'Play E$expected'), hasLength(2), reason: 'the pill, and the episode the list below sits on: $labels');
+      expect(labels, isNot(contains('Play')), reason: 'not the first episode again');
+    }, variant: tv);
 
   testWidgets('Home: in the "If you like" menu the ring round a title stays inside the menu, even with a long title in it', (t) async {
     await Bed.pumpShell(t);

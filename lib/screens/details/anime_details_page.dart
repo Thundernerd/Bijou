@@ -90,16 +90,20 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage> {
     _play(a, pick.$2.number);
   }
 
-  /// Resumes a part-watched episode, else plays the one after the last finished, wrapping to the first after the
-  /// last one out (otherwise Play replayed the season finale forever).
+  /// Resumes a part-watched episode, else plays the one after the last finished, as the episodes below open
+  /// (UpNext.carryOn). With nothing after it out, it is the last one watched, where the episodes sit: it used to
+  /// wrap to E1 there, so the pill and the list pointed at opposite ends.
   (int, String) _carryOn(Anime a) {
     final saved = WatchProgress.find(a.media);
     final n = saved?.episode;
     if (a.isMovie || saved == null || n == null) return (1, 'Play');
     if (!saved.finished) return (n, saved.position > Duration.zero ? 'Resume E$n' : 'Play E$n');
+    final next = UpNext.carryOn(saved)?.number;
+    if (next != null) return (next, 'Play E$next');
     final out = _out ?? a.aired ?? a.episodes;
-    final next = out != null && n >= out ? 1 : n + 1;
-    return (next, next == 1 ? 'Play' : 'Play E$next');
+    // (Up next not answered yet: the list says whether one follows)
+    final after = out != null && n >= out ? n : n + 1;
+    return (after, 'Play E$after');
   }
 
   @override
@@ -137,9 +141,9 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage> {
                         DpadRevealBlock(
                           child: Padding(
                             padding: EdgeInsets.only(left: inset, right: right),
-                            child: ValueListenableBuilder<List<WatchEntry>>(
-                              valueListenable: WatchProgress.entries,
-                              builder: (context, _, _) => _AnimeHeader(
+                            child: ListenableBuilder(
+                              listenable: Listenable.merge([WatchProgress.entries, UpNext.answered]),
+                              builder: (context, _) => _AnimeHeader(
                                 anime: a,
                                 loaded: d != null,
                                 heroTag: widget.heroTag,
