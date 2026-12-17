@@ -94,6 +94,9 @@ class _TopResult extends StatelessWidget {
     final tag = 'search/top/${media.key}';
     return Pressable(
       onTap: () => openDetails(context, media, heroTag: tag),
+      // On a TV the card isn't a stop of its own: Down from the search box goes straight to the rail's
+      // Play below, and Details is one Right away (as a stop, the whole card took that Down first).
+      focusable: !tvLook,
       builder: (context, hovered, pressed) => AnimatedScale(
         scale: pressed ? .99 : 1,
         duration: const Duration(milliseconds: 140),
@@ -166,7 +169,7 @@ class _TopResult extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                       decoration: BoxDecoration(color: VyseColors.accent, borderRadius: BorderRadius.circular(4)),
                       child: Text('TOP RESULT',
-                          style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w900, color: VyseColors.onAccent, letterSpacing: .4)),
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: VyseColors.onAccent, letterSpacing: .4)),
                     ),
                     const SizedBox(height: 10),
                     Text(media.title,
@@ -190,7 +193,7 @@ class _TopResult extends StatelessWidget {
                         child: Text(media.overview,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(color: VyseColors.textDim, fontSize: 13.5, height: 1.55)),
+                            style: TextStyle(color: VyseColors.textDim, fontSize: 14, height: 1.5)),
                       ),
                     ],
                     SizedBox(height: tvLook ? 16 : 14),
@@ -440,7 +443,7 @@ class _ResultsSkeleton extends StatelessWidget {
     final inset = Layout.inset(context);
     final phone = Layout.isPhone(context);
     return Padding(
-      padding: EdgeInsets.only(left: inset, right: phone ? 16 : 40),
+      padding: EdgeInsets.only(left: inset, right: pageRight(context)),
       child: Shimmer(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           SkeletonBox(width: double.infinity, height: phone ? 258 : 260, radius: 16),
