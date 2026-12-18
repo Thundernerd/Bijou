@@ -84,10 +84,17 @@ class LanBubbleNode {
   Timer? _saveTimer;
   final _debounceTimers = <String, Timer>{};
   final _syncInFlight = <String, Future<void>>{};
-  // Listener restarts run one at a time, in order. A restart can begin from a
-  // request this very listener is serving (a web pairing joins the bubble after
-  // it answers), so callers that need the listener wait on [_lifecycleSettled].
-  Future<void> _lifecycle = Future<void>.value();
+  // Each listener restart takes the next generation. A restart that a later one
+  // (or dispose) overtakes closes whatever it bound and stops, so two restarts
+  // never leave two listeners. A restart can begin from a request the listener
+  // itself is serving (a web pairing joins the bubble after it answers), so
+  // callers that need the listener wait for the newest one with
+  // [_listenerSettled]. The waits are completers made in the caller's zone, not
+  // a shared future, so a restart stranded in another zone holds nobody up once
+  // a newer one finishes.
+  int _lifecycleGen = 0;
+  bool _restarting = false;
+  final _settleWaiters = <Completer<void>>[];
 
   bool _initialized = false;
   bool _paused = false;
@@ -518,10 +525,10 @@ class LanBubbleNode {
     if (!changed) return;
     _saveConfig(config.value.copyWith(disabledCategories: disabled));
     if (enabled) {
-      // Clear watermarks so any items updated by peers while this category was off are pulled cleanly.
-      // This holds whether or not the listener is up right now (it may be restarting): the next sync pulls them.
+      // Clear watermarks so any items updated by peers while this category was off are pulled cleanly,
+      // also when the listener is restarting right now: the next sync pulls them.
       _peerWatermarks.clear();
-      await _lifecycleSettled;
+      await _listenerSettled();
       if (!isRunning) return;
       await _captureLocalDiffs(currentProfileId);
       unawaited(syncAllPeers());
@@ -604,45 +611,70 @@ class LanBubbleNode {
     _broadcastBeacon();
   }
 
-  Future<void> _syncLifecycle() {
-    final run = _lifecycle.then((_) => _restartNetwork());
-    _lifecycle = run.catchError((Object _) {});
-    return run;
+  Future<void> _syncLifecycle() async {
+    final gen = ++_lifecycleGen;
+    _restarting = true;
+    try {
+      await _restartNetwork(gen);
+    } finally {
+      if (gen == _lifecycleGen) _settleListener();
+    }
   }
 
-  /// Completes once no listener restart is queued or running.
-  Future<void> get _lifecycleSettled async {
-    Future<void> seen;
-    do {
-      seen = _lifecycle;
-      await seen;
-    } while (!identical(seen, _lifecycle));
+  void _settleListener() {
+    _restarting = false;
+    final waiters = [..._settleWaiters];
+    _settleWaiters.clear();
+    for (final w in waiters) {
+      if (!w.isCompleted) w.complete();
+    }
   }
 
-  Future<void> _restartNetwork() async {
+  /// Completes once the newest listener restart has finished (at once if none is running).
+  Future<void> _listenerSettled() {
+    if (!_restarting) return Future<void>.value();
+    final waiter = Completer<void>();
+    _settleWaiters.add(waiter);
+    return waiter.future;
+  }
+
+  Future<void> _restartNetwork(int gen) async {
     await _stopNetwork();
+    if (gen != _lifecycleGen) return;
     final cfg = config.value;
     if (!cfg.enabled) {
       status.value = 'Disabled';
       return;
     }
+    final HttpServer server;
     try {
+      HttpServer bound;
       try {
-        _server = await HttpServer.bind(_bindAddress, cfg.preferredPort, shared: true);
+        bound = await HttpServer.bind(_bindAddress, cfg.preferredPort, shared: true);
       } catch (_) {
-        _server = await HttpServer.bind(_bindAddress, 0, shared: true);
+        bound = await HttpServer.bind(_bindAddress, 0, shared: true);
       }
-      _server!.listen(_handleHttpRequest, onError: (Object e, StackTrace st) {
-        appLogger.w('LanBubble HTTP server error', error: e, stackTrace: st);
-      });
+      server = bound;
     } catch (e, st) {
+      if (gen != _lifecycleGen) return;
       appLogger.w('LanBubble HTTP bind failed', error: e, stackTrace: st);
       status.value = 'LAN listener unavailable on this device';
       return;
     }
+    if (gen != _lifecycleGen) {
+      try {
+        await server.close(force: true);
+      } catch (_) {}
+      return;
+    }
+    _server = server;
+    server.listen(_handleHttpRequest, onError: (Object e, StackTrace st) {
+      appLogger.w('LanBubble HTTP server error', error: e, stackTrace: st);
+    });
 
     if (_enableUdp && cfg.autoDiscovery) {
-      await _startUdpDiscovery();
+      await _startUdpDiscovery(gen);
+      if (gen != _lifecycleGen) return;
     }
     if (cfg.paired) {
       _pollTimer = Timer.periodic(const Duration(seconds: 20), (_) {
@@ -681,13 +713,18 @@ class LanBubbleNode {
     } catch (_) {}
   }
 
-  Future<void> _startUdpDiscovery() async {
+  Future<void> _startUdpDiscovery(int gen) async {
     try {
       var sockets = await UdpBroadcastSockets.bind(port: _discoveryPort, includeAnyIpv4: true);
       if (sockets.isEmpty) {
+        if (gen != _lifecycleGen) return;
         sockets = await UdpBroadcastSockets.bind(port: 0, includeAnyIpv4: true);
       }
       if (sockets.isEmpty) return;
+      if (gen != _lifecycleGen) {
+        await sockets.close();
+        return;
+      }
       _udp = sockets;
       sockets.listen(_onDatagram, debugLabel: 'Bijou LAN Bubble');
       _broadcastBeacon();
@@ -1143,7 +1180,7 @@ class LanBubbleNode {
   }
 
   Future<int> syncAllPeers() async {
-    await _lifecycleSettled;
+    await _listenerSettled();
     if (!isRunning) return 0;
     await _captureLocalDiffs(currentProfileId);
     for (final ep in config.value.manualPeers) {
@@ -1172,7 +1209,6 @@ class LanBubbleNode {
   }
 
   Future<bool> _syncWithPeerNow(LanPeerInfo peer) async {
-    await _lifecycleSettled;
     if (!isRunning) return false;
     status.value = 'Syncing with ${peer.deviceName}…';
     try {
@@ -1572,7 +1608,9 @@ class LanBubbleNode {
     _debounceTimers.clear();
     _saveTimer?.cancel();
     await _saveStateNow();
-    await _lifecycleSettled;
+    // Overtake any restart still running (it closes what it binds) and release its waiters.
+    _lifecycleGen++;
+    _settleListener();
     await _stopNetwork();
   }
 
