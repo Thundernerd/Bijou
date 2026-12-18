@@ -84,6 +84,10 @@ class LanBubbleNode {
   Timer? _saveTimer;
   final _debounceTimers = <String, Timer>{};
   final _syncInFlight = <String, Future<void>>{};
+  // Listener restarts run one at a time, in order. A restart can begin from a
+  // request this very listener is serving (a web pairing joins the bubble after
+  // it answers), so callers that need the listener wait on [_lifecycleSettled].
+  Future<void> _lifecycle = Future<void>.value();
 
   bool _initialized = false;
   bool _paused = false;
@@ -513,9 +517,12 @@ class LanBubbleNode {
     final changed = enabled ? disabled.remove(categoryId) : disabled.add(categoryId);
     if (!changed) return;
     _saveConfig(config.value.copyWith(disabledCategories: disabled));
-    if (enabled && isRunning) {
+    if (enabled) {
       // Clear watermarks so any items updated by peers while this category was off are pulled cleanly.
+      // This holds whether or not the listener is up right now (it may be restarting): the next sync pulls them.
       _peerWatermarks.clear();
+      await _lifecycleSettled;
+      if (!isRunning) return;
       await _captureLocalDiffs(currentProfileId);
       unawaited(syncAllPeers());
     }
@@ -597,7 +604,22 @@ class LanBubbleNode {
     _broadcastBeacon();
   }
 
-  Future<void> _syncLifecycle() async {
+  Future<void> _syncLifecycle() {
+    final run = _lifecycle.then((_) => _restartNetwork());
+    _lifecycle = run.catchError((Object _) {});
+    return run;
+  }
+
+  /// Completes once no listener restart is queued or running.
+  Future<void> get _lifecycleSettled async {
+    Future<void> seen;
+    do {
+      seen = _lifecycle;
+      await seen;
+    } while (!identical(seen, _lifecycle));
+  }
+
+  Future<void> _restartNetwork() async {
     await _stopNetwork();
     final cfg = config.value;
     if (!cfg.enabled) {
@@ -645,14 +667,18 @@ class LanBubbleNode {
     activeWebPair.value = null;
     nearbyBubbles.value = const [];
     nearbyUnpairedDevices.value = const [];
-    try {
-      await _udp?.close();
-    } catch (_) {}
+    // Let go of both before closing them: while a close is awaited nothing may
+    // read the port of a server that is no longer bound.
+    final udp = _udp;
     _udp = null;
-    try {
-      await _server?.close(force: true);
-    } catch (_) {}
+    final server = _server;
     _server = null;
+    try {
+      await udp?.close();
+    } catch (_) {}
+    try {
+      await server?.close(force: true);
+    } catch (_) {}
   }
 
   Future<void> _startUdpDiscovery() async {
@@ -1117,6 +1143,7 @@ class LanBubbleNode {
   }
 
   Future<int> syncAllPeers() async {
+    await _lifecycleSettled;
     if (!isRunning) return 0;
     await _captureLocalDiffs(currentProfileId);
     for (final ep in config.value.manualPeers) {
@@ -1145,6 +1172,7 @@ class LanBubbleNode {
   }
 
   Future<bool> _syncWithPeerNow(LanPeerInfo peer) async {
+    await _lifecycleSettled;
     if (!isRunning) return false;
     status.value = 'Syncing with ${peer.deviceName}…';
     try {
@@ -1544,6 +1572,7 @@ class LanBubbleNode {
     _debounceTimers.clear();
     _saveTimer?.cancel();
     await _saveStateNow();
+    await _lifecycleSettled;
     await _stopNetwork();
   }
 
