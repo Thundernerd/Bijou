@@ -22,6 +22,7 @@ class _Header extends StatelessWidget {
       if (anime > 0) '$anime anime',
       if (inProgress > 0) '$inProgress in progress',
     ];
+    if (tvLook) return _tv(stats);
     return Stack(children: [
       if (backdrop != null)
         Positioned.fill(
@@ -88,6 +89,28 @@ class _Header extends StatelessWidget {
       ),
     ]);
   }
+
+  /// A TV's header is the one Anime's and Discover's pages have: the title and a line under it, no wash or
+  /// badge, with Can't decide? as an outlined TV button like their Filters.
+  Widget _tv(List<String> stats) => Padding(
+        // (+2: their pages start 26 below the chrome, and the toolbar below adds 4 to the 16 under it, their 20)
+        padding: EdgeInsets.fromLTRB(side, top + 2, right, 16),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('My List', style: TextStyle(fontSize: 32, fontWeight: FontWeight.w800, letterSpacing: -1, height: 1.05)),
+              const SizedBox(height: 6),
+              Text(
+                items.isEmpty ? 'Titles you save show up here' : stats.join('  ·  '),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: VyseColors.textDim, fontSize: 13, fontFeatures: const [FontFeature.tabularFigures()]),
+              ),
+            ]),
+          ),
+          if (onPick != null) TvButton.outlined(icon: Icons.casino_rounded, label: "Can't decide?", onTap: onPick!),
+        ]),
+      );
 }
 
 class _PickButton extends StatelessWidget {

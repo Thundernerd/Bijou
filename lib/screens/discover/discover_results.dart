@@ -62,43 +62,23 @@ class _Results extends StatelessWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               if (header != null) ...[header!, const SizedBox(height: 20)],
               if (sources != null) ...[sources!, const SizedBox(height: 12)],
-              Row(children: [
-                Expanded(
-                  child: cat == null
-                      ? _SortBar(sort: q.sort, onChanged: (s) => onApply(q.copyWith(sort: s)))
-                      : _FeedBar(feeds: extensionFeeds ?? const [], selected: cat, onPick: onPickFeed!),
-                ),
-                if (!phone) ...[
-                  const SizedBox(width: 10),
-                  SizedBox(
-                    width: 240,
-                    child: VyseSearchField(
-                      controller: searchController,
-                      hint: searchHint,
-                      height: 40,
-                      busy: c.reloading && c.search.isNotEmpty,
-                      onSubmit: onSearchSubmit,
-                    ),
-                  ),
-                ],
-                if (onOpenFilters != null) ...[
-                  const SizedBox(width: 10),
-                  _FiltersButton(
-                    count: cat == null ? q.activeFilters : (selectedGenre != null ? 1 : 0),
-                    onTap: onOpenFilters!,
-                  ),
-                ],
-              ]),
-              if (phone) ...[
-                const SizedBox(height: 10),
-                VyseSearchField(
-                  controller: searchController,
-                  hint: searchHint,
-                  height: 44,
-                  busy: c.reloading && c.search.isNotEmpty,
-                  onSubmit: onSearchSubmit,
-                ),
-              ],
+              // On a TV every browsing page has the same two rows: the search box and the page's buttons, then the
+              // tabs at full width.
+              if (tvLook) ...[
+                Row(children: [
+                  SizedBox(width: 240, child: _search(c, 40)),
+                  const Spacer(),
+                  if (onOpenFilters != null) _filters(q, cat),
+                ]),
+                const SizedBox(height: 12),
+                _tabs(q, cat),
+              ] else
+                Row(children: [
+                  Expanded(child: _tabs(q, cat)),
+                  if (!phone) ...[const SizedBox(width: 10), SizedBox(width: 240, child: _search(c, 40))],
+                  if (onOpenFilters != null) ...[const SizedBox(width: 10), _filters(q, cat)],
+                ]),
+              if (phone) ...[const SizedBox(height: 10), _search(c, 44)],
               if (cat == null)
                 _ActiveFilters(query: q, onChanged: onApply)
               else if (selectedGenre != null)
@@ -147,6 +127,23 @@ class _Results extends StatelessWidget {
       ]),
     );
   }
+
+  Widget _tabs(DiscoverQuery q, CatalogRef? cat) => cat == null
+      ? _SortBar(sort: q.sort, onChanged: (s) => onApply(q.copyWith(sort: s)))
+      : _FeedBar(feeds: extensionFeeds ?? const [], selected: cat, onPick: onPickFeed!);
+
+  Widget _search(DiscoverController c, double height) => VyseSearchField(
+        controller: searchController,
+        hint: searchHint,
+        height: height,
+        busy: c.reloading && c.search.isNotEmpty,
+        onSubmit: onSearchSubmit,
+      );
+
+  Widget _filters(DiscoverQuery q, CatalogRef? cat) => _FiltersButton(
+        count: cat == null ? q.activeFilters : (selectedGenre != null ? 1 : 0),
+        onTap: onOpenFilters!,
+      );
 
   Widget _grid(BuildContext context, double maxExtent) {
     final c = controller;

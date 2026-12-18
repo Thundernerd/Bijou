@@ -198,9 +198,9 @@ void main() {
     await Bed.openSection(t, 'anime');
     await Bed.settle(t, rounds: 4);
     expect(find.byType(AnimePage), findsOneWidget);
-    await Bed.focus(t, find.byTooltip('Search anime'));
-    await Bed.ok(t);
-    expect(typing(), isTrue, reason: 'the box opens ready');
+    t.widget<EditableText>(find.descendant(of: find.byType(AnimePage), matching: find.byType(EditableText))).focusNode.requestFocus();
+    await Bed.settle(t, rounds: 3);
+    expect(typing(), isTrue, reason: 'its box is in the bar');
     await Bed.right(t);
     expect(onMic(), isTrue, reason: 'Right from Anime’s box is its microphone');
     Bed.http.seen.clear();

@@ -22,10 +22,15 @@ bool get _inTextField => _node?.context?.findAncestorWidgetOfExactType<EditableT
 
 TextField _searchField(WidgetTester t) => t.widget<TextField>(find.descendant(of: find.byType(AnimePage), matching: find.byType(TextField)).first);
 
+/// Types [text] in the search box in Anime's bar and searches for it.
 Future<void> _openSearch(WidgetTester t, String text) async {
-  await pressOn(t, find.byTooltip('Search anime'));
-  expect(_inTextField, isTrue, reason: 'the search box opens with the focus in it');
-  await t.enterText(find.descendant(of: find.byType(AnimePage), matching: find.byType(TextField)).first, text);
+  final box = find.descendant(of: find.byType(AnimePage), matching: find.byType(TextField)).first;
+  await Bed.dpadMode(t);
+  t.widget<EditableText>(find.descendant(of: box, matching: find.byType(EditableText))).focusNode.requestFocus();
+  await Bed.settle(t, rounds: 3);
+  expect(_inTextField, isTrue, reason: 'the search box is a stop in the bar');
+  await t.enterText(box, text);
+  await t.testTextInput.receiveAction(TextInputAction.search);
   await Bed.settle(t, rounds: 4);
 }
 
@@ -64,22 +69,19 @@ void main() {
   });
   final tv = OnScreens([Screens.tv]);
 
-  testWidgets('Anime: Back in the search box leaves the box and keeps the search; the round button clears it', (t) async {
+  testWidgets("Anime: on a TV its search box is in the bar, as Discover's is; Back with something typed clears it", (t) async {
     await Bed.pumpShell(t);
     await Bed.openSection(t, 'anime');
     await Bed.settle(t, rounds: 5);
-    await Bed.dpadMode(t);
+    expect(find.byTooltip('Search anime'), findsNothing, reason: 'no round search button in the header');
+    Bed.http.seen.clear();
     await _openSearch(t, 'Frieren');
+    expect(Bed.http.seen.where((r) => r.contains('anilist')), isNotEmpty, reason: 'Anime searched for it');
+    _searchField(t).focusNode!.requestFocus();
+    await Bed.settle(t, rounds: 3);
     await Bed.back(t);
     await Bed.picture(t, _pic('anime_search_after_back'));
-    debugPrint('after Back: ${Bed.focused()}');
-    expect(_inTextField, isFalse, reason: 'Back leaves the search box');
-    expect(Bed.focused(), isNot('nothing'), reason: 'and lands on a stop');
-    expect(_searchField(t).controller!.text, 'Frieren', reason: 'the search is kept');
-    expect(find.byTooltip('Close search'), findsOneWidget, reason: 'the box stays open');
-    await pressOn(t, find.byTooltip('Close search'));
-    expect(find.descendant(of: find.byType(AnimePage), matching: find.byType(TextField)), findsNothing, reason: 'the round button closes the box');
-    expect(find.byTooltip('Search anime'), findsOneWidget);
+    expect(_searchField(t).controller!.text, isEmpty, reason: 'Back clears the box, as in Discover');
   }, variant: tv);
 
   testWidgets('Anime: with only a search to blame, the empty page offers Clear search, which clears it', (t) async {
