@@ -15,6 +15,8 @@ class _CatalogBar extends StatelessWidget {
         ],
         selected: selectedGroup?.key ?? 'tmdb',
         onPick: (k) => onPickGroup(k == 'tmdb' ? null : groups.firstWhere((g) => g.key == k)),
+        // (on a TV it sits at the header's right, only as wide as its tabs)
+        scroll: false,
       );
 }
 
@@ -38,10 +40,11 @@ class _FeedBar extends StatelessWidget {
 }
 
 class _PillRow extends StatelessWidget {
-  const _PillRow({required this.options, required this.selected, required this.onPick});
+  const _PillRow({required this.options, required this.selected, required this.onPick, this.scroll = true});
   final List<({String key, String label, String? note})> options;
   final String selected;
   final ValueChanged<String> onPick;
+  final bool scroll;
 
   @override
   Widget build(BuildContext context) => tvLook
@@ -49,6 +52,7 @@ class _PillRow extends StatelessWidget {
           [for (final o in options) o.note == null ? o.label : '${o.label}  ${o.note}'],
           options.indexWhere((o) => o.key == selected),
           (i) => onPick(options[i].key),
+          scroll: scroll,
         )
       : Align(
     alignment: Alignment.centerLeft,
@@ -114,8 +118,8 @@ class _PillRow extends StatelessWidget {
 
 /// A TV's row of choices: TV tabs, which start the page on the one chosen, scrolled sideways where they don't fit.
 /// OK picks one; only moving along them doesn't, as each pick loads the page again.
-Widget _tvTabs(List<String> labels, int selected, ValueChanged<int> onPick) =>
-    TvTabRow(tabs: labels, selected: selected, onSelect: onPick, selectOnFocus: false, scroll: true);
+Widget _tvTabs(List<String> labels, int selected, ValueChanged<int> onPick, {bool scroll = true}) =>
+    TvTabRow(tabs: labels, selected: selected, onSelect: onPick, selectOnFocus: false, scroll: scroll);
 
 class _SortBar extends StatelessWidget {
   const _SortBar({required this.sort, required this.onChanged});

@@ -60,8 +60,26 @@ class _Results extends StatelessWidget {
           padding: EdgeInsets.fromLTRB(side, top, right, 0),
           sliver: SliverToBoxAdapter(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              if (header != null) ...[header!, const SizedBox(height: 20)],
-              if (sources != null) ...[sources!, const SizedBox(height: 12)],
+              // (on a TV the sources sit at the header's right, where My List has Can't decide?, so every page has
+              // the same three rows)
+              if (header != null) ...[
+                tvLook && sources != null
+                    ? Row(crossAxisAlignment: CrossAxisAlignment.end, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                        Flexible(child: header!),
+                        const SizedBox(width: 16),
+                        // (a tab's own 8 px gap after it is pulled past the edge, so the last one ends where the
+                        // buttons below do; many sources shrink to fit rather than overflow)
+                        Flexible(
+                          child: Transform.translate(
+                            offset: const Offset(8, 0),
+                            child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight, child: sources!),
+                          ),
+                        ),
+                      ])
+                    : header!,
+                const SizedBox(height: 20),
+              ],
+              if (sources != null && !(tvLook && header != null)) ...[sources!, const SizedBox(height: 12)],
               // On a TV every browsing page has the same two rows: the search box and the page's buttons, then the
               // tabs at full width.
               if (tvLook) ...[
