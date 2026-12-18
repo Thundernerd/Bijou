@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -69,6 +71,13 @@ class _EpisodeExplorerState extends State<EpisodeExplorer> with SingleTickerProv
   List<EpisodeSpot> _aims = const [];
   bool _placed = true;
   bool _moved = false;
+
+  /// Back from a page that covered this one (the player, its sources): what was played there moves the episodes on,
+  /// even with the ring in them (focus comes back to the Play that opened it) or after the viewer browsed. Until the
+  /// progress has had its say ([_again]) or a few seconds have gone by.
+  bool _away = false;
+  ValueListenable<bool>? _ticking;
+  Timer? _awayEnds;
   bool _window = false;
   bool _found = false;
   FocusNode? _was;
@@ -117,6 +126,28 @@ class _EpisodeExplorerState extends State<EpisodeExplorer> with SingleTickerProv
     }
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final ticking = TickerMode.getNotifier(context);
+    if (ticking == _ticking) return;
+    _ticking?.removeListener(_coveredOrBack);
+    _ticking = ticking..addListener(_coveredOrBack);
+  }
+
+  /// Another page covering this one turns its tickers off; they come back on as that page goes.
+  void _coveredOrBack() {
+    _awayEnds?.cancel();
+    if (!_ticking!.value) {
+      _away = true;
+      return;
+    }
+    if (!_away) return;
+    // showing again: what was played up there is looked at now, and again as the player's last save lands
+    WidgetsBinding.instance.addPostFrameCallback((_) => _again());
+    _awayEnds = Timer(const Duration(seconds: 3), () => _away = false);
+  }
+
   WatchEntry? get _entry => switch (widget.show ?? widget.marks) {
     final title? => WatchProgress.find(title),
     null => null,
@@ -143,14 +174,25 @@ class _EpisodeExplorerState extends State<EpisodeExplorer> with SingleTickerProv
     return (seasons.firstWhere((s) => s.number == 1, orElse: () => seasons.first), const []);
   }
 
-  /// Up next answered, or the progress moved on: placed again, unless the viewer has moved or is in the episodes.
+  /// Up next answered, or the progress moved on: placed again, unless the viewer has moved or is in the episodes. Back
+  /// from a page that covered this one (the player) it is placed again all the same, the ring going along.
   void _again() {
-    if (!mounted || _moved || _inHere(FocusManager.instance.primaryFocus)) return;
+    if (!mounted) return;
+    if (_away && !(_ticking?.value ?? true)) return; // covered: looked at on the way back
+    final back = _away;
+    // (on the way back the ring is still up there: where it lands is what this page's scope remembers)
+    final ringHere = _inHere(FocusManager.instance.primaryFocus) || (back && _inHere(FocusScope.of(context).focusedChild));
+    if (!back && (_moved || ringHere)) return;
     final (season, aims) = _opening();
     final first = aims.firstOrNull;
     if (season == _season && first == _aims.firstOrNull) return;
     _slide.stop();
+    if (back && ringHere) {
+      // the ring goes along, onto the Play of the episode now showing
+      WidgetsBinding.instance.addPostFrameCallback((_) => _ringOnPlay());
+    }
     setState(() {
+      _moved = false;
       _aims = aims;
       _placed = aims.isEmpty;
       if (season != _season) {
@@ -161,6 +203,18 @@ class _EpisodeExplorerState extends State<EpisodeExplorer> with SingleTickerProv
       _start = 0;
       _found = false;
     });
+  }
+
+  void _ringOnPlay([int tries = 8]) {
+    if (!mounted) return;
+    final play = _buttons['$_shownNo/play'];
+    if (play != null && play.context != null && play.canRequestFocus) {
+      play.requestFocus();
+    } else if (tries > 0) {
+      // (the season's episodes may still be on their way)
+      WidgetsBinding.instance.addPostFrameCallback((_) => _ringOnPlay(tries - 1));
+      WidgetsBinding.instance.scheduleFrame();
+    }
   }
 
   bool _inHere(FocusNode? n) => n?.context?.findAncestorStateOfType<_EpisodeExplorerState>() == this;
@@ -229,6 +283,8 @@ class _EpisodeExplorerState extends State<EpisodeExplorer> with SingleTickerProv
   void dispose() {
     UpNext.answered.removeListener(_again);
     WatchProgress.entries.removeListener(_again);
+    _ticking?.removeListener(_coveredOrBack);
+    _awayEnds?.cancel();
     FocusManager.instance.removeListener(_focusMoved);
     _slide.dispose();
     _focus.dispose();
