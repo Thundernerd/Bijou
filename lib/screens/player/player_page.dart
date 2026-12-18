@@ -404,6 +404,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _c.addListener(_controllerChanged);
+    HardwareKeyboard.instance.addHandler(_keyWhileEnded);
     _picture.attach();
     AppSettings.videoBrightness.addListener(_pictureBrightnessChanged);
     TitleFacts.language(widget.media).then((l) {
@@ -435,6 +436,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
       ..add(_c.ends.listen((_) {
         if (_c.sleepMinutes == -1) _sleepNow();
       }))
+      ..add(_c.finishes.listen((_) => _finished()))
       ..add(_c.player.videoSize.listen(_onVideoSize))
       ..add(_c.player.streams.tracks.listen((_) {
         _scanTimer?.cancel();
@@ -605,6 +607,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     if (_fullscreen && isDesktopNative) windowManager.setFullScreen(false);
     AudioFocus.release(this);
     _c.removeListener(_controllerChanged);
+    HardwareKeyboard.instance.removeHandler(_keyWhileEnded);
     _c.dispose();
     super.dispose();
   }
@@ -2071,6 +2074,20 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     Navigator.of(context).maybePop();
   }
 
+  /// Played to the end with nothing next: back to where the player was opened from, its progress saved first. The mini
+  /// player and picture-in-picture stay as they are (nothing of the app is on screen to go back to).
+  void _finished() {
+    if (!mounted || widget.mini || pz.Pip.active.value) return;
+    _c.saveProgress();
+    _leave();
+  }
+
+  /// Any key while ended keeps the player open (see PlayerController.stayAtEnd); the key still does what it does.
+  bool _keyWhileEnded(KeyEvent e) {
+    if (e is KeyDownEvent && _c.atEnd) _c.stayAtEnd();
+    return false;
+  }
+
   void _minimize() {
     final go = widget.onMinimize;
     if (go == null || _locked || pz.Pip.active.value) return;
@@ -2739,15 +2756,19 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                               final next = _c.upNext;
                               if (next != null) _goTo(next.toPlayer(), next: true);
                             },
-                            onDismiss: () => setState(() {
-                              if (_c.upNextAtEnd) {
-                                _c.endDismissed = true;
-                              } else {
-                                _c.upNextDismissed = true;
-                              }
-                              _c.upNext = null;
-                              _c.upNextAtEnd = false;
-                            }),
+                            onDismiss: () {
+                              final atEnd = _c.upNextAtEnd;
+                              setState(() {
+                                if (atEnd) {
+                                  _c.endDismissed = true;
+                                } else {
+                                  _c.upNextDismissed = true;
+                                }
+                                _c.upNext = null;
+                                _c.upNextAtEnd = false;
+                              });
+                              if (atEnd) _c.endCardDismissed();
+                            },
                           ),
                   ),
                 ),

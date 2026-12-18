@@ -160,6 +160,7 @@ class PlayerController extends ChangeNotifier {
     final id = ++loadId;
     final ep = this.ep;
     final viaNext = queue.takeNextPress(); // only this load: an episode picked in the list isn't "next"
+    stayAtEnd();
     final saved = server != null ? null : WatchProgress.find(media);
     resumeAt = resumeOverride ??
         (saved != null && saved.season == ep?.season && saved.episode == ep?.number && saved.fraction < WatchProgress.finishedAt ? saved.position : null);
@@ -258,6 +259,7 @@ class PlayerController extends ChangeNotifier {
   };
 
   void holdAt(Duration t) {
+    stayAtEnd();
     seekTarget = t;
     seekAt = clock.now();
     position.value = t;
@@ -798,6 +800,41 @@ class PlayerController extends ChangeNotifier {
   /// Told before the Up next card for the end is looked for.
   Stream<void> get ends => _ends.stream;
 
+  final _finishes = StreamController<void>.broadcast(sync: true);
+  Timer? _finishTimer;
+
+  /// How long an ended film or episode stays on screen before [finishes] closes it; a press in it keeps it open.
+  static const finishGrace = Duration(seconds: 3);
+
+  /// Played to its natural end with nothing carrying on (a film, the last episode, Auto next off, or the end's Up next
+  /// card dismissed): the page saves the progress and goes back to where it was opened from. Not on an error, not while
+  /// the end's Up next card counts down to the next episode, and not when "pause when this episode ends" is set.
+  Stream<void> get finishes => _finishes.stream;
+
+  /// A press, a seek or a new load while ended: the player stays open (a seek to the end you are still moving about in).
+  void stayAtEnd() {
+    _finishTimer?.cancel();
+    _finishTimer = null;
+  }
+
+  /// The end's Up next card was dismissed: nothing carries on, so the ended player closes after all.
+  void endCardDismissed() => _armFinish();
+
+  /// At the very end (not a stream cut short), with the picture having shown and no error.
+  bool get _endedHere {
+    final d = duration.value;
+    return atEnd && started && error == null && !reopening && d > Duration.zero && d - position.value <= const Duration(seconds: 60);
+  }
+
+  void _armFinish() {
+    stayAtEnd();
+    if (_disposed || upNextAtEnd || !_endedHere) return;
+    _finishTimer = Timer(finishGrace, () {
+      _finishTimer = null;
+      if (!_disposed && !upNextAtEnd && _endedHere) _finishes.add(null);
+    });
+  }
+
   void _listen() {
     final s = player.streams;
     _engineSubs
@@ -863,10 +900,16 @@ class PlayerController extends ChangeNotifier {
   }
 
   void _onCompleted(bool done) {
+    final pausesHere = sleepMinutes == -1; // (the page's sleep timer clears it as it hears of the end)
     if (done) _ends.add(null);
     // (the position stops moving at the end: the card for the end is looked for here)
     atEnd = done;
     if (done) checkUpNext(position.value);
+    if (done && !pausesHere) {
+      _armFinish();
+    } else {
+      stayAtEnd();
+    }
   }
 
   void _onTracks(pz.Tracks t) {
@@ -888,9 +931,10 @@ class PlayerController extends ChangeNotifier {
       unawaited(s.cancel());
     }
     subCheckTimer?.cancel();
+    stayAtEnd();
     sync.dispose();
     recovery.dispose();
-    for (final c in [_positions, _bufferingChanges, _playingChanges, _firstFrames, _ends]) {
+    for (final c in [_positions, _bufferingChanges, _playingChanges, _firstFrames, _ends, _finishes]) {
       unawaited(c.close());
     }
     player.dispose();
