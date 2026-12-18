@@ -16,7 +16,7 @@ import '../../widgets/common.dart';
 import '../../widgets/voice_search.dart';
 import '../../widgets/media_rows.dart';
 import '../../widgets/page_scrollbar.dart';
-import '../../widgets/section_chrome.dart' show GenreChip;
+import '../../widgets/section_chrome.dart' show GenreChip, VyseSearchField;
 import '../../widgets/section_chrome.dart' as chrome show BackLink;
 import '../../widgets/tv.dart' show TvButton, TvTabRow;
 import 'anime_card.dart';
@@ -364,7 +364,8 @@ class _AnimePageState extends State<AnimePage> {
                       ),
                     ]),
                   ),
-                  _RoundButton(
+                  // (a TV has the search box in the row below instead)
+                  if (!tvLook) _RoundButton(
                     icon: _searching ? Icons.close_rounded : Icons.search_rounded,
                     tooltip: _searching ? 'Close search' : 'Search anime',
                     active: _searching,
@@ -388,17 +389,41 @@ class _AnimePageState extends State<AnimePage> {
                         ),
                 ),
                 const SizedBox(height: 18),
-                Row(children: [
-                  Expanded(
-                    child: _SortBar(
-                      sort: _q.sort,
-                      searching: _q.search.trim().isNotEmpty,
-                      onChanged: (s) => _apply(_q.copyWith(sort: s)),
+                // On a TV every browsing page has the same two rows: the search box and the page's buttons, then the
+                // tabs at full width.
+                if (tvLook) ...[
+                  Row(children: [
+                    SizedBox(
+                      width: 240,
+                      child: VyseSearchField(
+                        controller: _search,
+                        hint: 'Search anime',
+                        height: 40,
+                        busy: _reloading && _q.search.trim().isNotEmpty,
+                        onSubmit: (v) => _apply(_q.copyWith(search: v)),
+                      ),
                     ),
+                    const Spacer(),
+                    _FiltersButton(count: _q.activeFilters, onTap: ff == FormFactor.desktop ? _openFilterDrawer : _openFilterSheet),
+                  ]),
+                  const SizedBox(height: 12),
+                  _SortBar(
+                    sort: _q.sort,
+                    searching: _q.search.trim().isNotEmpty,
+                    onChanged: (s) => _apply(_q.copyWith(sort: s)),
                   ),
-                  const SizedBox(width: 10),
-                  _FiltersButton(count: _q.activeFilters, onTap: ff == FormFactor.desktop ? _openFilterDrawer : _openFilterSheet),
-                ]),
+                ] else
+                  Row(children: [
+                    Expanded(
+                      child: _SortBar(
+                        sort: _q.sort,
+                        searching: _q.search.trim().isNotEmpty,
+                        onChanged: (s) => _apply(_q.copyWith(sort: s)),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    _FiltersButton(count: _q.activeFilters, onTap: ff == FormFactor.desktop ? _openFilterDrawer : _openFilterSheet),
+                  ]),
                 _ActiveFilters(query: _q, onChanged: _apply),
                 const SizedBox(height: 16),
                 // (on a TV its ticker stops while nothing reloads: an indeterminate bar at no opacity still repaints every
