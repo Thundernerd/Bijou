@@ -30,6 +30,17 @@ void main() {
     expect(chrome(t).inset, FocusTheme.activatedRingInset, reason: 'framing the track, not overprinting it');
   });
 
+  testWidgets('an on switch in a colour of its own (the anime filters\' accent) wears the same ring', (t) async {
+    await t.pumpWidget(Bed.app(Scaffold(
+      body: Center(child: M3Switch(value: true, color: const Color(0xFFFFA53A), onChanged: (_) {})),
+    )));
+    await Bed.settle(t, rounds: 2);
+    final context = t.element(find.byType(M3Switch));
+
+    expect(chrome(t).color, FocusTheme.activatedRingColor(context));
+    expect(chrome(t).inset, FocusTheme.activatedRingInset);
+  });
+
   testWidgets('an off switch keeps the theme ring where it was', (t) async {
     await t.pumpWidget(page(false));
     await Bed.settle(t, rounds: 2);

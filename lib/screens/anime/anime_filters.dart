@@ -9,6 +9,7 @@ import '../../data/app_settings.dart';
 import '../../dpad/dpad_seek.dart' show DpadSlider;
 import '../../dpad/dpad_traversal.dart' show DpadStart;
 import '../../widgets/common.dart';
+import '../../widgets/m3.dart' show M3Switch;
 import '../../widgets/voice_search.dart';
 import '../../widgets/section_chrome.dart' show GenreChip, GenreLegend;
 
@@ -249,7 +250,7 @@ class _AnimeFiltersState extends State<AnimeFilters> {
             Text('Self-published, unlicensed works', style: TextStyle(fontSize: tvLook ? 12 : 11.5, color: VyseColors.textFaint)),
           ]),
         ),
-        Switch(value: q.doujin, activeThumbColor: VyseColors.accent, onChanged: (v) => _set(q.copyWith(doujin: v))),
+        M3Switch(value: q.doujin, color: VyseColors.accent, onChanged: (v) => _set(q.copyWith(doujin: v))),
       ]),
       const _Label('Adult content (18+)'),
       if (!_adult)
@@ -261,7 +262,7 @@ class _AnimeFiltersState extends State<AnimeFilters> {
               Text('Hentai and other titles AniList marks 18+', style: TextStyle(fontSize: tvLook ? 12 : 11.5, color: VyseColors.textFaint)),
             ]),
           ),
-          Switch(value: false, activeThumbColor: VyseColors.accent, onChanged: (_) => _allowAdult()),
+          M3Switch(value: false, color: VyseColors.accent, onChanged: (_) => _allowAdult()),
         ])
       else ...[
         Wrap(spacing: 6, runSpacing: 6, children: [
