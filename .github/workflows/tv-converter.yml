@@ -39,13 +39,13 @@ jobs:
     if: ${{ needs.plan.outputs.go == 'true' }}
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: FFmpeg's command line (it makes the test films)
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg build-essential
           ffmpeg -hide_banner -encoders | grep -E ' (libx264|libx265|dca|truehd|eac3|flac|aac) '
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: native/tvconv/build/cache
           key: tvconv-linux-${{ hashFiles('native/tvconv/build.py') }}
@@ -71,7 +71,7 @@ jobs:
     if: ${{ needs.plan.outputs.go == 'true' }}
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: The Tizen SDK licence
         env:
           TIZEN_SDK_LICENSE: ${{ vars.TIZEN_SDK_LICENSE }}
@@ -80,7 +80,7 @@ jobs:
             echo "::error::The Tizen SDK is under the Tizen SDK licence. Set the repository variable TIZEN_SDK_LICENSE to: accepted"
             exit 1
           fi
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 8.0.x
       - name: The Tizen SDK's tools
@@ -88,7 +88,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq cmake
           bash tool/tizen/setup.sh --accept-tizen-sdk-license
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: native/tvconv/build/cache
           key: tvconv-tizen-${{ hashFiles('native/tvconv/build.py') }}
@@ -116,7 +116,7 @@ jobs:
           readelf -A "$lib" | grep -E 'Tag_ABI_VFP_args|Tag_FP_arch|Tag_Advanced_SIMD_arch' || true
           if readelf -A "$lib" | grep -q 'Tag_ABI_VFP_args: VFP registers'; then echo "hard-float calls: wrong for Tizen"; exit 1; fi
           (cd dist/tizen-arm && zip -q -X ../vyse-tvconv-tizen-arm.zip libvyse_tvconv.so && sha256sum ../vyse-tvconv-tizen-arm.zip)
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: vyse-tvconv-tizen
           path: dist/vyse-tvconv-tizen-arm.zip
