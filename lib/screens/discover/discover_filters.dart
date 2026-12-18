@@ -442,6 +442,7 @@ class _Toggle extends StatelessWidget {
         label: label,
         child: Pressable(
           onTap: () => onChanged(!value),
+          activated: value,
           builder: (context, hovered, _) => AnimatedContainer(
             duration: Lean.time(const Duration(milliseconds: 220)),
             curve: Curves.easeOutCubic,

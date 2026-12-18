@@ -144,6 +144,7 @@ class PanelSwitch extends StatelessWidget {
   Widget build(BuildContext context) => classicLook
       ? Pressable(
           onTap: () => onChanged(!value),
+          activated: value,
           builder: (context, hovered, _) => AnimatedContainer(
             duration: const Duration(milliseconds: 200),
             width: 48,
