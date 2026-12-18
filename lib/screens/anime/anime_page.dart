@@ -11,7 +11,7 @@ import '../../data/anime/anilist.dart';
 import '../../data/app_settings.dart';
 import '../../dpad/dpad_root.dart' show backBindings;
 import '../../dpad/dpad_traversal.dart';
-import '../../widgets/back_link.dart';
+import '../../widgets/browse_header.dart';
 import '../../widgets/common.dart';
 import '../../widgets/voice_search.dart';
 import '../../widgets/media_rows.dart';
@@ -327,9 +327,9 @@ class _AnimePageState extends State<AnimePage> {
   Widget build(BuildContext context) {
     final phone = Layout.isPhone(context);
     final ff = Layout.of(context);
-    final side = phone ? 16.0 : Layout.inset(context);
-    final right = phone ? 16.0 : 40.0;
-    final top = Layout.topChrome(context) + (phone ? 12 : 26);
+    final side = BrowseLayout.side(context);
+    final right = BrowseLayout.right(context);
+    final top = BrowseLayout.top(context);
     final maxExtent = switch (ff) {
       FormFactor.phone => 128.0,
       FormFactor.tablet => 160.0,
@@ -345,30 +345,20 @@ class _AnimePageState extends State<AnimePage> {
             padding: EdgeInsets.fromLTRB(side, top, right, 0),
             sliver: SliverToBoxAdapter(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      if (Navigator.of(context).canPop() && !tvLook) ...[
-                        // (none on a TV: its remote's Back leaves the page, and the browsing pages' headers all look alike)
-                        Transform.translate(offset: const Offset(-8, 0), child: BackLink(onTap: () => Navigator.of(context).maybePop())),
-                        const SizedBox(height: 10),
-                      ],
-                      Text(widget.title, style: TextStyle(fontSize: phone ? 28 : 32, fontWeight: FontWeight.w800, letterSpacing: -1, height: 1.05)),
-                      const SizedBox(height: 6),
-                      Text(
-                        _total > 0 ? 'From AniList  ·  ${_countLabel(_total)}' : 'From AniList',
-                        style: TextStyle(color: VyseColors.textDim, fontSize: 13, fontFeatures: const [FontFeature.tabularFigures()]),
-                      ),
-                    ]),
-                  ),
+                BrowseHeader(
+                  title: widget.title,
+                  subtitle: 'From AniList',
+                  detail: _total > 0 ? Text(_countLabel(_total)) : null,
                   // (a TV has the search box in the row below instead)
-                  if (!tvLook) _RoundButton(
-                    icon: _searching ? Icons.close_rounded : Icons.search_rounded,
-                    tooltip: _searching ? 'Close search' : 'Search anime',
-                    active: _searching,
-                    onTap: _toggleSearch,
-                  ),
-                ]),
+                  trailing: tvLook
+                      ? null
+                      : _RoundButton(
+                          icon: _searching ? Icons.close_rounded : Icons.search_rounded,
+                          tooltip: _searching ? 'Close search' : 'Search anime',
+                          active: _searching,
+                          onTap: _toggleSearch,
+                        ),
+                ),
                 AnimatedSize(
                   duration: const Duration(milliseconds: 260),
                   curve: Curves.easeOutCubic,
@@ -385,7 +375,7 @@ class _AnimePageState extends State<AnimePage> {
                           ),
                         ),
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: BrowseLayout.headerGap),
                 // On a TV every browsing page has the same two rows: the search box and the page's buttons, then the
                 // tabs at full width.
                 if (tvLook) ...[
@@ -403,7 +393,7 @@ class _AnimePageState extends State<AnimePage> {
                     const Spacer(),
                     _FiltersButton(count: _q.activeFilters, onTap: ff == FormFactor.desktop ? _openFilterDrawer : _openFilterSheet),
                   ]),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: BrowseLayout.rowGap),
                   _SortBar(
                     sort: _q.sort,
                     searching: _q.search.trim().isNotEmpty,
@@ -422,7 +412,7 @@ class _AnimePageState extends State<AnimePage> {
                     _FiltersButton(count: _q.activeFilters, onTap: ff == FormFactor.desktop ? _openFilterDrawer : _openFilterSheet),
                   ]),
                 _ActiveFilters(query: _q, onChanged: _apply),
-                const SizedBox(height: 16),
+                const SizedBox(height: BrowseLayout.toolsGap),
                 // (on a TV its ticker stops while nothing reloads: an indeterminate bar at no opacity still repaints every
                 // frame. Elsewhere it is as it was: its frames also let the cards' slide-in finish before the next arrow,
                 // and the windows crawl's walk is paced by them)
@@ -433,11 +423,11 @@ class _AnimePageState extends State<AnimePage> {
                     duration: const Duration(milliseconds: 200),
                     child: ClipRRect(
                       borderRadius: BorderRadius.all(Radius.circular(2)),
-                      child: LinearProgressIndicator(minHeight: 2, color: VyseColors.accent, backgroundColor: VyseColors.stroke),
+                      child: LinearProgressIndicator(minHeight: BrowseLayout.reloadBar, color: VyseColors.accent, backgroundColor: VyseColors.stroke),
                     ),
                   ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: BrowseLayout.gridGap),
               ]),
             ),
           ),

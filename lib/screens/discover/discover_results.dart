@@ -44,8 +44,8 @@ class _Results extends StatelessWidget {
     final cat = c.catalog;
     final phone = Layout.isPhone(context);
     final ff = Layout.of(context);
-    final side = phone ? 16.0 : Layout.inset(context);
-    final right = phone ? 16.0 : 40.0;
+    final side = BrowseLayout.side(context);
+    final right = BrowseLayout.right(context);
 
     final maxExtent = switch (ff) {
       FormFactor.phone => 128.0,
@@ -60,26 +60,9 @@ class _Results extends StatelessWidget {
           padding: EdgeInsets.fromLTRB(side, top, right, 0),
           sliver: SliverToBoxAdapter(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              // (on a TV the sources sit at the header's right, where My List has Can't decide?, so every page has
-              // the same three rows)
-              if (header != null) ...[
-                tvLook && sources != null
-                    ? Row(crossAxisAlignment: CrossAxisAlignment.end, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                        Flexible(child: header!),
-                        const SizedBox(width: 16),
-                        // (a tab's own 8 px gap after it is pulled past the edge, so the last one ends where the
-                        // buttons below do; many sources shrink to fit rather than overflow)
-                        Flexible(
-                          child: Transform.translate(
-                            offset: const Offset(8, 0),
-                            child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight, child: sources!),
-                          ),
-                        ),
-                      ])
-                    : header!,
-                const SizedBox(height: 20),
-              ],
-              if (sources != null && !(tvLook && header != null)) ...[sources!, const SizedBox(height: 12)],
+              // (on a TV the page puts its sources in the header, at its right)
+              if (header != null) ...[header!, const SizedBox(height: BrowseLayout.headerGap)],
+              if (sources != null) ...[sources!, const SizedBox(height: BrowseLayout.rowGap)],
               // On a TV every browsing page has the same two rows: the search box and the page's buttons, then the
               // tabs at full width.
               if (tvLook) ...[
@@ -88,7 +71,7 @@ class _Results extends StatelessWidget {
                   const Spacer(),
                   if (onOpenFilters != null) _filters(q, cat),
                 ]),
-                const SizedBox(height: 12),
+                const SizedBox(height: BrowseLayout.rowGap),
                 _tabs(q, cat),
               ] else
                 Row(children: [
@@ -106,7 +89,7 @@ class _Results extends StatelessWidget {
                   onClear: () => onPickGenre?.call(null),
                   onOpenFilters: onOpenFilters,
                 ),
-              const SizedBox(height: 16),
+              const SizedBox(height: BrowseLayout.toolsGap),
               // (on a TV its ticker stops while nothing reloads: an indeterminate bar at no opacity still repaints every
               // frame. Elsewhere it is as it was: its frames also let the cards' slide-in finish before the next arrow,
               // and the windows crawl's walk is paced by them)
@@ -118,14 +101,14 @@ class _Results extends StatelessWidget {
                   child: ClipRRect(
                     borderRadius: BorderRadius.all(Radius.circular(2)),
                     child: LinearProgressIndicator(
-                      minHeight: 2,
+                      minHeight: BrowseLayout.reloadBar,
                       color: VyseColors.accent,
                       backgroundColor: VyseColors.stroke,
                     ),
                   ),
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: BrowseLayout.gridGap),
             ]),
           ),
         ),

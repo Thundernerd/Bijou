@@ -17,11 +17,12 @@ import '../../data/catalog/tmdb.dart';
 import '../../data/playback/watch_progress.dart';
 import '../../dpad/dpad_root.dart' show DpadBackScope;
 import '../../dpad/dpad_traversal.dart' show DpadStart;
+import '../../widgets/browse_header.dart';
 import '../../widgets/common.dart';
 import '../../widgets/voice_search.dart';
 import '../../widgets/media_rows.dart' show CardName, PosterGridDelegate, PosterNames, coverWidth, decodeWidth;
 import '../../widgets/page_scrollbar.dart';
-import '../../widgets/section_chrome.dart' show NetImage, VyseSearchField, pageRight;
+import '../../widgets/section_chrome.dart' show NetImage, VyseSearchField;
 import '../../widgets/tv.dart' show TvButton, TvTabRow;
 import '../../data/trackers/tracker_hub.dart';
 import '../home/up_next.dart';
@@ -245,9 +246,9 @@ class _MyListPageState extends State<MyListPage> {
   Widget _page(BuildContext context) {
     final phone = Layout.isPhone(context);
     final ff = Layout.of(context);
-    final side = phone ? 16.0 : Layout.inset(context);
-    final right = pageRight(context);
-    final top = Layout.windowChrome(context) + (phone ? 12 : 24);
+    final side = BrowseLayout.side(context);
+    final right = BrowseLayout.right(context);
+    final top = BrowseLayout.top(context);
 
     return ListenableBuilder(
       listenable: Listenable.merge([MyList.items, WatchProgress.entries, AppSettings.myListGrid, AppSettings.myListSort, LatestRelease.dates, UpNext.answered]),
@@ -300,7 +301,7 @@ class _MyListPageState extends State<MyListPage> {
             if (all.isNotEmpty)
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: EdgeInsets.fromLTRB(side, 4, right, 14),
+                  padding: EdgeInsets.fromLTRB(side, 0, right, BrowseLayout.belowTools),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     AnimatedSwitcher(
                       duration: const Duration(milliseconds: 200),
@@ -335,7 +336,7 @@ class _MyListPageState extends State<MyListPage> {
                     ),
                     // (a TV's filters: TV tabs in a row of their own, kept in select mode so the grid doesn't move)
                     if (tvLook) ...[
-                      const SizedBox(height: 12),
+                      const SizedBox(height: BrowseLayout.rowGap),
                       _FilterTabs(filter: _filter, counts: counts, onFilter: (f) => setState(() => _filter = f)),
                     ],
                   ]),

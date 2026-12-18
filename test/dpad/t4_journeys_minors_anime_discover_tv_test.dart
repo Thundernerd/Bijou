@@ -207,8 +207,10 @@ void main() {
       await Bed.dpadMode(t);
       final (across, down) = await _gaps(t);
       debugPrint('$section: gap across $across, down $down');
-      expect(across, greaterThanOrEqualTo(16), reason: '$section: the gap to the card on the right');
-      expect(down, greaterThanOrEqualTo(16), reason: '$section: the gap to the card below');
+      // (less a hair: a card's width needn't be a whole number, so a gap of exactly the 16 spacing can come out a
+      // rounding error under it)
+      expect(across, greaterThanOrEqualTo(16 - 1e-6), reason: '$section: the gap to the card on the right');
+      expect(down, greaterThanOrEqualTo(16 - 1e-6), reason: '$section: the gap to the card below');
       await Bed.picture(t, _pic('${section}_grid_focused'));
     }
   }, variant: tv);
