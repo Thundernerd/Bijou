@@ -15,7 +15,7 @@ import '../../data/catalog/tmdb_reach.dart';
 import '../../data/sources/addons.dart';
 import '../../dpad/dpad_seek.dart' show DpadSlider;
 import '../../dpad/dpad_traversal.dart' show Dpad, DpadRail, DpadStart;
-import '../../widgets/back_link.dart';
+import '../../widgets/browse_header.dart';
 import '../../widgets/common.dart';
 import '../../widgets/dialogs/tmdb_help.dart' show installTmdbHelp;
 import '../../widgets/media_rows.dart';
@@ -399,16 +399,15 @@ class _DiscoverPageState extends State<DiscoverPage> {
   @override
   Widget build(BuildContext context) {
     final desktop = Layout.of(context) == FormFactor.desktop;
-    final top = Layout.topChrome(context) + (Layout.isPhone(context) ? 12 : 26);
+    final top = BrowseLayout.top(context);
 
     if (_empty) {
-      final phone = Layout.isPhone(context);
       return ColoredBox(
         color: VyseColors.bg,
         child: ListView(
-          padding: EdgeInsets.fromLTRB(phone ? 16.0 : Layout.inset(context), top, phone ? 16.0 : 40.0, 40),
+          padding: EdgeInsets.fromLTRB(BrowseLayout.side(context), top, BrowseLayout.right(context), 40),
           children: [
-            _Header(title: widget.title, subtitle: 'From your addons', total: 0, logo: null),
+            BrowseHeader(title: widget.title, subtitle: 'From your addons'),
             NoMetadata(
               compact: true,
               message: 'TMDB is off and none of your metadata addons has a catalog for this page. Turn one on in Settings > Sources > Addons.',
@@ -431,15 +430,33 @@ class _DiscoverPageState extends State<DiscoverPage> {
             final feeds = group?.feeds ?? (cat == null ? const <({CatalogRef ref, String label})>[] : [(ref: cat, label: cat.catalog.name)]);
             final choices = (Addons.tmdbOn && widget.catalog == null ? 1 : 0) + _groups.length;
             final hasFilters = cat == null || cat.catalog.genres.isNotEmpty || feeds.length > 1;
+            final sources = choices < 2
+                ? null
+                : _CatalogBar(
+                    groups: _groups,
+                    tmdb: Addons.tmdbOn && widget.catalog == null,
+                    selectedGroup: group,
+                    onPickGroup: _pickGroup,
+                  );
             return _Results(
               controller: _c,
               scroll: _scroll,
               top: top,
-              header: _Header(
+              // (on a TV the sources sit at the header's right, where My List has Can't decide?, so every page has
+              // the same three rows)
+              header: BrowseHeader(
                 title: widget.title,
                 subtitle: cat == null ? widget.subtitle : 'From ${group?.label ?? cat.addon.name}',
-                total: _c.total,
-                logo: widget.logo,
+                detail: _c.total > 0 ? _Count(total: _c.total) : null,
+                logo: widget.logo == null ? null : StudioLogo(url: widget.logo!, height: Layout.isPhone(context) ? 46 : 56),
+                trailing: tvLook && sources != null
+                    // (a tab's own 8 px gap after it is pulled past the edge, so the last one ends where the
+                    // buttons below do; many sources shrink to fit rather than overflow)
+                    ? Transform.translate(
+                        offset: const Offset(8, 0),
+                        child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight, child: sources),
+                      )
+                    : null,
               ),
               searchController: _search,
               searchHint: cat != null ? 'Search ${group?.label ?? cat.addon.name}' : 'Search ${widget.title}',
@@ -450,14 +467,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
               },
               onApply: _apply,
               onOpenFilters: hasFilters ? (desktop ? _openFilterDrawer : _openFilterSheet) : null,
-              sources: choices < 2
-                  ? null
-                  : _CatalogBar(
-                      groups: _groups,
-                      tmdb: Addons.tmdbOn && widget.catalog == null,
-                      selectedGroup: group,
-                      onPickGroup: _pickGroup,
-                    ),
+              sources: tvLook ? null : sources,
               extensionFeeds: cat == null ? null : feeds,
               selectedGenre: _c.genre,
               onPickFeed: _pickFeed,
@@ -491,53 +501,16 @@ class _Haze extends StatelessWidget {
   }
 }
 
-class _Header extends StatelessWidget {
-  const _Header({required this.title, required this.subtitle, required this.total, this.logo});
-  final String title;
-  final String subtitle;
+/// The header's count of titles, counting up to a new total rather than jumping to it.
+class _Count extends StatelessWidget {
+  const _Count({required this.total});
   final int total;
-  final String? logo;
 
   @override
-  Widget build(BuildContext context) {
-    final canPop = Navigator.of(context).canPop();
-    final phone = Layout.isPhone(context);
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      if (canPop && !tvLook) ...[
-        // (none on a TV: its remote's Back leaves the page, and the browsing pages' headers all look alike)
-        Transform.translate(offset: const Offset(-8, 0), child: BackLink(onTap: () => Navigator.of(context).maybePop())),
-        const SizedBox(height: 10),
-      ],
-      if (logo != null) ...[
-        FadeSlideIn(offset: 10, child: StudioLogo(url: logo!, height: phone ? 46 : 56)),
-        const SizedBox(height: 14),
-      ],
-      FadeSlideIn(
-        offset: 10,
-        child: Text(title,
-            style: TextStyle(fontSize: phone ? 28 : 32, fontWeight: FontWeight.w800, letterSpacing: -1, height: 1.05)),
-      ),
-      const SizedBox(height: 6),
-      FadeSlideIn(
-        delay: const Duration(milliseconds: 60),
-        offset: 8,
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Flexible(
-            child: Text(subtitle,
-                maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: VyseColors.textDim, fontSize: 13)),
-          ),
-          if (total > 0) ...[
-            Text('  ·  ', style: TextStyle(color: VyseColors.textFaint, fontSize: 13)),
-            TweenAnimationBuilder<double>(
-              tween: Tween(end: total.toDouble()),
-              duration: Lean.time(const Duration(milliseconds: 700)),
-              curve: Curves.easeOutCubic,
-              builder: (_, v, _) => Text('${fmtThousands(v.round())} titles',
-                  style: TextStyle(color: VyseColors.textFaint, fontSize: 13, fontFeatures: [FontFeature.tabularFigures()])),
-            ),
-          ],
-        ]),
-      ),
-    ]);
-  }
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+        tween: Tween(end: total.toDouble()),
+        duration: Lean.time(const Duration(milliseconds: 700)),
+        curve: Curves.easeOutCubic,
+        builder: (_, v, _) => Text('${fmtThousands(v.round())} titles'),
+      );
 }
