@@ -246,6 +246,7 @@ class M3Switch extends StatelessWidget {
     return Pressable(
       onTap: () => onChanged(!value),
       focusRadius: 16,
+      activated: value,
       builder: (context, hovered, pressed) {
         final d = pressed ? 28.0 : (value ? 24.0 : 16.0);
         return AnimatedContainer(

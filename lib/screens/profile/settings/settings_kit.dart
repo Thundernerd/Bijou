@@ -180,6 +180,7 @@ class SettingsSwitch extends StatelessWidget {
     final on = value;
     return Pressable(
       onTap: () => onChanged(!on),
+      activated: on,
       builder: (context, hovered, _) => AnimatedContainer(
         duration: const Duration(milliseconds: 200),
         curve: Curves.easeOutCubic,

@@ -43,6 +43,7 @@ class Pressable extends StatefulWidget {
     this.focusBorderWidth,
     this.onFocusChange,
     this.lit = false,
+    this.activated = false,
   });
 
   final Widget Function(BuildContext context, bool hovered, bool pressed) builder;
@@ -80,6 +81,10 @@ class Pressable extends StatefulWidget {
   /// With a D-pad, wears the ring (and [builder] sees hover) though focus rests elsewhere: for the
   /// control OK presses from there, such as the player's Skip intro while focus is on the picture.
   final bool lit;
+
+  /// An on toggle filled with the accent: its ring turns [FocusTheme.activatedRingColor] and stands just
+  /// outside, else the accent ring is lost on the accent fill. Ignored where [focusColor] or [focusInset] is set.
+  final bool activated;
 
   @override
   State<Pressable> createState() => _PressableState();
@@ -127,9 +132,9 @@ class _PressableState extends State<Pressable> {
       matchChildShape: widget.focusRadius == null,
       disableScale: widget.focusScale == 1,
       focusScale: widget.focusScale,
-      focusInset: widget.focusInset,
+      focusInset: widget.activated && widget.focusInset == EdgeInsets.zero ? FocusTheme.activatedRingInset : widget.focusInset,
       useFocusGlow: widget.focusGlow,
-      focusColor: widget.focusColor,
+      focusColor: widget.focusColor ?? (widget.activated ? FocusTheme.activatedRingColor(context) : null),
       focusBorderWidth: widget.focusBorderWidth,
       lit: widget.lit,
       child: MouseRegion(
