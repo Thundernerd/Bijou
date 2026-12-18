@@ -44,6 +44,23 @@ class TvTheme extends ThemeExtension<TvTheme> {
 
   @override
   TvTheme lerp(TvTheme? other, double t) => t < .5 || other == null ? this : other;
+
+  // Equal by value, so the theme built again on every rebuild of the app equals the one before: by
+  // identity it never did, and MaterialApp started a theme animation each time, whose every frame
+  // rebuilt the whole app (rebuildForTheme), which started it again.
+  @override
+  bool operator ==(Object other) =>
+      other is TvTheme &&
+      other.border == border &&
+      other.borderVariant == borderVariant &&
+      other.borderWidth == borderWidth &&
+      other.cardScale == cardScale &&
+      other.surfaceScale == surfaceScale &&
+      other.buttonScale == buttonScale &&
+      other.listScale == listScale;
+
+  @override
+  int get hashCode => Object.hash(border, borderVariant, borderWidth, cardScale, surfaceScale, buttonScale, listScale);
 }
 
 abstract final class BrandColors {
