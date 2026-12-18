@@ -290,6 +290,8 @@ void main() {
 
     // (a TV's feeds are TV tabs, and the page starts on the one showing)
     await seek(t, OnScreens.current == Screens.tv ? 'TvTabRow in _PillRow' : '_FeedBar', key: Bed.down);
+    // (a TV has Filters in the row above the tabs, right of the search box)
+    if (OnScreens.current == Screens.tv) await Bed.up(t);
     await seek(t, 'Filters', key: Bed.right);
     await Bed.ok(t);
     expect(find.text('Genres'), findsOneWidget);

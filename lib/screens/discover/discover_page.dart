@@ -21,7 +21,6 @@ import '../../widgets/dialogs/tmdb_help.dart' show installTmdbHelp;
 import '../../widgets/media_rows.dart';
 import '../../widgets/page_scrollbar.dart';
 import '../../widgets/section_chrome.dart' show NetImage, GenreChip, GenreLegend, VyseSearchField;
-import '../../widgets/section_chrome.dart' as chrome show BackLink;
 import '../../widgets/tv.dart' show TvButton, TvTabRow;
 import '../home/addon_home.dart' show NoMetadata, afterBuild;
 import 'discover_catalog_group.dart';
@@ -504,11 +503,9 @@ class _Header extends StatelessWidget {
     final canPop = Navigator.of(context).canPop();
     final phone = Layout.isPhone(context);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      if (canPop) ...[
-        // (a TV's Back is a TV button, which lines up with the title as it is)
-        tvLook
-            ? chrome.BackLink(onTap: () => Navigator.of(context).maybePop())
-            : Transform.translate(offset: const Offset(-8, 0), child: BackLink(onTap: () => Navigator.of(context).maybePop())),
+      if (canPop && !tvLook) ...[
+        // (none on a TV: its remote's Back leaves the page, and the browsing pages' headers all look alike)
+        Transform.translate(offset: const Offset(-8, 0), child: BackLink(onTap: () => Navigator.of(context).maybePop())),
         const SizedBox(height: 10),
       ],
       if (logo != null) ...[
