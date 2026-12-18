@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/core/platform/platform_detector.dart';
+import 'package:vyse_tv/data/app_settings.dart';
 import 'package:vyse_tv/data/catalog/tmdb.dart' show MyList, SavedTitle;
 import 'package:vyse_tv/data/playback/player_engine.dart';
 import 'package:vyse_tv/data/playback/watch_progress.dart';
@@ -9,6 +10,7 @@ import 'package:vyse_tv/data/sources/source_utils.dart';
 import 'package:vyse_tv/mpv/mpv.dart' show Player;
 import 'package:vyse_tv/screens/details/details_page.dart';
 import 'package:vyse_tv/screens/library/my_list_page.dart';
+import 'package:vyse_tv/screens/player/player_controller.dart';
 import 'package:vyse_tv/screens/player/player_page.dart';
 import 'package:vyse_tv/widgets/watched_marks.dart';
 
@@ -166,6 +168,52 @@ void main() {
     expect(watchedButton(t), 'Watched', reason: 'so the details say so as they come back');
     await Bed.settle(t, rounds: 4);
     expect(find.byType(PlayerPage), findsNothing);
+    await Bed.back(t);
+    await t.pump(const Duration(seconds: 4));
+  }, variant: tv);
+
+  /// Plays to the last second and the engine says it reached the end: the player goes back by itself.
+  Future<void> playToTheEnd(WidgetTester t, {double length = 6000}) async {
+    await playTo(t, length - .4, length: length);
+    await Bed.exoProperty(t, 'eof-reached', true);
+    await t.pump(PlayerController.finishGrace);
+    await Bed.settle(t, rounds: 4);
+    expect(find.byType(PlayerPage), findsNothing, reason: 'the player went back by itself');
+  }
+
+  testWidgets('a film played to its end: the player goes back by itself and the details say Watched', (t) async {
+    await start(t);
+    final film = Bed.freshTitle();
+    await Bed.push(t, DetailsPage(media: film));
+    expect(watchedButton(t), 'Mark watched');
+    await Bed.openPlayer(t, media: film);
+    await playToTheEnd(t);
+    expect(find.byType(DetailsPage), findsOneWidget);
+    expect(watchedButton(t), 'Watched');
+    await Bed.back(t);
+    await t.pump(const Duration(seconds: 4));
+  }, variant: tv);
+
+  testWidgets('an episode played to its end from the list (Auto next off): back by itself, the list on the next one', (t) async {
+    await start(t);
+    final was = AppSettings.autoNext.value;
+    AppSettings.autoNext.value = false;
+    addTearDown(() => AppSettings.autoNext.value = was);
+    final show = Bed.freshTitle(series: true);
+    await Bed.push(t, DetailsPage(media: show));
+    if (!Bed.focused().contains("'Play'")) await Bed.down(t);
+    for (var i = 0; i < 12 && !Bed.focused().contains('_SeasonNumber'); i++) {
+      await Bed.down(t);
+    }
+    await Bed.right(t);
+    expect(Bed.focused(), contains("'Play E1'"));
+
+    await Bed.openPlayer(t, media: show, series: true, episode: const PlayerEpisode(season: 1, number: 1));
+    await playToTheEnd(t, length: 2940);
+
+    expect(WatchProgress.isSeen(show, season: 1, episode: 1), isTrue);
+    expect(find.textContaining('Chapter 2:'), findsWidgets);
+    expect(Bed.focused(), contains("'Play E2'"), reason: Bed.focused());
     await Bed.back(t);
     await t.pump(const Duration(seconds: 4));
   }, variant: tv);
