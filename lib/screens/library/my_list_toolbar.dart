@@ -25,7 +25,9 @@ class _Header extends StatelessWidget {
     return Stack(children: [
       if (backdrop != null)
         Positioned.fill(
-          child: RepaintBoundary(
+          // Clipped: the blur spreads past the header, and below it (where the mask doesn't reach) it laid a
+          // grey band with a hard top edge behind the toolbar.
+          child: ClipRect(child: RepaintBoundary(
             // Lean: the same wash without the three offscreen buffers, as plain draws of veils in the page's colour.
             child: Lean.on
                 ? Stack(fit: StackFit.expand, children: [
@@ -53,7 +55,7 @@ class _Header extends StatelessWidget {
                 ),
               ),
             ),
-          ),
+          )),
         ),
       Padding(
         padding: EdgeInsets.fromLTRB(side, top, right, phone ? 18 : 24),
@@ -148,7 +150,27 @@ class _Toolbar extends StatelessWidget {
   final FocusNode? selectFocus;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => tvLook ? _tv() : _other();
+
+  /// A TV's bar is built from the TV widgets Anime's and Discover's bars use (outlined TV buttons for
+  /// the tools, Discover's search box, and [_FilterTabs] in a row of their own under it), so it looks
+  /// and focuses as theirs do.
+  Widget _tv() => Row(children: [
+        SizedBox(width: 240, child: VyseSearchField(controller: search, hint: 'Search your list', height: 40)),
+        const Spacer(),
+        _SortMenu(sort: sort, onSort: onSort, compact: false),
+        const SizedBox(width: 10),
+        // One button that switches between the two, named for the one in use.
+        TvButton.outlined(
+          icon: grid ? Icons.grid_view_rounded : Icons.view_agenda_outlined,
+          label: grid ? 'Posters' : 'Rows',
+          onTap: () => onGrid(!grid),
+        ),
+        const SizedBox(width: 10),
+        TvButton.outlined(icon: Icons.checklist_rounded, label: 'Select', onTap: onSelect, focusNode: selectFocus),
+      ]);
+
+  Widget _other() {
     final searchBox = SizedBox(
       height: 40,
       child: TextField(
@@ -214,6 +236,27 @@ class _Toolbar extends StatelessWidget {
       const SizedBox(width: 10),
       tools,
     ]);
+  }
+}
+
+/// A TV's filters: TV tabs as Anime's sorts are, the width of the page and scrolled sideways where
+/// they don't fit. OK picks one. Under the toolbar, and under the select bar in its place.
+class _FilterTabs extends StatelessWidget {
+  const _FilterTabs({required this.filter, required this.counts, required this.onFilter});
+  final _Filter filter;
+  final Map<_Filter, int> counts;
+  final ValueChanged<_Filter> onFilter;
+
+  @override
+  Widget build(BuildContext context) {
+    final filters = [for (final f in _Filter.values) if (f == _Filter.all || (counts[f] ?? 0) > 0) f];
+    return TvTabRow(
+      tabs: [for (final f in filters) '${f.label}  ${counts[f] ?? 0}'],
+      selected: filters.indexOf(filter),
+      onSelect: (i) => onFilter(filters[i]),
+      selectOnFocus: false,
+      scroll: true,
+    );
   }
 }
 
@@ -386,9 +429,11 @@ class _SortMenu extends StatelessWidget {
       valueListenable: LatestRelease.busy,
       builder: (context, busy, _) {
         final syncing = busy && sort == _Sort.released;
+        void open() => controller.isOpen ? controller.close() : controller.open();
+        if (tvLook) return TvButton.outlined(icon: syncing ? Icons.sync_rounded : sort.icon, label: sort.label, onTap: open);
         return Pressable(
           tooltip: syncing ? 'Checking for new episodes…' : 'Sort',
-          onTap: () => controller.isOpen ? controller.close() : controller.open(),
+          onTap: open,
           builder: (context, hovered, _) => AnimatedContainer(
             duration: TvTheme.colourChange,
             height: 40,

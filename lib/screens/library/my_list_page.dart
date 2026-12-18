@@ -8,7 +8,7 @@ import 'package:flutter/material.dart';
 import '../../core/layout.dart';
 import '../../core/nav.dart';
 import '../../core/theme.dart';
-import '../../core/tv_theme.dart' show TvTheme;
+import '../../core/tv_theme.dart' show TvTheme, tvLook;
 import '../../core/lean.dart';
 import '../../data/app_settings.dart';
 import '../../data/catalog/season_layouts.dart';
@@ -21,7 +21,8 @@ import '../../widgets/common.dart';
 import '../../widgets/voice_search.dart';
 import '../../widgets/media_rows.dart' show CardName, PosterGridDelegate, PosterNames, coverWidth, decodeWidth;
 import '../../widgets/page_scrollbar.dart';
-import '../../widgets/section_chrome.dart' show NetImage, pageRight;
+import '../../widgets/section_chrome.dart' show NetImage, VyseSearchField, pageRight;
+import '../../widgets/tv.dart' show TvButton, TvTabRow;
 import '../../data/trackers/tracker_hub.dart';
 import '../home/up_next.dart';
 import '../player/player_page.dart';
@@ -271,6 +272,18 @@ class _MyListPageState extends State<MyListPage> {
           FormFactor.desktop => (MediaQuery.sizeOf(context).width * .11).clamp(160.0, 205.0),
         };
 
+        final counts = {
+          for (final f in _Filter.values)
+            f: switch (f) {
+              _Filter.all => all.length,
+              _Filter.films => all.where((s) => !s.media.isTv && !s.media.anime).length,
+              _Filter.series => all.where((s) => s.media.isTv && !s.media.anime).length,
+              _Filter.anime => all.where((s) => s.media.anime).length,
+              _Filter.watching => all.where((s) => progress.containsKey(s.media.key)).length,
+              _Filter.fresh => all.where((s) => !progress.containsKey(s.media.key)).length,
+            },
+        };
+
         return PageScrollbar(
           controller: _scroll,
           child: CustomScrollView(controller: _scroll, slivers: [
@@ -288,47 +301,44 @@ class _MyListPageState extends State<MyListPage> {
               SliverToBoxAdapter(
                 child: Padding(
                   padding: EdgeInsets.fromLTRB(side, 4, right, 14),
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 200),
-                    child: _selecting
-                        ? Focus(
-                            key: const ValueKey('select'),
-                            focusNode: _bar,
-                            child: _SelectBar(
-                              count: _selected.length,
-                              total: shown.length,
-                              doneFocus: _doneTool,
-                              onAll: () => setState(() => _selected.addAll(shown.map((s) => s.media.key))),
-                              onNone: () => setState(_selected.clear),
-                              onRemove: _selected.isEmpty ? null : _confirmRemove,
-                              onCancel: () => _endSelect(toTool: true),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 200),
+                      child: _selecting
+                          ? Focus(
+                              key: const ValueKey('select'),
+                              focusNode: _bar,
+                              child: _SelectBar(
+                                count: _selected.length,
+                                total: shown.length,
+                                doneFocus: _doneTool,
+                                onAll: () => setState(() => _selected.addAll(shown.map((s) => s.media.key))),
+                                onNone: () => setState(_selected.clear),
+                                onRemove: _selected.isEmpty ? null : _confirmRemove,
+                                onCancel: () => _endSelect(toTool: true),
+                              ),
+                            )
+                          : _Toolbar(
+                              key: const ValueKey('tools'),
+                              search: _search,
+                              filter: _filter,
+                              sort: _sort,
+                              grid: _grid,
+                              phone: phone,
+                              counts: counts,
+                              onFilter: (f) => setState(() => _filter = f),
+                              onSort: (s) => AppSettings.myListSort.set(s.index),
+                              onGrid: (g) => AppSettings.myListGrid.set(g),
+                              onSelect: () => _startSelect(),
+                              selectFocus: _selectTool,
                             ),
-                          )
-                        : _Toolbar(
-                            key: const ValueKey('tools'),
-                            search: _search,
-                            filter: _filter,
-                            sort: _sort,
-                            grid: _grid,
-                            phone: phone,
-                            counts: {
-                              for (final f in _Filter.values)
-                                f: switch (f) {
-                                  _Filter.all => all.length,
-                                  _Filter.films => all.where((s) => !s.media.isTv && !s.media.anime).length,
-                                  _Filter.series => all.where((s) => s.media.isTv && !s.media.anime).length,
-                                  _Filter.anime => all.where((s) => s.media.anime).length,
-                                  _Filter.watching => all.where((s) => progress.containsKey(s.media.key)).length,
-                                  _Filter.fresh => all.where((s) => !progress.containsKey(s.media.key)).length,
-                                },
-                            },
-                            onFilter: (f) => setState(() => _filter = f),
-                            onSort: (s) => AppSettings.myListSort.set(s.index),
-                            onGrid: (g) => AppSettings.myListGrid.set(g),
-                            onSelect: () => _startSelect(),
-                            selectFocus: _selectTool,
-                          ),
-                  ),
+                    ),
+                    // (a TV's filters: TV tabs in a row of their own, kept in select mode so the grid doesn't move)
+                    if (tvLook) ...[
+                      const SizedBox(height: 12),
+                      _FilterTabs(filter: _filter, counts: counts, onFilter: (f) => setState(() => _filter = f)),
+                    ],
+                  ]),
                 ),
               ),
             if (all.isEmpty)
