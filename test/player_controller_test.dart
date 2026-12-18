@@ -1,7 +1,9 @@
 import 'package:clock/clock.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vyse_tv/data/anime/anilist.dart' show Anime, AnimeTarget;
+import 'package:vyse_tv/data/app_settings.dart';
 import 'package:vyse_tv/data/catalog/episode_source.dart';
 import 'package:vyse_tv/data/catalog/tmdb.dart';
 import 'package:vyse_tv/data/discord/discord_status.dart';
@@ -513,6 +515,154 @@ void main() {
         ..positionController.add(const Duration(seconds: 5));
       await pumpEventQueue();
       expect(notified, 0);
+    });
+  });
+
+  group('played to the end', () {
+    final src = StreamSource(url: 'https://x/a.m3u8', server: 'A', quality: '1080p', referrer: '', userAgent: '');
+    const next = Episode(1, 2, 'Two', '', null, 40, null);
+    const length = Duration(minutes: 40);
+    late List<WatchEntry?> savedWhenFinished;
+
+    void endTest(String name, void Function(FakeAsync async) body) => test(name, () {
+      final autoNext = AppSettings.autoNext.value;
+      try {
+        fakeAsync(body);
+      } finally {
+        AppSettings.autoNext.value = autoNext;
+      }
+    });
+
+    void at(FakeAsync async, Duration p) {
+      engine.positionController.add(p);
+      async.flushMicrotasks();
+    }
+
+    /// Plays [m] up to its last second and listens for the close the way the page does (progress saved, then gone).
+    void playingNearTheEnd(FakeAsync async, Media m, {PlayerEpisode? episode, Episode? after}) {
+      c = controller(m, episode: episode);
+      savedWhenFinished = [];
+      c.finishes.listen((_) {
+        c.saveProgress();
+        savedWhenFinished.add(WatchProgress.find(m));
+      });
+      c.startLoad();
+      c.found(src);
+      engine
+        ..durationController.add(length)
+        ..bufferingController.add(false)
+        ..playingController.add(true);
+      async.flushMicrotasks();
+      at(async, const Duration(seconds: 1));
+      expect(c.started, isTrue);
+      c.nextInfo = after;
+      at(async, length - const Duration(milliseconds: 400));
+    }
+
+    void ends(FakeAsync async) {
+      engine.completedController.add(true);
+      async.flushMicrotasks();
+    }
+
+    endTest('a film closes once the grace has passed, its progress saved as finished first', (async) {
+      playingNearTheEnd(async, film);
+      ends(async);
+      async.elapse(PlayerController.finishGrace - const Duration(milliseconds: 1));
+      expect(savedWhenFinished, isEmpty, reason: 'still in the grace');
+      async.elapse(const Duration(milliseconds: 1));
+      expect(savedWhenFinished, hasLength(1));
+      expect(savedWhenFinished.single!.finished, isTrue);
+    });
+
+    endTest('the last episode closes; so does any episode with Auto next episode off', (async) {
+      playingNearTheEnd(async, show, episode: const PlayerEpisode(season: 1, number: 2));
+      ends(async);
+      async.elapse(PlayerController.finishGrace);
+      expect(savedWhenFinished, hasLength(1));
+      c.dispose();
+
+      AppSettings.autoNext.value = false;
+      playingNearTheEnd(async, show, episode: const PlayerEpisode(season: 1, number: 1), after: next);
+      ends(async);
+      expect(c.upNextAtEnd, isFalse);
+      async.elapse(PlayerController.finishGrace);
+      expect(savedWhenFinished, hasLength(1));
+    });
+
+    endTest("the end's Up next card counts down to the next episode instead; dismissed, the player closes", (async) {
+      playingNearTheEnd(async, show, episode: const PlayerEpisode(season: 1, number: 1), after: next);
+      ends(async);
+      expect(c.upNextAtEnd, isTrue);
+      async.elapse(const Duration(seconds: 30));
+      expect(savedWhenFinished, isEmpty);
+
+      c
+        ..endDismissed = true
+        ..upNext = null
+        ..upNextAtEnd = false
+        ..endCardDismissed();
+      async.elapse(PlayerController.finishGrace);
+      expect(savedWhenFinished, hasLength(1));
+    });
+
+    endTest('a press in the grace keeps it open, as does a seek back or a new load', (async) {
+      playingNearTheEnd(async, film);
+      ends(async);
+      async.elapse(const Duration(seconds: 1));
+      c.stayAtEnd();
+      async.elapse(const Duration(seconds: 30));
+      expect(savedWhenFinished, isEmpty, reason: 'a press while ended');
+
+      ends(async);
+      c.holdAt(const Duration(minutes: 5));
+      async.elapse(const Duration(seconds: 30));
+      expect(savedWhenFinished, isEmpty, reason: 'a seek');
+
+      at(async, length - const Duration(milliseconds: 400));
+      expect(c.seekTarget, isNull);
+      ends(async);
+      engine.completedController.add(false);
+      async.flushMicrotasks();
+      async.elapse(const Duration(seconds: 30));
+      expect(savedWhenFinished, isEmpty, reason: 'no longer at the end');
+
+      // (it would have closed here: the new load is what keeps it open)
+      ends(async);
+      async.elapse(PlayerController.finishGrace - const Duration(seconds: 1));
+      expect(savedWhenFinished, isEmpty);
+      c.startLoad();
+      async.elapse(const Duration(seconds: 30));
+      expect(savedWhenFinished, isEmpty, reason: 'another load');
+    });
+
+    endTest('not an error, nor a stream cut short, nor a sleep timer set to pause at the end', (async) {
+      playingNearTheEnd(async, film);
+      c.error = 'it broke';
+      ends(async);
+      async.elapse(const Duration(seconds: 30));
+      expect(savedWhenFinished, isEmpty, reason: 'an error');
+      c.dispose();
+
+      playingNearTheEnd(async, film);
+      at(async, const Duration(minutes: 12));
+      ends(async);
+      async.elapse(const Duration(seconds: 30));
+      expect(savedWhenFinished, isEmpty, reason: 'ended 28 minutes early');
+      c.dispose();
+
+      playingNearTheEnd(async, film);
+      c.sleepMinutes = -1;
+      ends(async);
+      async.elapse(const Duration(seconds: 30));
+      expect(savedWhenFinished, isEmpty, reason: 'it pauses there instead');
+    });
+
+    endTest('gone, it closes nothing', (async) {
+      playingNearTheEnd(async, film);
+      ends(async);
+      c.dispose();
+      async.elapse(const Duration(seconds: 30));
+      expect(savedWhenFinished, isEmpty);
     });
   });
 }
