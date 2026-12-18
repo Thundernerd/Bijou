@@ -89,6 +89,9 @@ class FocusableWrapper extends StatefulWidget {
 
   final EdgeInsets focusInset;
 
+  /// The ring's corners follow the control's curve out to [focusInset] (see [FocusChrome.concentric]).
+  final bool concentricRing;
+
   /// Set false when the child has its own Focus (e.g. buttons) that would compete with this one.
   final bool descendantsAreFocusable;
 
@@ -133,6 +136,7 @@ class FocusableWrapper extends StatefulWidget {
     this.useFocusGlow = false,
     this.matchChildShape = false,
     this.focusInset = EdgeInsets.zero,
+    this.concentricRing = false,
     this.descendantsAreFocusable = true,
     this.includeFocusSemantics = true,
     this.lit = false,
@@ -471,6 +475,7 @@ class _FocusableWrapperState extends State<FocusableWrapper> with SingleTickerPr
         scale: widget.disableScale ? 1 : widget.focusScale,
         width: widget.focusBorderWidth ?? TvTheme.maybeOf(context)?.borderWidth ?? FocusTheme.focusBorderWidth,
         inset: widget.focusInset,
+        concentric: widget.concentricRing,
         fill: widget.useBackgroundFocus,
         link: _glowInserted ? _glowLink : null,
         child: widget.child,
