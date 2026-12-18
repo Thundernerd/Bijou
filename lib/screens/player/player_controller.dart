@@ -722,7 +722,7 @@ class PlayerController extends ChangeNotifier {
     }
   }
 
-  /// Counts as watched (saved short of 95% it stayed in Continue watching). AniList hears here since it's only told at
+  /// Counts as watched (saved short of the watched point, 95% unless changed, it stayed in Continue watching). AniList hears here since it's only told at
   /// the finish; Trakt and Simkl hear from playback.
   void finishedOnMoving() {
     final ep = this.ep, d = duration.value, p = position.value;

@@ -12,6 +12,7 @@ import '../../core/tv_theme.dart' show TvTheme, tvLook;
 import '../../data/downloads/downloads.dart';
 import '../../data/playback/outside_play.dart';
 import '../../data/playback/stream_proxy.dart';
+import '../../data/playback/watch_progress.dart';
 import '../../data/subtitles/subtitles.dart' as sub;
 import '../../widgets/common.dart';
 import '../../widgets/page_scrollbar.dart';
@@ -58,7 +59,7 @@ class _DownloadsPageState extends State<DownloadsPage> {
     }
     if (!mounted) return;
     final at = Duration(milliseconds: d.positionMs);
-    final resume = d.positionMs > 5000 && (d.durationMs == 0 || d.positionMs < d.durationMs * .95) ? at : null;
+    final resume = d.positionMs > 5000 && (d.durationMs == 0 || d.positionMs < d.durationMs * WatchProgress.finishedAt) ? at : null;
     await playDirect(
       context,
       DirectPlayback(
@@ -318,7 +319,7 @@ class _DownloadCardState extends State<_DownloadCard> {
       DownloadState.failed => d.error ?? "It couldn't be downloaded.",
       DownloadState.done => [
         if (bytesLabel(d.total).isNotEmpty) bytesLabel(d.total),
-        if (d.positionMs > 5000 && (d.durationMs == 0 || d.positionMs < d.durationMs * .95))
+        if (d.positionMs > 5000 && (d.durationMs == 0 || d.positionMs < d.durationMs * WatchProgress.finishedAt))
           'stopped at ${_clock(d.positionMs ~/ 1000)}'
         else
           'Ready to watch',

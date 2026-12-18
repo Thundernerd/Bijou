@@ -60,10 +60,11 @@ class TrackerHub {
     for (final id in TrackerId.values) id: TrackerState(configured: _clientId(id).isNotEmpty),
   });
 
-  /// Simkl and Trakt mark a stop at 80%+; using VyseTV's own 95% lost everything closed during the credits.
+  /// Simkl and Trakt mark a stop at 80%+; using VyseTV's own point (95% unless changed) lost everything closed during the credits.
   static const watchedPct = 80.0;
 
-  static const finishedPct = WatchProgress.finishedAt * 100;
+  /// VyseTV's own "watched" point (Settings > Playback > Episodes), in percent.
+  static double get finishedPct => WatchProgress.finishedAt * 100;
 
   /// So carrying on with a counted watch later doesn't count it again.
   static final _told = <String, int>{};

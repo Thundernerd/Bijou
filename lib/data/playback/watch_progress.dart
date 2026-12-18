@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../app_settings.dart';
 import '../catalog/meta_addons.dart';
 import '../account/account_sync.dart' show SyncSource;
 import '../catalog/tmdb.dart';
@@ -137,10 +138,24 @@ class WatchProgress {
   static const _key = 'watch.progress';
   static const _max = 500;
 
-  static const finishedAt = .95;
+  /// At or past this share of a film or an episode it counts as watched: off Continue watching,
+  /// ticked, and the next episode is the one to play. Settings > Playback > Episodes
+  /// ([AppSettings.watchedAt], 95% unless changed); anything out of range reads as 95%.
+  static double get finishedAt {
+    final pct = AppSettings.watchedAt.value;
+    return (pct >= 50 && pct <= 100 ? pct : 95) / 100;
+  }
+
   static SharedPreferences? _prefs;
+  static bool _following = false;
 
   static Future<void> initialize() async {
+    if (!_following) {
+      _following = true;
+      // what counts as watched moved: everything showing a tick or a place in Continue
+      // watching looks again
+      AppSettings.watchedAt.addListener(() => entries.value = [...entries.value]);
+    }
     final p = _prefs = await SharedPreferences.getInstance();
     try {
       final raw = p.getString(_key);

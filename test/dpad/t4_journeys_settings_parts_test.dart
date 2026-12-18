@@ -103,4 +103,19 @@ void main() {
       await Bed.settle(t, rounds: 2);
     }
   }, variant: tv);
+
+  testWidgets('Playback > Episodes: "Counts as watched at" is picked with Right and OK', (t) async {
+    addTearDown(() => AppSettings.watchedAt.set(AppSettings.watchedAt.fallback));
+    AppSettings.watchedAt.set(95);
+    await openSettings(t, 'Playback', part: 'Episodes');
+    await Bed.dpadMode(t);
+    expect(find.text('Counts as watched at'), findsOneWidget);
+    await Bed.focus(t, find.widgetWithText(Pressable, '70%').first);
+    await Bed.right(t, times: 3);
+    expect(Bed.focused(), contains('85%'), reason: 'Right goes along the choices: ${Bed.focused()}');
+    expect(Bed.focusInView(), isTrue);
+    await Bed.ok(t);
+    expect(AppSettings.watchedAt.value, 85);
+    expect(find.text('A film or an episode is marked watched once you are 85% of the way through'), findsOneWidget);
+  }, variant: tv);
 }

@@ -140,6 +140,12 @@ class AppSettings {
   /// Seconds (5 to 60).
   static final autoNextSeconds = Setting<int>('play.autoNextSeconds', 10);
 
+  /// How far into a film or an episode, in percent, it counts as watched (Settings > Playback >
+  /// Episodes): it leaves Continue watching, gets its tick, and Play moves on to the next episode.
+  /// One of [watchedAtChoices]; 95, VyseTV's own point, unless changed.
+  static final watchedAt = Setting<int>('play.watchedAt', 95);
+  static const watchedAtChoices = [70, 75, 80, 85, 90, 95];
+
   /// Language name ('English'), or '' for the video's own default.
   static final audioLanguage = Setting<String>('play.audioLang', '');
 
@@ -270,7 +276,7 @@ class AppSettings {
         hideSpoilers, hideCopyAndDownload, disableTorrentDebrid,
         torrentMemory, torrentPreload, torrentConnections, torrentUpload, torrentTrackers, publicTrackers, myListGrid, myListSort, animeAdult,
         dns, dnsUrl, discord, discordTitles, gamepad, usageCount,
-        preferredQuality, autoNextSeconds, audioLanguage, audioServers, downloadFolder, smoothMotion, videoBrightness, contentWarning, lastSources,
+        preferredQuality, autoNextSeconds, watchedAt, audioLanguage, audioServers, downloadFolder, smoothMotion, videoBrightness, contentWarning, lastSources,
       ];
 
   static Future<void> initialize() async {

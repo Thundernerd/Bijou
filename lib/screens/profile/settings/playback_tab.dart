@@ -69,11 +69,12 @@ class PlaybackTab extends StatelessWidget {
         ],
       )),
       SettingsPart('Subtitles', 'The language they start in, how they look, and their timing', Icons.closed_caption_outlined, (context) => const SubtitlesTab()),
-      SettingsPart('Episodes', 'Next episode, its countdown, skip buttons and seeking', Icons.video_library_outlined, (context) => SettingsSection(
+      SettingsPart('Episodes', 'Next episode, its countdown, when one counts as watched, skip buttons and seeking', Icons.video_library_outlined, (context) => SettingsSection(
         title: 'Episodes',
         children: [
           CatalogueRow(_C.autoNext),
           CatalogueRow(_C.autoNextSeconds),
+          CatalogueRow(_C.watchedAt),
           CatalogueRow(_C.seekSeconds),
           const _SkipButtons(),
         ],

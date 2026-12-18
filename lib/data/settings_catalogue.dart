@@ -172,6 +172,14 @@ abstract final class SettingsCatalogue {
     label: (s) => '${s}s',
     liveSub: () => 'The next episode starts ${AppSettings.autoNextSeconds.value}s after the card comes up',
   );
+  static final watchedAt = ChoiceEntry<int>.of(
+    _playback,
+    AppSettings.watchedAt,
+    'Counts as watched at',
+    options: () => AppSettings.watchedAtChoices,
+    label: (p) => '$p%',
+    liveSub: () => 'A film or an episode is marked watched once you are ${AppSettings.watchedAt.value}% of the way through',
+  );
   static final autoSubtitles = ToggleEntry.of(
     _playback,
     AppSettings.autoSubtitles,
@@ -931,6 +939,7 @@ abstract final class SettingsCatalogue {
     audioServers,
     autoNext,
     autoNextSeconds,
+    watchedAt,
     autoSubtitles,
     gamepad,
     seekSeconds,
