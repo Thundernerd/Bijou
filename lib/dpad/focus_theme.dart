@@ -37,6 +37,13 @@ class FocusTheme {
     return TvTheme.maybeOf(context)?.border ?? accentOf(context);
   }
 
+  /// VyseTV: an activated toggle is filled with the accent, the ring's own colour, so the usual ring
+  /// vanishes on it. There the ring takes the text colour and stands just outside the fill.
+  static Color activatedRingColor(BuildContext context) => Theme.of(context).colorScheme.onSurface;
+
+  /// VyseTV: outside the fill with a hair of gap, so the ring frames the track instead of overprinting it.
+  static const EdgeInsets activatedRingInset = EdgeInsets.all(-4);
+
   static Duration getAnimationDuration(BuildContext context) {
     // Each animation frame re-rasterizes the focused card.
     if (DevicePerformance.isReduced) return Duration.zero;
