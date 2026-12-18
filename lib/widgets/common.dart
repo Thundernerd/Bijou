@@ -83,7 +83,7 @@ class Pressable extends StatefulWidget {
   final bool lit;
 
   /// An on toggle filled with the accent: its ring turns [FocusTheme.activatedRingColor] and stands just
-  /// outside, else the accent ring is lost on the accent fill. Ignored where [focusColor] or [focusInset] is set.
+  /// outside, following the track's curve, else the accent ring is lost on the accent fill. Ignored where [focusColor] or [focusInset] is set.
   final bool activated;
 
   @override
@@ -133,6 +133,7 @@ class _PressableState extends State<Pressable> {
       disableScale: widget.focusScale == 1,
       focusScale: widget.focusScale,
       focusInset: widget.activated && widget.focusInset == EdgeInsets.zero ? FocusTheme.activatedRingInset : widget.focusInset,
+      concentricRing: widget.activated,
       useFocusGlow: widget.focusGlow,
       focusColor: widget.focusColor ?? (widget.activated ? FocusTheme.activatedRingColor(context) : null),
       focusBorderWidth: widget.focusBorderWidth,

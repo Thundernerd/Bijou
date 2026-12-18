@@ -19,6 +19,7 @@ class FocusChrome extends SingleChildRenderObjectWidget {
     this.scale = 1,
     this.width = FocusTheme.focusBorderWidth,
     this.inset = EdgeInsets.zero,
+    this.concentric = false,
     this.fill = false,
     this.link,
     super.child,
@@ -40,13 +41,17 @@ class FocusChrome extends SingleChildRenderObjectWidget {
   /// Negative draws the ring outside, for a text link; what is outside may be clipped.
   final EdgeInsets inset;
 
+  /// VyseTV: a ring drawn outside the control ([inset] negative) has its corners grown by that offset, so it
+  /// runs parallel to the control's curve (a pill stays a pill) instead of keeping the control's own radius.
+  final bool concentric;
+
   final bool fill;
 
   final LayerLink? link;
 
   @override
   RenderFocusChrome createRenderObject(BuildContext context) =>
-      RenderFocusChrome(progress: progress, color: color, radius: radius, fallbackRadius: fallbackRadius, shape: shape, scale: scale, width: width, inset: inset, fill: fill, link: link);
+      RenderFocusChrome(progress: progress, color: color, radius: radius, fallbackRadius: fallbackRadius, shape: shape, scale: scale, width: width, inset: inset, concentric: concentric, fill: fill, link: link);
 
   @override
   void updateRenderObject(BuildContext context, RenderFocusChrome renderObject) {
@@ -59,6 +64,7 @@ class FocusChrome extends SingleChildRenderObjectWidget {
       ..scale = scale
       ..width = width
       ..inset = inset
+      ..concentric = concentric
       ..fill = fill
       ..link = link;
   }
@@ -75,6 +81,7 @@ class RenderFocusChrome extends RenderProxyBox {
     required double scale,
     required double width,
     required EdgeInsets inset,
+    bool concentric = false,
     required bool fill,
     required LayerLink? link,
   }) : _progress = progress,
@@ -84,6 +91,7 @@ class RenderFocusChrome extends RenderProxyBox {
        _scale = scale,
        _width = width,
        _inset = inset,
+       _concentric = concentric,
        _fill = fill,
        _link = link;
 
@@ -153,6 +161,32 @@ class RenderFocusChrome extends RenderProxyBox {
     _inset = value;
     markNeedsPaint();
   }
+
+  bool _concentric;
+  set concentric(bool value) {
+    if (_concentric == value) return;
+    _concentric = value;
+    markNeedsPaint();
+  }
+
+  /// [radius] grown by how far [room] puts the ring outside the control, corner by corner.
+  BorderRadius _around(BorderRadius radius, EdgeInsets room) {
+    if (!_concentric) return radius;
+    Radius grow(Radius r, double x, double y) {
+      final dx = x < 0 ? -x : 0.0, dy = y < 0 ? -y : 0.0;
+      return Radius.elliptical(r.x + dx, r.y + dy);
+    }
+
+    return BorderRadius.only(
+      topLeft: grow(radius.topLeft, room.left, room.top),
+      topRight: grow(radius.topRight, room.right, room.top),
+      bottomLeft: grow(radius.bottomLeft, room.left, room.bottom),
+      bottomRight: grow(radius.bottomRight, room.right, room.bottom),
+    );
+  }
+
+  @visibleForTesting
+  BorderRadius debugRingRadius(BorderRadius radius) => _around(radius, _inset);
 
   bool _fill;
   set fill(bool value) {
@@ -268,7 +302,7 @@ class RenderFocusChrome extends RenderProxyBox {
     final target = _target();
     if (target != null && target.attached && target.hasSize) {
       final part = _inset.deflateRect(MatrixUtils.transformRect(target.getTransformTo(this), Offset.zero & target.size));
-      final radius = _radius ?? ownShape(target, target.size)?.radius ?? _fallbackRadius;
+      final radius = _around(_radius ?? ownShape(target, target.size)?.radius ?? _fallbackRadius, _inset);
       shape
         ?..radius = radius
         ..transform = null
@@ -282,9 +316,9 @@ class RenderFocusChrome extends RenderProxyBox {
       return;
     }
     final own = _radius == null ? ownShape(child, size) : null;
-    final radius = _radius ?? own?.radius ?? _fallbackRadius;
     final moved = own?.transform;
     final room = own == null ? _room : _inset;
+    final radius = _around(_radius ?? own?.radius ?? _fallbackRadius, room);
     shape
       ?..radius = radius
       ..transform = moved
