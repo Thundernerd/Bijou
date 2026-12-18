@@ -541,9 +541,27 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     }
   }
 
+  /// The page's route, heard closing: the place is saved as the page starts to go, so the one underneath shows what was
+  /// just watched (its Watched mark, ticks, Play and next episode) as it comes back, not once this page is gone.
+  Animation<double>? _routeAnimation;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final a = widget.mini ? null : ModalRoute.of(context)?.animation;
+    if (a == _routeAnimation) return;
+    _routeAnimation?.removeStatusListener(_routeClosing);
+    _routeAnimation = a?..addStatusListener(_routeClosing);
+  }
+
+  void _routeClosing(AnimationStatus status) {
+    if (status == AnimationStatus.reverse && mounted) _c.saveProgress();
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _routeAnimation?.removeStatusListener(_routeClosing);
     AppSettings.videoBrightness.removeListener(_pictureBrightnessChanged);
     _warningTimer?.cancel();
     _c.subCheckTimer?.cancel();
