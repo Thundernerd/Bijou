@@ -80,10 +80,10 @@ void main() {
     'Taken off Continue watching': 'Next S1:E5', // was none: hidden entries were skipped
     'Watched long ago': 'Next S2:E2', // was none: past Up next's 90-day window
     'Caught up, no date': 'S3:E1 · TBA', // was none: no known release date
-    'Not started': 'Start S1:E1', // was none
-    'Not premiered': 'S1:E1 · ', // was none (prefix: then when)
+    'Not started': null, // not started: no badge
+    'Not premiered': null, // not started either
     'All watched': null, // nothing after it
-    'Anime not started': 'Start E1', // was none
+    'Anime not started': null,
     'Marked unwatched': 'Next S1:E3', // was none: last episode marked unwatched again
     'Caught up, dated': 'S2:E5 · ',
     'Synced at the start': 'Next S4:E25', // was none: watched episode with its place back at 0 (as synced)
@@ -148,8 +148,9 @@ void main() {
         final text = !grid && title == 'Partway' ? 'S2:E8  ·  42%' : badge;
         expect(shows(text), isTrue, reason: '$title: $badge');
       }
-      // none for the film or the show with nothing after it
+      // none for the film, the show with nothing after it, or shows not started
       expect(shows('Next S3:E9') || shows('S3:E9'), isFalse);
+      expect(shows('Start') || shows('S1:E1 · '), isFalse);
       await t.pumpWidget(const SizedBox());
       UpNext.debugReset();
     });

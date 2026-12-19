@@ -273,15 +273,11 @@ class _MyListPageState extends State<MyListPage> {
         final next = <String, PlayerEpisode>{
           for (final e in entries.values) e.media.key: ?UpNext.of(e, listed: true),
         };
-        // the rest: not started (where it starts, or when it premieres), or its episode marked unwatched again
-        final start = <String, PlayerEpisode>{};
+        // the rest: its episode marked unwatched again is next (shows not started get no badge)
         for (final s in all) {
           final k = s.media.key;
           if (progress.containsKey(k) || airing.containsKey(k) || next.containsKey(k)) continue;
-          final f = listedFallback(s.media, entries[k]);
-          if (f.airing case final a?) airing[k] = a;
-          if (f.next case final n?) next[k] = n;
-          if (f.start case final n?) start[k] = n;
+          if (unwatchedAgain(s.media, entries[k]) case final n?) next[k] = n;
         }
         _selected.removeWhere((k) => !all.any((s) => s.media.key == k));
 
@@ -402,7 +398,6 @@ class _MyListPageState extends State<MyListPage> {
                                     progress: progress[s.media.key],
                                     airing: airing[s.media.key],
                                     next: next[s.media.key],
-                                    start: start[s.media.key],
                                     selecting: _selecting,
                                     selected: _selected.contains(s.media.key),
                                     named: named,
@@ -436,7 +431,6 @@ class _MyListPageState extends State<MyListPage> {
                                 progress: progress[s.media.key],
                                 airing: airing[s.media.key],
                                 next: next[s.media.key],
-                                start: start[s.media.key],
                                 phone: phone,
                                 first: i == 0,
                                 selecting: _selecting,

@@ -66,31 +66,10 @@ void main() {
     expect(tileBadge(_show, airing: (next: const PlayerEpisode(season: 3, number: 1), at: null)), (kind: TileBadgeKind.airing, text: 'S3:E1 · TBA'));
   });
 
-  test('not started: where it starts', () {
-    expect(tileBadge(_show, start: const PlayerEpisode(season: 1, number: 1)), (kind: TileBadgeKind.start, text: 'Start S1:E1'));
-  });
-
-  group('listedFallback', () {
-    const anime = Media(id: 906, title: 'Kite Days', isTv: true, anime: true);
-    final later = DateTime.now().add(const Duration(days: 30));
-    final soonShow = Media(
-      id: 907,
-      title: 'Coming',
-      isTv: true,
-      date: '${later.year}-${'${later.month}'.padLeft(2, '0')}-${'${later.day}'.padLeft(2, '0')}',
-    );
-
-    test('films: nothing', () => expect(listedFallback(_film, null), (airing: null, next: null, start: null)));
-
-    test('never played: S1 E1, an anime E1', () {
-      expect(_spot(listedFallback(_show, null).start), (1, 1));
-      expect(_spot(listedFallback(anime, null).start), (0, 1));
-    });
-
-    test('not premiered yet: its first episode and when', () {
-      final f = listedFallback(soonShow, null);
-      expect((f.start, _spot(f.airing?.next)), (null, (1, 1)));
-      expect(f.airing?.at, isNotNull);
+  group('unwatchedAgain', () {
+    test('films and shows not started: none', () {
+      expect(unwatchedAgain(_film, null), isNull);
+      expect(unwatchedAgain(_show, null), isNull);
     });
 
     test('the last episode marked unwatched again: that one is next', () {
@@ -103,12 +82,12 @@ void main() {
         episode: 3,
         episodes: const {'S1E1': 1, 'S1E2': 1},
       );
-      expect(_spot(listedFallback(_show, e).next), (1, 3));
+      expect(_spot(unwatchedAgain(_show, e)), (1, 3));
     });
 
     test('finished or part-watched: left to Up next and the progress badge', () {
-      expect(listedFallback(_show, _at(_show, const Duration(minutes: 100))), (airing: null, next: null, start: null));
-      expect(listedFallback(_show, _at(_show, const Duration(minutes: 30))), (airing: null, next: null, start: null));
+      expect(unwatchedAgain(_show, _at(_show, const Duration(minutes: 100))), isNull);
+      expect(unwatchedAgain(_show, _at(_show, const Duration(minutes: 30))), isNull);
     });
   });
 }

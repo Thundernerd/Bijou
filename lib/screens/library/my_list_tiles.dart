@@ -24,7 +24,6 @@ Widget _badgeText(TileBadge? Function() badge, {required FontWeight weight, bool
         : switch (b.kind) {
             TileBadgeKind.airing => (Icons.schedule_rounded, 'Caught up, next'),
             TileBadgeKind.next => (Icons.skip_next_rounded, 'Up next'),
-            TileBadgeKind.start => (Icons.play_arrow_rounded, 'Not started'),
             TileBadgeKind.watching => null,
           };
     return Text.rich(
@@ -106,7 +105,6 @@ class _PosterTile extends StatelessWidget {
     required this.onLongPress,
     this.airing,
     this.next,
-    this.start,
     this.named = false,
     this.first = false,
   });
@@ -118,9 +116,6 @@ class _PosterTile extends StatelessWidget {
 
   /// Set when the last episode played is finished and the next is out: shown there too.
   final PlayerEpisode? next;
-
-  /// Set when a show isn't started: its first episode, shown there too.
-  final PlayerEpisode? start;
   final bool selecting;
   final bool selected;
   final VoidCallback onTap;
@@ -170,7 +165,7 @@ class _PosterTile extends StatelessWidget {
             child: Stack(fit: StackFit.expand, children: [
               // The decode width is worked out outside the Hero so its flight back keeps this copy.
               LayoutBuilder(builder: (context, c) => Hero(tag: 'mylist/${m.key}', child: _img(m.poster(), width: decodeWidth(context, coverWidth(c))))),
-              if (tileBadge(m, progress: p, airing: airing, next: next, start: start) != null)
+              if (tileBadge(m, progress: p, airing: airing, next: next) != null)
                 Positioned(
                   top: 7,
                   left: 7,
@@ -180,7 +175,7 @@ class _PosterTile extends StatelessWidget {
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
                       decoration: BoxDecoration(color: Colors.black.withValues(alpha: .7), borderRadius: BorderRadius.circular(6)),
-                      child: _badgeText(() => tileBadge(m, progress: p, airing: airing, next: next, start: start), weight: FontWeight.w800),
+                      child: _badgeText(() => tileBadge(m, progress: p, airing: airing, next: next), weight: FontWeight.w800),
                     ),
                   ),
                 ),
@@ -211,14 +206,12 @@ class _RowTile extends StatelessWidget {
     required this.onLongPress,
     this.airing,
     this.next,
-    this.start,
     this.first = false,
   });
   final SavedTitle item;
   final WatchEntry? progress;
   final _Airing? airing;
   final PlayerEpisode? next;
-  final PlayerEpisode? start;
   final bool phone;
   final bool selecting;
   final bool selected;
@@ -287,9 +280,9 @@ class _RowTile extends StatelessWidget {
                         style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: VyseColors.accent),
                       ),
                     ),
-                  ] else if (airing != null || next != null || start != null) ...[
+                  ] else if (airing != null || next != null) ...[
                     const SizedBox(height: 6),
-                    _badgeText(() => tileBadge(m, airing: airing, next: next, start: start), weight: FontWeight.w700, icon: true),
+                    _badgeText(() => tileBadge(m, airing: airing, next: next), weight: FontWeight.w700, icon: true),
                   ] else if (!phone && m.overview.isNotEmpty) ...[
                     const SizedBox(height: 6),
                     Text(m.overview, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, height: 1.35, color: VyseColors.textDim)),
