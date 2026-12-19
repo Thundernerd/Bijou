@@ -10,7 +10,7 @@ String _ago(DateTime t) {
   return '${d.inDays ~/ 30} mo ago';
 }
 
-typedef _Airing = ({PlayerEpisode next, DateTime at});
+typedef _Airing = ({PlayerEpisode next, DateTime? at});
 
 /// The tile's [tileBadge], kept current as the season layouts change; accent unless part-watched, as anime cards show
 /// what's coming. [icon] marks what kind it is where there's room (the row's detail line).

@@ -101,12 +101,19 @@ class _MyListPageState extends State<MyListPage> {
   void initState() {
     super.initState();
     _search.addListener(() => setState(() {}));
-    // As Continue watching asks: answers it already has are kept, so only new or stale shows are asked, one at a time.
-    UpNext.lookUp(WatchProgress.entries.value);
+    // As Continue watching asks: answers it already has are kept, so only new or stale shows are asked, one at a time;
+    // asked again as progress or the list changes (a show watched elsewhere, or saved), as Continue watching does.
+    WatchProgress.entries.addListener(_lookUp);
+    MyList.items.addListener(_lookUp);
+    _lookUp();
   }
+
+  void _lookUp() => UpNext.lookUp(WatchProgress.entries.value);
 
   @override
   void dispose() {
+    WatchProgress.entries.removeListener(_lookUp);
+    MyList.items.removeListener(_lookUp);
     _scroll.dispose();
     _search.dispose();
     _selectTool.dispose();
@@ -257,14 +264,21 @@ class _MyListPageState extends State<MyListPage> {
         // unfinished only: finished titles count as "not started" again here
         final progress = {for (final e in WatchProgress.entries.value) if (!e.finished && e.position > Duration.zero) e.media.key: e};
         final shown = _visible(all, progress);
-        // caught up: the last episode played is finished and the next isn't out yet (Up next's cached answers)
-        final airing = {
-          for (final e in WatchProgress.entries.value) e.media.key: ?UpNext.airing(e),
+        // Up next's cached answers, for every saved show (taken off Continue watching or not, however long ago):
+        // caught up and the next isn't out yet (when, if known), or finished the last one played and the next is out
+        final entries = {for (final e in WatchProgress.entries.value) e.media.key: e};
+        final airing = <String, _Airing>{
+          for (final e in entries.values) e.media.key: ?UpNext.notOut(e, listed: true),
         };
-        // finished the last one played and the next is out (only one Up next knows): a badge, not "in progress"
-        final next = {
-          for (final e in WatchProgress.entries.value) e.media.key: ?UpNext.of(e),
+        final next = <String, PlayerEpisode>{
+          for (final e in entries.values) e.media.key: ?UpNext.of(e, listed: true),
         };
+        // the rest: its episode marked unwatched again is next (shows not started get no badge)
+        for (final s in all) {
+          final k = s.media.key;
+          if (progress.containsKey(k) || airing.containsKey(k) || next.containsKey(k)) continue;
+          if (unwatchedAgain(s.media, entries[k]) case final n?) next[k] = n;
+        }
         _selected.removeWhere((k) => !all.any((s) => s.media.key == k));
 
         final posterMax = switch (ff) {

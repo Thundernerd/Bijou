@@ -51,12 +51,22 @@ abstract final class UpNext {
 
   static final store = ProfileStore(name: 'upNext', keys: const {_key}, load: initialize, reload: reload);
 
-  static bool couldHaveNext(WatchEntry e, [DateTime? now]) =>
-      e.season != null && e.episode != null && e.media.isTv && e.finished && !e.hidden && (now ?? DateTime.now()).difference(e.updated) < window;
+  static bool couldHaveNext(WatchEntry e, [DateTime? now]) => _could(e, now ?? DateTime.now());
 
-  static PlayerEpisode? of(WatchEntry e) {
+  /// [listed]: for My List, which shows where every saved show stands, so neither taking it off Continue watching
+  /// ([WatchEntry.hidden]) nor leaving it longer than the [window] loses its next episode there, and an episode it
+  /// counts as watched though its place is back at the start (as some synced or imported entries come) is finished.
+  static bool _could(WatchEntry e, DateTime now, {bool listed = false}) =>
+      e.season != null &&
+      e.episode != null &&
+      e.media.isTv &&
+      (e.finished || (listed && e.position == Duration.zero && e.seen(_item(e)))) &&
+      (listed || (!e.hidden && now.difference(e.updated) < window));
+
+  /// The next episode once it's out. [listed]: as My List asks ([_could]).
+  static PlayerEpisode? of(WatchEntry e, {bool listed = false}) {
     final now = DateTime.now();
-    if (!couldHaveNext(e, now)) return null;
+    if (!_could(e, now, listed: listed)) return null;
     final a = _answers[e.media.key];
     if (a == null || a.after != _item(e) || a.next == null) return null;
     final out = a.out;
@@ -65,13 +75,21 @@ abstract final class UpNext {
 
   /// Caught up: the last episode played is finished and the one after it isn't out yet, with a known release
   /// [at] (no guessed dates). From the cached answers only, so asks nothing; null when not caught up, unknown or over.
-  static ({PlayerEpisode next, DateTime at})? airing(WatchEntry e) {
+  static ({PlayerEpisode next, DateTime at})? airing(WatchEntry e) => switch (notOut(e)) {
+    (:final next, :final DateTime at) => (next: next, at: at),
+    _ => null,
+  };
+
+  /// Caught up, as [airing], but also when the next episode is known and its release isn't ([at] null: never a guessed
+  /// date). [listed]: as My List asks ([_could]).
+  static ({PlayerEpisode next, DateTime? at})? notOut(WatchEntry e, {bool listed = false}) {
     final now = DateTime.now();
-    if (!couldHaveNext(e, now)) return null;
+    if (!_could(e, now, listed: listed)) return null;
     final a = _answers[e.media.key];
-    final next = a?.next, at = a?.airs;
-    if (a == null || a.after != _item(e) || next == null || at == null || !at.isAfter(now)) return null;
-    return (next: next, at: at);
+    final next = a?.next, out = a?.out, at = a?.airs;
+    if (a == null || a.after != _item(e) || next == null) return null;
+    if (at != null) return at.isAfter(now) ? (next: next, at: at) : null;
+    return out != null && out.isAfter(now) ? (next: next, at: null) : null;
   }
 
   /// The episode a show carries on at: the last one played if it isn't finished, else the one after it (null: not
@@ -134,7 +152,7 @@ abstract final class UpNext {
   static String _item(WatchEntry e) => WatchProgress.itemKey(season: e.season, episode: e.episode);
 
   static bool _needs(WatchEntry e, DateTime now) {
-    if (!couldHaveNext(e, now)) return false;
+    if (!_could(e, now, listed: MyList.has(e.media))) return false;
     final key = e.media.key, item = _item(e);
     if (_inFlight == (key, item)) return false;
     final failed = _failed[key];

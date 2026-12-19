@@ -16,6 +16,8 @@ WatchEntry _at(Media m, Duration position, {int season = 2, int episode = 8}) =>
   episode: m.isTv ? episode : null,
 );
 
+(int, int)? _spot(PlayerEpisode? e) => e == null ? null : (e.season, e.number);
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const next = PlayerEpisode(season: 1, number: 2);
@@ -58,5 +60,34 @@ void main() {
     expect(watchedPercent(.004), isNull);
     expect(watchedPercent(.01), '1%');
     expect(watchedPercent(.949), '94%');
+  });
+
+  test('caught up with no known date: TBA, never a guessed date', () {
+    expect(tileBadge(_show, airing: (next: const PlayerEpisode(season: 3, number: 1), at: null)), (kind: TileBadgeKind.airing, text: 'S3:E1 · TBA'));
+  });
+
+  group('unwatchedAgain', () {
+    test('films and shows not started: none', () {
+      expect(unwatchedAgain(_film, null), isNull);
+      expect(unwatchedAgain(_show, null), isNull);
+    });
+
+    test('the last episode marked unwatched again: that one is next', () {
+      final e = WatchEntry(
+        media: _show,
+        position: Duration.zero,
+        duration: const Duration(minutes: 45),
+        updated: DateTime.now(),
+        season: 1,
+        episode: 3,
+        episodes: const {'S1E1': 1, 'S1E2': 1},
+      );
+      expect(_spot(unwatchedAgain(_show, e)), (1, 3));
+    });
+
+    test('finished or part-watched: left to Up next and the progress badge', () {
+      expect(unwatchedAgain(_show, _at(_show, const Duration(minutes: 100))), isNull);
+      expect(unwatchedAgain(_show, _at(_show, const Duration(minutes: 30))), isNull);
+    });
   });
 }
