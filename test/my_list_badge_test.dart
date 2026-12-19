@@ -16,6 +16,8 @@ WatchEntry _at(Media m, Duration position, {int season = 2, int episode = 8}) =>
   episode: m.isTv ? episode : null,
 );
 
+(int, int)? _spot(PlayerEpisode? e) => e == null ? null : (e.season, e.number);
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const next = PlayerEpisode(season: 1, number: 2);
@@ -58,5 +60,55 @@ void main() {
     expect(watchedPercent(.004), isNull);
     expect(watchedPercent(.01), '1%');
     expect(watchedPercent(.949), '94%');
+  });
+
+  test('caught up with no known date: TBA, never a guessed date', () {
+    expect(tileBadge(_show, airing: (next: const PlayerEpisode(season: 3, number: 1), at: null)), (kind: TileBadgeKind.airing, text: 'S3:E1 · TBA'));
+  });
+
+  test('not started: where it starts', () {
+    expect(tileBadge(_show, start: const PlayerEpisode(season: 1, number: 1)), (kind: TileBadgeKind.start, text: 'Start S1:E1'));
+  });
+
+  group('listedFallback', () {
+    const anime = Media(id: 906, title: 'Kite Days', isTv: true, anime: true);
+    final later = DateTime.now().add(const Duration(days: 30));
+    final soonShow = Media(
+      id: 907,
+      title: 'Coming',
+      isTv: true,
+      date: '${later.year}-${'${later.month}'.padLeft(2, '0')}-${'${later.day}'.padLeft(2, '0')}',
+    );
+
+    test('films: nothing', () => expect(listedFallback(_film, null), (airing: null, next: null, start: null)));
+
+    test('never played: S1 E1, an anime E1', () {
+      expect(_spot(listedFallback(_show, null).start), (1, 1));
+      expect(_spot(listedFallback(anime, null).start), (0, 1));
+    });
+
+    test('not premiered yet: its first episode and when', () {
+      final f = listedFallback(soonShow, null);
+      expect((f.start, _spot(f.airing?.next)), (null, (1, 1)));
+      expect(f.airing?.at, isNotNull);
+    });
+
+    test('the last episode marked unwatched again: that one is next', () {
+      final e = WatchEntry(
+        media: _show,
+        position: Duration.zero,
+        duration: const Duration(minutes: 45),
+        updated: DateTime.now(),
+        season: 1,
+        episode: 3,
+        episodes: const {'S1E1': 1, 'S1E2': 1},
+      );
+      expect(_spot(listedFallback(_show, e).next), (1, 3));
+    });
+
+    test('finished or part-watched: left to Up next and the progress badge', () {
+      expect(listedFallback(_show, _at(_show, const Duration(minutes: 100))), (airing: null, next: null, start: null));
+      expect(listedFallback(_show, _at(_show, const Duration(minutes: 30))), (airing: null, next: null, start: null));
+    });
   });
 }
