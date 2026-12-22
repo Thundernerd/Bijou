@@ -577,6 +577,16 @@ class _EpisodeRow extends StatelessWidget {
 /// Three seconds was too quick to react to.
 Duration get upNextWait => Duration(seconds: AppSettings.autoNextSeconds.value.clamp(5, 60));
 
+/// The player's way to the card's Dismiss, as focus otherwise rests on the picture. A card still fading
+/// out keeps its own node beside the new card's, and focus must not stay on either once its card is going.
+class UpNextDismiss {
+  final _nodes = <FocusNode>[];
+
+  /// The newest card's: the one on show.
+  FocusNode? get live => _nodes.isEmpty ? null : _nodes.last;
+  bool get anyFocused => _nodes.any((n) => n.hasPrimaryFocus);
+}
+
 class UpNextCard extends StatefulWidget {
   const UpNextCard({
     super.key,
@@ -586,6 +596,8 @@ class UpNextCard extends StatefulWidget {
     required this.onDismiss,
     this.compact = false,
     this.lit = false,
+    this.dismiss,
+    this.onLeaveDismiss,
     Duration? countdown,
   }) : countdown = countdown ?? const Duration(seconds: 10);
   final Episode episode;
@@ -595,8 +607,15 @@ class UpNextCard extends StatefulWidget {
   final VoidCallback onPlay;
   final VoidCallback onDismiss;
 
-  /// Focus rests on the picture, where OK plays this episode: the card wears the ring as if focused.
+  /// Focus rests on the picture, where OK plays this episode and Up reaches its Dismiss: the card wears the ring as if focused.
   final bool lit;
+
+  /// Where the player finds this card's Dismiss.
+  final UpNextDismiss? dismiss;
+
+  /// Left or Down on Dismiss: in the player, back to the picture (Up and Right there lead nowhere).
+  /// Without it, Dismiss is a stop like any other, beside the card.
+  final VoidCallback? onLeaveDismiss;
 
   @override
   State<UpNextCard> createState() => _UpNextCardState();
@@ -605,10 +624,12 @@ class UpNextCard extends StatefulWidget {
 class _UpNextCardState extends State<UpNextCard> with SingleTickerProviderStateMixin {
   // A clock, not a flourish: it keeps its length where core/lean.dart cuts animations short.
   late final _timer = AnimationController(vsync: this, duration: widget.countdown, animationBehavior: AnimationBehavior.preserve);
+  final _dismissNode = FocusNode(debugLabel: 'up next dismiss');
 
   @override
   void initState() {
     super.initState();
+    widget.dismiss?._nodes.add(_dismissNode);
     _timer.addStatusListener((s) {
       if (s == AnimationStatus.completed) widget.onPlay();
     });
@@ -620,11 +641,17 @@ class _UpNextCardState extends State<UpNextCard> with SingleTickerProviderStateM
     super.didUpdateWidget(old);
     if (widget.auto && !old.auto) _timer.forward(from: 0);
     if (!widget.auto && old.auto) _timer.reset();
+    if (!identical(widget.dismiss, old.dismiss)) {
+      old.dismiss?._nodes.remove(_dismissNode);
+      widget.dismiss?._nodes.add(_dismissNode);
+    }
   }
 
   @override
   void dispose() {
     _timer.dispose();
+    widget.dismiss?._nodes.remove(_dismissNode);
+    _dismissNode.dispose();
     super.dispose();
   }
 
@@ -684,6 +711,11 @@ class _UpNextCardState extends State<UpNextCard> with SingleTickerProviderStateM
                     Pressable(
                       tooltip: 'Dismiss',
                       onTap: widget.onDismiss,
+                      focusNode: _dismissNode,
+                      onNavigateLeft: widget.onLeaveDismiss,
+                      onNavigateDown: widget.onLeaveDismiss,
+                      onNavigateUp: widget.onLeaveDismiss == null ? null : () {},
+                      onNavigateRight: widget.onLeaveDismiss == null ? null : () {},
                       builder: (context, h, _) => Container(
                         width: tvMenus ? 34 : 26,
                         height: tvMenus ? 34 : 26,

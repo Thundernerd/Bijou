@@ -312,7 +312,8 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
 
   bool _chrome = true;
   bool _typing = false;
-  // Controls hidden: Left and Right seek and do not start D-pad mode; OK, Up or Down bring the controls up.
+  // Controls hidden: Left and Right seek and do not start D-pad mode; OK or Down bring the controls up, and so
+  // does Up unless the Up next card is showing (then Up goes to its Dismiss).
   late final _picture = DpadPicture(
     debugLabel: 'player',
     ownsKey: (key) => key == LogicalKeyboardKey.arrowLeft || key == LogicalKeyboardKey.arrowRight,
@@ -335,6 +336,13 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
 
   void _focusPicture() => _picture.toPicture();
 
+  final _upNextDismiss = UpNextDismiss();
+  // The arrow that took focus off the card's Dismiss, while it is held.
+  LogicalKeyboardKey? _heldFrom;
+
+  bool get _cardShown => _c.upNext != null && !_sync && !_episodes && !_locked;
+  bool get _onLiveDismiss => _cardShown && (_upNextDismiss.live?.hasPrimaryFocus ?? false);
+
   void _enterControls() {
     if (_locked) return;
     _poke();
@@ -353,8 +361,47 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     _enterControls();
   }
 
+  /// Up next showing: Up goes to its Dismiss (OK on the picture already plays it); otherwise to the controls.
+  void _upOnPicture() {
+    final x = _upNextDismiss.live;
+    if (!_locked && _openMenu == null && _cardShown && DpadPicture.dpad && Dpad.isStop(x)) {
+      _hide?.cancel();
+      if (_chrome) setState(() => _chrome = false); // the controls don't come up, and go if a seek had them up
+      x!.requestFocus();
+      return;
+    }
+    _enterControls();
+  }
+
+  /// A held Left or Down that took focus off the card's Dismiss stays one press (as DpadRoot keeps a held OK):
+  /// its repeats must not go on to seek on the picture, out of the credits.
+  KeyEventResult _afterDismiss(KeyEvent e) {
+    final key = e.logicalKey;
+    if (e is KeyDownEvent) {
+      if (_onLiveDismiss && (key == LogicalKeyboardKey.arrowLeft || key == LogicalKeyboardKey.arrowDown)) {
+        _heldFrom = key;
+      } else if (key == _heldFrom) {
+        _heldFrom = null;
+      }
+    } else if (key == _heldFrom) {
+      if (e is KeyUpEvent) {
+        _heldFrom = null;
+      } else if (_keys.hasPrimaryFocus) {
+        return KeyEventResult.handled;
+      }
+    }
+    return KeyEventResult.ignored;
+  }
+
   /// Before the picture is there, and on an error, Back leaves at once.
   void _backKey() {
+    // Back on the Up next card's Dismiss goes back to the picture: it does not leave.
+    if (_upNextDismiss.anyFocused) {
+      _hide?.cancel();
+      _keys.requestFocus();
+      if (_chrome) setState(() => _chrome = false);
+      return;
+    }
     if (!_locked && _chrome && _picture.backToPicture(shown: PlayerPage.debugStarted ?? (_c.started && _c.error == null))) {
       _hide?.cancel();
       setState(() => _chrome = false);
@@ -405,6 +452,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _c.addListener(_controllerChanged);
     HardwareKeyboard.instance.addHandler(_keyWhileEnded);
+    FocusManager.instance.addEarlyKeyEventHandler(_afterDismiss);
     _picture.attach();
     AppSettings.videoBrightness.addListener(_pictureBrightnessChanged);
     TitleFacts.language(widget.media).then((l) {
@@ -608,6 +656,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     AudioFocus.release(this);
     _c.removeListener(_controllerChanged);
     HardwareKeyboard.instance.removeHandler(_keyWhileEnded);
+    FocusManager.instance.removeEarlyKeyEventHandler(_afterDismiss);
     _c.dispose();
     super.dispose();
   }
@@ -2282,7 +2331,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     _hide = Timer(const Duration(seconds: 4), () {
       if (mounted && !_panel && !_sync && !_episodes) {
         setState(() => _chrome = false);
-        _focusPicture(); // a control that is no longer shown must not keep focus
+        if (!_onLiveDismiss) _focusPicture(); // a control that is no longer shown must not keep focus (the card's Dismiss still is)
       }
     });
   }
@@ -2332,6 +2381,12 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     }
     // focus follows a menu opened or closed since the last build (after this frame)
     _picture.menuIs(_openMenu, returned: _poke);
+    // A card going away (it fades for 320 ms) must not keep focus: OK there would put away the next offer.
+    if (_upNextDismiss.anyFocused && !_onLiveDismiss) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _upNextDismiss.anyFocused && !_onLiveDismiss) _keys.requestFocus();
+      });
+    }
 
     if (pz.Pip.active.value) return _pipView();
     return CallbackShortcuts(
@@ -2379,7 +2434,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
         if (_keys.hasPrimaryFocus) ...{
           const SingleActivator(LogicalKeyboardKey.arrowLeft): () => _seek(_c.position.value - Duration(seconds: AppSettings.seekSeconds.value)),
           const SingleActivator(LogicalKeyboardKey.arrowRight): () => _seek(_c.position.value + Duration(seconds: AppSettings.seekSeconds.value)),
-          const SingleActivator(LogicalKeyboardKey.arrowUp, includeRepeats: false): _enterControls,
+          const SingleActivator(LogicalKeyboardKey.arrowUp, includeRepeats: false): _upOnPicture,
           const SingleActivator(LogicalKeyboardKey.arrowDown, includeRepeats: false): _enterControls,
           const SingleActivator(LogicalKeyboardKey.enter, includeRepeats: false): _okOnPicture,
           const SingleActivator(LogicalKeyboardKey.numpadEnter, includeRepeats: false): _okOnPicture,
@@ -2742,7 +2797,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                       opacity: a,
                       child: SlideTransition(position: Tween(begin: const Offset(.12, 0), end: Offset.zero).animate(a), child: child),
                     ),
-                    child: _c.upNext == null || _sync || _episodes || _locked
+                    child: !_cardShown
                         ? const SizedBox.shrink()
                         : UpNextCard(
                             key: ValueKey('${_c.upNext!.season}/${_c.upNext!.number}'),
@@ -2752,11 +2807,16 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                             countdown: upNextWait,
                             // OK on the picture plays it (see _okOnPicture): show the remote where it is.
                             lit: _picture.onPicture,
+                            // Up on the picture reaches its Dismiss; Left or Down there come back.
+                            dismiss: _upNextDismiss,
+                            onLeaveDismiss: _keys.requestFocus,
                             onPlay: () {
                               final next = _c.upNext;
                               if (next != null) _goTo(next.toPlayer(), next: true);
                             },
                             onDismiss: () {
+                              // (focus leaves the card at once: it fades for a while yet)
+                              if (_upNextDismiss.anyFocused) _keys.requestFocus();
                               final atEnd = _c.upNextAtEnd;
                               setState(() {
                                 if (atEnd) {

@@ -44,6 +44,10 @@ class Pressable extends StatefulWidget {
     this.onFocusChange,
     this.lit = false,
     this.activated = false,
+    this.onNavigateUp,
+    this.onNavigateDown,
+    this.onNavigateLeft,
+    this.onNavigateRight,
   });
 
   final Widget Function(BuildContext context, bool hovered, bool pressed) builder;
@@ -85,6 +89,9 @@ class Pressable extends StatefulWidget {
   /// An on toggle filled with the accent: its ring turns [FocusTheme.activatedRingColor] and stands just
   /// outside, following the track's curve, else the accent ring is lost on the accent fill. Ignored where [focusColor] or [focusInset] is set.
   final bool activated;
+
+  /// An arrow pressed while it has focus: it goes here instead of to the next stop that way.
+  final VoidCallback? onNavigateUp, onNavigateDown, onNavigateLeft, onNavigateRight;
 
   @override
   State<Pressable> createState() => _PressableState();
@@ -138,6 +145,10 @@ class _PressableState extends State<Pressable> {
       focusColor: widget.focusColor ?? (widget.activated ? FocusTheme.activatedRingColor(context) : null),
       focusBorderWidth: widget.focusBorderWidth,
       lit: widget.lit,
+      onNavigateUp: widget.onNavigateUp,
+      onNavigateDown: widget.onNavigateDown,
+      onNavigateLeft: widget.onNavigateLeft,
+      onNavigateRight: widget.onNavigateRight,
       child: MouseRegion(
         cursor: widget.onTap == null ? MouseCursor.defer : SystemMouseCursors.click,
         onEnter: (_) => setState(() => _hovered = true),
