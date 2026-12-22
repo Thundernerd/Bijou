@@ -450,6 +450,31 @@ void main() {
         expect(onDismiss(t), isFalse);
         await Bed.closePlayer(t);
       }, variant: tv);
+
+      // Finding 66: with the controls up the card is a stop above them, as before this change.
+      testWidgets('reached from the controls, Dismiss moves as before: Left to the card, Down into the controls', (t) async {
+        await creditsCard(t);
+        await Bed.down(t);
+        expect(_controlsUp(t), isTrue);
+        await Bed.up(t, times: 2); // the dock, its rail, then the card above them
+        expect(Bed.focused(), contains('UpNextCard'));
+        await Bed.right(t);
+        expect(onDismiss(t), isTrue);
+        await Bed.left(t);
+        expect(Bed.focused(), contains('UpNextCard'), reason: 'Left goes back to the card, not to the picture');
+        expect(_onPicture(), isFalse);
+        expect(_controlsUp(t), isTrue);
+        await Bed.right(t);
+        expect(onDismiss(t), isTrue);
+        await Bed.down(t);
+        expect(_controlsUp(t), isTrue);
+        expect(_onPicture(), isFalse, reason: 'Down goes into the controls, not onto the picture under them');
+        expect(onDismiss(t), isFalse);
+        expect(Bed.focused(), isNot(contains('UpNextCard')));
+        expect(Bed.focused(), isNot('nothing'));
+        expect(seeks(), 0);
+        await Bed.closePlayer(t);
+      }, variant: tv);
     });
   });
 }
