@@ -378,7 +378,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
   KeyEventResult _afterDismiss(KeyEvent e) {
     final key = e.logicalKey;
     if (e is KeyDownEvent) {
-      if (_onLiveDismiss && (key == LogicalKeyboardKey.arrowLeft || key == LogicalKeyboardKey.arrowDown)) {
+      if (_onLiveDismiss && !_chrome && (key == LogicalKeyboardKey.arrowLeft || key == LogicalKeyboardKey.arrowDown)) {
         _heldFrom = key;
       } else if (key == _heldFrom) {
         _heldFrom = null;
@@ -2807,9 +2807,10 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
                             countdown: upNextWait,
                             // OK on the picture plays it (see _okOnPicture): show the remote where it is.
                             lit: _picture.onPicture,
-                            // Up on the picture reaches its Dismiss; Left or Down there come back.
+                            // Up on the picture reaches its Dismiss; Left or Down there come back. With the controls
+                            // up the card is a stop above them, and its Dismiss moves like any other.
                             dismiss: _upNextDismiss,
-                            onLeaveDismiss: _keys.requestFocus,
+                            onLeaveDismiss: _chrome ? null : _keys.requestFocus,
                             onPlay: () {
                               final next = _c.upNext;
                               if (next != null) _goTo(next.toPlayer(), next: true);
