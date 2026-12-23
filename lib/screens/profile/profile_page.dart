@@ -1,4 +1,4 @@
-
+import 'dart:math' as math;
 
 import '../../data/account/account.dart';
 import '../../core/platform/platform_detector.dart' show PlatformDetector;
@@ -8,6 +8,7 @@ import 'server_setup.dart' show showServerSheet;
 import 'phone_edit_dialog.dart';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/layout.dart';
@@ -15,12 +16,14 @@ import '../../core/theme.dart';
 import '../../core/lean.dart';
 import '../../core/tv_theme.dart';
 import '../../data/app_settings.dart';
+import '../../data/profiles/profiles.dart';
 import '../../dpad/dpad_traversal.dart';
 import '../../widgets/common.dart';
 import '../../widgets/page_scrollbar.dart';
 import '../../widgets/section_chrome.dart';
 import '../../widgets/m3.dart';
 import '../../widgets/tv.dart';
+import '../profiles/profiles_page.dart' show openProfiles;
 import 'avatar_picker.dart';
 import 'backup_settings.dart';
 import 'lan_sync_settings.dart';
@@ -256,6 +259,10 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 }
 
+/// Wide layouts: when the header's buttons, all on one line, would leave the name column narrower
+/// than its longest word, they wrap beside a name column of at least this much instead.
+const _minInfo = 240.0;
+
 class _Header extends StatelessWidget {
   const _Header();
 
@@ -316,24 +323,36 @@ class _Header extends StatelessWidget {
       },
     );
 
-    final actions = ListenableBuilder(
-      listenable: Listenable.merge([Account.user, AccountServer.address]),
-      builder: (context, _) => Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          if (PlatformDetector.isTV() && PhoneSession.available)
-            SettingsSmallButton(label: 'Edit on your phone', icon: Icons.qr_code_2_rounded, onTap: () => showPhoneEditDialog(context)),
-          if (Account.user.value == null && !Account.hasServer)
-            SettingsSmallButton(label: 'Connect a server', icon: Icons.dns_rounded, onTap: () => showServerSheet(context))
-          else if (Account.user.value == null) ...[
-            SettingsSmallButton(label: 'Create account', onTap: () => showAccountSheet(context, register: true)),
-            SettingsSmallButton(label: 'Sign in', onTap: () => showAccountSheet(context), primary: true),
-          ] else
-            SettingsSmallButton(label: 'Sign out', icon: Icons.logout_rounded, onTap: Account.signOut),
-        ],
-      ),
-    );
+    final changes = Listenable.merge([Account.user, AccountServer.address, Profiles.list]);
+    // keyed: Switch profile comes and goes at the front, and the others keep their own state and focus
+    List<Widget> buttons(BuildContext context) => [
+      if (Profiles.canSwitch)
+        SettingsSmallButton(
+          key: const ValueKey('switch profile'),
+          label: 'Switch profile',
+          icon: Icons.switch_account_rounded,
+          onTap: () => openProfiles(context),
+        ),
+      if (PlatformDetector.isTV() && PhoneSession.available)
+        SettingsSmallButton(
+          key: const ValueKey('edit on phone'),
+          label: 'Edit on your phone',
+          icon: Icons.qr_code_2_rounded,
+          onTap: () => showPhoneEditDialog(context),
+        ),
+      if (Account.user.value == null && !Account.hasServer)
+        SettingsSmallButton(
+          key: const ValueKey('connect server'),
+          label: 'Connect a server',
+          icon: Icons.dns_rounded,
+          onTap: () => showServerSheet(context),
+        )
+      else if (Account.user.value == null) ...[
+        SettingsSmallButton(key: const ValueKey('create account'), label: 'Create account', onTap: () => showAccountSheet(context, register: true)),
+        SettingsSmallButton(key: const ValueKey('sign in'), label: 'Sign in', onTap: () => showAccountSheet(context), primary: true),
+      ] else
+        SettingsSmallButton(key: const ValueKey('sign out'), label: 'Sign out', icon: Icons.logout_rounded, onTap: Account.signOut),
+    ];
 
     if (phone) {
       return Column(
@@ -347,19 +366,133 @@ class _Header extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 16),
-          actions,
+          ListenableBuilder(
+            listenable: changes,
+            builder: (context, _) => Wrap(spacing: 8, runSpacing: 8, children: buttons(context)),
+          ),
         ],
       );
     }
-    return Row(
-      children: [
-        avatar,
-        const SizedBox(width: 30),
-        Expanded(child: info),
-        actions,
-      ],
+    return ListenableBuilder(
+      listenable: changes,
+      builder: (context, _) => _WideHeader(children: [avatar, info, ...buttons(context)]),
     );
   }
+}
+
+/// The header on wider screens: the avatar, the name column, then the buttons. Where the buttons go
+/// depends on how wide they really are, which differs with the look, on a TV, and with the Interface
+/// size:
+/// - all on one line at the right end, as the header always was, while that leaves the name column
+///   its longest word;
+/// - else wrapped, right-aligned, beside a name column of at least [_minInfo], as long as that keeps
+///   them no taller than the avatar;
+/// - else under the avatar row, as on a phone.
+class _WideHeader extends MultiChildRenderObjectWidget {
+  const _WideHeader({required super.children});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderWideHeader();
+}
+
+class _WideHeaderSlot extends ContainerBoxParentData<RenderBox> {}
+
+class _RenderWideHeader extends RenderBox
+    with ContainerRenderObjectMixin<RenderBox, _WideHeaderSlot>, RenderBoxContainerDefaultsMixin<RenderBox, _WideHeaderSlot> {
+  /// Beside the avatar, between the buttons, and above the buttons when they go under it.
+  static const _gap = 30.0, _spacing = 8.0, _below = 16.0;
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _WideHeaderSlot) child.parentData = _WideHeaderSlot();
+  }
+
+  /// The buttons' widths in lines no wider than [max], filled in order as a Wrap fills them; null when
+  /// one of them is wider than that on its own and [strict].
+  static List<List<int>>? _lines(List<double> widths, double max, {bool strict = true}) {
+    final lines = <List<int>>[];
+    var used = 0.0;
+    for (var i = 0; i < widths.length; i++) {
+      if (strict && widths[i] > max) return null;
+      if (lines.isEmpty || used + _spacing + widths[i] > max) {
+        lines.add([i]);
+        used = widths[i];
+      } else {
+        lines.last.add(i);
+        used += _spacing + widths[i];
+      }
+    }
+    return lines;
+  }
+
+  @override
+  void performLayout() {
+    assert(constraints.hasBoundedWidth, 'the header is laid out in a page of bounded width');
+    final w = constraints.maxWidth;
+    final loose = BoxConstraints(maxWidth: w, maxHeight: constraints.maxHeight);
+    final avatar = firstChild!;
+    final info = childAfter(avatar)!;
+    final buttons = [for (var b = childAfter(info); b != null; b = childAfter(b)) b];
+    avatar.layout(loose, parentUsesSize: true);
+    for (final b in buttons) {
+      b.layout(loose, parentUsesSize: true);
+    }
+    final widths = [for (final b in buttons) b.size.width];
+    double lineWidth(List<int> line) => line.fold(-_spacing, (sum, i) => sum + _spacing + widths[i]);
+    double lineHeight(List<int> line) => line.fold(0.0, (most, i) => math.max(most, buttons[i].size.height));
+    double height(List<List<int>> lines) => lines.fold(-_spacing, (sum, l) => sum + _spacing + lineHeight(l));
+
+    final beside = w - avatar.size.width - _gap;
+    final word = info.getMinIntrinsicWidth(double.infinity);
+    final all = [for (var i = 0; i < buttons.length; i++) i];
+    List<List<int>>? lines;
+    if (buttons.isEmpty || beside - lineWidth(all) >= word) {
+      lines = [all];
+    } else {
+      lines = _lines(widths, beside - math.max(_minInfo, word));
+      if (lines != null && height(lines) > avatar.size.height) lines = null;
+    }
+
+    void place(List<List<int>> lines, double right, double top, {required bool end}) {
+      for (final line in lines) {
+        var x = end ? right - lineWidth(line) : 0.0;
+        for (final i in line) {
+          (buttons[i].parentData! as _WideHeaderSlot).offset = Offset(x, top);
+          x += widths[i] + _spacing;
+        }
+        top += lineHeight(line) + _spacing;
+      }
+    }
+
+    void besideAvatar(double infoWidth, double rowHeight) {
+      info.layout(BoxConstraints.tightFor(width: math.max(0.0, infoWidth)).copyWith(maxHeight: constraints.maxHeight), parentUsesSize: true);
+      final h = math.max(rowHeight, math.max(avatar.size.height, info.size.height));
+      (avatar.parentData! as _WideHeaderSlot).offset = Offset(0, (h - avatar.size.height) / 2);
+      (info.parentData! as _WideHeaderSlot).offset = Offset(avatar.size.width + _gap, (h - info.size.height) / 2);
+    }
+
+    if (lines != null) {
+      // a Row: the avatar, the name column taking what is left, and the buttons, centred on one another
+      final block = Size(lines.map(lineWidth).fold(0.0, math.max), buttons.isEmpty ? 0 : height(lines));
+      besideAvatar(beside - block.width, block.height);
+      final h = math.max(block.height, math.max(avatar.size.height, info.size.height));
+      size = constraints.constrain(Size(w, h));
+      place(lines, w, (size.height - block.height) / 2, end: true);
+    } else {
+      // as on a phone: the avatar row, and the buttons under it from the left
+      lines = _lines(widths, w, strict: false)!;
+      besideAvatar(beside, 0);
+      final row = math.max(avatar.size.height, info.size.height);
+      size = constraints.constrain(Size(w, row + _below + height(lines)));
+      place(lines, w, row + _below, end: false);
+    }
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) => defaultPaint(context, offset);
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) => defaultHitTestChildren(result, position: position);
 }
 
 class _SideItem extends StatelessWidget {
