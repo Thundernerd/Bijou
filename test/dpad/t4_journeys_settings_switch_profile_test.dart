@@ -285,7 +285,7 @@ void main() {
         await check('$scale%, two profiles', ['Switch profile', 'Edit on your phone', 'Create account', 'Sign in']);
       });
       expect(busy, isEmpty, reason: '$scale%, two profiles');
-      await Bed.picture(t, 'settings_switch_profile/5_busiest_${scale}');
+      await Bed.picture(t, 'settings_switch_profile/5_busiest_$scale');
     }
   }, variant: tv);
 
