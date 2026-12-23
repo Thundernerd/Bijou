@@ -328,8 +328,10 @@ void main() {
     expect(Bed.focused(), isNot('nothing'), reason: 'the ring is somewhere');
     expect(Bed.focusInView(), isTrue);
     final was = Bed.focused();
+    expect(was, contains('Account'), reason: 'the page start: the tab Settings is on');
     await Bed.down(t);
     expect(Bed.focused(), isNot('nothing'));
-    expect(Bed.focused() != was || Bed.focusInView(), isTrue, reason: 'and the remote goes on from there');
+    expect(Bed.focused(), isNot(was), reason: 'and the remote goes on from there');
+    expect(Bed.focusInView(), isTrue);
   }, variant: tv);
 }
