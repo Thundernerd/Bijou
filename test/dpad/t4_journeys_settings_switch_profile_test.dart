@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -38,6 +39,20 @@ List<(String, Rect)> _headerButtons(WidgetTester t) {
       for (final e in _inPage(find.byKey(ValueKey(k))).evaluate()) ((e.widget as SettingsSmallButton).label, t.getRect(find.byWidget(e.widget))),
   ];
   return found..sort((a, b) => (a.$2.top - b.$2.top).abs() > 4 ? a.$2.top.compareTo(b.$2.top) : a.$2.left.compareTo(b.$2.left));
+}
+
+/// Where the header's buttons sit: beside the name in [lines] lines, [tall] from the first's top to
+/// the last's bottom, or [under] the avatar row as on a phone.
+({bool under, int lines, double tall, double avatar}) _shape(WidgetTester t) {
+  final avatar = t.getRect(_inPage(find.byWidgetPredicate((w) => w is Pressable && w.tooltip == 'Change avatar')).first);
+  final rects = [for (final (_, r) in _headerButtons(t)) r];
+  final top = rects.map((r) => r.top).reduce(math.min);
+  return (
+    under: top >= avatar.bottom,
+    lines: rects.map((r) => r.top.round()).toSet().length,
+    tall: rects.map((r) => r.bottom).reduce(math.max) - top,
+    avatar: avatar.height,
+  );
 }
 
 /// Settings on [tab] alone (no part opened), scrolled back to the top: picking a tab with the
@@ -241,7 +256,7 @@ void main() {
     expect(find.byType(ProfilePage), findsNothing, reason: 'and the app goes on, on Home');
   }, variant: tv);
 
-  testWidgets('the busiest TV header lays out with room for the name, at 100% and 150% Interface size', (t) async {
+  testWidgets('the busiest TV header lays out with room for the name, at every Interface size from 100% to 150%', (t) async {
     await _useTv(t, true);
     final address = AccountServer.address.value;
     AccountServer.address.value = 'https://account.test';
@@ -252,7 +267,7 @@ void main() {
       AppSettings.uiScale.set(100);
     });
 
-    Future<void> check(String what, List<String> want, {bool oneLine = false}) async {
+    Future<void> check(String what, List<String> want, {bool oneLine = false, bool? under}) async {
       await _top(t);
       final header = _headerButtons(t);
       expect(header.map((b) => b.$1).toList(), want, reason: what);
@@ -264,17 +279,23 @@ void main() {
         expect(screen.contains(r.topLeft) && screen.contains(r.bottomRight - const Offset(1, 1)), isTrue, reason: '$what: $label on screen: $r');
         expect(r.overlaps(name), isFalse, reason: '$what: $label clear of the name');
       }
+      // never a column of buttons beside the name: two lines at most, no taller than the avatar, or else under it
+      final s = _shape(t);
+      expect(s.under || (s.lines <= 2 && s.tall <= s.avatar), isTrue, reason: '$what: beside the name in two lines at most, or under it: $s');
+      if (under != null) expect(s.under, under, reason: '$what: $s');
       if (oneLine) {
         expect(header.map((b) => b.$2.top).toSet().length, 1, reason: "$what: today's buttons stay on one line");
       }
     }
 
-    for (final scale in [100, 150]) {
+    // As on mine, today's three buttons stay on one line beside the name at 100% and 115%. At 130% and
+    // 150% that left the name a sliver, so they go under the avatar.
+    for (final scale in [100, 115, 130, 150]) {
       AppSettings.uiScale.set(scale);
       Profiles.list.value = const [];
       final none = await Bed.overflows(() async {
         await _openTab(t, 'Account');
-        await check('$scale%, no profiles', ['Edit on your phone', 'Create account', 'Sign in'], oneLine: scale == 100);
+        await check('$scale%, no profiles', ['Edit on your phone', 'Create account', 'Sign in'], oneLine: scale <= 115, under: scale >= 130);
       });
       expect(none, isEmpty, reason: '$scale%, no profiles');
 
@@ -282,7 +303,7 @@ void main() {
       Profiles.active.value = 'a';
       final busy = await Bed.overflows(() async {
         await Bed.settle(t, rounds: 2);
-        await check('$scale%, two profiles', ['Switch profile', 'Edit on your phone', 'Create account', 'Sign in']);
+        await check('$scale%, two profiles', ['Switch profile', 'Edit on your phone', 'Create account', 'Sign in'], under: scale > 100);
       });
       expect(busy, isEmpty, reason: '$scale%, two profiles');
       await Bed.picture(t, 'settings_switch_profile/5_busiest_$scale');
