@@ -233,6 +233,60 @@ void main() {
     expect(Bed.focused(), contains('Switch profile'));
   }, variant: tv);
 
+  testWidgets('on a TV at 130%, where the buttons sit under the avatar: the remote reaches Switch profile, walks the buttons, and Back comes home to it', (t) async {
+    await _useTv(t, true);
+    final address = AccountServer.address.value;
+    AccountServer.address.value = 'https://account.test';
+    PhoneSession.testFactory = () => throw UnimplementedError('not opened here');
+    addTearDown(() {
+      AccountServer.address.value = address;
+      PhoneSession.testFactory = null;
+      AppSettings.uiScale.set(100);
+    });
+    AppSettings.uiScale.set(130);
+    await _two(t);
+    await _openTab(t, 'Account');
+    final s = _shape(t);
+    expect(s.under, isTrue, reason: 'the stacked header, buttons under the avatar row: $s');
+    final labels = _headerButtons(t).map((b) => b.$1).toList();
+    expect(labels, ['Switch profile', 'Edit on your phone', 'Create account', 'Sign in']);
+
+    // Up from the top tab: the buttons sit right above it, so the first is Switch profile
+    await Bed.dpadMode(t);
+    await Bed.focus(t, _inPage(find.widgetWithText(Pressable, 'Account')).first);
+    for (var i = 0; i < 8 && !Bed.focused().contains('Switch profile') && !Bed.focused().contains('Change avatar'); i++) {
+      await Bed.up(t);
+    }
+    expect(Bed.focused(), contains('Switch profile'), reason: 'Up from the tabs reaches the buttons under the avatar first');
+    expect(Bed.focusInView(), isTrue);
+    // Up again is the avatar, and Down from the avatar comes back to the buttons
+    await Bed.up(t);
+    expect(Bed.focused(), contains('Change avatar'), reason: 'the avatar row is above the buttons');
+    await Bed.down(t);
+    expect(Bed.focused(), contains('Switch profile'), reason: 'Down from the avatar: the first button');
+
+    // along the row of buttons, Right to the last and Left back to the first
+    for (final label in labels.skip(1)) {
+      await Bed.right(t);
+      expect(Bed.focused(), contains(label), reason: 'Right along the buttons');
+      expect(Bed.focusInView(), isTrue, reason: label);
+    }
+    for (final label in labels.reversed.skip(1)) {
+      await Bed.left(t);
+      expect(Bed.focused(), contains(label), reason: 'Left back along the buttons');
+    }
+    await Bed.picture(t, 'settings_switch_profile/6_stacked_focused_130');
+
+    await Bed.ok(t);
+    expect(find.byType(WhoIsWatchingPage), findsOneWidget);
+    expect(_tip(), 'Ayman', reason: 'the ring starts on the profile in use');
+    await Bed.back(t);
+    expect(find.byType(WhoIsWatchingPage), findsNothing);
+    expect(find.byType(ProfilePage), findsOneWidget, reason: 'back in Settings');
+    expect(Bed.focused(), contains('Switch profile'), reason: 'Back lands on the button that opened it');
+    expect(Bed.focusInView(), isTrue);
+  }, variant: tv);
+
   testWidgets('on a TV: Sam from the header switches to Sam and goes Home, as the Profiles row does', (t) async {
     await _useTv(t, true);
     await _two(t);
