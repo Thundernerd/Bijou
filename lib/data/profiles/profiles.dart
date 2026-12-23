@@ -44,7 +44,10 @@ abstract final class Profiles {
 
   static Profile? get current => list.value.where((p) => p.id == active.value).firstOrNull;
 
-  static bool get askNow => list.value.length > 1 && ask.value;
+  /// Someone else to switch to: the list holds "you" and at least one more.
+  static bool get canSwitch => list.value.length > 1;
+
+  static bool get askNow => canSwitch && ask.value;
 
   @visibleForTesting
   static bool mine(String k) => ProfileStores.owns(k);
