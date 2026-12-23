@@ -6,6 +6,8 @@ import '../../data/phone_edit/phone_session.dart';
 import 'account_sheet.dart';
 import 'server_setup.dart' show showServerSheet;
 import 'phone_edit_dialog.dart';
+import '../../data/profiles/profiles.dart';
+import '../profiles/profiles_page.dart' show openProfiles;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -256,6 +258,12 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 }
 
+/// Wide layouts: the least the name column keeps beside the header's buttons, and the least the
+/// buttons need beside it (the widest one, a TV's Edit on your phone, is about 180). Narrower than
+/// both together, at a large Interface size say, the buttons go under the avatar, as on a phone.
+const _minInfo = 240.0;
+const _minActions = 200.0;
+
 class _Header extends StatelessWidget {
   const _Header();
 
@@ -316,48 +324,76 @@ class _Header extends StatelessWidget {
       },
     );
 
-    final actions = ListenableBuilder(
-      listenable: Listenable.merge([Account.user, AccountServer.address]),
+    Widget actions(WrapAlignment alignment) => ListenableBuilder(
+      listenable: Listenable.merge([Account.user, AccountServer.address, Profiles.list]),
+      // keyed: Switch profile comes and goes at the front, and the others keep their own state and focus
       builder: (context, _) => Wrap(
         spacing: 8,
         runSpacing: 8,
+        alignment: alignment,
         children: [
+          if (Profiles.canSwitch)
+            SettingsSmallButton(
+              key: const ValueKey('switch profile'),
+              label: 'Switch profile',
+              icon: Icons.switch_account_rounded,
+              onTap: () => openProfiles(context),
+            ),
           if (PlatformDetector.isTV() && PhoneSession.available)
-            SettingsSmallButton(label: 'Edit on your phone', icon: Icons.qr_code_2_rounded, onTap: () => showPhoneEditDialog(context)),
+            SettingsSmallButton(
+              key: const ValueKey('edit on phone'),
+              label: 'Edit on your phone',
+              icon: Icons.qr_code_2_rounded,
+              onTap: () => showPhoneEditDialog(context),
+            ),
           if (Account.user.value == null && !Account.hasServer)
-            SettingsSmallButton(label: 'Connect a server', icon: Icons.dns_rounded, onTap: () => showServerSheet(context))
+            SettingsSmallButton(
+              key: const ValueKey('connect server'),
+              label: 'Connect a server',
+              icon: Icons.dns_rounded,
+              onTap: () => showServerSheet(context),
+            )
           else if (Account.user.value == null) ...[
-            SettingsSmallButton(label: 'Create account', onTap: () => showAccountSheet(context, register: true)),
-            SettingsSmallButton(label: 'Sign in', onTap: () => showAccountSheet(context), primary: true),
+            SettingsSmallButton(key: const ValueKey('create account'), label: 'Create account', onTap: () => showAccountSheet(context, register: true)),
+            SettingsSmallButton(key: const ValueKey('sign in'), label: 'Sign in', onTap: () => showAccountSheet(context), primary: true),
           ] else
-            SettingsSmallButton(label: 'Sign out', icon: Icons.logout_rounded, onTap: Account.signOut),
+            SettingsSmallButton(key: const ValueKey('sign out'), label: 'Sign out', icon: Icons.logout_rounded, onTap: Account.signOut),
         ],
       ),
     );
 
-    if (phone) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              avatar,
-              const SizedBox(width: 18),
-              Expanded(child: info),
-            ],
-          ),
-          const SizedBox(height: 16),
-          actions,
-        ],
-      );
-    }
-    return Row(
+    Widget stacked(double gap) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        avatar,
-        const SizedBox(width: 30),
-        Expanded(child: info),
-        actions,
+        Row(
+          children: [
+            avatar,
+            SizedBox(width: gap),
+            Expanded(child: info),
+          ],
+        ),
+        const SizedBox(height: 16),
+        actions(WrapAlignment.start),
       ],
+    );
+
+    if (phone) return stacked(18);
+    // A Row gives the actions all the width they ask for, so a long set would squeeze the name to a
+    // sliver: they get what the name leaves them and wrap onto a second line instead. When they fit,
+    // the Wrap is as wide as its buttons and nothing moves.
+    return LayoutBuilder(
+      builder: (context, c) {
+        final room = c.maxWidth - size - 30 - _minInfo;
+        if (room < _minActions) return stacked(30);
+        return Row(
+          children: [
+            avatar,
+            const SizedBox(width: 30),
+            Expanded(child: info),
+            ConstrainedBox(constraints: BoxConstraints(maxWidth: room), child: actions(WrapAlignment.end)),
+          ],
+        );
+      },
     );
   }
 }
