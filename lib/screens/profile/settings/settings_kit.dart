@@ -86,7 +86,7 @@ class SettingsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 34),
+    padding: const EdgeInsets.only(bottom: 32),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -94,15 +94,15 @@ class SettingsSection extends StatelessWidget {
             style: tvLook
                 ? Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600)
                 : const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: -.4)),
-        if (subtitle != null) ...[const SizedBox(height: 5), Text(subtitle!, style: TextStyle(fontSize: 13, color: VyseColors.textDim))],
-        const SizedBox(height: 14),
+        if (subtitle != null) ...[const SizedBox(height: 4), Text(subtitle!, style: TextStyle(fontSize: 13, color: VyseColors.textDim))],
+        const SizedBox(height: 12),
         Container(
           decoration: BoxDecoration(
             color: settingsCard,
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(12),
             border: Border.all(color: VyseColors.stroke),
           ),
-          padding: const EdgeInsets.symmetric(horizontal: 22),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Column(
             children: [
               for (var i = 0; i < children.length; i++) ...[if (i > 0) Divider(height: 1, thickness: 1, color: VyseColors.stroke), children[i]],
@@ -127,18 +127,18 @@ class SettingsRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 18),
+    padding: const EdgeInsets.symmetric(vertical: 16),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           children: [
-            if (leading != null) ...[leading!, const SizedBox(width: 14)],
+            if (leading != null) ...[leading!, const SizedBox(width: 16)],
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                  Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
                   if (subtitleWidget != null || subtitle != null) ...[
                     const SizedBox(height: 4),
                     subtitleWidget ?? Text(subtitle!, style: TextStyle(fontSize: 13, color: VyseColors.textDim, height: 1.35)),
@@ -149,7 +149,7 @@ class SettingsRow extends StatelessWidget {
             if (trailing != null) ...[const SizedBox(width: 16), trailing!],
           ],
         ),
-        if (below != null) ...[const SizedBox(height: 14), below!],
+        if (below != null) ...[const SizedBox(height: 12), below!],
       ],
     ),
   );
@@ -343,8 +343,8 @@ class _PartsState extends State<SettingsParts> {
     final part = widget.parts.where((p) => p.title == _open).firstOrNull;
     if (part == null) {
       return Container(
-        margin: const EdgeInsets.only(bottom: 34),
-        decoration: BoxDecoration(color: settingsCard, borderRadius: BorderRadius.circular(14), border: Border.all(color: VyseColors.stroke)),
+        margin: const EdgeInsets.only(bottom: 32),
+        decoration: BoxDecoration(color: settingsCard, borderRadius: BorderRadius.circular(12), border: Border.all(color: VyseColors.stroke)),
         child: DpadRail(
           axis: Axis.vertical,
           child: Column(children: [
@@ -370,11 +370,11 @@ class _PartsState extends State<SettingsParts> {
           Transform.translate(offset: const Offset(-8, 0), child: _PartBack(label: 'Back to ${widget.tab}', focusNode: _back, onTap: _close)),
           const SizedBox(height: 10),
           Row(children: [
-            Icon(part.icon, size: 22, color: VyseColors.accent),
-            const SizedBox(width: 10),
+            Icon(part.icon, size: 24, color: VyseColors.textDim),
+            const SizedBox(width: 12),
             Text(part.title,
                 style: tvLook
-                    ? Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)
+                    ? Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600)
                     : const TextStyle(fontSize: 21, fontWeight: FontWeight.w800, letterSpacing: -.4)),
           ]),
           const SizedBox(height: 4),
@@ -401,22 +401,22 @@ class _PartRow extends StatelessWidget {
     focusRadius: 12,
     builder: (context, hovered, _) => AnimatedContainer(
       duration: const Duration(milliseconds: 160),
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: hovered ? VyseColors.ink.withValues(alpha: .05) : Colors.transparent,
         borderRadius: BorderRadius.circular(12),
       ),
       child: Row(children: [
-        Icon(part.icon, size: 22, color: hovered ? VyseColors.accent : VyseColors.textDim),
+        Icon(part.icon, size: 24, color: hovered ? VyseColors.text : VyseColors.textDim),
         const SizedBox(width: 16),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(part.title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 3),
-            Text(part.blurb, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: VyseColors.textDim, height: 1.3)),
+            Text(part.title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 4),
+            Text(part.blurb, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: VyseColors.textDim, height: 1.3)),
           ]),
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: 8),
         Icon(Icons.chevron_right_rounded, color: VyseColors.textFaint),
       ]),
     ),
@@ -470,11 +470,11 @@ class SettingsDropdown<T> extends StatelessWidget {
     onSelected: onSelected,
     itemBuilder: (_) => [for (final o in options) PopupMenuItem(value: o, height: 38, child: Text(label(o)))],
     child: Container(
-      padding: const EdgeInsets.fromLTRB(16, 10, 10, 10),
+      padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
       decoration: BoxDecoration(color: VyseColors.ink.withValues(alpha: .07), borderRadius: BorderRadius.circular(10)),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Text(label(value), style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
-        const SizedBox(width: 6),
+        Text(label(value), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+        const SizedBox(width: 8),
         Icon(Icons.expand_more_rounded, size: 18, color: VyseColors.textDim),
       ]),
     ),
@@ -492,14 +492,14 @@ class SettingsKind extends StatelessWidget {
     final fg = accent ? VyseColors.accent : VyseColors.textDim;
     final bg = accent ? VyseColors.accent.withValues(alpha: .16) : VyseColors.ink.withValues(alpha: .07);
     return Container(
-      padding: const EdgeInsets.fromLTRB(7, 3, 9, 3),
+      padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
       decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(20)),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(icon, size: 12, color: fg),
           const SizedBox(width: 4),
-          Text(label, style: TextStyle(fontSize: tvLook ? 12 : 11, fontWeight: FontWeight.w700, color: fg)),
+          Text(label, style: TextStyle(fontSize: tvLook ? 12 : 11, fontWeight: FontWeight.w600, color: fg)),
         ],
       ),
     );

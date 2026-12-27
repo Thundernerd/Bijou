@@ -493,7 +493,7 @@ Widget tvTab(
     container: !underline && selected ? scheme.onSurface.withValues(alpha: .12) : _clear,
     content: selected ? scheme.onSurface : scheme.onSurfaceVariant,
     child: Column(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
-      Text(label, style: _shape(text.titleSmall, fontWeight: selected ? FontWeight.w700 : FontWeight.w500)),
+      Text(label, style: _shape(text.titleSmall, fontWeight: selected ? FontWeight.w600 : FontWeight.w500)),
       if (underline) ...[
         const SizedBox(height: 3),
         Container(height: 2, width: 20, color: selected ? scheme.primary : _clear),
@@ -570,7 +570,7 @@ Widget tvRailEntry(
                       maxLines: 1,
                       softWrap: false,
                       overflow: TextOverflow.ellipsis,
-                      style: text.titleMedium?.copyWith(color: fg, fontWeight: selected ? FontWeight.w700 : FontWeight.w500),
+                      style: text.titleMedium?.copyWith(color: fg, fontWeight: selected ? FontWeight.w600 : FontWeight.w500),
                     ),
                   ),
                 ),

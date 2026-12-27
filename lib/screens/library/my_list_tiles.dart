@@ -81,15 +81,12 @@ class _ProgressLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Stack(children: [
-    Container(height: 3, color: VyseColors.ink.withValues(alpha: .18)),
+    Container(height: 4, color: Colors.black.withValues(alpha: .5)),
     FractionallySizedBox(
       widthFactor: fraction,
       child: Container(
-        height: 3,
-        decoration: BoxDecoration(
-          color: VyseColors.accent,
-          boxShadow: [BoxShadow(color: VyseColors.accent.withValues(alpha: .7), blurRadius: 6)],
-        ),
+        height: 4,
+        color: VyseColors.accent,
       ),
     ),
   ]);
@@ -153,10 +150,10 @@ class _PosterTile extends StatelessWidget {
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 170),
             clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(borderRadius: BorderRadius.circular(9), color: VyseColors.surface),
+            decoration: BoxDecoration(borderRadius: BorderRadius.circular(tvLook ? 12 : 9), color: VyseColors.surface),
             // Picked titles show by the check and by the others dimming, not an accent outline the focus ring would be mistaken for.
             foregroundDecoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(9),
+              borderRadius: BorderRadius.circular(tvLook ? 12 : 9),
               border: Border.all(
                 color: hovered ? Colors.white : VyseColors.ink.withValues(alpha: .05),
                 width: hovered ? 2 : 1,
@@ -167,15 +164,15 @@ class _PosterTile extends StatelessWidget {
               LayoutBuilder(builder: (context, c) => Hero(tag: 'mylist/${m.key}', child: _img(m.poster(), width: decodeWidth(context, coverWidth(c))))),
               if (tileBadge(m, progress: p, airing: airing, next: next) != null)
                 Positioned(
-                  top: 7,
-                  left: 7,
-                  right: 7,
+                  top: 8,
+                  left: 8,
+                  right: 8,
                   child: Align(
                     alignment: Alignment.topLeft,
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
                       decoration: BoxDecoration(color: Colors.black.withValues(alpha: .7), borderRadius: BorderRadius.circular(6)),
-                      child: _badgeText(() => tileBadge(m, progress: p, airing: airing, next: next), weight: FontWeight.w800),
+                      child: _badgeText(() => tileBadge(m, progress: p, airing: airing, next: next), weight: FontWeight.w600),
                     ),
                   ),
                 ),
@@ -188,7 +185,7 @@ class _PosterTile extends StatelessWidget {
                     child: const ColoredBox(color: Color(0x8C000000)),
                   ),
                 ),
-              if (selecting) Positioned(top: 7, right: 7, child: _Check(on: selected)),
+              if (selecting) Positioned(top: 8, right: 8, child: _Check(on: selected)),
             ]),
           ),
         ),
@@ -250,7 +247,7 @@ class _RowTile extends StatelessWidget {
               AspectRatio(
                 aspectRatio: 16 / 9,
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(9),
+                  borderRadius: BorderRadius.circular(tvLook ? 12 : 9),
                   child: Stack(fit: StackFit.expand, children: [
                     _img(m.backdrop('w300') ?? m.poster()),
                     if (p != null) Positioned(left: 0, right: 0, bottom: 0, child: _ProgressLine(fraction: p.fraction)),
@@ -258,33 +255,33 @@ class _RowTile extends StatelessWidget {
                   ]),
                 ),
               ),
-              const SizedBox(width: 14),
+              const SizedBox(width: 16),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
                   Text(
                     m.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: phone ? 14.5 : 16, fontWeight: FontWeight.w800, letterSpacing: -.2),
+                    style: TextStyle(fontSize: phone ? 14.5 : 16, fontWeight: FontWeight.w600),
                   ),
-                  const SizedBox(height: 3),
+                  const SizedBox(height: 4),
                   Text(meta, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: VyseColors.textDim)),
                   if (p != null) ...[
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 8),
                     ListenableBuilder(
                       listenable: SeasonLayouts.changed,
                       builder: (_, _) => Text(
                         [?tileBadge(m, progress: p, gap: '  ·  ')?.text, _left(p.left)].join('  ·  '),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: VyseColors.accent),
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: VyseColors.accent),
                       ),
                     ),
                   ] else if (airing != null || next != null) ...[
-                    const SizedBox(height: 6),
-                    _badgeText(() => tileBadge(m, airing: airing, next: next), weight: FontWeight.w700, icon: true),
+                    const SizedBox(height: 8),
+                    _badgeText(() => tileBadge(m, airing: airing, next: next), weight: FontWeight.w600, icon: true),
                   ] else if (!phone && m.overview.isNotEmpty) ...[
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 8),
                     Text(m.overview, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, height: 1.35, color: VyseColors.textDim)),
                   ],
                 ]),

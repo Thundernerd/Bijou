@@ -161,7 +161,7 @@ class _InfoColumn extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       _TitleBlock(media: media, details: details),
-      const SizedBox(height: 18),
+      SizedBox(height: tvLook ? 16 : 18),
       _Body(media: media, details: details),
     ],
   );
@@ -188,7 +188,7 @@ class _TitleBlock extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           textAlign: centered ? TextAlign.center : TextAlign.start,
           style: tvLook
-              ? const TextStyle(fontSize: 36, height: 1.1, fontWeight: FontWeight.w700, letterSpacing: -.5)
+              ? const TextStyle(fontSize: 36, height: 1.12, fontWeight: FontWeight.w600, letterSpacing: -.5)
               : TextStyle(
                   fontSize: compact ? 26 : 34,
                   height: 1.08,
@@ -198,7 +198,7 @@ class _TitleBlock extends StatelessWidget {
                 ),
         ),
       ),
-      const SizedBox(height: 10),
+      const SizedBox(height: 12),
       FadeSlideIn(
         delay: const Duration(milliseconds: 110),
         offset: 10,
@@ -268,15 +268,15 @@ class _MetaLine extends StatelessWidget {
               : Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.star_rounded, color: VyseColors.star, size: 15),
-                    const SizedBox(width: 3),
+                    const Icon(Icons.star_rounded, color: VyseColors.star, size: 16),
+                    const SizedBox(width: 4),
                     Text(
                       media.rating.toStringAsFixed(1),
-                      style: const TextStyle(color: VyseColors.star, fontWeight: FontWeight.w700, fontSize: 13),
+                      style: dim.copyWith(color: VyseColors.star, fontWeight: FontWeight.w600, fontFeatures: const [FontFeature.tabularFigures()]),
                     ),
                     if (d != null && d.voteCount > 0) ...[
                       const SizedBox(width: 4),
-                      Text('(${fmtCompact(d.voteCount)})', style: TextStyle(color: VyseColors.textFaint, fontSize: 12)),
+                      Text('(${fmtCompact(d.voteCount)})', style: dim.copyWith(color: VyseColors.textFaint)),
                     ],
                   ],
                 ),
@@ -290,7 +290,7 @@ class _MetaLine extends StatelessWidget {
             ),
             child: Text(
               d!.certification!,
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: VyseColors.textDim),
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: VyseColors.textDim),
             ),
           ),
       ],
@@ -404,12 +404,12 @@ class _Body extends StatelessWidget {
           FadeSlideIn(
             offset: 8,
             child: Text(
-              '"$tagline"',
+              tagline,
               textAlign: align,
-              style: TextStyle(color: VyseColors.textDim, fontSize: 14, fontStyle: FontStyle.italic),
+              style: TextStyle(color: VyseColors.text, fontSize: tvLook ? 16 : 14, fontWeight: FontWeight.w500),
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
         ],
         FadeSlideIn(
           delay: const Duration(milliseconds: 170),
@@ -537,20 +537,20 @@ class _OverviewDialogState extends State<_OverviewDialog> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 620),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 20, 24, 14),
+            padding: const EdgeInsets.fromLTRB(24, 20, 24, 16),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(widget.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, height: 1.2)),
-                const SizedBox(height: 14),
+                Text(widget.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600, height: 1.2)),
+                const SizedBox(height: 12),
                 Flexible(
                   child: SingleChildScrollView(
                     controller: _scroll,
                     child: Text(widget.text, style: TextStyle(fontSize: 15, height: 1.55, color: VyseColors.textSoft)),
                   ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 Align(
                   alignment: Alignment.centerRight,
                   child: TvButton(label: 'Close', onTap: close),

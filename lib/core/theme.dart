@@ -70,12 +70,14 @@ class VyseColors {
 
   static Color get onAccent => _s.onPrimary;
 
+  /// None on a TV: the page's colour comes from the artwork, and a wash behind Settings only tinted the screen.
   static RadialGradient? haze(double alpha) {
+    if (tvLook) return null;
     if (!AppSettings.solidStyle) {
       final a = light ? alpha * .6 : alpha;
       return RadialGradient(colors: [const Color(0xFFFF8A1A).withValues(alpha: a), violet.withValues(alpha: a * .5), violet.withValues(alpha: 0)], stops: const [0, .45, 1]);
     }
-    if (!AppSettings.theme.glow || light || tvLook) return null;
+    if (!AppSettings.theme.glow || light) return null;
     return RadialGradient(colors: [accent.withValues(alpha: alpha), accent.withValues(alpha: alpha * .4), accent.withValues(alpha: 0)], stops: const [0, .45, 1]);
   }
 

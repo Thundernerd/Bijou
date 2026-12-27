@@ -17,10 +17,10 @@ abstract final class BrowseLayout {
   static double right(BuildContext context) => pageRight(context);
 
   /// Top of the title (or of the back link above it).
-  static double top(BuildContext context) => Layout.topChrome(context) + (Layout.isPhone(context) ? 12 : 26);
+  static double top(BuildContext context) => Layout.topChrome(context) + (Layout.isPhone(context) ? 12 : 24);
 
   /// Under the title, before the subtitle.
-  static const titleGap = 6.0;
+  static const titleGap = 8.0;
 
   /// Under the header, before the first row of controls (search box and buttons).
   static const headerGap = 20.0;
@@ -28,8 +28,8 @@ abstract final class BrowseLayout {
   /// Between rows of controls (search and buttons, then the tabs).
   static const rowGap = 12.0;
 
-  /// Under the last row of controls, before the grid: 16, a 2 px reload bar, then 10.
-  static const toolsGap = 16.0;
+  /// Under the last row of controls, before the grid: 12, a 2 px reload bar, then 10, 24 in all.
+  static const toolsGap = 12.0;
   static const reloadBar = 2.0;
   static const gridGap = 10.0;
   static const belowTools = toolsGap + reloadBar + gridGap;
@@ -52,7 +52,7 @@ class BrowseHeader extends StatelessWidget {
   final Widget? trailing;
 
   static TextStyle titleStyle(BuildContext context) =>
-      TextStyle(fontSize: Layout.isPhone(context) ? 28 : 32, fontWeight: FontWeight.w800, letterSpacing: -1, height: 1.05);
+      TextStyle(fontSize: Layout.isPhone(context) ? 28 : 32, fontWeight: FontWeight.w600, letterSpacing: -.5, height: 1.05);
 
   static TextStyle get subtitleStyle =>
       TextStyle(color: VyseColors.textDim, fontSize: 13, fontFeatures: const [FontFeature.tabularFigures()]);

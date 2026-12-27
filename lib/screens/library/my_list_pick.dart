@@ -63,17 +63,16 @@ class _PickForMeState extends State<_PickForMe> {
         color: Colors.transparent,
         child: Container(
           width: phone ? MediaQuery.sizeOf(context).width - 40 : 420,
-          padding: const EdgeInsets.fromLTRB(24, 22, 24, 22),
+          padding: const EdgeInsets.all(24),
           decoration: BoxDecoration(
             color: VyseColors.bg.withValues(alpha: 0.97),
             borderRadius: BorderRadius.circular(24),
             border: Border.all(color: VyseColors.ink.withValues(alpha: .08)),
-            boxShadow: Lean.weak ? null : [BoxShadow(color: VyseColors.accent.withValues(alpha: _spinning ? .1 : .25), blurRadius: 40)],
           ),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Text(
               _spinning ? 'Picking…' : 'Tonight, watch',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1.4, color: VyseColors.accent),
+              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: VyseColors.textDim),
             ),
             const SizedBox(height: 16),
             SizedBox(
@@ -87,7 +86,7 @@ class _PickForMeState extends State<_PickForMe> {
                 ),
                 child: ClipRRect(
                   key: ValueKey(_i),
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(12),
                   child: SizedBox.expand(child: _img(m.poster())),
                 ),
               ),
@@ -97,7 +96,7 @@ class _PickForMeState extends State<_PickForMe> {
               opacity: _spinning ? .35 : 1,
               duration: const Duration(milliseconds: 200),
               child: Column(children: [
-                Text(m.title, textAlign: TextAlign.center, maxLines: 2, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900, letterSpacing: -.3)),
+                Text(m.title, textAlign: TextAlign.center, maxLines: 2, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
                 const SizedBox(height: 4),
                 Text(
                   [m.kind, if (m.year != null) m.year!, if (m.rating > 0) '★ ${m.rating.toStringAsFixed(1)}', if (p != null) _left(p.left)].join('  ·  '),
@@ -105,7 +104,7 @@ class _PickForMeState extends State<_PickForMe> {
                 ),
               ]),
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 16),
             // IgnorePointer stops taps only; focus stays on these buttons through the spin, so OK is
             // dropped by _settled until the pick lands (else it plays whichever title is passing).
             IgnorePointer(
@@ -158,8 +157,8 @@ class _DialogButton extends StatelessWidget {
         ),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           Icon(icon, size: 18, color: primary ? Colors.black : Colors.white),
-          const SizedBox(width: 6),
-          Text(label, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: primary ? Colors.black : Colors.white)),
+          const SizedBox(width: 8),
+          Text(label, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: primary ? Colors.black : Colors.white)),
         ]),
       ),
     ),

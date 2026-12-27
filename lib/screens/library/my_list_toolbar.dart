@@ -172,14 +172,14 @@ class _Toolbar extends StatelessWidget {
         SizedBox(width: 240, child: VyseSearchField(controller: search, hint: 'Search your list', height: 40)),
         const Spacer(),
         _SortMenu(sort: sort, onSort: onSort, compact: false),
-        const SizedBox(width: 10),
+        const SizedBox(width: 12),
         // One button that switches between the two, named for the one in use.
         TvButton.outlined(
           icon: grid ? Icons.grid_view_rounded : Icons.view_agenda_outlined,
           label: grid ? 'Posters' : 'Rows',
           onTap: () => onGrid(!grid),
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: 12),
         TvButton.outlined(icon: Icons.checklist_rounded, label: 'Select', onTap: onSelect, focusNode: selectFocus),
       ]);
 

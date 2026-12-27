@@ -633,12 +633,12 @@ class _Footer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.fromLTRB(Layout.inset(context), 18, 24, 24),
+    padding: EdgeInsets.fromLTRB(Layout.inset(context), 16, 24, 24),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Container(height: 1, color: VyseColors.stroke),
-        const SizedBox(height: 22),
+        const SizedBox(height: 24),
         const Row(
           children: [
             BijouMark(size: 24),
@@ -646,7 +646,7 @@ class _Footer extends StatelessWidget {
             VyseWordmark(fontSize: 15),
           ],
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         // Even padding keeps the focus ring off the "D"; pulled back by the same 8 so the word
         // still lines up with the wordmark above.
         Transform.translate(
@@ -768,12 +768,12 @@ class _SeedPicker extends StatelessWidget {
           ),
           menuChildren: [
             if (watching.isNotEmpty) ...[
-              const _MenuLabel('CONTINUE WATCHING'),
+              const _MenuLabel('Continue watching'),
               for (final m in watching) _SeedItem(media: m, selected: m.key == seed.key, onTap: () => onPick(m)),
             ],
             if (trending.isNotEmpty) ...[
-              if (watching.isNotEmpty) Container(height: 1, margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 6), color: VyseColors.ink.withValues(alpha: .07)),
-              const _MenuLabel('TRENDING'),
+              if (watching.isNotEmpty) Container(height: 1, margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), color: VyseColors.ink.withValues(alpha: .08)),
+              const _MenuLabel('Trending'),
               for (final m in trending) _SeedItem(media: m, selected: m.key == seed.key, onTap: () => onPick(m)),
             ],
           ],
@@ -784,15 +784,16 @@ class _SeedPicker extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(8, 2, 4, 2),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(8),
-                color: VyseColors.accent.withValues(alpha: hovered || controller.isOpen ? .16 : .08),
-                border: Border.all(color: VyseColors.accent.withValues(alpha: hovered || controller.isOpen ? .45 : .2)),
+                // Neutral at rest: an accent outline here read as the remote's focus ring.
+                color: VyseColors.ink.withValues(alpha: hovered || controller.isOpen ? .14 : .08),
+                border: Border.all(color: VyseColors.ink.withValues(alpha: hovered || controller.isOpen ? .2 : .08)),
               ),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 Flexible(child: Text(seed.title, maxLines: 1, overflow: TextOverflow.ellipsis)),
                 AnimatedRotation(
                   turns: controller.isOpen ? .5 : 0,
                   duration: const Duration(milliseconds: 180),
-                  child: Icon(Icons.keyboard_arrow_down_rounded, size: 20, color: VyseColors.accent),
+                  child: Icon(Icons.keyboard_arrow_down_rounded, size: 20, color: VyseColors.textDim),
                 ),
               ]),
             ),
@@ -809,8 +810,8 @@ class _MenuLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
-    child: Text(text, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1.2, color: VyseColors.textFaint)),
+    padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+    child: Text(text, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: VyseColors.textFaint)),
   );
 }
 
@@ -821,7 +822,7 @@ class _SeedItem extends StatelessWidget {
   final VoidCallback onTap;
 
   static double menuWidth(bool phone) => phone ? 300 : 340;
-  static const _padding = 10.0;
+  static const _padding = 12.0;
 
   @override
   Widget build(BuildContext context) => DpadStart(
@@ -861,7 +862,7 @@ class _SeedItem extends StatelessWidget {
                 media.title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 14, fontWeight: selected ? FontWeight.w800 : FontWeight.w600, color: selected ? Colors.white : VyseColors.textSoft),
+                style: TextStyle(fontSize: 14, fontWeight: selected ? FontWeight.w600 : FontWeight.w500, color: selected ? Colors.white : VyseColors.textSoft),
               ),
               const SizedBox(height: 2),
               Text(
