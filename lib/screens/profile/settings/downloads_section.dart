@@ -69,7 +69,6 @@ class _DownloadsSectionState extends State<DownloadsSection> {
       style: TextStyle(fontSize: 12.5, color: VyseColors.textFaint, height: 1.4),
     );
     return SettingsSection(
-      title: 'Downloads',
       children: [
         if (DownloadFolder.picks)
           SettingsRow(

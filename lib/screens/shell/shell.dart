@@ -9,6 +9,7 @@ import '../../core/layout.dart';
 import '../../core/nav.dart';
 import '../../core/nav_sections.dart';
 import '../../core/theme.dart';
+import '../../core/tv_theme.dart' show tvLook;
 import '../../core/lean.dart';
 import '../../data/app_settings.dart';
 import '../../data/catalog/discover.dart';
@@ -525,7 +526,7 @@ class _AmbientGlow extends StatelessWidget {
             return AnimatedSwitcher(
               duration: const Duration(milliseconds: 500),
               // (not on the weakest TV boxes, core/lean.dart: a full-screen gradient blend every frame)
-              child: !t.glow || Lean.weak || AppSettings.solidStyle
+              child: !t.glow || tvLook || Lean.weak || AppSettings.solidStyle
                   ? const SizedBox.expand()
                   : GradientBox(
                       key: ValueKey(t.id),

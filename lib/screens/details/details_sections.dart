@@ -10,9 +10,8 @@ class _FactsPanel extends StatelessWidget {
   List<(String, Widget)> _rows(MediaDetails d) {
     String? join(List<String> l) => l.isEmpty ? null : l.join(', ');
     final text = <(String, String?)>[
-      ('Status', d.status),
+      if (d.status != 'Released' || d.released == null) ('Status', d.status),
       (media.isTv ? 'First aired' : 'Released', d.released == null ? null : fmtDate(d.released!)),
-      ('Runtime', d.runtime == null ? null : fmtRuntime(d.runtime!, perEpisode: media.isTv)),
       if (media.isTv) ('Episodes', d.episodeCount?.toString()),
       (media.isTv ? 'Created by' : 'Director', join(d.directors)),
       if (!media.isTv) ('Writers', join(d.writers)),
@@ -54,10 +53,7 @@ class _FactsPanel extends StatelessWidget {
         final cellW = (c.maxWidth / cols).floorToDouble();
         Widget cell(String label, Widget value) => Container(
           width: cellW,
-          padding: const EdgeInsets.fromLTRB(0, 13, 18, 13),
-          decoration: BoxDecoration(
-            border: Border(top: BorderSide(color: VyseColors.ink.withValues(alpha: .08))),
-          ),
+          padding: const EdgeInsets.fromLTRB(0, 10, 18, 14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
@@ -131,7 +127,7 @@ class _FranchiseCard extends StatelessWidget {
       heroTag: heroTag,
       named: true,
       rank: number,
-      detail: crossover ? '$year · Crossover' : year,
+      detail: crossover ? facts([year, 'Crossover']) : year,
       badge: viewing
           ? Container(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),

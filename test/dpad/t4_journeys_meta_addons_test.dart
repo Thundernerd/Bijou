@@ -196,7 +196,7 @@ void main() {
     await Bed.picture(t, 'meta_addons/details_film');
     await Bed.back(t);
     expect(find.byType(DetailsPage), findsNothing);
-    expect(await Bed.anywhereOnHome(t, find.text('Hot right now')), isTrue, reason: "TMDB's rows stay while it is on");
+    expect(await Bed.anywhereOnHome(t, find.text('Trending')), isTrue, reason: "TMDB's rows stay while it is on");
     expect(since(at).where((r) => r.contains('lantern.test/catalog/series/last-videos')), isEmpty, reason: 'a catalog that needs ids is never asked');
     await done(t);
   }, variant: screen);
@@ -216,7 +216,7 @@ void main() {
     await Bed.picture(t, 'meta_addons/collection_discover');
     await Bed.back(t);
     expect(find.byType(DiscoverPage), findsNothing);
-    expect(await Bed.anywhereOnHome(t, find.text('Hot right now')), isFalse);
+    expect(await Bed.anywhereOnHome(t, find.text('Trending')), isFalse);
     expect(await Bed.anywhereOnHome(t, find.text('Streaming services')), isFalse);
     expect(await Bed.anywhereOnHome(t, find.text('Popular · Series')), isTrue);
     expect(await Bed.anywhereOnHome(t, find.text('Explore genres')), isTrue);
@@ -465,15 +465,15 @@ void main() {
     expect(find.byType(DetailsPage), findsOneWidget);
     expect(find.text('Harbour Saga Collection'), findsWidgets);
     expect(find.text('Collection'), findsOneWidget);
-    expect(find.text('2 films'), findsWidgets);
-    expect(find.text('Films'), findsOneWidget, reason: 'its films, as a row of their own');
+    expect(find.text('2 movies'), findsWidgets);
+    expect(find.text('Movies'), findsWidgets, reason: 'its films, as a row of their own');
     expect(find.text('Episodes'), findsNothing);
     expect(find.byType(WatchedButton), findsNothing, reason: "a collection's films are marked on their own pages");
     await Bed.picture(t, 'meta_addons/collection_page');
 
     if (!Bed.focused().contains("'Play'")) await Bed.down(t);
     await seek(t, 'PosterCard', key: Bed.down);
-    expect(Bed.focused(), contains('2 films'), reason: 'the row of its films');
+    expect(Bed.focused(), contains('PosterCard'), reason: 'the row of its films');
     await Bed.ok(t);
     final page = t.widget<DetailsPage>(find.byType(DetailsPage).last).media;
     expect(page.key, 'meta/tt1000002', reason: 'the first film, as a title of its own');

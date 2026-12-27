@@ -41,7 +41,6 @@ class PanelSection extends StatelessWidget {
           decoration: BoxDecoration(
             color: VyseColors.surface,
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: VyseColors.stroke),
           ),
           padding: const EdgeInsets.symmetric(horizontal: 20),
           child: Column(

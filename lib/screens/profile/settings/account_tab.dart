@@ -10,6 +10,7 @@ import '../server_setup.dart' show showServerSheet;
 
 import 'package:flutter/material.dart';
 
+import '../../../core/format.dart' show facts;
 import '../../../core/theme.dart';
 import '../../../data/app_settings.dart';
 import '../../../data/trackers/tracker.dart';
@@ -91,7 +92,7 @@ class AccountTab extends StatelessWidget {
               title: 'Profiles',
               subtitle: list.isEmpty
                   ? 'Up to ${Profiles.most} people, each with their own Continue watching, lists, settings and Trakt, Simkl and AniList'
-                  : 'Watching as ${Profiles.current?.name ?? 'you'} · ${list.length} of ${Profiles.most} profiles',
+                  : 'Watching as ${Profiles.current?.name ?? 'you'}',
               trailing: SettingsSmallButton(label: list.isEmpty ? 'Add a profile' : 'Switch', onTap: () => openProfiles(context)),
             ),
           ),
@@ -108,11 +109,11 @@ class AccountTab extends StatelessWidget {
                 ? 'Connect an account server to keep My List and history on all your devices.'
                 : u == null
                     ? 'Sign in to keep My List and history on all your devices.'
-                    : 'Your profile follows this account to every device.',
+                    : null,
             children: [
               SettingsRow(
                 title: 'Server',
-                subtitle: server.isEmpty ? 'None · everything stays on this device' : server,
+                subtitle: server.isEmpty ? 'None. Everything stays on this device.' : server,
                 trailing: SettingsSmallButton(label: server.isEmpty ? 'Connect' : 'Change', onTap: () => showServerSheet(context)),
               ),
             if (server.isNotEmpty && u == null)
@@ -134,7 +135,7 @@ class AccountTab extends StatelessWidget {
                 subtitleWidget: ValueListenableBuilder<String>(
                   valueListenable: AccountSync.status,
                   builder: (context, s, _) =>
-                      Text(s.isEmpty ? u.email : '${u.email}  ·  $s', style: TextStyle(fontSize: 12.5, color: VyseColors.textDim)),
+                      Text(s.isEmpty ? u.email : facts([u.email, s]), style: TextStyle(fontSize: 12.5, color: VyseColors.textDim)),
                 ),
                 subtitle: u.email,
                 trailing: SettingsSmallButton(label: 'Sign out', icon: Icons.logout_rounded, onTap: Account.signOut),
@@ -215,7 +216,7 @@ class _ConnectedServices extends StatelessWidget {
   static String _status(TrackerState s) {
     if (!s.configured) return 'Not set up yet';
     if (!s.connected) return 'Not connected';
-    if (s.reconnect) return 'Sign in again to keep it updated${s.pending > 0 ? ' · ${s.pending} waiting' : ''}';
+    if (s.reconnect) return 'Sign in again to keep it updated${s.pending > 0 ? ' (${s.pending} waiting)' : ''}';
     return [
       s.userName.isEmpty ? 'Connected' : 'Connected as ${s.userName}',
       if (s.expiresSoon) 'sign-in ends soon',
@@ -223,7 +224,7 @@ class _ConnectedServices extends StatelessWidget {
       if (s.note != null && s.pending > 0) s.note!,
       if (s.unmatched > 0) '${s.unmatched} not found there',
       if (s.problem != null) "last update didn't go through: ${s.problem}",
-    ].join(' · ');
+    ].join(', ');
   }
 
   @override

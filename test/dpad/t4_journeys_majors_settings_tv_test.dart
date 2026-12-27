@@ -151,14 +151,16 @@ void main() {
     expect(button('Browser QR'), findsOneWidget, reason: 'a backup goes out by Browser QR');
     expect(button('Save Backup'), findsOneWidget, reason: 'or is saved on the TV');
     expect(t.getRect(button('Browser QR')).left, lessThan(t.getRect(button('Save Backup')).left), reason: 'Browser QR comes first');
-    expect(find.textContaining('the clipboard'), findsNothing, reason: 'nor does the part’s subtitle offer the clipboard');
-    expect(find.textContaining('by QR code, or saved on this TV'), findsOneWidget);
     await Bed.picture(t, '$_pics/backup_top');
     final scroll = find.descendant(of: find.byType(ProfilePage), matching: find.byType(Scrollable)).last;
     await t.scrollUntilVisible(find.text('Import & Restore'), 200, scrollable: scroll);
     await Bed.settle(t, rounds: 2);
     await Bed.picture(t, '$_pics/backup_restore');
     expect(button('Receive QR'), findsOneWidget, reason: 'a backup comes in by Receive QR');
+    await Bed.back(t);
+    await Bed.settle(t, rounds: 2);
+    expect(find.textContaining('the clipboard'), findsNothing, reason: 'nor does the part’s row offer the clipboard');
+    expect(find.textContaining('by QR code, or saved on this TV'), findsOneWidget);
     await openSettings(t, 'LAN Sync');
     expect(button('Phone QR'), findsOneWidget, reason: 'a bubble is joined by Phone QR');
     expect(button('6-Digit Code'), findsOneWidget, reason: 'or a 6-digit code');

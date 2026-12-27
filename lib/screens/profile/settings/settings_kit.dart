@@ -78,9 +78,10 @@ class SettingsSmallButton extends StatelessWidget {
   );
 }
 
+/// [title] is left out where the page opened is about nothing else, so its name isn't said twice.
 class SettingsSection extends StatelessWidget {
-  const SettingsSection({super.key, required this.title, required this.children, this.subtitle});
-  final String title;
+  const SettingsSection({super.key, this.title, required this.children, this.subtitle});
+  final String? title;
   final String? subtitle;
   final List<Widget> children;
 
@@ -90,17 +91,16 @@ class SettingsSection extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(title,
+        if (title != null) Text(title!,
             style: tvLook
                 ? Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600)
                 : const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: -.4)),
         if (subtitle != null) ...[const SizedBox(height: 5), Text(subtitle!, style: TextStyle(fontSize: 13, color: VyseColors.textDim))],
-        const SizedBox(height: 14),
+        if (title != null || subtitle != null) const SizedBox(height: 14),
         Container(
           decoration: BoxDecoration(
             color: settingsCard,
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: VyseColors.stroke),
           ),
           padding: const EdgeInsets.symmetric(horizontal: 22),
           child: Column(
@@ -344,7 +344,7 @@ class _PartsState extends State<SettingsParts> {
     if (part == null) {
       return Container(
         margin: const EdgeInsets.only(bottom: 34),
-        decoration: BoxDecoration(color: settingsCard, borderRadius: BorderRadius.circular(14), border: Border.all(color: VyseColors.stroke)),
+        decoration: BoxDecoration(color: settingsCard, borderRadius: BorderRadius.circular(14)),
         child: DpadRail(
           axis: Axis.vertical,
           child: Column(children: [
@@ -369,17 +369,11 @@ class _PartsState extends State<SettingsParts> {
         children: [
           Transform.translate(offset: const Offset(-8, 0), child: _PartBack(label: 'Back to ${widget.tab}', focusNode: _back, onTap: _close)),
           const SizedBox(height: 10),
-          Row(children: [
-            Icon(part.icon, size: 22, color: VyseColors.accent),
-            const SizedBox(width: 10),
-            Text(part.title,
-                style: tvLook
-                    ? Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)
-                    : const TextStyle(fontSize: 21, fontWeight: FontWeight.w800, letterSpacing: -.4)),
-          ]),
-          const SizedBox(height: 4),
-          Text(part.blurb, style: TextStyle(fontSize: 13, color: VyseColors.textDim)),
-          const SizedBox(height: 20),
+          Text(part.title,
+              style: tvLook
+                  ? Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)
+                  : const TextStyle(fontSize: 21, fontWeight: FontWeight.w800, letterSpacing: -.4)),
+          const SizedBox(height: 14),
             Focus(focusNode: _inside, child: part.build(context)),
           ],
         ),

@@ -29,9 +29,14 @@ class Shelf<T> extends StatefulWidget {
     this.maxItems = 20,
     this.titleWidget,
     this.hideOnError = false,
+    this.headed = true,
   });
 
   final bool hideOnError;
+
+  /// Shows [title] over the row; false where a selected tab already names it (off a TV the header stays, for its
+  /// paging arrows).
+  final bool headed;
 
   final String title;
 
@@ -108,7 +113,7 @@ class _ShelfState<T> extends State<Shelf<T>> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ShelfHeader(title: widget.title, titleWidget: widget.titleWidget, onPrev: phone ? null : () => _page(-1), onNext: phone ? null : () => _page(1)),
+          if (widget.headed || !tv) ShelfHeader(title: widget.title, titleWidget: widget.titleWidget, onPrev: phone ? null : () => _page(-1), onNext: phone ? null : () => _page(1)),
           SizedBox(
             // vertical room so the hover outline (on a TV: the focused card, grown) isn't clipped
             height: widget.itemHeight + room * 2,

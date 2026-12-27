@@ -35,7 +35,6 @@ class NetworkSection extends StatelessWidget {
     builder: (context, _) {
       final choice = _dns.value;
       return SettingsSection(
-        title: 'Network',
         children: [
           SettingsRow(
             title: _dns.title,

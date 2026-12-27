@@ -17,8 +17,8 @@ class _LayoutMenuState extends State<_LayoutMenu> {
     builder: (context, snap) {
       final now = snap.data?.id ?? SeasonLayouts.own;
       final choices = [
-        (SeasonLayouts.own, 'TMDB default', null),
-        for (final g in SeasonLayouts.groups(widget.show)) (g.id, g.name, '${g.groups} ${g.groups == 1 ? 'part' : 'parts'}  ·  ${g.episodes} episodes'),
+        (SeasonLayouts.own, 'Default episode order', null),
+        for (final g in SeasonLayouts.groups(widget.show)) (g.id, g.name, facts(['${g.groups} ${g.groups == 1 ? 'part' : 'parts'}', '${g.episodes} episodes'])),
       ];
       return MenuAnchor(
         alignmentOffset: const Offset(0, 6),
@@ -58,7 +58,7 @@ class _LayoutMenuState extends State<_LayoutMenu> {
                 message: 'Episode order',
                 child: TvButton.outlined(
                   icon: Icons.layers_outlined,
-                  label: choices.where((c) => c.$1 == now).firstOrNull?.$2 ?? 'TMDB default',
+                  label: choices.where((c) => c.$1 == now).firstOrNull?.$2 ?? 'Default episode order',
                   onTap: () => controller.isOpen ? controller.close() : controller.open(),
                 ),
               )
@@ -78,7 +78,7 @@ class _LayoutMenuState extends State<_LayoutMenu> {
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 220),
                   child: Text(
-                    choices.where((c) => c.$1 == now).firstOrNull?.$2 ?? 'TMDB default',
+                    choices.where((c) => c.$1 == now).firstOrNull?.$2 ?? 'Default episode order',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
@@ -104,7 +104,7 @@ class _SeasonNumber extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final label = season.number == 0 ? 'SP' : season.number.toString().padLeft(2, '0');
+    final label = season.number == 0 ? 'SP' : '${season.number}';
     // The gap to the next season sits outside the Pressable, and the room round the row inside it
     // is even: with the whole gap inside, the ring wrapped it and the row sat at the top of its ring.
     return Padding(
@@ -152,14 +152,6 @@ class _SeasonNumber extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              AnimatedContainer(
-                duration: Lean.time(const Duration(milliseconds: 220)),
-                curve: Curves.easeOutCubic,
-                width: 3,
-                height: selected ? 30 : 0,
-                margin: const EdgeInsets.only(right: 10),
-                decoration: BoxDecoration(color: VyseColors.accent, borderRadius: BorderRadius.circular(2)),
-              ),
               numeral,
               const SizedBox(width: 10),
               // (a horizontal list gives unbounded width: Flexible only in the vertical one)
@@ -338,7 +330,7 @@ Future<void> _downloadSeasonBatch(
                       dense: true,
                       value: on,
                       onChanged: (v) => setState(() => v == true ? selected.add(e.shownNumber) : selected.remove(e.shownNumber)),
-                      title: Text('E${e.shownNumber.toString().padLeft(2, '0')} · ${e.name}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5)),
+                      title: Text('${e.shownNumber}. ${e.name}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5)),
                     );
                   },
                 ),
@@ -376,7 +368,7 @@ Future<void> _downloadSeasonBatch(
   ];
   showToast(
     context,
-    Text(parts.isEmpty ? 'Nothing queued' : parts.join(' · '), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+    Text(parts.isEmpty ? 'Nothing queued' : parts.join(', '), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
     icon: res.queued > 0 ? Icons.download_done_rounded : Icons.info_outline_rounded,
   );
 }

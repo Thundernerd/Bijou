@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter/services.dart';
 
+import '../../core/format.dart' show facts;
 import '../../core/layout.dart';
 import '../../core/lean.dart';
 import '../../core/platform/platform_detector.dart' show PlatformDetector;
@@ -515,7 +516,7 @@ class _HomePageState extends State<HomePage> {
                 ),
                 for (final a in _order)
                   if (a.manifestUrl == Addon.tmdb.manifestUrl) ...[
-                    row(const ValueKey('tmdb/hot'), titles('Hot right now', _feed.hero, CardShape.backdrop)),
+                    row(const ValueKey('tmdb/hot'), titles('Trending', _feed.hero, CardShape.backdrop)),
                     row(
                       const ValueKey('tmdb/because'),
                       _BecauseRow(
@@ -529,8 +530,8 @@ class _HomePageState extends State<HomePage> {
                         standIns: standIns,
                       ),
                     ),
-                    row(const ValueKey('tmdb/top-films'), top10("Today's top 10 films", _feed.topMoviesToday)),
-                    row(const ValueKey('tmdb/series'), titles('Series everyone is watching', _feed.popularTv, CardShape.poster)),
+                    row(const ValueKey('tmdb/top-films'), top10("Today's top 10 movies", _feed.topMoviesToday)),
+                    row(const ValueKey('tmdb/series'), titles('Popular series', _feed.popularTv, CardShape.poster)),
                     row(
                       const ValueKey('tmdb/services'),
                       Shelf<WatchProvider>(
@@ -543,10 +544,10 @@ class _HomePageState extends State<HomePage> {
                       ),
                     ),
                     row(const ValueKey('tmdb/cinemas'), titles('In cinemas now', _feed.nowPlaying, CardShape.backdrop)),
-                    row(const ValueKey('tmdb/anime'), titles('Anime picks', _feed.anime, CardShape.poster)),
+                    row(const ValueKey('tmdb/anime'), titles('Popular anime', _feed.anime, CardShape.poster)),
                     row(const ValueKey('tmdb/top-series'), top10("Today's top 10 series", _feed.topTvToday)),
                     if (categories) row(const ValueKey('tmdb/genres'), const GenreGrid()),
-                    row(const ValueKey('tmdb/greats'), titles('All-time greats', _feed.topRated, CardShape.poster)),
+                    row(const ValueKey('tmdb/greats'), titles('Top rated', _feed.topRated, CardShape.poster)),
                     row(const ValueKey('tmdb/soon'), titles('Coming soon', _feed.upcoming, CardShape.backdrop)),
                   ] else
                     for (final piece in AddonSection(addon: a, posterWidth: posterW, looks: addonLooks(a), collections: categories).pieces(context))
@@ -637,8 +638,6 @@ class _Footer extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(height: 1, color: VyseColors.stroke),
-        const SizedBox(height: 22),
         const Row(
           children: [
             BijouMark(size: 24),
@@ -768,12 +767,12 @@ class _SeedPicker extends StatelessWidget {
           ),
           menuChildren: [
             if (watching.isNotEmpty) ...[
-              const _MenuLabel('CONTINUE WATCHING'),
+              const _MenuLabel('Continue watching'),
               for (final m in watching) _SeedItem(media: m, selected: m.key == seed.key, onTap: () => onPick(m)),
             ],
             if (trending.isNotEmpty) ...[
-              if (watching.isNotEmpty) Container(height: 1, margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 6), color: VyseColors.ink.withValues(alpha: .07)),
-              const _MenuLabel('TRENDING'),
+              if (watching.isNotEmpty) const SizedBox(height: 10),
+              const _MenuLabel('Trending'),
               for (final m in trending) _SeedItem(media: m, selected: m.key == seed.key, onTap: () => onPick(m)),
             ],
           ],
@@ -784,15 +783,14 @@ class _SeedPicker extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(8, 2, 4, 2),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(8),
-                color: VyseColors.accent.withValues(alpha: hovered || controller.isOpen ? .16 : .08),
-                border: Border.all(color: VyseColors.accent.withValues(alpha: hovered || controller.isOpen ? .45 : .2)),
+                color: VyseColors.ink.withValues(alpha: hovered || controller.isOpen ? .16 : .08),
               ),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 Flexible(child: Text(seed.title, maxLines: 1, overflow: TextOverflow.ellipsis)),
                 AnimatedRotation(
                   turns: controller.isOpen ? .5 : 0,
                   duration: const Duration(milliseconds: 180),
-                  child: Icon(Icons.keyboard_arrow_down_rounded, size: 20, color: VyseColors.accent),
+                  child: Icon(Icons.keyboard_arrow_down_rounded, size: 20, color: VyseColors.textDim),
                 ),
               ]),
             ),
@@ -810,7 +808,7 @@ class _MenuLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
-    child: Text(text, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1.2, color: VyseColors.textFaint)),
+    child: Text(text, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: VyseColors.textFaint)),
   );
 }
 
@@ -865,7 +863,7 @@ class _SeedItem extends StatelessWidget {
               ),
               const SizedBox(height: 2),
               Text(
-                [media.kind, media.year ?? ''].where((s) => s.isNotEmpty).join('  ·  '),
+                facts([media.kind, media.year]),
                 style: TextStyle(fontSize: 12, color: VyseColors.textFaint),
               ),
             ]),

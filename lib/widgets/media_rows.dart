@@ -9,6 +9,7 @@ import '../core/baked_gradient.dart';
 import '../core/nav.dart';
 import '../core/platform/platform_detector.dart' show PlatformDetector;
 import '../core/theme.dart';
+import '../core/format.dart' show facts;
 import '../core/tv_theme.dart';
 import '../data/app_settings.dart';
 import '../data/catalog/tmdb.dart';
@@ -348,8 +349,9 @@ class RankTag extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-    decoration: BoxDecoration(color: VyseColors.accent, borderRadius: BorderRadius.circular(4)),
-    child: Text('$rank', style: const TextStyle(fontSize: 12, height: 1.2, fontWeight: FontWeight.w900, color: Colors.black)),
+    // Neutral: the accent is the focus ring's.
+    decoration: BoxDecoration(color: Colors.black.withValues(alpha: .72), borderRadius: BorderRadius.circular(4)),
+    child: Text('$rank', style: const TextStyle(fontSize: 12, height: 1.2, fontWeight: FontWeight.w900, color: Colors.white)),
   );
 }
 
@@ -393,7 +395,7 @@ class _LandscapeCardState extends State<LandscapeCard> {
     if (tvLook) {
       return TvCard(
         title: m.title,
-        subtitle: [m.year ?? '', m.kind, '★ ${m.rating.toStringAsFixed(1)}'].where((s) => s.isNotEmpty).join('  ·  '),
+        subtitle: facts([m.year, m.kind, '★ ${m.rating.toStringAsFixed(1)}']),
         onTap: () => openDetails(context, m),
         image: _art(art, alignment: m.backdropPath == null ? const Alignment(0, -.4) : Alignment.center, title: m.title),
       );
@@ -484,7 +486,7 @@ class _LandscapeCardState extends State<LandscapeCard> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      [m.year ?? '', m.kind, '★ ${m.rating.toStringAsFixed(1)}'].where((s) => s.isNotEmpty).join('  ·  '),
+                      facts([m.year, m.kind, '★ ${m.rating.toStringAsFixed(1)}']),
                       style: TextStyle(fontSize: 10.5, color: VyseColors.textDim),
                     ),
                   ],
@@ -519,19 +521,6 @@ class Top10Card extends StatelessWidget {
             end: Alignment.topRight,
             colors: [Color(0xF0000000), Color(0x55000000), Color(0x00000000)],
             stops: [0, .45, .8],
-          ),
-        ),
-        Positioned(
-          top: 8,
-          left: 8,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-            decoration: BoxDecoration(color: VyseColors.accent, borderRadius: BorderRadius.circular(3)),
-            child: Text(
-              'TOP 10',
-              // (larger on a TV, where a row of backdrops keeps this card: 8.5 is unreadable from the sofa)
-              style: TextStyle(fontSize: tv ? 12 : 8.5, fontWeight: FontWeight.w900, color: VyseColors.onAccent, letterSpacing: .3),
-            ),
           ),
         ),
         Positioned(

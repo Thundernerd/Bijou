@@ -7,7 +7,6 @@ import 'package:flutter/rendering.dart' show SliverConstraints, SliverGridLayout
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:http/http.dart' as http;
 
-import '../core/baked_gradient.dart';
 import '../core/platform/apple_tv.dart';
 import '../data/catalog/genre_mode.dart';
 import '../data/net.dart' show browserUserAgent, learnHotlinkReferer, netClient;
@@ -16,7 +15,6 @@ import '../core/theme.dart';
 import '../core/tv_theme.dart' show tvLook;
 import 'm3.dart';
 import 'tv.dart' show TvButton;
-import '../core/lean.dart';
 import '../dpad/dpad_root.dart' show backBindings;
 import '../dpad/dpad_traversal.dart';
 import '../dpad/input_mode_tracker.dart';
@@ -28,25 +26,6 @@ double pageRight(BuildContext context) => Layout.isPhone(context) ? 16 : 48;
 
 double pageBottom(BuildContext context) =>
     Layout.isPhone(context) ? 180 + MediaQuery.paddingOf(context).bottom : 110;
-
-class PageGlow extends StatelessWidget {
-  const PageGlow({super.key});
-
-  // (not on the weakest TV boxes, core/lean.dart: a third of the screen blended through a gradient
-  // every frame)
-  @override
-  Widget build(BuildContext context) {
-    final haze = VyseColors.haze(.12);
-    if (Lean.weak || haze == null) return const SizedBox.shrink();
-    return IgnorePointer(
-      child: SizedBox(
-        width: 640,
-        height: 640,
-        child: GradientBox(shape: BoxShape.circle, gradient: haze),
-      ),
-    );
-  }
-}
 
 class SectionHeader extends StatelessWidget {
   const SectionHeader({super.key, required this.title, required this.subtitle, this.trailing});

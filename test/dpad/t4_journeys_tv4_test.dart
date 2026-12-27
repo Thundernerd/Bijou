@@ -33,7 +33,7 @@ void main() {
   String? onSeason() {
     final f = Bed.focused();
     if (!f.contains('_SeasonNumber')) return null;
-    return RegExp(r"'(\d\d)'").firstMatch(f)?.group(1);
+    return RegExp(r"'(\d+)'").firstMatch(f)?.group(1);
   }
 
   testWidgets('a series’ seasons: Right from any season reaches Play, Left comes back to the season showing, Up reaches the tabs', (t) async {
@@ -42,29 +42,29 @@ void main() {
     for (var i = 0; i < 12 && onSeason() == null; i++) {
       await Bed.down(t);
     }
-    expect(onSeason(), '01', reason: 'Down from the tabs comes to the seasons, on the first');
+    expect(onSeason(), '1', reason: 'Down from the tabs comes to the seasons, on the first');
     await Bed.picture(t, 'tv4/seasons_1_on_season_01');
     for (var k = 1; k <= 6; k++) {
       for (var i = 1; i < k; i++) {
         await Bed.down(t);
       }
-      expect(onSeason(), '0$k');
+      expect(onSeason(), '$k');
       await Bed.right(t);
       expect(Bed.focused(), contains("'Play E1'"), reason: 'Right from season 0$k reaches the episode showing');
       expect(Bed.focusInView(), isTrue);
       if (k == 6) await Bed.picture(t, 'tv4/seasons_2_right_from_06');
       await Bed.left(t);
-      expect(onSeason(), '01', reason: 'Left from the episode lands on the season showing, not on the one level with Play');
+      expect(onSeason(), '1', reason: 'Left from the episode lands on the season showing, not on the one level with Play');
     }
     await Bed.down(t, times: 2);
-    expect(onSeason(), '03');
+    expect(onSeason(), '3');
     await Bed.ok(t);
-    expect(find.textContaining('S03  ·  E01'), findsWidgets, reason: 'OK shows season 3');
+    expect(find.textContaining('S3:E1'), findsWidgets, reason: 'OK shows season 3');
     await Bed.down(t, times: 3);
-    expect(onSeason(), '06');
+    expect(onSeason(), '6');
     await Bed.right(t);
     expect(Bed.focused(), contains("'Play E1'"));
-    expect(find.textContaining('S03  ·  E01'), findsWidgets, reason: 'still season 3’s first episode');
+    expect(find.textContaining('S3:E1'), findsWidgets, reason: 'still season 3’s first episode');
     await Bed.right(t);
     await Bed.settle(t, rounds: 2);
     expect(Bed.focused(), contains("'Play E2'"));
@@ -72,10 +72,10 @@ void main() {
     await Bed.settle(t, rounds: 2);
     expect(Bed.focused(), contains("'Play E1'"));
     await Bed.left(t);
-    expect(onSeason(), '03');
+    expect(onSeason(), '3');
     await Bed.picture(t, 'tv4/seasons_3_back_on_03');
     await Bed.up(t, times: 2);
-    expect(onSeason(), '01');
+    expect(onSeason(), '1');
     await Bed.up(t);
     expect(Bed.focused(), contains("'Episodes'"), reason: 'Up from the first season reaches the tabs');
     await Bed.down(t);

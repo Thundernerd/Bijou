@@ -48,7 +48,7 @@ void main() {
     }, variant: tv);
   }
 
-  testWidgets("on a TV, TV shows' sources sit at the header's right, as My List's Can't decide? does", (t) async {
+  testWidgets("on a TV, TV shows' sources sit at the header's right, as My List's Pick for me does", (t) async {
     // (an addon with a series catalog gives TV shows a second source to pick)
     final was = Bed.http.route;
     Bed.http.route = (m, u) => fakeAddons(m, u) ?? was(m, u);
@@ -84,13 +84,13 @@ void main() {
     expect(find.text('Pushed'), findsNothing, reason: "the remote's Back leaves it");
   }, variant: tv);
 
-  testWidgets("on a TV, My List's header is plain, with Can't decide? as an outlined TV button", (t) async {
+  testWidgets("on a TV, My List's header is plain, with Pick for me as an outlined TV button", (t) async {
     await Bed.pumpShell(t);
     await Bed.openSection(t, 'list');
     await Bed.settle(t, rounds: 5);
     Finder inList(Finder f) => find.descendant(of: find.byType(MyListPage), matching: f);
 
-    expect(inList(find.widgetWithText(TvButton, "Can't decide?")), findsOneWidget);
+    expect(inList(find.widgetWithText(TvButton, 'Pick for me')), findsOneWidget);
     expect(inList(find.byIcon(Icons.bookmark_rounded)), findsNothing, reason: 'no icon badge');
     expect(inList(find.byType(ImageFiltered)), findsNothing,
         reason: 'no blurred backdrop');

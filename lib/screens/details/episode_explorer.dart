@@ -580,7 +580,7 @@ class _EpisodeExplorerState extends State<EpisodeExplorer> with SingleTickerProv
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         index,
-        Container(width: 1, height: 400, margin: const EdgeInsets.symmetric(horizontal: 34), color: VyseColors.ink.withValues(alpha: .07)),
+        const SizedBox(width: 48),
         Expanded(child: stage),
       ],
     );
@@ -621,8 +621,8 @@ class _Preview extends StatelessWidget {
     final e = episode;
     final s = season, show = this.show;
     final code = s == null
-        ? 'EPISODE ${e.shownNumber.toString().padLeft(2, '0')}'
-        : 'S${s.number.toString().padLeft(2, '0')}  ·  E${e.shownNumber.toString().padLeft(2, '0')}';
+        ? 'Episode ${e.shownNumber}'
+        : episodeLabel(s.number, e.shownNumber);
     final art = e.stillUrl('w780') ?? show?.backdrop() ?? backdrop;
     final still = AspectRatio(
       aspectRatio: 16 / 9,
@@ -647,20 +647,6 @@ class _Preview extends StatelessWidget {
                   placeholder: (_, _) => ColoredBox(color: VyseColors.surfaceHi),
                 ),
               ),
-            Positioned(
-              right: 14,
-              bottom: -6,
-              child: Text(
-                e.shownNumber.toString().padLeft(2, '0'),
-                style: TextStyle(
-                  fontSize: compact ? 64 : 96,
-                  height: 1,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: -4,
-                  color: VyseColors.ink.withValues(alpha: .18),
-                ),
-              ),
-            ),
           ],
         ),
       ),
@@ -670,8 +656,6 @@ class _Preview extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(code, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1.6, color: VyseColors.accent)),
-        const SizedBox(height: 8),
         Text(
           e.name,
           maxLines: 2,
@@ -684,6 +668,7 @@ class _Preview extends StatelessWidget {
           runSpacing: 4,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
+            Text(code, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: VyseColors.text)),
             if (e.aired != null)
               Text(
                 '${e.upcoming ? 'Airs ' : ''}${e.aired!.day} ${_months[e.aired!.month - 1]} ${e.aired!.year}',

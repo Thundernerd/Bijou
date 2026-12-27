@@ -59,7 +59,7 @@ void main() {
     await _seek(t, "'Franchise'", Bed.right);
     await Bed.ok(t);
     await Bed.down(t);
-    expect(Bed.focused(), contains('in release order'), reason: 'the row of films is under its tab');
+    expect(Bed.focused(), contains('PosterCard'), reason: 'the row of films is under its tab');
     expect(Bed.focusInView(), isTrue);
 
     final cards = t.widgetList<PosterCard>(find.byType(PosterCard)).toList();

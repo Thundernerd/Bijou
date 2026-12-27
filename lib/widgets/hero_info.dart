@@ -250,21 +250,7 @@ class _Meta extends StatelessWidget {
         ),
       ],
       const SizedBox(width: 12),
-      Container(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(4),
-          border: Border.all(color: VyseColors.ink.withValues(alpha: .3)),
-        ),
-        child: Text(
-          media.kind,
-          style: TextStyle(
-            fontSize: 10.5,
-            fontWeight: FontWeight.w600,
-            color: VyseColors.textDim,
-          ),
-        ),
-      ),
+      Text(media.kind, style: TextStyle(color: VyseColors.textDim, fontSize: 13)),
       ],
     ),
   );

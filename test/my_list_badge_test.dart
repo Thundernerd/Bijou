@@ -23,17 +23,9 @@ void main() {
   const next = PlayerEpisode(season: 1, number: 2);
   final airing = (next: const PlayerEpisode(season: 2, number: 5), at: DateTime.now().add(const Duration(days: 3, hours: 4)));
 
-  test('part-watched: the episode and how far in', () {
+  test('part-watched: the episode (the progress line says how far in)', () {
     final b = tileBadge(_show, progress: _at(_show, const Duration(minutes: 42, seconds: 30)));
-    expect(b, (kind: TileBadgeKind.watching, text: 'S2:E8 · 42%'));
-  });
-
-  test('a few seconds in: no 0%', () {
-    expect(tileBadge(_show, progress: _at(_show, const Duration(seconds: 20)))?.text, 'S2:E8');
-  });
-
-  test('the row joins with its own gap', () {
-    expect(tileBadge(_show, progress: _at(_show, const Duration(minutes: 7)), gap: '  ·  ')?.text, 'S2:E8  ·  7%');
+    expect(b, (kind: TileBadgeKind.watching, text: 'S2:E8'));
   });
 
   test('a film part-watched: none (its progress line says it)', () {
@@ -47,7 +39,7 @@ void main() {
   test('caught up: airing wins over an out-already answer', () {
     final b = tileBadge(_show, airing: airing, next: next);
     expect(b?.kind, TileBadgeKind.airing);
-    expect(b?.text, startsWith('S2:E5 · '));
+    expect(b?.text, startsWith('S2:E5 in '));
   });
 
   test('part-watched wins over both', () {
@@ -56,14 +48,8 @@ void main() {
 
   test('nothing known: none', () => expect(tileBadge(_show), isNull));
 
-  test('percent floors and never reads 0', () {
-    expect(watchedPercent(.004), isNull);
-    expect(watchedPercent(.01), '1%');
-    expect(watchedPercent(.949), '94%');
-  });
-
   test('caught up with no known date: TBA, never a guessed date', () {
-    expect(tileBadge(_show, airing: (next: const PlayerEpisode(season: 3, number: 1), at: null)), (kind: TileBadgeKind.airing, text: 'S3:E1 · TBA'));
+    expect(tileBadge(_show, airing: (next: const PlayerEpisode(season: 3, number: 1), at: null)), (kind: TileBadgeKind.airing, text: 'S3:E1 TBA'));
   });
 
   group('unwatchedAgain', () {
