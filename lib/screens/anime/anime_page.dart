@@ -163,6 +163,13 @@ class _AnimePageState extends State<AnimePage> {
     } catch (e) {
       if (!mounted || gen != _generation) return;
       _error = e;
+      // (a load replaces the cards: the old ones would sit under the new season, view or filters, and Retry would
+      // ask for the new query's page 2 to add to them)
+      _items.clear();
+      _ids.clear();
+      _page = 0;
+      _hasMore = false;
+      _total = 0;
     }
     _loading = _reloading = false;
     _notify();

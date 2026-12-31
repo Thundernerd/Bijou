@@ -48,14 +48,16 @@ Future<void> _tap(WidgetTester t, Finder f) async {
   await Bed.settle(t, rounds: 4);
 }
 
-/// A failed load keeps the cards it had, with Retry at their end.
-Future<void> _failedFooter(WidgetTester t) async {
-  _scroll(t).jumpTo(_scroll(t).maxScrollExtent);
-  await t.pump();
-  expect(_onPage(find.text("Couldn't load more · Retry")), findsOneWidget, reason: 'the load failed');
-  _scroll(t).jumpTo(0);
-  await t.pump();
+/// A failed load that replaces the cards (a step, a switch) leaves none of the old ones: only the error and its Retry.
+void _failedLoad() {
+  expect(_onPage(find.text("Couldn't reach AniList")), findsOneWidget, reason: 'the load failed');
+  expect(_onPage(find.text('Retry')), findsOneWidget);
+  expect(_onPage(find.text("Couldn't load more · Retry")), findsNothing, reason: 'there are no cards to load more of');
+  expect(_anyCards, findsNothing, reason: "the old cards don't stay under the new label");
 }
+
+/// Any card in the grid, whatever season and page it came from.
+Finder get _anyCards => _onPage(find.textContaining(RegExp(r' p\d+ #'), skipOffstage: false));
 
 /// Cards of [season] and [page] in the grid, built or not yet scrolled to.
 Finder _cards(String seasonYear, int page) => _onPage(find.textContaining('$seasonYear p$page #', skipOffstage: false));
@@ -214,7 +216,7 @@ void main() {
 
       fail = true;
       await _tap(t, _onPage(find.text('Browse')));
-      await _failedFooter(t);
+      _failedLoad();
       expect(_onPage(find.text('$_total titles')), findsNothing, reason: "a failed load leaves no count of Seasonal's under Browse");
       fail = false;
       await _tap(t, _onPage(find.text('Seasonal')));
@@ -222,8 +224,45 @@ void main() {
       fail = true;
       await _tap(t, _onPage(find.text('Browse')));
       await _tap(t, _onPage(find.text('Seasonal')));
-      await _failedFooter(t);
+      _failedLoad();
       expect(_onPage(find.text('$_total titles')), findsNothing);
+
+      // Retry asks for Fall's first page again, with none of Browse's cards to add it to
+      fail = false;
+      final before = _browses.length;
+      await _tap(t, _onPage(find.text('Retry')));
+      expect(_browses.skip(before).map((b) => (b.$1['season'], b.$2)).toList(), [('FALL', 1)]);
+      expect(_cards('FALL 2026', 1), findsWidgets);
+      expect(_cards('ANY', 1), findsNothing, reason: "none of Browse's cards");
+      expect(_onPage(find.text('$_total titles')), findsOneWidget);
+    });
+    expect(overflows, isEmpty);
+  }, variant: screens);
+
+  testWidgets('Seasonal: a failed step shows the error, not the old season under the new label; Retry loads the new one', (t) async {
+    final overflows = await Bed.overflows(() async {
+      await openSeasonal(t);
+      _scroll(t).jumpTo(0);
+      await Bed.settle(t, rounds: 3);
+
+      fail = true;
+      await _tap(t, find.byTooltip('Next season'));
+      expect(_onPage(find.text('Winter 2027')), findsWidgets, reason: 'the stepper names the season asked for');
+      _failedLoad();
+      expect(_cards('FALL 2026', 1), findsNothing, reason: "Fall's cards don't stay under Winter 2027");
+      expect(_onPage(find.text('$_total titles')), findsNothing);
+
+      // The network is back: Retry asks for Winter's first page, not its second to add to Fall's
+      fail = false;
+      final before = _browses.length;
+      await _tap(t, _onPage(find.text('Retry')));
+      final asked = _browses.skip(before).toList();
+      expect(asked.map((b) => (b.$1['season'], b.$1['seasonYear'], b.$2)).toList(), [('WINTER', 2027, 1)]);
+      expect(_cards('WINTER 2027', 1), findsWidgets);
+      expect(_cards('WINTER 2027', 2), findsNothing, reason: "Winter's first page is the one shown, not its second");
+      expect(_cards('FALL 2026', 1), findsNothing);
+      expect(_cards('FALL 2026', 2), findsNothing);
+      expect(_onPage(find.text('$_total titles')), findsOneWidget);
     });
     expect(overflows, isEmpty);
   }, variant: screens);
