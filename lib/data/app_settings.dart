@@ -113,6 +113,9 @@ class AppSettings {
 
   static final animeAdult = Setting<bool>('anime.adult', false);
 
+  /// The Anime tab's view: 'browse' or 'seasonal' (anything else reads as Browse).
+  static final animeView = Setting<String>('anime.view', 'browse');
+
   // Links can hold debrid keys, so they travel only to your own account.
   static final addons = Setting<String>('addons.list', '[]', keepOnReset: true);
   static final showAdultHomeCatalogs = Setting<bool>('addons.adultHome', true);
@@ -274,7 +277,7 @@ class AppSettings {
         audioDelayMs, audioPassthrough, audioChannels, hdrOutput, matchRefreshRate, playerEngine, mpvHandOver, tvConverter, videoDecoding, leanMotion, frameTiming, renderer, pictureShape, playSideways, autoPip, preferExternalPlayer, externalPlayerName, volumeLevelling,
         upscaler, ambientLight, debridProvider, debridOn, syncDebridKeys, addonsAutoUpdate, updateAuto, updateSkipped, addonsRefreshed,
         hideSpoilers, hideCopyAndDownload, disableTorrentDebrid,
-        torrentMemory, torrentPreload, torrentConnections, torrentUpload, torrentTrackers, publicTrackers, myListGrid, myListSort, animeAdult,
+        torrentMemory, torrentPreload, torrentConnections, torrentUpload, torrentTrackers, publicTrackers, myListGrid, myListSort, animeAdult, animeView,
         dns, dnsUrl, discord, discordTitles, gamepad, usageCount,
         preferredQuality, autoNextSeconds, watchedAt, audioLanguage, audioServers, downloadFolder, smoothMotion, videoBrightness, contentWarning, lastSources,
       ];
