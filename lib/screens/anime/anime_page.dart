@@ -268,9 +268,13 @@ class _AnimePageState extends State<AnimePage> {
     _step(AnimeSeason.current());
   }
 
-  void _handFocus(FocusNode to) => WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && to.context != null && to.canRequestFocus) to.requestFocus();
-      });
+  // (on its way: the control that had the ring goes or turns off first, and the ring is not healed meanwhile)
+  void _handFocus(FocusNode to) {
+    Dpad.choose(to);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && to.context != null && to.canRequestFocus) Dpad.giveFocus(to);
+    });
+  }
 
   void _toggleSearch() {
     if (_searching) {
@@ -479,7 +483,7 @@ class _AnimePageState extends State<AnimePage> {
                   ),
                 const SizedBox(height: BrowseLayout.headerGap),
                 // On a TV every browsing page has the same two rows: the search box and the page's buttons, then the
-                // tabs at full width. Seasonal adds its season above them.
+                // tabs at full width. Seasonal adds its season above them, at the right under the views.
                 if (tvLook) ...[
                   if (widget.views)
                     AnimatedSize(
@@ -488,10 +492,13 @@ class _AnimePageState extends State<AnimePage> {
                       alignment: Alignment.topLeft,
                       child: !_seasonal
                           ? const SizedBox(width: double.infinity)
-                          : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                              _stepper(),
-                              const SizedBox(height: BrowseLayout.rowGap),
-                            ]),
+                          : SizedBox(
+                              width: double.infinity,
+                              child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                                _stepper(),
+                                const SizedBox(height: BrowseLayout.rowGap),
+                              ]),
+                            ),
                     ),
                   Row(children: [
                     SizedBox(

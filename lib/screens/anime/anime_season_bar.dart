@@ -71,8 +71,7 @@ class _ViewSwitch extends StatelessWidget {
         );
 }
 
-/// ‹ Fall 2026 ›  This season. This season comes last, so the arrows stay put when it shows; an arrow at its limit
-/// stays in place, dimmed.
+/// ‹ Fall 2026 ›  and This season when another season shows. An arrow at its limit stays in place, dimmed.
 class _SeasonStepper extends StatelessWidget {
   const _SeasonStepper({
     required this.season,
@@ -127,15 +126,17 @@ class _SeasonStepper extends StatelessWidget {
     }
 
     final steps = Row(mainAxisSize: MainAxisSize.min, children: [arrow(back: true), label, arrow(back: false)]);
-    // (off a TV, This season goes under the arrows where a phone has no room beside them)
+    // On a TV it sits at the right, under the views, so Down from Seasonal comes to it and then to Filters: This
+    // season goes first there, so the arrows stay put. Off a TV it follows the views, and This season goes under the
+    // arrows where a phone has no room beside them.
     return DpadRail(
       child: tvLook
           ? Row(mainAxisSize: MainAxisSize.min, children: [
-              steps,
               if (!season.isCurrent) ...[
-                const SizedBox(width: 12),
                 TvButton.outlined(icon: Icons.today_rounded, label: 'This season', focusNode: thisFocus, onTap: onThisSeason),
+                const SizedBox(width: 12),
               ],
+              steps,
             ])
           : Wrap(spacing: 12, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
               steps,
