@@ -233,6 +233,7 @@ class _AnimePageState extends State<AnimePage> {
     if (widget.views) AppSettings.animeView.set(v.key);
     _search.text = _q.search;
     if (!tvLook) _searching = _q.search.isNotEmpty;
+    _total = 0; // (the old view's count must not sit under the new view's subtitle, nor stay there if a load fails)
     _load();
     _toTop(jump: true); // (the content is replaced)
   }
