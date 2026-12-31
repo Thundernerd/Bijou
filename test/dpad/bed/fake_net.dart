@@ -36,6 +36,9 @@ class FakeHttp extends HttpOverrides {
 
   final sent = <String, Map<String, String>>{};
 
+  /// What each request sent, as text, in order (GraphQL's query and variables, say).
+  final bodies = <(Uri, String)>[];
+
   @override
   HttpClient createHttpClient(SecurityContext? context) => _Client(this);
 
@@ -123,9 +126,9 @@ class _Request implements HttpClientRequest {
   final _done = Completer<HttpClientResponse>();
 
   @override
-  void add(List<int> data) {}
+  void add(List<int> data) => _body.addAll(data);
   @override
-  void write(Object? object) {}
+  void write(Object? object) => _body.addAll(encoding.encode('$object'));
   @override
   void writeln([Object? object = '']) {}
   @override
@@ -133,7 +136,9 @@ class _Request implements HttpClientRequest {
   @override
   void addError(Object error, [StackTrace? stackTrace]) {}
   @override
-  Future<void> addStream(Stream<List<int>> stream) => stream.drain<void>();
+  Future<void> addStream(Stream<List<int>> stream) => stream.forEach(_body.addAll);
+
+  final _body = <int>[];
   @override
   Future<void> flush() async {}
   @override
@@ -148,6 +153,8 @@ class _Request implements HttpClientRequest {
     final sent = <String, String>{};
     headers.forEach((name, values) => sent[name] = values.join(', '));
     net.sent['$method $uri'] = sent;
+    net.bodies.add((uri, utf8.decode(_body, allowMalformed: true)));
+    if (net.bodies.length > 200) net.bodies.removeAt(0); // (a long walk asks a lot; the tests read the last few)
     var reply = net.answer(method, uri);
     final range = RegExp(r'bytes=(\d+)-(\d*)').firstMatch(headers.value('range') ?? '');
     if (reply.ranged && reply.status == 200 && range != null) {
