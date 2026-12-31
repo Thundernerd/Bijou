@@ -48,7 +48,8 @@ Future<_Marks> _measure(WidgetTester t, String id, String title) async {
     searchLeft: searchRect.left,
     searchTop: searchRect.top,
     buttonsRight: buttons.reduce((a, b) => a > b ? a : b),
-    tabsTop: t.getRect(find.byType(TvTabRow).first).top,
+    // (the last: a page may also have tabs in its header, as Anime has its views and TV Shows its sources)
+    tabsTop: t.getRect(find.byType(TvTabRow).last).top,
     gridTop: grid.constraints.precedingScrollExtent,
   );
 }

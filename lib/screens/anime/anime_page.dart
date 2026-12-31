@@ -8,6 +8,7 @@ import '../../core/lean.dart';
 import '../../core/theme.dart';
 import '../../core/tv_theme.dart' show tvLook;
 import '../../data/anime/anilist.dart';
+import '../../data/anime/anime_season.dart';
 import '../../data/app_settings.dart';
 import '../../dpad/dpad_root.dart' show backBindings;
 import '../../dpad/dpad_traversal.dart';
@@ -17,25 +18,43 @@ import '../../widgets/voice_search.dart';
 import '../../widgets/media_rows.dart';
 import '../../widgets/page_scrollbar.dart';
 import '../../widgets/section_chrome.dart' show GenreChip, VyseSearchField;
-import '../../widgets/tv.dart' show TvButton, TvTabRow;
+import '../../widgets/tv.dart' show TvButton, TvIconButton, TvTabRow;
 import 'anime_card.dart';
 import 'anime_filters.dart';
 
 export 'anime_card.dart';
 
 part 'anime_bars.dart';
+part 'anime_season_bar.dart';
 
 class AnimePage extends StatefulWidget {
-  const AnimePage({super.key, this.title = 'Anime', this.initial = const AnimeQuery()});
+  const AnimePage({super.key, this.title = 'Anime', this.initial = const AnimeQuery(), this.views = false});
   final String title;
   final AnimeQuery initial;
+
+  /// The Browse | Seasonal switch: on at the Anime tab's root only, not on a genre page pushed from a details page.
+  final bool views;
 
   @override
   State<AnimePage> createState() => _AnimePageState();
 }
 
 class _AnimePageState extends State<AnimePage> {
-  late var _q = widget.initial;
+  // Each view keeps its own search, sort and filters while the page lives. The shown season is kept apart from
+  // Seasonal's query and only added to what is sent, so the Filters badge, the pills and Clear all leave it alone.
+  late var _browseQ = widget.initial;
+  var _seasonQ = const AnimeQuery(sort: AnimeSort.popular);
+  var _season = AnimeSeason.current();
+  late var _view = widget.views ? AnimeView.fromKey(AppSettings.animeView.value) : AnimeView.browse;
+  final _prevFocus = FocusNode(debugLabel: 'Previous season');
+  final _nextFocus = FocusNode(debugLabel: 'Next season');
+  final _thisFocus = FocusNode(debugLabel: 'This season');
+
+  bool get _seasonal => _view == AnimeView.seasonal;
+
+  /// The shown view's filters: what Filters, the pills, the sort bar and the search read and change.
+  AnimeQuery get _q => _seasonal ? _seasonQ : _browseQ;
+  set _q(AnimeQuery q) => _seasonal ? _seasonQ = q : _browseQ = q;
   final _items = <Anime>[];
   final _ids = <int>{};
   var _page = 0;
@@ -75,11 +94,18 @@ class _AnimePageState extends State<AnimePage> {
 
   static final _adultTags = <String>{};
 
-  /// Never anything adult while the switch is off.
-  AnimeQuery get _sent => AppSettings.animeAdult.value ? _q : _q.withoutAdult(_adultTags);
+  /// Never anything adult while the switch is off. In Seasonal the shown season is added last.
+  AnimeQuery get _sent {
+    final q = AppSettings.animeAdult.value ? _q : _q.withoutAdult(_adultTags);
+    return _seasonal ? _season.applyTo(q) : q;
+  }
 
   void _adultChanged() {
-    if (!AppSettings.animeAdult.value) _apply(_q.withoutAdult(_adultTags));
+    if (AppSettings.animeAdult.value) return;
+    // (both views: the one not shown must not bring its adult filters back when switched to)
+    _browseQ = _browseQ.withoutAdult(_adultTags);
+    _seasonQ = _seasonQ.withoutAdult(_adultTags);
+    _apply(_q);
   }
 
   @override
@@ -91,6 +117,9 @@ class _AnimePageState extends State<AnimePage> {
     _filterScroll.dispose();
     _search.dispose();
     _searchFocus.dispose();
+    _prevFocus.dispose();
+    _nextFocus.dispose();
+    _thisFocus.dispose();
     super.dispose();
   }
 
@@ -184,10 +213,64 @@ class _AnimePageState extends State<AnimePage> {
     } else {
       _load();
     }
-    if (_scroll.hasClients && _scroll.offset > 0) {
+    _toTop();
+  }
+
+  void _toTop({bool jump = false}) {
+    if (!_scroll.hasClients || _scroll.offset <= 0) return;
+    if (jump) {
+      _scroll.jumpTo(0);
+    } else {
       _scroll.animateTo(0, duration: const Duration(milliseconds: 450), curve: Curves.easeOutCubic);
     }
   }
+
+  void _setView(AnimeView v) {
+    if (v == _view) return;
+    // (a search typed in the old view is in its query already: only its load was waiting)
+    _debounce?.cancel();
+    _view = v;
+    if (widget.views) AppSettings.animeView.set(v.key);
+    _search.text = _q.search;
+    if (!tvLook) _searching = _q.search.isNotEmpty;
+    _load();
+    _toTop(jump: true); // (the content is replaced)
+  }
+
+  /// Shows [s] at once (its label, the old cards dimmed, no count) and asks AniList after a pause, so a few quick steps
+  /// cost one request against its ~30 a minute.
+  void _step(AnimeSeason s) {
+    _season = s;
+    _debounce?.cancel();
+    ++_generation; // (a page still coming for the old season is dropped)
+    _fills = 0;
+    _loading = true; // (and no more pages are asked for until the new season's first is in)
+    _reloading = _items.isNotEmpty;
+    _total = 0;
+    _error = null;
+    _notify();
+    _debounce = Timer(const Duration(milliseconds: 300), _load);
+    _toTop();
+  }
+
+  /// An arrow at its limit can't keep the ring: it moves to the other arrow first.
+  void _onStep(AnimeSeason s) {
+    if (!s.hasNext && _nextFocus.hasFocus) _handFocus(_prevFocus);
+    if (!s.hasPrevious && _prevFocus.hasFocus) _handFocus(_nextFocus);
+    _step(s);
+  }
+
+  /// This season goes once it is shown, as does the empty page's action: the ring moves to Next, which the current
+  /// season always has.
+  void _thisSeason() {
+    final keys = FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
+    if (_thisFocus.hasFocus || keys) _handFocus(_nextFocus);
+    _step(AnimeSeason.current());
+  }
+
+  void _handFocus(FocusNode to) => WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && to.context != null && to.canRequestFocus) to.requestFocus();
+      });
 
   void _toggleSearch() {
     if (_searching) {
@@ -271,7 +354,7 @@ class _AnimePageState extends State<AnimePage> {
                   padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
                   child: ValueListenableBuilder<int>(
                     valueListenable: _changed,
-                    builder: (context, _, _) => AnimeFilters(query: _q, onChanged: _apply),
+                    builder: (context, _, _) => AnimeFilters(query: _q, onChanged: _apply, showSeasonYear: !_seasonal),
                   ),
                 ),
               ),
@@ -308,7 +391,7 @@ class _AnimePageState extends State<AnimePage> {
                 ),
                 ValueListenableBuilder<int>(
                   valueListenable: _changed,
-                  builder: (context, _, _) => AnimeFilters(query: _q, onChanged: _apply),
+                  builder: (context, _, _) => AnimeFilters(query: _q, onChanged: _apply, showSeasonYear: !_seasonal),
                 ),
               ]),
             ),
@@ -347,11 +430,18 @@ class _AnimePageState extends State<AnimePage> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 BrowseHeader(
                   title: widget.title,
-                  subtitle: 'From AniList',
+                  subtitle: _seasonal ? '${_season.label}  ·  From AniList' : 'From AniList',
                   detail: _total > 0 ? Text(_countLabel(_total)) : null,
-                  // (a TV has the search box in the row below instead)
+                  // (a TV has the search box in the row below instead, and the views at the header's right, where
+                  // TV Shows has its sources: a tab's own 8 px gap after it is pulled past the edge, so the last one
+                  // ends where Filters does)
                   trailing: tvLook
-                      ? null
+                      ? (widget.views
+                          ? Transform.translate(
+                              offset: const Offset(8, 0),
+                              child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight, child: _ViewSwitch(view: _view, onChanged: _setView)),
+                            )
+                          : null)
                       : _RoundButton(
                           icon: _searching ? Icons.close_rounded : Icons.search_rounded,
                           tooltip: _searching ? 'Close search' : 'Search anime',
@@ -375,10 +465,32 @@ class _AnimePageState extends State<AnimePage> {
                           ),
                         ),
                 ),
+                // (elsewhere the views have a row of their own, as Discover's sources do; on a phone the stepper
+                // wraps under them)
+                if (!tvLook && widget.views)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 16),
+                    child: Wrap(spacing: 16, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                      _ViewSwitch(view: _view, onChanged: _setView),
+                      if (_seasonal) _stepper(),
+                    ]),
+                  ),
                 const SizedBox(height: BrowseLayout.headerGap),
                 // On a TV every browsing page has the same two rows: the search box and the page's buttons, then the
-                // tabs at full width.
+                // tabs at full width. Seasonal adds its season above them.
                 if (tvLook) ...[
+                  if (widget.views)
+                    AnimatedSize(
+                      duration: Lean.time(const Duration(milliseconds: 260)),
+                      curve: Curves.easeOutCubic,
+                      alignment: Alignment.topLeft,
+                      child: !_seasonal
+                          ? const SizedBox(width: double.infinity)
+                          : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              _stepper(),
+                              const SizedBox(height: BrowseLayout.rowGap),
+                            ]),
+                    ),
                   Row(children: [
                     SizedBox(
                       width: 240,
@@ -446,6 +558,15 @@ class _AnimePageState extends State<AnimePage> {
     );
   }
 
+  Widget _stepper() => _SeasonStepper(
+        season: _season,
+        onStep: _onStep,
+        onThisSeason: _thisSeason,
+        prevFocus: _prevFocus,
+        nextFocus: _nextFocus,
+        thisFocus: _thisFocus,
+      );
+
   Widget _grid(double maxExtent) {
     // Same height under every cover so the rows stay level.
     final named = PosterNames.on;
@@ -480,6 +601,16 @@ class _AnimePageState extends State<AnimePage> {
                 action: 'Retry',
                 onAction: _retry,
               )
+            // (nothing to clear in a season with nothing listed: it offers the current one, or to ask again when it
+            // is the current one)
+            : _seasonal && _q.activeFilters == 0 && _q.search.trim().isEmpty
+                ? _Message(
+                    icon: Icons.event_busy_rounded,
+                    title: 'Nothing listed for ${_season.label}',
+                    body: _season > AnimeSeason.current() ? "AniList hasn't listed anything for it yet." : 'AniList has no titles for this season.',
+                    action: _season.isCurrent ? 'Reload' : 'This season',
+                    onAction: _season.isCurrent ? _load : _thisSeason,
+                  )
             // (with only a search to blame, clearing the filters would change nothing: it offers to clear the search)
             : _q.activeFilters == 0 && _q.search.trim().isNotEmpty
                 ? _Message(
@@ -534,16 +665,18 @@ class _AnimePageState extends State<AnimePage> {
 String _countLabel(int n) => n >= 5000 ? '5,000+ titles' : '${fmtThousands(n)} title${n == 1 ? '' : 's'}';
 
 class _RoundButton extends StatelessWidget {
-  const _RoundButton({required this.icon, required this.tooltip, required this.onTap, this.active = false});
+  const _RoundButton({required this.icon, required this.tooltip, required this.onTap, this.active = false, this.focusNode});
   final IconData icon;
   final String tooltip;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final bool active;
+  final FocusNode? focusNode;
 
   @override
   Widget build(BuildContext context) => Pressable(
         tooltip: tooltip,
         onTap: onTap,
+        focusNode: focusNode,
         builder: (context, hovered, pressed) => AnimatedScale(
           scale: pressed ? .92 : 1,
           duration: const Duration(milliseconds: 120),
