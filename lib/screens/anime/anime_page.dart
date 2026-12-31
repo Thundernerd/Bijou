@@ -430,7 +430,9 @@ class _AnimePageState extends State<AnimePage> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 BrowseHeader(
                   title: widget.title,
-                  subtitle: _seasonal ? '${_season.label}  ·  From AniList' : 'From AniList',
+                  // (a phone's header gives the subtitle half its width, the rest to the search button: there the season
+                  // alone, so it and the count are not cut)
+                  subtitle: _seasonal ? (phone ? _season.label : '${_season.label}  ·  From AniList') : 'From AniList',
                   detail: _total > 0 ? Text(_countLabel(_total)) : null,
                   // (a TV has the search box in the row below instead, and the views at the header's right, where
                   // TV Shows has its sources: a tab's own 8 px gap after it is pulled past the edge, so the last one

@@ -126,18 +126,21 @@ class _SeasonStepper extends StatelessWidget {
       );
     }
 
+    final steps = Row(mainAxisSize: MainAxisSize.min, children: [arrow(back: true), label, arrow(back: false)]);
+    // (off a TV, This season goes under the arrows where a phone has no room beside them)
     return DpadRail(
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        arrow(back: true),
-        label,
-        arrow(back: false),
-        if (!season.isCurrent) ...[
-          const SizedBox(width: 12),
-          tvLook
-              ? TvButton.outlined(icon: Icons.today_rounded, label: 'This season', focusNode: thisFocus, onTap: onThisSeason)
-              : _ThisSeasonButton(focusNode: thisFocus, onTap: onThisSeason),
-        ],
-      ]),
+      child: tvLook
+          ? Row(mainAxisSize: MainAxisSize.min, children: [
+              steps,
+              if (!season.isCurrent) ...[
+                const SizedBox(width: 12),
+                TvButton.outlined(icon: Icons.today_rounded, label: 'This season', focusNode: thisFocus, onTap: onThisSeason),
+              ],
+            ])
+          : Wrap(spacing: 12, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              steps,
+              if (!season.isCurrent) _ThisSeasonButton(focusNode: thisFocus, onTap: onThisSeason),
+            ]),
     );
   }
 }
