@@ -169,7 +169,7 @@ void main() {
         SyncSource(
           kind: 'now_list',
           snapshot: () async => {...list.value},
-          apply: (key, data) async => list.value = {...list.value..remove(key), if (data != null) key: data},
+          apply: (key, data) async => list.value = {...list.value..remove(key), key: ?data},
           changes: list,
           timeOf: (d) => (d['a'] as num?)?.toInt(),
         ),
