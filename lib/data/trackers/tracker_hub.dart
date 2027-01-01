@@ -437,6 +437,11 @@ class TrackerHub {
     _listChanged(m, MyList.has(m));
   }
 
+  /// Adds [m] when it isn't saved; never removes (a choice made in a dialog can be stale).
+  static void myListAdd(Media m) {
+    if (!MyList.has(m)) myListToggle(m);
+  }
+
   static void myListRemove(Set<String> keys) {
     final gone = [for (final s in MyList.items.value) if (keys.contains(s.media.key)) s.media];
     MyList.removeAll(keys);

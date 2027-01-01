@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import '../net.dart';
 import '../trackers/rate_gate.dart';
 import '../catalog/genre_mode.dart';
@@ -128,6 +130,10 @@ class AniList {
   }
 
   static final _details = <int, Future<Anime>>{};
+
+  /// Forgets the details asked for so far (a test's cached futures belong to its own clock).
+  @visibleForTesting
+  static void debugResetDetails() => _details.clear();
 
   static Future<Anime> details(int id) => _details[id] ??= query(_detailsQuery, {'id': id})
       .then((d) => Anime.fromJson(d['Media'] as Map<String, dynamic>))
@@ -285,6 +291,9 @@ class AnimeExtras {
   final int? tmdbId;
 
   static final _cache = <int, Future<AnimeExtras>>{};
+
+  @visibleForTesting
+  static void debugReset() => _cache.clear();
 
   static Future<AnimeExtras> of(int anilistId) => _cache[anilistId] ??= () async {
         try {

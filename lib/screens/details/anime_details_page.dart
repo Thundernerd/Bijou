@@ -638,7 +638,7 @@ class _AnimeBody extends StatelessWidget {
             runSpacing: 8,
             children: [
               _Pill(icon: Icons.play_arrow_rounded, label: playLabel, primary: true, onTap: onPlay),
-              _SaveButton(media: a.media),
+              _SaveButton(media: a.media, anime: a, loaded: loaded),
               if (a.isMovie) WatchedButton(media: a.media, runtime: a.duration),
               if (!a.isMovie)
                 SeriesWatchedButton(

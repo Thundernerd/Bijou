@@ -5,6 +5,8 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import '../catalog/tmdb_key.dart';
 import 'anilist.dart';
 
@@ -167,8 +169,23 @@ abstract final class AnimeTmdb {
 
   static DateTime? _date(Object? v) => v is String && v.isNotEmpty ? DateTime.tryParse(v) : null;
 
+  static final _shows = <int, Future<Map<String, dynamic>?>>{};
+
+  /// TMDB's `/tv/<id>` as it came. Null when TMDB has no such show or can't be reached; that isn't kept.
+  static Future<Map<String, dynamic>?> tvShow(int id) => _shows[id] ??= _get('/tv/$id').then((d) {
+    if (d == null) {
+      // ignore: unawaited_futures (drops a cached future; nothing to wait for)
+      _shows.remove(id);
+    }
+    return d;
+  }, onError: (Object e) {
+    // ignore: unawaited_futures (drops a cached future; nothing to wait for)
+    _shows.remove(id);
+    throw e;
+  });
+
   static Future<List<TmdbSeason>> _seasons(int show) => _seasonsOf[show] ??= () async {
-    final d = await _get('/tv/$show');
+    final d = await tvShow(show);
     if (d == null) {
       // ignore: unawaited_futures (drops a cached future; nothing to wait for)
       _seasonsOf.remove(show);
@@ -193,7 +210,10 @@ abstract final class AnimeTmdb {
     ];
   }();
 
-  static Future<int?> _showId(Anime a, AnimeExtras x) async {
+  static Future<int?> _showId(Anime a, AnimeExtras x) async => await mappedShowId(x) ?? await searchShow(a);
+
+  /// The TMDB show the databases link this anime to: ani.zip's TMDB id, then TheTVDB's, then IMDb's. No name search.
+  static Future<int?> mappedShowId(AnimeExtras x) async {
     final id = x.tmdbId;
     if (id != null && (await _seasons(id)).isNotEmpty) return id;
     for (final (ext, source) in [
@@ -204,7 +224,18 @@ abstract final class AnimeTmdb {
       final hit = (d?['tv_results'] as List?)?.whereType<Map>().firstOrNull?['id'];
       if (hit is num) return hit.toInt();
     }
-    return _search(a, tv: true);
+    return null;
+  }
+
+  /// TMDB's animated show named like [a], or null.
+  static Future<int?> searchShow(Anime a) => _search(a, tv: true);
+
+  @visibleForTesting
+  static void debugReset() {
+    _found.clear();
+    _shows.clear();
+    _seasonsOf.clear();
+    _episodesOf.clear();
   }
 
   static Future<int?> _movieId(Anime a, AnimeExtras x) async {

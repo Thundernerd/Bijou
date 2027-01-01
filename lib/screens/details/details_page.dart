@@ -20,6 +20,7 @@ import '../../core/theme.dart';
 import '../../core/lean.dart';
 import '../../core/tv_theme.dart';
 import '../../data/anime/anilist.dart';
+import '../../data/anime/anime_series.dart';
 import '../../data/playback/watch_progress.dart';
 import '../../data/app_settings.dart';
 import '../../data/catalog/season_layouts.dart';
@@ -41,6 +42,7 @@ import '../../widgets/section_chrome.dart' show NetImage, pageRight;
 import '../../widgets/watched_marks.dart';
 import '../../widgets/m3.dart';
 import '../../widgets/dialogs/link_qr.dart' show showLinkQr;
+import '../../widgets/dialogs/series_offer.dart' show offerSeries;
 import '../../widgets/tv.dart';
 import '../../data/trackers/tracker_hub.dart';
 

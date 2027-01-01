@@ -80,6 +80,7 @@ const _phases = <(String, int)>[
   ('lib/widgets/dialogs/update_dialog.dart', 4),
   ('lib/widgets/dialogs/link_qr.dart', 4),
   ('lib/widgets/dialogs/tmdb_help.dart', 4),
+  ('lib/widgets/dialogs/series_offer.dart', 4),
   ('lib/screens/profile/account_sheet.dart', 4),
   ('lib/screens/profile/server_setup.dart', 4),
   ('lib/screens/player/', 5),
