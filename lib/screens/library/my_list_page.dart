@@ -25,9 +25,11 @@ import '../../widgets/page_scrollbar.dart';
 import '../../widgets/section_chrome.dart' show NetImage, VyseSearchField;
 import '../../widgets/tv.dart' show TvButton, TvTabRow;
 import '../../data/trackers/tracker_hub.dart';
+import '../../data/sync_now.dart';
 import '../home/up_next.dart';
 import '../player/player_page.dart';
 import 'my_list_badge.dart';
+import 'sync_now_button.dart';
 
 part 'my_list_toolbar.dart';
 part 'my_list_tiles.dart';

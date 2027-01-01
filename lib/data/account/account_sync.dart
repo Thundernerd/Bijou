@@ -64,6 +64,19 @@ class _Remote {
   );
 }
 
+/// How a full merge with the account ended.
+enum AccountSyncResult {
+  synced,
+  offline,
+  failed,
+
+  /// Not signed in, or paused for a profile switch: nothing was tried.
+  skipped,
+
+  /// The account changed (signed out, or another one) while it ran.
+  cancelled,
+}
+
 /// Newest-wins two-way sync. Removals leave a `deleted` row so other devices don't bring them back.
 class AccountSync {
   static final _sources = <String, SyncSource>{};
@@ -73,8 +86,18 @@ class AccountSync {
   static final _ids = <String, String>{}; // "kind/key" -> record id
   static UnsubscribeFunc? _unsub;
   static final _timers = <String, Timer>{};
-  static Future<void>? _merging;
+  static Future<AccountSyncResult>? _merging;
+
+  /// Realtime events that came in during a merge, applied once it ends: applied mid-merge, they
+  /// would make the merge's earlier snapshot of this device look like a local edit made now.
+  static List<RecordSubscriptionEvent>? _held;
   static SharedPreferences? _prefs;
+
+  /// The longest one request to the account may take: a page of the read, a send, opening realtime.
+  /// The client itself never gives up on a stalled connection, and a merge that never ends holds
+  /// every realtime event and every send behind it, and every Sync now would join it.
+  @visibleForTesting
+  static Duration requestTimeout = const Duration(seconds: 20);
 
   static RecordService get _col => Account.pb.collection('user_items');
 
@@ -113,7 +136,30 @@ class AccountSync {
       return;
     }
     _known = _loadKnown(id);
-    _merging = _merge().whenComplete(() => _merging = null);
+    _startMerge();
+  }
+
+  /// Only the merge that set [_merging] clears it, so an older one ending never hides a newer one.
+  static Future<AccountSyncResult> _startMerge() {
+    final f = _merge();
+    _merging = f;
+    f.whenComplete(() {
+      if (identical(_merging, f)) _merging = null;
+    }).ignore();
+    return f;
+  }
+
+  /// Runs the full two-way merge again (the one sign-in runs), for the changes no realtime event
+  /// brought: while asleep, offline, or after the connection dropped. Joins a merge already running
+  /// instead of starting a second one, and does nothing when signed out or paused.
+  static Future<AccountSyncResult> syncNow() async {
+    if (_paused || _user == null) return AccountSyncResult.skipped;
+    final running = _merging;
+    if (running != null) return running;
+    // sends already on their way land first (they never throw)
+    await Future.wait(_sending.values.toList());
+    if (_paused || _user == null) return AccountSyncResult.skipped;
+    return _merging ?? _startMerge();
   }
 
   static void _stop() {
@@ -158,13 +204,14 @@ class AccountSync {
     });
   }
 
-  static Future<void> _merge() async {
+  static Future<AccountSyncResult> _merge() async {
     final user = _user;
-    if (user == null) return;
+    if (user == null) return AccountSyncResult.skipped;
     status.value = 'Syncing…';
+    final held = _held = <RecordSubscriptionEvent>[];
     try {
-      final rows = await _col.getFullList(batch: 500);
-      if (_user != user) return;
+      final rows = await _fetchAll();
+      if (_user != user) return AccountSyncResult.cancelled;
       final remote = <String, Map<String, _Remote>>{};
       for (final r in rows) {
         final kind = r.getStringValue('kind'), key = r.getStringValue('key');
@@ -226,15 +273,38 @@ class AccountSync {
       }
       await _pushMany(ups);
       _saveKnown();
-      if (_user != user) return;
-      await _subscribe();
+      if (_user != user) return AccountSyncResult.cancelled;
+      await _subscribe(user);
+      if (_user != user) return AccountSyncResult.cancelled;
       status.value = 'Synced';
+      return AccountSyncResult.synced;
     } catch (e) {
-      if (_user == user) status.value = _offline(e) ? 'Offline · will sync when back' : 'Sync paused';
+      if (_user != user) return AccountSyncResult.cancelled;
+      status.value = _offline(e) ? 'Offline · will sync when back' : 'Sync paused';
+      return _offline(e) ? AccountSyncResult.offline : AccountSyncResult.failed;
+    } finally {
+      // a newer merge (another account) keeps its own; this account's events are applied now
+      if (identical(_held, held)) {
+        _held = null;
+        if (_user == user) held.forEach(_onEvent);
+      }
     }
   }
 
-  static bool _offline(Object e) => e is ClientException && e.statusCode == 0;
+  /// A stall counts as offline: the connection is what went, not the account.
+  static bool _offline(Object e) => (e is ClientException && e.statusCode == 0) || e is TimeoutException;
+
+  /// Every row of the account, a page at a time, each page under [requestTimeout].
+  static Future<List<RecordModel>> _fetchAll() async {
+    final fetch = debugFetch;
+    if (fetch != null) return fetch().timeout(requestTimeout);
+    final rows = <RecordModel>[];
+    for (var page = 1; ; page++) {
+      final list = await _col.getList(page: page, perPage: 500, skipTotal: true).timeout(requestTimeout);
+      rows.addAll(list.items);
+      if (list.items.length < list.perPage) return rows;
+    }
+  }
 
   static Future<void> _applyRemote(SyncSource src, String key, _Remote r) async {
     final known = _known[src.kind] ??= {};
@@ -246,20 +316,62 @@ class AccountSync {
     _saveKnown();
   }
 
-  static Future<void> _subscribe() async {
-    unawaited(_unsub?.call());
-    _unsub = await _col.subscribe('*', (e) {
-      final r = e.record;
-      if (r == null || _user == null) return;
-      final kind = r.getStringValue('kind'), key = r.getStringValue('key');
-      if (!_sources.containsKey(kind)) return;
-      if (e.action == 'delete') {
-        _ids.remove('$kind/$key');
-        return;
-      }
-      _ids['$kind/$key'] = r.id;
-      _onRemote(kind, key, _Remote.of(r));
-    });
+  /// Opens a new subscription, and only then closes the old one: if opening fails (the connection
+  /// dropped just now), the old one, which reconnects by itself, keeps bringing changes. Throws only
+  /// when there is no old one to keep.
+  static Future<void> _subscribe(String user) async {
+    // Its own listener with its own [open] flag, so a closed or failed subscription applies nothing
+    // even while pocketbase still calls it.
+    var open = true;
+    void listener(RecordSubscriptionEvent e) {
+      if (open) _onEvent(e);
+    }
+
+    final UnsubscribeFunc fresh;
+    Future<UnsubscribeFunc>? opening;
+    try {
+      final subscribe = debugSubscribe;
+      opening = subscribe != null ? subscribe(listener) : _col.subscribe('*', listener);
+      fresh = await opening.timeout(requestTimeout);
+    } catch (e) {
+      open = false; // a listener the failed open left behind never applies anything
+      // one that opens after all, too late, is closed again
+      if (e is TimeoutException) opening?.then((close) => close()).ignore();
+      if (_unsub == null) rethrow;
+      return;
+    }
+    Future<void> close() {
+      open = false;
+      return fresh();
+    }
+
+    if (_user != user) {
+      unawaited(close().catchError((Object _) {}));
+      return;
+    }
+    final old = _unsub;
+    _unsub = close;
+    try {
+      await old?.call();
+    } catch (_) {}
+  }
+
+  static void _onEvent(RecordSubscriptionEvent e) {
+    final held = _held;
+    if (held != null) {
+      held.add(e);
+      return;
+    }
+    final r = e.record;
+    if (r == null || _user == null) return;
+    final kind = r.getStringValue('kind'), key = r.getStringValue('key');
+    if (!_sources.containsKey(kind)) return;
+    if (e.action == 'delete') {
+      _ids.remove('$kind/$key');
+      return;
+    }
+    _ids['$kind/$key'] = r.id;
+    _onRemote(kind, key, _Remote.of(r));
   }
 
   static void _onRemote(String kind, String key, _Remote remote) {
@@ -281,12 +393,29 @@ class AccountSync {
   static void debugRemote(String kind, String key, Map<String, dynamic> data, int time) => _onRemote(kind, key, _Remote('test', data, time, false));
 
   @visibleForTesting
-  static void debugSignIn(String? user, {Future<void> Function(String kind, String key, Map<String, dynamic> body)? send}) {
+  static void debugSignIn(
+    String? user, {
+    Future<void> Function(String kind, String key, Map<String, dynamic> body)? send,
+    Future<List<RecordModel>> Function()? fetch,
+    Future<UnsubscribeFunc> Function(RecordSubscriptionFunc onEvent)? subscribe,
+  }) {
     _stop();
     _user = user;
     _known = {};
+    _merging = null;
+    _paused = false;
     debugSend = send;
+    debugFetch = fetch;
+    debugSubscribe = subscribe;
   }
+
+  /// Stands in for reading every row of the account.
+  @visibleForTesting
+  static Future<List<RecordModel>> Function()? debugFetch;
+
+  /// Stands in for the realtime subscription.
+  @visibleForTesting
+  static Future<UnsubscribeFunc> Function(RecordSubscriptionFunc onEvent)? debugSubscribe;
 
   @visibleForTesting
   static Future<void> Function(String kind, String key, Map<String, dynamic> body)? debugSend;
@@ -372,14 +501,14 @@ class AccountSync {
       final (kind, key, data, t) = up;
       remember(kind, key, data, t);
       try {
-        await _pushOne(body(kind, key, data, t), kind, key);
+        await _pushOne(body(kind, key, data, t), kind, key).timeout(requestTimeout);
       } catch (_) {
         forget(kind, key);
         rethrow;
       }
     }
 
-    if (ups.length > 3) {
+    if (ups.length > 3 && debugSend == null) {
       for (var i = 0; i < ups.length; i += 100) {
         final chunk = ups.skip(i).take(100).toList();
         final batch = Account.pb.createBatch();
@@ -399,7 +528,7 @@ class AccountSync {
         }
 
         try {
-          final results = await batch.send();
+          final results = await batch.send().timeout(requestTimeout);
           for (var j = 0; j < chunk.length && j < results.length; j++) {
             final (kind, key, _, _) = chunk[j];
             final b = results[j].body;

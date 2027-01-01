@@ -53,6 +53,7 @@ const _phases = <(String, int)>[
   ('lib/screens/library/my_list_pick.dart', 3),
   ('lib/screens/library/my_list_badge.dart', 3),
   ('lib/screens/library/history_page.dart', 3),
+  ('lib/screens/library/sync_now_button.dart', 3),
   ('lib/screens/details/details_page.dart', 4),
   ('lib/screens/details/details_header.dart', 4),
   ('lib/screens/details/details_actions.dart', 4),

@@ -86,9 +86,9 @@ class TrackerHub {
     await _readAll();
     unawaited(Future<void>.delayed(const Duration(seconds: 20), () async {
       await LibraryImport.follow();
-      await WatchedSync.pull(on: _watchedOn);
+      await WatchedSync.pull(on: watchedOn);
     }));
-    _lifecycle ??= AppLifecycleListener(onResume: () => unawaited(WatchedSync.pull(on: _watchedOn)));
+    _lifecycle ??= AppLifecycleListener(onResume: () => unawaited(WatchedSync.pull(on: watchedOn)));
   }
 
   static Future<void> _readAll() async {
@@ -152,7 +152,8 @@ class TrackerHub {
     }
   }
 
-  static bool _watchedOn(TrackerId id) => _scrobblers.contains(id) && _live(id) && _enabled(id);
+  /// Whether [WatchedSync] pulls what was watched from [id]: connected, and its scrobbling on.
+  static bool watchedOn(TrackerId id) => _scrobblers.contains(id) && _live(id) && _enabled(id);
 
   static void _set(TrackerId id, TrackerState Function(TrackerState s) change) {
     final all = {...states.value};
@@ -659,7 +660,7 @@ class TrackerHub {
       ),
     );
     unawaited(_pump());
-    unawaited(WatchedSync.pull(on: _watchedOn, only: id, force: true));
+    unawaited(WatchedSync.pull(on: watchedOn, only: id, force: true));
     return t.userName;
   }
 
