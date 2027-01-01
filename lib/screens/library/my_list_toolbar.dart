@@ -85,6 +85,8 @@ class _Header extends StatelessWidget {
               ),
             ]),
           ),
+          // left of Can't decide?, so that stays where it was
+          SyncNowButton(compact: phone, gap: onPick == null ? 0 : (phone ? 8 : 10)),
           if (onPick != null) _PickButton(onTap: onPick!, compact: phone),
         ]),
       ),
@@ -95,10 +97,18 @@ class _Header extends StatelessWidget {
   /// badge, with Can't decide? as an outlined TV button like their Filters.
   Widget _tv(List<String> stats) => Padding(
         padding: EdgeInsets.fromLTRB(side, top, right, BrowseLayout.headerGap),
-        child: BrowseHeader(
-          title: 'My List',
-          subtitle: items.isEmpty ? 'Titles you save show up here' : stats.join('  ·  '),
-          trailing: onPick == null ? null : TvButton.outlined(icon: Icons.casino_rounded, label: "Can't decide?", onTap: onPick!),
+        child: ListenableBuilder(
+          listenable: SyncNow.changes,
+          builder: (context, _) => BrowseHeader(
+            title: 'My List',
+            subtitle: items.isEmpty ? 'Titles you save show up here' : stats.join('  ·  '),
+            trailing: !SyncNow.available && onPick == null
+                ? null
+                : Row(mainAxisSize: MainAxisSize.min, children: [
+                    SyncNowButton(compact: false, tv: true, gap: onPick == null ? 0 : 10),
+                    if (onPick != null) TvButton.outlined(icon: Icons.casino_rounded, label: "Can't decide?", onTap: onPick!),
+                  ]),
+          ),
         ),
       );
 }

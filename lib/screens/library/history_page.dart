@@ -14,6 +14,7 @@ import '../../widgets/page_scrollbar.dart';
 import '../../widgets/section_chrome.dart' show NetImage, pageRight;
 import '../../data/trackers/tracker_hub.dart';
 import '../player/player_page.dart';
+import 'sync_now_button.dart';
 
 enum _Filter {
   all('All'),
@@ -155,6 +156,8 @@ class _HistoryPageState extends State<HistoryPage> {
                             ),
                           ]),
                         ),
+                        // left of Clear all, so that stays where the thumb knows it; shown on an empty history too
+                        SyncNowButton(compact: phone, gap: all.isEmpty ? 0 : (phone ? 8 : 10)),
                         if (all.isNotEmpty) _ClearButton(onTap: _confirmClear, compact: phone),
                       ]),
                       if (all.isNotEmpty) ...[
