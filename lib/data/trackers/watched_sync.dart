@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../catalog/tmdb.dart' show Media;
@@ -9,6 +12,15 @@ import 'simkl_tracker.dart';
 import 'tracker.dart';
 import 'trakt_tracker.dart';
 
+enum PullOutcome { ok, failed, skipped }
+
+/// What one [WatchedSync.pullReport] did: how many it added, and how each service it was on for went.
+class WatchedPull {
+  const WatchedPull(this.added, this.services);
+  final int added;
+  final Map<TrackerId, PullOutcome> services;
+}
+
 /// What comes in is never sent anywhere (not back to that service, not to the other one).
 class WatchedSync {
   static const _traktEvery = Duration(minutes: 15);
@@ -19,32 +31,63 @@ class WatchedSync {
   static const newTitles = 100;
 
   static bool _busy = false;
+  static Completer<void>? _done;
 
   static String _k(TrackerId id, String what) => 'trackers.${id.name}.watched.$what';
 
-  static Future<int> pull({required bool Function(TrackerId id) on, TrackerId? only, bool force = false}) async {
-    if (_busy) return 0;
+  static Future<int> pull({required bool Function(TrackerId id) on, TrackerId? only, bool force = false}) =>
+      pullReport(on: on, only: only, force: force).then((r) => r.added);
+
+  /// [pull], saying how each service it tried went. With [waitIfBusy], a pull already running is
+  /// waited for and then this one runs (otherwise it returns at once having done nothing).
+  static Future<WatchedPull> pullReport({
+    required bool Function(TrackerId id) on,
+    TrackerId? only,
+    bool force = false,
+    bool waitIfBusy = false,
+  }) async {
+    while (_busy) {
+      if (!waitIfBusy) return const WatchedPull(0, {});
+      await _done?.future;
+    }
     _busy = true;
+    _done = Completer<void>();
+    final services = <TrackerId, PullOutcome>{};
     try {
       final p = await SharedPreferences.getInstance();
       var n = 0;
       for (final id in const [TrackerId.trakt, TrackerId.simkl]) {
         if ((only != null && id != only) || !on(id)) continue;
         final last = DateTime.fromMillisecondsSinceEpoch(p.getInt(_k(id, 'at')) ?? 0);
-        if (!force && DateTime.now().difference(last) < (id == TrackerId.trakt ? _traktEvery : _simklEvery)) continue;
+        if (!force && DateTime.now().difference(last) < (id == TrackerId.trakt ? _traktEvery : _simklEvery)) {
+          services[id] = PullOutcome.skipped;
+          continue;
+        }
         // the user's other Simkl apps share the daily allowance: keep the last of it for scrobbles
-        if (id == TrackerId.simkl && (SimklTracker.remaining ?? 500) < 50) continue;
+        if (id == TrackerId.simkl && (SimklTracker.remaining ?? 500) < 50) {
+          services[id] = PullOutcome.skipped;
+          continue;
+        }
         try {
-          n += id == TrackerId.trakt ? await _trakt(p) : await _simkl(p);
+          final fetch = debugFetch;
+          n += fetch != null ? await fetch(id) : (id == TrackerId.trakt ? await _trakt(p) : await _simkl(p));
           await p.setInt(_k(id, 'at'), DateTime.now().millisecondsSinceEpoch);
+          services[id] = PullOutcome.ok;
         } catch (_) {
+          services[id] = PullOutcome.failed;
         }
       }
-      return n;
+      return WatchedPull(n, services);
     } finally {
       _busy = false;
+      _done?.complete();
+      _done = null;
     }
   }
+
+  /// Stands in for fetching from a service (what it returns is the count added).
+  @visibleForTesting
+  static Future<int> Function(TrackerId id)? debugFetch;
 
   static Future<int> _trakt(SharedPreferences p) async {
     const id = TrackerId.trakt;
