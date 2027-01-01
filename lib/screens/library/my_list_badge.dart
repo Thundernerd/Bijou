@@ -6,10 +6,10 @@ import '../player/player_page.dart' show PlayerEpisode;
 
 /// Where a show on My List stands, worded once for both the poster's badge and the row's detail line.
 enum TileBadgeKind {
-  /// Part-watched: the episode and how far in ("S2:E8 · 42%").
+  /// Part-watched: the episode ("S2:E8"); the progress line says how far in.
   watching,
 
-  /// Caught up and the next isn't out yet: it and when ("S2:E5 · 3d 4h").
+  /// Caught up and the next isn't out yet: it and when ("S2:E5 in 3d 4h").
   airing,
 
   /// Finished the last one played and the next is out ("Next S1:E2").
@@ -21,23 +21,22 @@ typedef TileBadge = ({TileBadgeKind kind, String text});
 /// [progress] is the unfinished episode, [airing] Up next's caught-up answer, [next] its out-already one; checked in
 /// that order (airing first, so an answer that also counts as out
 /// still says when). An airing answer with no known date says "TBA" rather than guess one. Films get none: their
-/// progress line says it. [gap] joins a part-watched episode to its percent, so the row's detail line can match its own
-/// spacing. Asked inside a [SeasonLayouts.changed] listener, as the labels follow the layout shown.
+/// progress line says it. Asked inside a [SeasonLayouts.changed] listener, as the labels follow the layout shown.
 TileBadge? tileBadge(
   Media m, {
   WatchEntry? progress,
   ({PlayerEpisode next, DateTime? at})? airing,
   PlayerEpisode? next,
-  String gap = ' · ',
 }) {
   if (progress != null) {
     final (s, e) = (progress.season, progress.episode);
     if (s == null || e == null) return null;
-    return (kind: TileBadgeKind.watching, text: [SeasonLayouts.label(m, s, e), ?watchedPercent(progress.fraction)].join(gap));
+    return (kind: TileBadgeKind.watching, text: SeasonLayouts.label(m, s, e));
   }
   if (airing != null) {
     final at = airing.at;
-    return (kind: TileBadgeKind.airing, text: '${SeasonLayouts.label(m, airing.next.season, airing.next.number)} · ${at == null ? 'TBA' : airsIn(at)}');
+    final when = at == null ? 'TBA' : (at.isAfter(DateTime.now()) ? 'in ${airsIn(at)}' : 'now');
+    return (kind: TileBadgeKind.airing, text: '${SeasonLayouts.label(m, airing.next.season, airing.next.number)} $when');
   }
   if (next != null) return (kind: TileBadgeKind.next, text: 'Next ${SeasonLayouts.label(m, next.season, next.number)}');
   return null;
@@ -52,11 +51,4 @@ PlayerEpisode? unwatchedAgain(Media m, WatchEntry? entry) {
   if (s == null || e == null || entry.finished || entry.position > Duration.zero) return null;
   if (entry.seen(WatchProgress.itemKey(season: s, episode: e))) return null;
   return PlayerEpisode(season: s, number: e, name: entry.episodeName);
-}
-
-/// Whole percent watched; null under one (a few seconds in reads as nothing, not "0%"). Never reaches 100: past
-/// [WatchProgress.finishedAt] the episode counts as finished and isn't shown as part-watched.
-String? watchedPercent(double fraction) {
-  final pct = (fraction * 100).floor();
-  return pct < 1 ? null : '$pct%';
 }

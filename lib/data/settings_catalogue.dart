@@ -686,31 +686,30 @@ abstract final class SettingsCatalogue {
     options: () => [for (final s in HomeCardSize.values) s.name],
     label: (n) => HomeCardSize.values.firstWhere((s) => s.name == n, orElse: () => HomeCardSize.standard).label,
     read: () => HomeLook.size.name,
-    sub: 'Larger reads better from across the room; smaller fits more on the screen',
   );
   static final homeHero = ToggleEntry.of(
     _appearance,
     AppSettings.homeHero,
     'Hero carousel',
-    sub: 'The big slideshow of featured titles at the top. Off: Home is only rows',
+    sub: 'Featured titles at the top of Home',
   );
   static final homeCategories = ToggleEntry.of(
     _appearance,
     AppSettings.homeCategories,
     'Genre and collection cards',
-    sub: "Explore genres, and each addon's More from cards. Off: they're still in Discover",
+    sub: 'Always in Discover too',
   );
   static final homeAddonRows = ToggleEntry.of(
     _appearance,
     AppSettings.homeAddonRows,
     'Addon rows',
-    sub: "Your Stremio addons' catalogs as rows on Home. Off: Home leaves them out; they're still in Discover",
+    sub: "Your Stremio addons' catalogs. Always in Discover too",
   );
   static final homePluginRows = ToggleEntry.of(
     _appearance,
     AppSettings.homePluginRows,
     'Plugin rows',
-    sub: "Your plugin repositories' catalogs as rows on Home. Off: Home leaves them out; they're still in Discover",
+    sub: "Your plugin repositories' catalogs. Always in Discover too",
   );
   static final homeLogos = ChoiceEntry<bool>.of(
     _appearance,

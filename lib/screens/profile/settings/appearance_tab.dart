@@ -31,7 +31,7 @@ class AppearanceTab extends StatelessWidget {
       SettingsPart('Look', 'Style, light or dark, interface size and the theme', Icons.palette_outlined, (context) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-            SettingsSection(title: 'Look', children: [
+            SettingsSection(children: [
               CatalogueRow(_C.themeStyle),
               if (_C.themeMode.available) CatalogueRow(_C.themeMode),
               CatalogueRow(_C.uiScale, scroll: true), // six options don't fit a phone's width
@@ -68,11 +68,9 @@ class AppearanceTab extends StatelessWidget {
         children: [_HomeLookSection(), _UnreleasedSection()],
       )),
       SettingsPart('Title pages', 'What a film or show page shows', Icons.movie_outlined, (context) => SettingsSection(
-        title: 'Title pages',
         children: [CatalogueRow(_C.franchise), CatalogueRow(_C.preferSeasonGroups)],
       )),
       SettingsPart('Player', 'What shows over the video', Icons.smart_display_outlined, (context) => SettingsSection(
-        title: 'Player',
         children: [
           CatalogueRow(_C.contentWarning),
           if (_C.playSideways.available) CatalogueRow(_C.playSideways),
@@ -80,7 +78,6 @@ class AppearanceTab extends StatelessWidget {
       )),
       if (PlatformDetector.isTV())
         SettingsPart('Interface', 'Animations, frame timing and the renderer on this TV', Icons.tv_rounded, (context) => SettingsSection(
-          title: 'Interface',
           children: [CatalogueRow(_C.lean), CatalogueRow(_C.frameTiming), if (_C.renderer.available) CatalogueRow(_C.renderer)],
         )),
       SettingsPart('Navigation', 'The tabs in the navigation bar and their order', Icons.view_sidebar_outlined, (context) => const _Navigation()),
@@ -100,8 +97,6 @@ class _HomeLookSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SettingsSection(
-    title: 'Home',
-    subtitle: 'How Home lays out its rows of films and shows.',
     children: [
       CatalogueRow(_C.homeCards, scroll: true), // four options don't fit a phone's width
       CatalogueRow(_C.homeCardSize, scroll: true),
@@ -123,7 +118,6 @@ class _Navigation extends StatelessWidget {
     listenable: Listenable.merge([NavLayout.changes, AppSettings.phoneNav]),
     builder: (context, _) {
       final list = NavLayout.all;
-      final more = AppSettings.phoneNav.value == 'more';
       final shown = NavLayout.visible;
       final accent = accentOf(context);
       void move(int from, int to) {
@@ -133,10 +127,7 @@ class _Navigation extends StatelessWidget {
       }
 
       return SettingsSection(
-        title: 'Navigation',
-        subtitle: 'The sections in the navbar, in order: top to bottom on the rail; on a phone, ${more ? 'the first three in the bar and the rest under More' : 'left to right in a bar that slides'}. '
-            'Drag a row or use the arrows to move it; switch one off to hide it. '
-            'Bijou opens on the first one showing, and Back returns to it. Profile and settings are always there.',
+        subtitle: 'Bijou opens on the first section shown. Switch a section off to hide it.',
         children: [
           if (_C.phoneNav.available) CatalogueRow(_C.phoneNav),
           ReorderableListView.builder(

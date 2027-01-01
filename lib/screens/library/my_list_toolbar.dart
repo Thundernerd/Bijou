@@ -1,9 +1,8 @@
 part of 'my_list_page.dart';
 
 class _Header extends StatelessWidget {
-  const _Header({required this.items, required this.inProgress, required this.top, required this.side, required this.right, required this.onPick});
+  const _Header({required this.items, required this.top, required this.side, required this.right, required this.onPick});
   final List<SavedTitle> items;
-  final int inProgress;
   final double top;
   final double side;
   final double right;
@@ -12,17 +11,8 @@ class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final phone = Layout.isPhone(context);
-    final films = items.where((s) => !s.media.isTv && !s.media.anime).length;
-    final anime = items.where((s) => s.media.anime).length;
     final backdrop = items.map((s) => s.media.backdrop('w780')).whereType<String>().firstOrNull;
-    final stats = [
-      '${items.length} ${items.length == 1 ? 'title' : 'titles'}',
-      if (films > 0) '$films ${films == 1 ? 'film' : 'films'}',
-      if (items.length - films - anime > 0) '${items.length - films - anime} series',
-      if (anime > 0) '$anime anime',
-      if (inProgress > 0) '$inProgress in progress',
-    ];
-    if (tvLook) return _tv(stats);
+    if (tvLook) return _tv();
     return Stack(children: [
       if (backdrop != null)
         Positioned.fill(
@@ -78,11 +68,6 @@ class _Header extends StatelessWidget {
                 const SizedBox(width: 12),
                 Text('My List', style: TextStyle(fontSize: phone ? 26 : 34, fontWeight: FontWeight.w900, letterSpacing: -.8)),
               ]),
-              const SizedBox(height: 8),
-              Text(
-                items.isEmpty ? 'Titles you save show up here' : stats.join('  ·  '),
-                style: TextStyle(fontSize: phone ? 12.5 : 14, color: VyseColors.textDim, fontWeight: FontWeight.w500),
-              ),
             ]),
           ),
           if (onPick != null) _PickButton(onTap: onPick!, compact: phone),
@@ -91,14 +76,15 @@ class _Header extends StatelessWidget {
     ]);
   }
 
-  /// A TV's header is the one Anime's and Discover's pages have: the title and a line under it, no wash or
-  /// badge, with Can't decide? as an outlined TV button like their Filters.
-  Widget _tv(List<String> stats) => Padding(
+  /// A TV's header is the one Anime's and Discover's pages have: the title, no wash or badge (the totals are
+  /// on the filter tabs), with Pick for me as an outlined TV button like their Filters.
+  Widget _tv() => Padding(
         padding: EdgeInsets.fromLTRB(side, top, right, BrowseLayout.headerGap),
         child: BrowseHeader(
           title: 'My List',
-          subtitle: items.isEmpty ? 'Titles you save show up here' : stats.join('  ·  '),
-          trailing: onPick == null ? null : TvButton.outlined(icon: Icons.casino_rounded, label: "Can't decide?", onTap: onPick!),
+          // Empty, not gone: the browsing pages' headers all end at the same height.
+          subtitle: '',
+          trailing: onPick == null ? null : TvButton.outlined(icon: Icons.casino_rounded, label: 'Pick for me', onTap: onPick!),
         ),
       );
 }
@@ -127,7 +113,7 @@ class _PickButton extends StatelessWidget {
           const Icon(Icons.casino_rounded, size: 18, color: Colors.black),
           if (!compact) ...[
             const SizedBox(width: 8),
-            const Text("Can't decide?", style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: Colors.black)),
+            const Text('Pick for me', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: Colors.black)),
           ],
         ]),
       ),
@@ -498,8 +484,7 @@ class _SelectBar extends StatelessWidget {
     padding: const EdgeInsets.symmetric(horizontal: 3),
     decoration: BoxDecoration(
       borderRadius: BorderRadius.circular(20),
-      gradient: LinearGradient(colors: [VyseColors.accent.withValues(alpha: .18), VyseColors.accent.withValues(alpha: .05)]),
-      border: Border.all(color: VyseColors.accent.withValues(alpha: .3)),
+      color: VyseColors.ink.withValues(alpha: .08),
     ),
     child: Row(children: [
       _RoundTool(icon: Icons.close_rounded, tooltip: 'Done', onTap: onCancel, focusNode: doneFocus, size: 32),

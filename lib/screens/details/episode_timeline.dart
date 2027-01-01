@@ -95,12 +95,7 @@ class EpisodeTimelineState extends State<EpisodeTimeline> {
                     left: _pad,
                     width: math.max(0, fillTo - _pad),
                     top: 55,
-                    child: Container(
-                      height: 2,
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(colors: [VyseColors.accent.withValues(alpha: .2), VyseColors.accent]),
-                      ),
-                    ),
+                    child: Container(height: 2, color: VyseColors.accent),
                   ),
                   for (var i = 0; i < n; i++)
                     if (_edgeFade(xOf(i), w, slots) > 0)
@@ -169,13 +164,12 @@ class EpisodeRangeBar extends StatelessWidget {
       Row(
         children: [
           Text(
-            'EPISODES ${start + 1}–${start + size}',
+            'Episodes ${start + 1}–${start + size}',
             // Tabular, so the label holds still as the window moves.
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w800,
-              letterSpacing: 1.4,
-              color: VyseColors.accent,
+              color: VyseColors.text,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
@@ -237,7 +231,6 @@ class EpisodeRangeBar extends StatelessWidget {
                           color: VyseColors.accent.withValues(alpha: .22),
                           borderRadius: BorderRadius.circular(6),
                           border: Border.all(color: VyseColors.accent.withValues(alpha: .85), width: 1.2),
-                          boxShadow: [BoxShadow(color: VyseColors.accent.withValues(alpha: .35), blurRadius: 12)],
                         ),
                       ),
                     ),
@@ -357,7 +350,6 @@ class _Stop extends StatelessWidget {
                             ? watchedGreen.withValues(alpha: hovered ? 1 : .8)
                             : (passed ? VyseColors.accent.withValues(alpha: .55) : VyseColors.ink.withValues(alpha: hovered ? .9 : .35)),
                 border: upcoming && !picked ? Border.all(color: VyseColors.ink.withValues(alpha: .4), width: 1.5) : null,
-                boxShadow: picked ? [BoxShadow(color: VyseColors.accent.withValues(alpha: .7), blurRadius: 14)] : null,
               ),
             ),
           ),
@@ -370,7 +362,7 @@ class _Stop extends StatelessWidget {
             '$number',
             style: TextStyle(
               fontSize: 12,
-              fontWeight: picked ? FontWeight.w800 : FontWeight.w600,
+              fontWeight: FontWeight.w700,
               color: picked ? VyseColors.text : VyseColors.textFaint,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),

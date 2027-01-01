@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/format.dart' show facts;
 import '../../core/layout.dart';
 import '../../core/nav.dart';
 import '../../core/theme.dart';
@@ -35,7 +36,7 @@ part 'my_list_pick.dart';
 
 enum _Filter {
   all('All'),
-  films('Films'),
+  films('Movies'),
   series('Series'),
   anime('Anime'),
   watching('In progress'),
@@ -305,7 +306,6 @@ class _MyListPageState extends State<MyListPage> {
             SliverToBoxAdapter(
               child: _Header(
                 items: all,
-                inProgress: all.where((s) => progress.containsKey(s.media.key)).length,
                 top: top,
                 side: side,
                 right: right,
@@ -488,66 +488,17 @@ class _Empty extends StatelessWidget {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 420),
         child: Column(children: [
-          SizedBox(
-            height: 150,
-            width: 230,
-            child: Stack(alignment: Alignment.center, clipBehavior: Clip.none, children: [
-              Container(
-                width: 120,
-                height: 120,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  boxShadow: Lean.weak ? null : [BoxShadow(color: VyseColors.accent.withValues(alpha: .18), blurRadius: 50, spreadRadius: 6)],
-                ),
-              ),
-              for (final side in const [-1.0, 1.0])
-                Transform.translate(
-                  offset: Offset(side * 44, 8),
-                  child: Transform.rotate(
-                    angle: side * .16,
-                    child: Container(
-                      width: 72,
-                      height: 108,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(10),
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [VyseColors.surface, VyseColors.bg],
-                        ),
-                        border: Border.all(color: VyseColors.ink.withValues(alpha: .07)),
-                        boxShadow: Lean.weak ? null : const [BoxShadow(color: Color(0x99000000), blurRadius: 14, offset: Offset(0, 6))],
-                      ),
-                    ),
-                  ),
-                ),
-              Container(
-                width: 84,
-                height: 126,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(12),
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Color(0xFF242838), VyseColors.surface],
-                  ),
-                  border: Border.all(color: VyseColors.accent.withValues(alpha: .35)),
-                  boxShadow: Lean.weak ? null : const [BoxShadow(color: Color(0xB3000000), blurRadius: 20, offset: Offset(0, 10))],
-                ),
-                child: Icon(Icons.bookmark_add_rounded, color: VyseColors.accent, size: 32),
-              ),
-            ]),
-          ),
-          const SizedBox(height: 22),
+          Icon(Icons.bookmark_border_rounded, size: 48, color: VyseColors.textDim),
+          const SizedBox(height: 16),
           const Text('Your list is empty', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
           const SizedBox(height: 6),
           Text(
-            'Select + or Save on any film or series and it lands here, ready for later.',
+            'Movies and series you save show up here.',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 14, height: 1.4, color: VyseColors.textDim),
           ),
           const SizedBox(height: 18),
-          const DpadStart(child: PillButton(label: 'Find something', icon: Icons.search_rounded, onTap: openSearchSection)),
+          const DpadStart(child: PillButton(label: 'Search', icon: Icons.search_rounded, onTap: openSearchSection)),
         ]),
       ),
     ),

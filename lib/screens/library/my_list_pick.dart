@@ -68,12 +68,11 @@ class _PickForMeState extends State<_PickForMe> {
             color: VyseColors.bg.withValues(alpha: 0.97),
             borderRadius: BorderRadius.circular(24),
             border: Border.all(color: VyseColors.ink.withValues(alpha: .08)),
-            boxShadow: Lean.weak ? null : [BoxShadow(color: VyseColors.accent.withValues(alpha: _spinning ? .1 : .25), blurRadius: 40)],
           ),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Text(
-              _spinning ? 'Picking…' : 'Tonight, watch',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1.4, color: VyseColors.accent),
+              _spinning ? 'Picking…' : 'Your pick',
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: VyseColors.textDim),
             ),
             const SizedBox(height: 16),
             SizedBox(
@@ -100,7 +99,7 @@ class _PickForMeState extends State<_PickForMe> {
                 Text(m.title, textAlign: TextAlign.center, maxLines: 2, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900, letterSpacing: -.3)),
                 const SizedBox(height: 4),
                 Text(
-                  [m.kind, if (m.year != null) m.year!, if (m.rating > 0) '★ ${m.rating.toStringAsFixed(1)}', if (p != null) _left(p.left)].join('  ·  '),
+                  facts([m.kind, m.year, if (m.rating > 0) '★ ${m.rating.toStringAsFixed(1)}', if (p != null) _left(p.left)]),
                   style: TextStyle(fontSize: 12.5, color: VyseColors.textDim),
                 ),
               ]),
@@ -125,7 +124,7 @@ class _PickForMeState extends State<_PickForMe> {
                     label: 'Details',
                     onTap: _settled(() => widget.onDetails(m)),
                   ),
-                  if (widget.pool.length > 1) _DialogButton(icon: Icons.casino_rounded, label: 'Spin again', onTap: _settled(_spin)),
+                  if (widget.pool.length > 1) _DialogButton(icon: Icons.casino_rounded, label: 'Pick again', onTap: _settled(_spin)),
                 ]),
               ),
             ),

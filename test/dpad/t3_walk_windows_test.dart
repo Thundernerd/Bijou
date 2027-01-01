@@ -19,7 +19,7 @@ void main() {
   testWidgets('Home', (t) async {
     await Bed.pumpShell(t);
     // Home's rows load again each time they come back into view, and the bed only answers
-    // while it settles: settled every 12 presses, the walk pressed Down past "All-time greats"
+    // while it settles: settled every 12 presses, the walk pressed Down past "Top rated"
     // while it was still loading (to the footer) and never reached three of its cards.
     (await _walk(t, settleEvery: 4)).expectClean();
   }, variant: OnScreens([Screens.laptop]));

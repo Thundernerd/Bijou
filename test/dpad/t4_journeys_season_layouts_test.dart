@@ -92,7 +92,7 @@ void main() {
       SeasonLayouts.pick(_show, SeasonLayouts.own);
       await Bed.settle(t);
       expect(find.text('1 season'), findsOneWidget);
-      expect(using('TMDB default'), findsOneWidget);
+      expect(using('Default episode order'), findsOneWidget);
     });
     expect(problems, isEmpty);
   }, variant: OnScreens(Screens.android));

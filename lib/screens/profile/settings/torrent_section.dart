@@ -54,7 +54,6 @@ class TorrentSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SettingsSection(
-    title: 'Torrents',
     subtitle: 'For torrent sources, with P2P streaming on. Changes apply from the next torrent you play',
     children: [
       CatalogueRow(_C.torrentMemory),

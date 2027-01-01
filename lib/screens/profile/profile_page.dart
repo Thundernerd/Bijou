@@ -40,16 +40,15 @@ import 'settings/danger_tab.dart';
 export 'profile_avatar.dart' show ProfileAvatar;
 
 enum _Tab {
-  account('Account', 'Signing in, your profiles and sync.', Icons.person_outline_rounded),
-  appearance('Appearance', 'How Bijou looks: the style, Home, title pages, the player and the navbar.', Icons.palette_outlined),
-  playback('Playback', 'How videos play, and their subtitles. Saved on this device.', Icons.play_circle_outline_rounded),
-  sources('Sources', 'Where films and shows come from: your addons, plugins and debrid services.', Icons.dns_outlined),
-  devices('Devices & backup', 'Your other devices on this network, and backups of your settings and libraries.', Icons.devices_rounded),
-  about('About', 'Bijou, its version and where to find us, and resets.', Icons.info_outline_rounded);
+  account('Account', Icons.person_outline_rounded),
+  appearance('Appearance', Icons.palette_outlined),
+  playback('Playback', Icons.play_circle_outline_rounded),
+  sources('Sources', Icons.dns_outlined),
+  devices('Devices & backup', Icons.devices_rounded),
+  about('About', Icons.info_outline_rounded);
 
-  const _Tab(this.label, this.blurb, this.icon);
+  const _Tab(this.label, this.icon);
   final String label;
-  final String blurb;
   final IconData icon;
 }
 
@@ -134,9 +133,7 @@ class _ProfilePageState extends State<ProfilePage> {
               style: tvLook
                   ? Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700)
                   : const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: -.8)),
-          const SizedBox(height: 6),
-          Text(_tab.blurb, style: TextStyle(fontSize: 13, color: VyseColors.textDim)),
-          const SizedBox(height: 26),
+          const SizedBox(height: 18),
           switch (_tab) {
             _Tab.account => SettingsParts(tab: 'Account', open: _askedOf(_Tab.account), parts: [
                 SettingsPart('Profile and sign-in', 'Your name and avatar, profiles, signing in, Discord and connected services', Icons.person_outline_rounded, (_) => const AccountTab()),
@@ -172,7 +169,6 @@ class _ProfilePageState extends State<ProfilePage> {
       color: VyseColors.bg,
       child: Stack(
         children: [
-          const Positioned(top: -220, right: -160, child: PageGlow()),
           PageScrollbar(
             controller: _scroll,
             child: CustomScrollView(
@@ -315,9 +311,7 @@ class _Header extends StatelessWidget {
               style: TextStyle(fontSize: phone ? 28 : 40, fontWeight: FontWeight.w800, letterSpacing: -1.2, height: 1.05),
             ),
             const SizedBox(height: 8),
-            Text(u == null ? 'Local profile  ·  not signed in' : '@${u.username}', style: TextStyle(fontSize: 14, color: VyseColors.textDim)),
-            const SizedBox(height: 3),
-            Text(u == null ? 'Sign in to use your profile on every device' : u.email, style: TextStyle(fontSize: 12.5, color: VyseColors.textFaint)),
+            Text(u == null ? 'Not signed in' : '@${u.username}', style: TextStyle(fontSize: 14, color: VyseColors.textDim)),
           ],
         );
       },

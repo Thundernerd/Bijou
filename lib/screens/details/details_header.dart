@@ -244,21 +244,18 @@ class _MetaLine extends StatelessWidget {
     final parts = <Widget>[
       if (media.year != null) Text(media.year!, style: dim),
       Text(films > 0 ? 'Collection' : media.kind, style: dim),
-      if (films > 0) Text('$films film${films == 1 ? '' : 's'}', style: dim),
+      if (films > 0) Text('$films movie${films == 1 ? '' : 's'}', style: dim),
       if (d?.runtime != null) Text(fmtRuntime(d!.runtime!, perEpisode: media.isTv), style: dim),
       if (d?.seasonCount != null) Text('${d!.seasonCount} season${d.seasonCount == 1 ? '' : 's'}', style: dim),
+      if (d?.certification != null) Text(d!.certification!, style: dim),
     ];
     return Wrap(
       alignment: centered ? WrapAlignment.center : WrapAlignment.start,
       crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: 8,
+      spacing: 16,
       runSpacing: 6,
       children: [
-        for (var i = 0; i < parts.length; i++) ...[
-          if (i > 0) Text('·', style: TextStyle(color: VyseColors.textFaint, fontSize: 13)),
-          parts[i],
-        ],
-        const SizedBox(width: 2),
+        ...parts,
         // An addon title with no rating: no "0.0".
         if (!media.isAddon || media.rating > 0)
         ValueListenableBuilder<bool>(
@@ -274,25 +271,9 @@ class _MetaLine extends StatelessWidget {
                       media.rating.toStringAsFixed(1),
                       style: const TextStyle(color: VyseColors.star, fontWeight: FontWeight.w700, fontSize: 13),
                     ),
-                    if (d != null && d.voteCount > 0) ...[
-                      const SizedBox(width: 4),
-                      Text('(${fmtCompact(d.voteCount)})', style: TextStyle(color: VyseColors.textFaint, fontSize: 12)),
-                    ],
                   ],
                 ),
         ),
-        if (d?.certification != null)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(4),
-              border: Border.all(color: VyseColors.ink.withValues(alpha: .3)),
-            ),
-            child: Text(
-              d!.certification!,
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: VyseColors.textDim),
-            ),
-          ),
       ],
     );
   }

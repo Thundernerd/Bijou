@@ -197,14 +197,14 @@ class _DetailsPageState extends ConsumerState<DetailsPage> {
 
     final inset = Layout.inset(context);
     final right = pageRight(context);
-    String count(int n, String one) => '$n ${n == 1 ? one : '${one}s'}';
 
     final tabs = <(String, Widget)>[
       if (d.parts.isNotEmpty)
         (
-          'Films',
+          'Movies',
           Shelf<Media>(
-            title: count(d.parts.length, 'film'),
+            title: 'Movies',
+            headed: false,
             load: () async => d.parts,
             maxItems: 60,
             itemWidth: posterW,
@@ -225,7 +225,8 @@ class _DetailsPageState extends ConsumerState<DetailsPage> {
         (
           'Cast',
           Shelf<CastMember>(
-            title: 'Starring',
+            title: 'Cast',
+            headed: false,
             load: () async => d.cast,
             maxItems: 16,
             itemWidth: tv ? 124 : 116,
@@ -238,7 +239,8 @@ class _DetailsPageState extends ConsumerState<DetailsPage> {
         (
           'Trailers',
           Shelf<Video>(
-            title: count(d.videos.length, 'video'),
+            title: 'Trailers',
+            headed: false,
             load: () async => d.videos,
             itemWidth: videoW,
             itemHeight: videoW * 9 / 16 + (tv ? TvCard.textHeight(context, subtitle: true) : 0),
@@ -250,7 +252,8 @@ class _DetailsPageState extends ConsumerState<DetailsPage> {
         (
           'Franchise',
           Shelf<Media>(
-            title: '${franchise.name.isEmpty ? 'The whole series' : franchise.name} · ${count(franchise.films.length, 'film')}, in release order',
+            title: franchise.name.isEmpty ? 'Franchise' : franchise.name,
+            headed: franchise.name.isNotEmpty,
             load: () async => franchise.films,
             maxItems: 60,
             itemWidth: posterW,
@@ -269,7 +272,8 @@ class _DetailsPageState extends ConsumerState<DetailsPage> {
         (
           'More like this',
           Shelf<Media>(
-            title: 'Picked from what fans of this also watch',
+            title: 'More like this',
+            headed: false,
             load: () async => d.recommendations,
             itemWidth: posterW,
             itemHeight: posterW * 1.5 + (tv ? TvCard.textHeight(context) : (PosterNames.on ? CardName.height : 0)),

@@ -40,7 +40,7 @@ void main() {
   testWidgets('Home to a film: its page starts on Play; cast, a person, and all the way back', (t) async {
     await Bed.pumpShell(t);
     await Bed.down(t, times: 3);
-    expect(Bed.focused(), contains('Hot right now'));
+    expect(Bed.focused(), contains('Trending'));
     final card = Bed.focused();
     await Bed.ok(t);
     expect(find.byType(DetailsPage), findsOneWidget);
@@ -60,7 +60,7 @@ void main() {
     }
     expect(Bed.focused(), contains("'Cast'"), reason: 'the tabs are under the buttons');
     await Bed.down(t);
-    expect(Bed.focused(), contains('Starring'));
+    expect(Bed.focused(), contains('_CastTile'));
     expect(Bed.focusInView(), isTrue);
     await Bed.right(t, times: 2);
     final actor = Bed.focused();

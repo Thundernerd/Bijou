@@ -36,7 +36,7 @@ void main() {
     await Bed.scrollHomeTo(t, find.byType(LandscapeCard));
     expect(find.byType(HomePage), findsOneWidget);
     expect(find.byType(LandscapeCard), findsWidgets);
-    expect(find.text('Hot right now'), findsOneWidget);
+    expect(find.text('Trending'), findsOneWidget);
     expect(Bed.images.seen, isNotEmpty);
     expect(imageCache.pendingImageCount, 0);
     expect(Bed.http.missed, isEmpty, reason: 'requests nothing answered');

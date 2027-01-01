@@ -47,7 +47,7 @@ void main() {
     expect(down, greaterThan(10), reason: 'it travelled down the page');
     expect(Bed.focused(), contains('Discord'), reason: 'and stopped at the bottom, not somewhere odd');
     await Bed.up(t, times: 2);
-    expect(Bed.focused(), contains('All-time greats'));
+    expect(Bed.focused(), contains('Top rated'));
     final right = await _hold(t, LogicalKeyboardKey.arrowRight);
     expect(right, greaterThan(10), reason: 'it travelled along the row');
     final row = RegExp(r'under "([^"]+)"').firstMatch(Bed.focused())?.group(1);

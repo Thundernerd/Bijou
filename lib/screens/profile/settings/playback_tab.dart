@@ -29,7 +29,7 @@ class _ControllersSection extends StatelessWidget {
   const _ControllersSection();
 
   @override
-  Widget build(BuildContext context) => SettingsSection(title: 'Controllers', children: [CatalogueRow(_C.gamepad)]);
+  Widget build(BuildContext context) => SettingsSection(children: [CatalogueRow(_C.gamepad)]);
 }
 
 class PlaybackTab extends StatelessWidget {
@@ -42,7 +42,6 @@ class PlaybackTab extends StatelessWidget {
     open: open,
     parts: [
       SettingsPart('Player', 'The engine, autoplay, picture-in-picture and brightness', Icons.play_circle_outline_rounded, (context) => SettingsSection(
-        title: 'Player',
         children: [
           if (_C.engine.available) const _EngineRow(),
           if (_C.autoPip.available) CatalogueRow(_C.autoPip),
@@ -58,7 +57,6 @@ class PlaybackTab extends StatelessWidget {
         ],
       )),
       SettingsPart('Quality and sound', 'The quality a video starts in, and its language', Icons.high_quality_outlined, (context) => SettingsSection(
-        title: 'Quality and sound',
         children: [
           CatalogueRow(_C.preferredQuality),
           CatalogueRow(_C.audioLanguage),
@@ -70,7 +68,6 @@ class PlaybackTab extends StatelessWidget {
       )),
       SettingsPart('Subtitles', 'The language they start in, how they look, and their timing', Icons.closed_caption_outlined, (context) => const SubtitlesTab()),
       SettingsPart('Episodes', 'Next episode, its countdown, when one counts as watched, skip buttons and seeking', Icons.video_library_outlined, (context) => SettingsSection(
-        title: 'Episodes',
         children: [
           CatalogueRow(_C.autoNext),
           CatalogueRow(_C.autoNextSeconds),
@@ -196,7 +193,6 @@ class _AutoplayOrder extends StatelessWidget {
       }
 
       return SettingsSection(
-        title: 'Autoplay order',
         subtitle: 'What "Autoplay the best source" goes for, from the top down: the first step your addons have a source for plays, '
             "and if that one doesn't play, the next one down does. Leave a box on Any to take whatever it is. "
             'Dolby Digital also takes Dolby Digital+, and DTS takes DTS-HD.',

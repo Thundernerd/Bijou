@@ -209,7 +209,7 @@ class _SaveButton extends StatelessWidget {
     valueListenable: MyList.saved,
     builder: (context, saved, _) {
       final on = saved.contains(media.key);
-      final icon = on ? Icons.favorite_rounded : Icons.favorite_outline_rounded;
+      final icon = on ? Icons.bookmark_rounded : Icons.bookmark_border_rounded;
       final label = on ? 'Saved' : 'Save';
       void toggle() => TrackerHub.myListToggle(media);
       return tvLook
@@ -246,7 +246,7 @@ class _SaveButton extends StatelessWidget {
                     child: c,
                   ),
                   child: Icon(
-                    on ? Icons.favorite_rounded : Icons.favorite_outline_rounded,
+                    on ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
                     key: ValueKey(on),
                     size: 17,
                     color: on ? VyseColors.accent : VyseColors.text,

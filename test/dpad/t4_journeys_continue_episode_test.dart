@@ -56,7 +56,7 @@ void main() {
   String? onSeason() {
     final f = Bed.focused();
     if (!f.contains('_SeasonNumber')) return null;
-    return RegExp(r"'(\d\d)'").firstMatch(f)?.group(1);
+    return RegExp(r"'(\d+)'").firstMatch(f)?.group(1);
   }
 
   Future<void> open(WidgetTester t, Media show) async {
@@ -67,7 +67,7 @@ void main() {
   }
 
   void shows(int season, int episode, String why) {
-    final code = 'S${season.toString().padLeft(2, '0')}  ·  E${episode.toString().padLeft(2, '0')}';
+    final code = 'S$season:E$episode';
     expect(find.textContaining(code), findsWidgets, reason: why);
     expect(find.text('Play E$episode'), findsWidgets, reason: why);
   }
@@ -176,7 +176,7 @@ void main() {
     shows(1, 1, 'no progress: the first episode');
     if (OnScreens.current == Screens.tv) {
       await intoEpisodes(t);
-      expect(onSeason(), '01', reason: 'Down comes to the seasons, on the first, as before');
+      expect(onSeason(), '1', reason: 'Down comes to the seasons, on the first, as before');
     }
     await pill(t, 'Play', (1, 1));
   }, variant: screen);
@@ -187,7 +187,7 @@ void main() {
     watched(show, 5, 4, done: false);
     await open(t, show);
     shows(5, 4, 'the episode Resume would play');
-    await t.tap(find.descendant(of: find.byType(EpisodeExplorer), matching: find.text('02')).first);
+    await t.tap(find.descendant(of: find.byType(EpisodeExplorer), matching: find.text('2')).first);
     await Bed.settle(t, rounds: 2);
     shows(2, 1, 'the season picked');
     watched(show, 5, 4);

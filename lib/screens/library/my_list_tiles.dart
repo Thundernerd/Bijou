@@ -1,15 +1,5 @@
 part of 'my_list_page.dart';
 
-String _ago(DateTime t) {
-  final d = DateTime.now().difference(t);
-  if (d.inMinutes < 1) return 'just now';
-  if (d.inHours < 1) return '${d.inMinutes} min ago';
-  if (d.inDays < 1) return '${d.inHours} h ago';
-  if (d.inDays < 7) return '${d.inDays} d ago';
-  if (d.inDays < 60) return '${d.inDays ~/ 7} wk ago';
-  return '${d.inDays ~/ 30} mo ago';
-}
-
 typedef _Airing = ({PlayerEpisode next, DateTime? at});
 
 /// The tile's [tileBadge], kept current as the season layouts change; accent unless part-watched, as anime cards show
@@ -86,10 +76,7 @@ class _ProgressLine extends StatelessWidget {
       widthFactor: fraction,
       child: Container(
         height: 3,
-        decoration: BoxDecoration(
-          color: VyseColors.accent,
-          boxShadow: [BoxShadow(color: VyseColors.accent.withValues(alpha: .7), blurRadius: 6)],
-        ),
+        color: VyseColors.accent,
       ),
     ),
   ]);
@@ -223,12 +210,7 @@ class _RowTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final m = item.media;
     final p = progress;
-    final meta = [
-      m.kind,
-      if (m.year != null) m.year!,
-      if (m.rating > 0) '★ ${m.rating.toStringAsFixed(1)}',
-      'added ${_ago(item.added)}',
-    ].join('  ·  ');
+    final meta = facts([m.kind, m.year, if (m.rating > 0) '★ ${m.rating.toStringAsFixed(1)}']);
     return GestureDetector(
       onLongPress: onLongPress,
       child: Pressable(
@@ -274,7 +256,7 @@ class _RowTile extends StatelessWidget {
                     ListenableBuilder(
                       listenable: SeasonLayouts.changed,
                       builder: (_, _) => Text(
-                        [?tileBadge(m, progress: p, gap: '  ·  ')?.text, _left(p.left)].join('  ·  '),
+                        facts([tileBadge(m, progress: p)?.text, _left(p.left)]),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: VyseColors.accent),

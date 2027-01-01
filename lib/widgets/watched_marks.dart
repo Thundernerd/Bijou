@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../core/theme.dart';
+import '../core/tv_theme.dart' show tvLook;
 import '../data/catalog/tmdb.dart';
 import '../data/playback/watch_progress.dart';
 import '../data/trackers/tracker_hub.dart';
 import 'common.dart';
+import 'tv.dart' show TvButton;
 
 const watchedGreen = Color(0xFF3DDC97);
 
@@ -34,8 +36,16 @@ class WatchedButton extends StatelessWidget {
     valueListenable: WatchProgress.entries,
     builder: (context, _, _) {
       final on = WatchProgress.isSeen(media);
+      void toggle() => setFilmWatched(context, media, watched: !on, runtime: runtime);
+      if (tvLook) {
+        return TvButton.outlined(
+          icon: on ? Icons.check_circle_rounded : Icons.check_circle_outline_rounded,
+          label: on ? 'Watched' : 'Mark watched',
+          onTap: toggle,
+        );
+      }
       return Pressable(
-        onTap: () => setFilmWatched(context, media, watched: !on, runtime: runtime),
+        onTap: toggle,
         builder: (context, hovered, pressed) => AnimatedScale(
           scale: pressed ? .95 : 1,
           duration: const Duration(milliseconds: 120),
@@ -162,6 +172,13 @@ class _SeriesWatchedButtonState extends State<SeriesWatchedButton> {
     valueListenable: WatchProgress.entries,
     builder: (context, _, _) {
       final on = _on;
+      if (tvLook) {
+        return TvButton.outlined(
+          icon: _busy ? Icons.sync_rounded : (on ? Icons.check_circle_rounded : Icons.done_all_rounded),
+          label: on ? 'All watched' : 'Mark all watched',
+          onTap: _press,
+        );
+      }
       return Pressable(
         onTap: _press,
         builder: (context, hovered, pressed) => AnimatedScale(

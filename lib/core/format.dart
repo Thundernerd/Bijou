@@ -1,5 +1,8 @@
 const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
+/// Facts on one line (year, kind, rating), set apart by space rather than a separator character.
+String facts(Iterable<String?> parts) => [for (final p in parts) if (p != null && p.isNotEmpty) p].join('\u2003');
+
 String fmtDate(DateTime d) => '${_months[d.month - 1]} ${d.day}, ${d.year}';
 
 String fmtRuntime(int minutes, {bool perEpisode = false}) {

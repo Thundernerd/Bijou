@@ -5,6 +5,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/baked_gradient.dart';
+import '../../core/format.dart' show facts;
 import '../../core/layout.dart';
 import '../../core/nav.dart' show openDetails;
 import '../../core/theme.dart';
@@ -159,6 +160,9 @@ class _ContinueWatchingRowState extends State<ContinueWatchingRow> {
   }
 }
 
+/// A name that only repeats the number ("Episode 3").
+final _numbered = RegExp(r'^Episode \d+$');
+
 String _left(Duration d) {
   final m = (d.inSeconds / 60).ceil();
   if (m <= 1) return 'Almost done';
@@ -311,7 +315,7 @@ class _ResumeCardState extends State<_ResumeCard> {
     final next = widget.next;
     final (season, episode, name) = next != null ? (next.season, next.number, next.name) : (e.season, e.episode, e.episodeName);
     final sub = season != null && episode != null
-        ? '${SeasonLayouts.label(e.media, season, episode)}${name == null ? '' : '  $name'}'
+        ? '${SeasonLayouts.label(e.media, season, episode)}${name == null || _numbered.hasMatch(name) ? '' : '  $name'}'
         : (e.media.year ?? e.media.kind);
     final fraction = next != null ? 0.0 : e.fraction;
     final left = next != null ? 'Up next' : _left(e.left);
@@ -536,7 +540,7 @@ extension on _ResumeCardState {
     final scheme = Theme.of(context).colorScheme;
     return TvCard(
       title: widget.entry.media.title,
-      subtitle: '$sub  ·  $left',
+      subtitle: facts([sub, left]),
       onTap: _play,
       onLongPress: _menu,
       image: Stack(fit: StackFit.expand, children: [

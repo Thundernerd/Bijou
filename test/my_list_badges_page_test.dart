@@ -75,17 +75,17 @@ void main() {
   /// Title -> badge (null: none), and which of them had none before this fix.
   final expected = <String, String?>{
     'Film': null, // films: their progress line says it
-    'Partway': 'S2:E8 · 42%',
+    'Partway': 'S2:E8',
     'Next out': 'Next S1:E2',
     'Taken off Continue watching': 'Next S1:E5', // was none: hidden entries were skipped
     'Watched long ago': 'Next S2:E2', // was none: past Up next's 90-day window
-    'Caught up, no date': 'S3:E1 · TBA', // was none: no known release date
+    'Caught up, no date': 'S3:E1 TBA', // was none: no known release date
     'Not started': null, // not started: no badge
     'Not premiered': null, // not started either
     'All watched': null, // nothing after it
     'Anime not started': null,
     'Marked unwatched': 'Next S1:E3', // was none: last episode marked unwatched again
-    'Caught up, dated': 'S2:E5 · ',
+    'Caught up, dated': 'S2:E5 in ',
     'Synced at the start': 'Next S4:E25', // was none: watched episode with its place back at 0 (as synced)
   };
 
@@ -144,13 +144,11 @@ void main() {
       await pumpList(t, grid: grid);
       for (final MapEntry(key: title, value: badge) in expected.entries) {
         if (badge == null) continue;
-        // (a row's detail line for a part-watched one adds the time left)
-        final text = !grid && title == 'Partway' ? 'S2:E8  ·  42%' : badge;
-        expect(shows(text), isTrue, reason: '$title: $badge');
+        expect(shows(badge), isTrue, reason: '$title: $badge');
       }
       // none for the film, the show with nothing after it, or shows not started
       expect(shows('Next S3:E9') || shows('S3:E9'), isFalse);
-      expect(shows('Start') || shows('S1:E1 · '), isFalse);
+      expect(shows('Start') || shows('S1:E1 '), isFalse);
       await t.pumpWidget(const SizedBox());
       UpNext.debugReset();
     });

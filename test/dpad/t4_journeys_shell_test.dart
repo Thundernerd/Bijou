@@ -45,7 +45,7 @@ void main() {
     final third = Bed.focused();
     expect(third, contains('Marrow'));
     await Bed.down(t);
-    expect(Bed.focused(), contains('Hot right now'));
+    expect(Bed.focused(), contains('Trending'));
     await Bed.right(t, times: 3);
     final inHot = Bed.focused();
     await Bed.up(t);
@@ -54,7 +54,7 @@ void main() {
     expect(Bed.focused(), inHot);
     expect(Bed.focusInView(), isTrue);
     await Bed.right(t, times: 30);
-    expect(Bed.focused(), contains('Hot right now'), reason: 'Right at the end of a row stays in the row');
+    expect(Bed.focused(), contains('Trending'), reason: 'Right at the end of a row stays in the row');
     expect(Bed.focusInView(), isTrue);
   }, variant: screen);
 
@@ -70,7 +70,7 @@ void main() {
     expect(Bed.focused(), isNot(contains('SideRail')));
     expect(_railOpen(t), isFalse);
     // (Left took one step along the row first, so the card you left the page from is its first)
-    expect(Bed.focused(), contains('Hot right now'));
+    expect(Bed.focused(), contains('Trending'));
     expect(Bed.focused(), isNot(card));
     await Bed.right(t);
     expect(Bed.focused(), card);

@@ -270,7 +270,7 @@ void main() {
     await Bed.right(t, times: 2);
     final third = Bed.focused();
     await Bed.down(t);
-    expect(Bed.focused(), contains('Hot right now'));
+    expect(Bed.focused(), contains('Trending'));
     expect(Bed.focused(), contains('PosterCard'));
     expect(Bed.focusInView(), isTrue, reason: 'the poster and its name in view');
     await Bed.picture(t, 'home_look/remote_posters_named');
