@@ -116,15 +116,20 @@ abstract final class AnimeSeriesLookup {
       // Level one is d's own relations, which already carry each node's id: no AniList request.
       var level = [for (final r in d.relations) if (_season(r, type)) r.anime];
       for (var hop = 1; hop <= hops && level.isNotEmpty; hop++) {
-        final next = <Anime>[];
-        for (final node in level) {
-          if (!visited.add(node.id)) continue;
+        final fresh = [for (final node in level) if (visited.add(node.id)) node];
+        for (final node in fresh) {
           if (lookups >= maxLookups) return _searched(src, d);
           final hit = await mappedOf(node.id, how);
           if (hit != null) return hit;
-          if (hop < hops) {
+        }
+        if (hop == hops) break;
+        final next = <Anime>[];
+        for (final node in fresh) {
+          try {
             final full = await src.details(node.id);
             next.addAll([for (final r in full.relations) if (_season(r, type)) r.anime]);
+          } catch (_) {
+            // (AniList didn't answer for this one: the walk goes on without what lies behind it)
           }
         }
         level = next;
