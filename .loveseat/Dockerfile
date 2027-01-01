@@ -22,5 +22,5 @@ RUN ( git -c advice.detachedHead=false clone --quiet --depth 1 --branch "${FLUTT
     || { echo "bijou: Flutter ${FLUTTER_VERSION} not installed; capture.sh will fetch it"; \
          find /opt/flutter -mindepth 1 -delete; }
 # Downloads the engine files flutter test needs. If it fails, they download in the Run instead.
-RUN ( flutter create --quiet /tmp/bijou-warm && cd /tmp/bijou-warm && flutter test ) \
-    || echo "bijou: warm-up skipped"; rm -rf /tmp/bijou-warm
+RUN ( flutter create --quiet /tmp/bijou_warm && cd /tmp/bijou_warm && flutter test ) \
+    || echo "bijou: warm-up skipped"; rm -rf /tmp/bijou_warm
