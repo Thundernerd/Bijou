@@ -20,7 +20,7 @@ name: Build
 #     committed to packages/torrserver_flutter/binaries.
 #   * [tizen] builds the Samsung TV packages, likewise by its own name only (the tizen job).
 #   * A pushed tag v<version> (the version in pubspec.yaml): a release. Linux, macOS, iOS,
-#     Android and Windows are built, and the release job at the end puts them on a GitHub
+#     Android and Windows are built, and the release job at the end puts each on a GitHub
 #     release with the signed latest.json the updater reads. See RELEASING.md.
 #
 # On a private repository the macOS and iOS jobs use up build minutes ten times
@@ -1074,7 +1074,9 @@ jobs:
           if-no-files-found: ignore
           retention-days: 2 # a private repository has 500 MB for these
 
-  # A pushed tag v<version>: the builds above, renamed for Bijou, on a GitHub release, with the
+  # A pushed tag v<version>: the builds above, renamed for Bijou, on a GitHub release, each as soon
+  # as it is done, so a slow or failed one keeps only itself back (scripts/publish_release.py).
+  # It waits for the platform jobs itself rather than through "needs", and comes with the
   # signed latest.json (and its .sig) that installed copies read at
   # https://github.com/<repository>/releases/latest/download/latest.json (server_config.example.dart).
   # The notes are written from what was merged since the release before (scripts/release_notes.py),
@@ -1082,17 +1084,18 @@ jobs:
   # with the UPDATE_SIGNING_KEY secret, the private half of the key in update_signature.dart.
   release:
     name: Release on GitHub
-    needs: [plan, linux, macos, ios, android, windows]
+    needs: plan
     if: ${{ github.ref_type == 'tag' }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 350 # it waits for the slowest platform, and GitHub ends any job at six hours
     permissions:
       contents: write
+      actions: read # which builds are done, and their files
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # the whole history and the tags: the notes list what came since the last release
       - name: Check the tag is the app's version
-        id: version
         env:
           TAG: ${{ github.ref_name }}
         run: |
@@ -1101,7 +1104,6 @@ jobs:
             echo "::error::The tag is $TAG but pubspec.yaml says $VERSION: tag v$VERSION, or change the version first."
             exit 1
           fi
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           # (checkout leaves an annotated tag as a plain one: fetched again for its message)
           git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
           INTRO=""
@@ -1110,54 +1112,8 @@ jobs:
           fi
           python3 scripts/release_notes.py "$TAG" --intro "$INTRO" > notes.txt
           cat notes.txt
-      - uses: actions/download-artifact@v8
-        with:
-          path: artifacts
-      - name: Gather the files
-        run: |
-          mkdir dist
-          take() { [ -s "$1" ] || { echo "::error::Missing: $1"; exit 1; }; cp "$1" "dist/$2"; }
-          take artifacts/vysetv-android/app-arm64-v8a-release.apk Bijou-Android-arm64.apk
-          take artifacts/vysetv-android/app-armeabi-v7a-release.apk Bijou-Android-armv7.apk
-          take artifacts/vysetv-android/app-x86_64-release.apk Bijou-Android-x86_64.apk
-          take artifacts/vysetv-windows-release/VyseTV-Setup.exe Bijou-Windows-Setup.exe
-          take artifacts/vysetv-windows-release/VyseTV-Windows.zip Bijou-Windows.zip
-          take artifacts/vysetv-linux-x64-appimage/VyseTV-x86_64.AppImage Bijou-x86_64.AppImage
-          take artifacts/vysetv-linux-arm64-appimage/VyseTV-aarch64.AppImage Bijou-aarch64.AppImage
-          take artifacts/vysetv-macos/VyseTV-macos.dmg Bijou-macOS.dmg
-          take artifacts/vysetv-ios-unsigned/VyseTV-unsigned.ipa Bijou-iOS-unsigned.ipa
-          ls -l dist
-      - name: Write and sign latest.json
-        env:
-          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
-          VERSION: ${{ steps.version.outputs.version }}
-          TAG: ${{ github.ref_name }}
-          REPO: ${{ github.repository }}
-        run: |
-          if [ -z "$UPDATE_SIGNING_KEY" ]; then
-            echo "::error::No UPDATE_SIGNING_KEY secret: installed copies would not believe the update list."
-            exit 1
-          fi
-          umask 077
-          printf '%s\n' "$UPDATE_SIGNING_KEY" > "$RUNNER_TEMP/update-signing-key.pem"
-          base="https://github.com/$REPO/releases/download/$TAG"
-          python3 scripts/make_update.py "$VERSION" --notes-file notes.txt \
-            --page "https://github.com/$REPO/releases/tag/$TAG" \
-            --key "$RUNNER_TEMP/update-signing-key.pem" --out dist \
-            --file android-arm64-v8a dist/Bijou-Android-arm64.apk "$base/Bijou-Android-arm64.apk" \
-            --file android-armeabi-v7a dist/Bijou-Android-armv7.apk "$base/Bijou-Android-armv7.apk" \
-            --file android-x86_64 dist/Bijou-Android-x86_64.apk "$base/Bijou-Android-x86_64.apk" \
-            --file windows-x64-setup dist/Bijou-Windows-Setup.exe "$base/Bijou-Windows-Setup.exe" \
-            --file windows-x64 dist/Bijou-Windows.zip "$base/Bijou-Windows.zip" \
-            --file linux-x64 dist/Bijou-x86_64.AppImage "$base/Bijou-x86_64.AppImage" \
-            --file linux-arm64 dist/Bijou-aarch64.AppImage "$base/Bijou-aarch64.AppImage" \
-            --file macos dist/Bijou-macOS.dmg "$base/Bijou-macOS.dmg" \
-            --file ios dist/Bijou-iOS-unsigned.ipa "$base/Bijou-iOS-unsigned.ipa"
-          rm -f "$RUNNER_TEMP/update-signing-key.pem"
-          cat dist/latest.json
-      - name: Publish the release
+      - name: Publish each platform as it is built
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.version.outputs.version }}
-          TAG: ${{ github.ref_name }}
-        run: gh release create "$TAG" dist/* --verify-tag --title "Bijou $VERSION" --notes-file notes.txt
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: python3 -u scripts/publish_release.py --notes-file notes.txt

@@ -43,13 +43,19 @@ class UpdateFile {
 }
 
 class UpdateInfo {
-  const UpdateInfo({required this.version, required this.notes, required this.date, required this.files, required this.page});
+  const UpdateInfo({required this.version, required this.notes, required this.date, required this.files, required this.page, this.pending = const {}});
   final String version;
   final String notes;
   final String date;
   final Map<String, UpdateFile> files;
 
   final String? page;
+
+  /// Platforms whose file is still being built (scripts/publish_release.py adds each as it is done).
+  final Set<String> pending;
+
+  /// A platform that is neither listed nor pending has no file in this release at all: it is sent to [page].
+  bool waitsFor(String? platform) => pending.contains(platform) && !files.containsKey(platform);
 
   static UpdateInfo fromJson(Map<String, dynamic> j) {
     final version = '${j['version'] ?? ''}'.trim();
@@ -63,6 +69,11 @@ class UpdateInfo {
       files: {
         if (j['files'] is Map)
           for (final e in (j['files'] as Map).entries) '${e.key}': ?UpdateFile.fromJson(e.value),
+      },
+      pending: {
+        if (j['pending'] is List)
+          for (final p in j['pending'] as List)
+            if (p is String) p,
       },
     );
   }
@@ -110,7 +121,7 @@ class Updater extends ChangeNotifier {
 
   bool get busy => stage == UpdateStage.checking || stage == UpdateStage.downloading || stage == UpdateStage.verifying || stage == UpdateStage.installing;
 
-  UpdateInfo? get newer => info != null && current.isNotEmpty && compareVersions(info!.version, current) > 0 ? info : null;
+  UpdateInfo? get newer => info != null && current.isNotEmpty && compareVersions(info!.version, current) > 0 && !info!.waitsFor(_platform) ? info : null;
 
   UpdateFile? get file => _setupFile ?? info?.files[_platform];
 
