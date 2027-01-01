@@ -87,6 +87,10 @@ class AccountSync {
   static UnsubscribeFunc? _unsub;
   static final _timers = <String, Timer>{};
   static Future<AccountSyncResult>? _merging;
+
+  /// Realtime events that came in during a merge, applied once it ends: applied mid-merge, they
+  /// would make the merge's earlier snapshot of this device look like a local edit made now.
+  static List<RecordSubscriptionEvent>? _held;
   static SharedPreferences? _prefs;
 
   static RecordService get _col => Account.pb.collection('user_items');
@@ -198,6 +202,7 @@ class AccountSync {
     final user = _user;
     if (user == null) return AccountSyncResult.skipped;
     status.value = 'Syncing…';
+    final held = _held = <RecordSubscriptionEvent>[];
     try {
       final fetch = debugFetch;
       final rows = fetch != null ? await fetch() : await _col.getFullList(batch: 500);
@@ -264,12 +269,20 @@ class AccountSync {
       await _pushMany(ups);
       _saveKnown();
       if (_user != user) return AccountSyncResult.cancelled;
-      await _subscribe();
+      await _subscribe(user);
+      if (_user != user) return AccountSyncResult.cancelled;
       status.value = 'Synced';
       return AccountSyncResult.synced;
     } catch (e) {
-      if (_user == user) status.value = _offline(e) ? 'Offline · will sync when back' : 'Sync paused';
+      if (_user != user) return AccountSyncResult.cancelled;
+      status.value = _offline(e) ? 'Offline · will sync when back' : 'Sync paused';
       return _offline(e) ? AccountSyncResult.offline : AccountSyncResult.failed;
+    } finally {
+      // a newer merge (another account) keeps its own; this account's events are applied now
+      if (identical(_held, held)) {
+        _held = null;
+        if (_user == user) held.forEach(_onEvent);
+      }
     }
   }
 
@@ -285,18 +298,48 @@ class AccountSync {
     _saveKnown();
   }
 
-  static Future<void> _subscribe() async {
-    // a fresh connection each merge: the old one may have dropped without a word
+  /// Opens a new subscription, and only then closes the old one: if opening fails (the connection
+  /// dropped just now), the old one, which reconnects by itself, keeps bringing changes. Throws only
+  /// when there is no old one to keep.
+  static Future<void> _subscribe(String user) async {
+    // Its own listener, not the [_onEvent] tear-off: closing a subscription removes every listener
+    // equal to its own, and tear-offs of one function are equal, so the old close would take the new.
+    var open = true;
+    void listener(RecordSubscriptionEvent e) {
+      if (open) _onEvent(e);
+    }
+
+    final UnsubscribeFunc fresh;
+    try {
+      final subscribe = debugSubscribe;
+      fresh = await (subscribe != null ? subscribe(listener) : _col.subscribe('*', listener));
+    } catch (_) {
+      open = false; // a listener the failed open left behind never applies anything
+      if (_unsub == null) rethrow;
+      return;
+    }
+    Future<void> close() {
+      open = false;
+      return fresh();
+    }
+
+    if (_user != user) {
+      unawaited(close().catchError((Object _) {}));
+      return;
+    }
     final old = _unsub;
-    _unsub = null;
+    _unsub = close;
     try {
       await old?.call();
     } catch (_) {}
-    final subscribe = debugSubscribe;
-    _unsub = await (subscribe != null ? subscribe(_onEvent) : _col.subscribe('*', _onEvent));
   }
 
   static void _onEvent(RecordSubscriptionEvent e) {
+    final held = _held;
+    if (held != null) {
+      held.add(e);
+      return;
+    }
     final r = e.record;
     if (r == null || _user == null) return;
     final kind = r.getStringValue('kind'), key = r.getStringValue('key');

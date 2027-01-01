@@ -132,7 +132,8 @@ void main() {
     late int fetches, subscribes, unsubscribes;
     late RecordSubscriptionFunc? onEvent;
     Completer<void>? holdFetch;
-    Object? fetchError;
+    Object? fetchError, subscribeError;
+    void Function()? duringSnapshot;
 
     RecordModel row(String kind, String key, Map<String, dynamic> data, int t, {bool deleted = false}) =>
         RecordModel({'id': '$kind-$key', 'kind': kind, 'key': key, 'data': data, 'updated_ms': t, 'deleted': deleted});
@@ -151,6 +152,7 @@ void main() {
       },
       subscribe: (f) async {
         subscribes++;
+        if (subscribeError != null) throw subscribeError!;
         onEvent = f;
         return () async => unsubscribes++;
       },
@@ -164,11 +166,16 @@ void main() {
       fetches = subscribes = unsubscribes = 0;
       onEvent = null;
       holdFetch = null;
-      fetchError = null;
+      fetchError = subscribeError = null;
+      duringSnapshot = null;
       AccountSync.debugSources([
         SyncSource(
           kind: 'now_list',
-          snapshot: () async => {...list.value},
+          snapshot: () async {
+            final s = {...list.value};
+            duringSnapshot?.call();
+            return s;
+          },
           apply: (key, data) async => list.value = {...list.value..remove(key), key: ?data},
           changes: list,
           timeOf: (d) => (d['a'] as num?)?.toInt(),
@@ -244,11 +251,73 @@ void main() {
     test('opens a fresh realtime subscription, and its events arrive', () async {
       await AccountSync.syncNow();
       expect((subscribes, unsubscribes), (1, 0));
+      final old = onEvent!;
       await AccountSync.syncNow();
-      expect((subscribes, unsubscribes), (2, 1), reason: 'the old one is closed and a new one opened');
+      expect((subscribes, unsubscribes), (2, 1), reason: 'a new one opened and the old one closed');
+      old(RecordSubscriptionEvent(action: 'update', record: row('now_list', 'stale', {'a': 800}, 800)));
       onEvent!(RecordSubscriptionEvent(action: 'update', record: row('now_list', 'live', {'a': 900}, 900)));
       await Future<void>.delayed(Duration.zero);
       expect(list.value.keys, contains('live'));
+      expect(list.value.keys, isNot(contains('stale')), reason: 'the closed one applies nothing');
+    });
+
+    test('an event that comes in during the merge waits for it: no stale push, and not lost', () async {
+      // this device removed x: the account and the device both hold its removal
+      rows = [row('now_list', 'x', {'a': 100}, 100, deleted: true)];
+      await AccountSync.syncNow();
+      expect(list.value.keys, isNot(contains('x')));
+      final old = onEvent!;
+      // another device adds x back, and the news lands after the merge read this device's list
+      duringSnapshot = () {
+        duringSnapshot = null;
+        old(RecordSubscriptionEvent(action: 'update', record: row('now_list', 'x', {'a': 500}, 500)));
+      };
+      expect(await AccountSync.syncNow(), AccountSyncResult.synced);
+      await wait();
+      expect(pushedOf('now_list').map((p) => p.$1), isNot(contains('x')), reason: "no removal is pushed over the other device's add");
+      expect(list.value['x'], {'a': 500}, reason: 'and the add is applied once the merge is done');
+    });
+
+    test('an event that comes in while it reads the account is applied after', () async {
+      await AccountSync.syncNow();
+      holdFetch = Completer<void>();
+      final done = AccountSync.syncNow();
+      await Future<void>.delayed(Duration.zero);
+      onEvent!(RecordSubscriptionEvent(action: 'update', record: row('now_list', 'late', {'a': 700}, 700)));
+      await Future<void>.delayed(Duration.zero);
+      expect(list.value.keys, isNot(contains('late')), reason: 'held while the merge runs');
+      holdFetch!.complete();
+      await done;
+      await Future<void>.delayed(Duration.zero);
+      expect(list.value['late'], {'a': 700});
+    });
+
+    test('keeps the old subscription when the new one fails to open', () async {
+      await AccountSync.syncNow();
+      final old = onEvent!;
+      subscribeError = ClientException(statusCode: 0);
+      expect(await AccountSync.syncNow(), AccountSyncResult.synced, reason: 'the merge went through, and realtime still runs');
+      expect((subscribes, unsubscribes), (2, 0), reason: 'the old one was not closed');
+      old(RecordSubscriptionEvent(action: 'update', record: row('now_list', 'kept', {'a': 900}, 900)));
+      await Future<void>.delayed(Duration.zero);
+      expect(list.value.keys, contains('kept'));
+    });
+
+    test('with no subscription to keep, a failed open still says offline', () async {
+      subscribeError = ClientException(statusCode: 0);
+      expect(await AccountSync.syncNow(), AccountSyncResult.offline);
+      expect(AccountSync.status.value, 'Offline · will sync when back');
+    });
+
+    test('offline, it keeps the subscription it has', () async {
+      await AccountSync.syncNow();
+      final old = onEvent!;
+      fetchError = ClientException(statusCode: 0);
+      expect(await AccountSync.syncNow(), AccountSyncResult.offline);
+      expect((subscribes, unsubscribes), (1, 0));
+      old(RecordSubscriptionEvent(action: 'update', record: row('now_list', 'still', {'a': 900}, 900)));
+      await Future<void>.delayed(Duration.zero);
+      expect(list.value.keys, contains('still'));
     });
 
     test('lets a send already on its way land before it reads the account', () async {
@@ -276,6 +345,16 @@ void main() {
       holdFetch!.complete();
       expect(await done, AccountSyncResult.cancelled);
       expect(subscribes, 0);
+    });
+
+    test('a read that fails after signing out is cancelled, not a failure', () async {
+      holdFetch = Completer<void>();
+      fetchError = StateError('signed out');
+      final done = AccountSync.syncNow();
+      await Future<void>.delayed(Duration.zero);
+      AccountSync.debugSignIn(null);
+      holdFetch!.complete();
+      expect(await done, AccountSyncResult.cancelled);
     });
   });
 }
