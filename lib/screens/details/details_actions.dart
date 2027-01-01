@@ -198,32 +198,77 @@ class _Pill extends StatelessWidget {
   );
 }
 
-class _SaveButton extends StatelessWidget {
-  const _SaveButton({required this.media});
+/// Save or Saved. On an AniList page ([anime] given) saving one season of a longer series first looks
+/// for the TMDB series and offers it; it reads Checking… meanwhile. Every other case saves at once.
+class _SaveButton extends StatefulWidget {
+  const _SaveButton({required this.media, this.anime, this.loaded = false});
   final Media media;
 
+  final Anime? anime;
+
+  /// [anime] carries its relations, so whether it is one season among several is known without asking.
+  final bool loaded;
+
   @override
-  Widget build(BuildContext context) => classicLook ? _vyse(context) : _m3(context);
+  State<_SaveButton> createState() => _SaveButtonState();
+}
+
+class _SaveButtonState extends State<_SaveButton> {
+  bool _busy = false;
+
+  Future<void> _tap() async {
+    if (_busy) return;
+    final media = widget.media, anime = widget.anime;
+    if (anime == null || MyList.has(media)) {
+      TrackerHub.myListToggle(media);
+      return;
+    }
+    if (AnimeSeriesLookup.isFilm(anime) || (widget.loaded && !AnimeSeriesLookup.qualifies(anime))) {
+      TrackerHub.myListAdd(media);
+      return;
+    }
+    setState(() => _busy = true);
+    AnimeSeries? series;
+    try {
+      series = await AnimeSeriesLookup.within(anime);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+    if (!mounted) {
+      // (the page closed while it looked: the tap still saves, as it did before)
+      TrackerHub.myListAdd(media);
+      return;
+    }
+    await offerSeries(context, season: media, seasonTitle: anime.title, series: series);
+  }
+
+  // (always wrapped alike, so the button keeps its place and focus while busy)
+  @override
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: _busy,
+    label: _busy ? 'Checking for the whole series' : null,
+    child: classicLook ? _vyse(context) : _m3(context),
+  );
 
   Widget _m3(BuildContext context) => ValueListenableBuilder<Set<String>>(
     valueListenable: MyList.saved,
     builder: (context, saved, _) {
-      final on = saved.contains(media.key);
-      final icon = on ? Icons.favorite_rounded : Icons.favorite_outline_rounded;
-      final label = on ? 'Saved' : 'Save';
-      void toggle() => TrackerHub.myListToggle(media);
+      final on = saved.contains(widget.media.key);
+      final icon = _busy ? Icons.hourglass_top_rounded : (on ? Icons.favorite_rounded : Icons.favorite_outline_rounded);
+      final label = _busy ? 'Checking…' : (on ? 'Saved' : 'Save');
+      // (busy, it still takes taps and does nothing: a TV's focus ring stays on it)
       return tvLook
-          ? TvButton.outlined(icon: icon, label: label, onTap: toggle)
-          : M3Button(icon: icon, label: label, onTap: toggle, kind: M3Kind.tonal);
+          ? TvButton.outlined(icon: icon, label: label, onTap: _tap)
+          : M3Button(icon: icon, label: label, onTap: _tap, kind: M3Kind.tonal);
     },
   );
 
   Widget _vyse(BuildContext context) => ValueListenableBuilder<Set<String>>(
     valueListenable: MyList.saved,
     builder: (context, saved, _) {
-      final on = saved.contains(media.key);
+      final on = saved.contains(widget.media.key);
       return Pressable(
-        onTap: () => TrackerHub.myListToggle(media),
+        onTap: _tap,
         builder: (context, hovered, pressed) => AnimatedScale(
           scale: pressed ? .95 : 1,
           duration: const Duration(milliseconds: 120),
@@ -245,16 +290,23 @@ class _SaveButton extends StatelessWidget {
                     scale: CurvedAnimation(parent: a, curve: Curves.easeOutBack),
                     child: c,
                   ),
-                  child: Icon(
-                    on ? Icons.favorite_rounded : Icons.favorite_outline_rounded,
-                    key: ValueKey(on),
-                    size: 17,
-                    color: on ? VyseColors.accent : VyseColors.text,
-                  ),
+                  child: _busy
+                      ? SizedBox(
+                          key: const ValueKey('busy'),
+                          width: 15,
+                          height: 15,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: VyseColors.text),
+                        )
+                      : Icon(
+                          on ? Icons.favorite_rounded : Icons.favorite_outline_rounded,
+                          key: ValueKey(on),
+                          size: 17,
+                          color: on ? VyseColors.accent : VyseColors.text,
+                        ),
                 ),
                 const SizedBox(width: 7),
                 Text(
-                  on ? 'Saved' : 'Save',
+                  _busy ? 'Checking…' : (on ? 'Saved' : 'Save'),
                   style: TextStyle(color: VyseColors.text, fontWeight: FontWeight.w600, fontSize: 13),
                 ),
               ],
