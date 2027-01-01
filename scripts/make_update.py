@@ -177,6 +177,8 @@ def main():
     ap.add_argument('--notes-file', help='read the notes from a text file instead')
     ap.add_argument('--page', help='a web page about the release, for platforms without a file')
     ap.add_argument('--file', nargs='+', action='append', default=[], metavar=('PLATFORM', 'PATH URL'), help='a platform, the built file, and one or more https links to it')
+    ap.add_argument('--add-to', metavar='LATEST_JSON', help='a list of the same version written before: its files are kept, and --file adds to them')
+    ap.add_argument('--pending', action='append', default=[], metavar='PLATFORM', help='a platform whose file comes later: its copies are not offered this version until it is listed')
     ap.add_argument('--key', default=KEY, help='the release signing key (default: %(default)s)')
     ap.add_argument('--out', default=os.path.join('build', 'update'), help='where to write the two files (default: %(default)s)')
     ap.add_argument('--publish', action='store_true', help='copy them to the account server')
@@ -192,6 +194,13 @@ def main():
         notes = open(a.notes_file, encoding='utf-8').read().strip()
 
     files = {}
+    date = datetime.date.today().isoformat()
+    if a.add_to:
+        with open(a.add_to, encoding='utf-8') as f:
+            before = json.load(f)
+        if before['version'] != a.version:
+            sys.exit(f"{a.add_to} is for {before['version']}, not {a.version}")
+        files, date = before['files'], before['date']
     paths = {}
     for entry in a.file:
         if len(entry) < 3:
@@ -208,7 +217,13 @@ def main():
         paths[platform] = path
         print(f'  {platform}: {os.path.getsize(path) / 1e6:.1f} MB, {len(urls)} link(s)')
 
-    manifest = {'version': a.version, 'date': datetime.date.today().isoformat(), 'notes': notes, 'files': files}
+    unknown = [p for p in a.pending if p not in PLATFORMS]
+    if unknown:
+        sys.exit(f'Unknown platform "{unknown[0]}". Known: {", ".join(PLATFORMS)}')
+    manifest = {'version': a.version, 'date': date, 'notes': notes, 'files': files}
+    pending = [p for p in a.pending if p not in files]
+    if pending:
+        manifest['pending'] = pending
     if a.page:
         if not a.page.startswith('https://'):
             sys.exit('--page must start with https://')
@@ -232,9 +247,9 @@ def main():
     print(f'Wrote {path} and {path}.sig for version {a.version}')
     feeds = []
     for name, made in (
-        ('altstore.json', altstore_source(a.version, a.feed_date or manifest['date'], notes, files['tvos'], a.page, paths['tvos']) if 'tvos' in files else None),
-        ('webosbrew.json', webosbrew_repo(a.version, notes, files['webos'], a.page, older=False) if 'webos' in files else None),
-        ('webosbrew-older.json', webosbrew_repo(a.version, notes, files['webos-older'], a.page, older=True) if 'webos-older' in files else None),
+        ('altstore.json', altstore_source(a.version, a.feed_date or manifest['date'], notes, files['tvos'], a.page, paths['tvos']) if 'tvos' in paths else None),
+        ('webosbrew.json', webosbrew_repo(a.version, notes, files['webos'], a.page, older=False) if 'webos' in paths else None),
+        ('webosbrew-older.json', webosbrew_repo(a.version, notes, files['webos-older'], a.page, older=True) if 'webos-older' in paths else None),
     ):
         if made is None:
             continue
