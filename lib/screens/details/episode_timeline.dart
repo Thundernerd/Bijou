@@ -169,13 +169,12 @@ class EpisodeRangeBar extends StatelessWidget {
       Row(
         children: [
           Text(
-            'EPISODES ${start + 1}–${start + size}',
+            'Episodes ${start + 1}–${start + size}',
             // Tabular, so the label holds still as the window moves.
             style: TextStyle(
               fontSize: 12,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 1.4,
-              color: VyseColors.accent,
+              fontWeight: FontWeight.w500,
+              color: VyseColors.textDim,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
@@ -237,7 +236,6 @@ class EpisodeRangeBar extends StatelessWidget {
                           color: VyseColors.accent.withValues(alpha: .22),
                           borderRadius: BorderRadius.circular(6),
                           border: Border.all(color: VyseColors.accent.withValues(alpha: .85), width: 1.2),
-                          boxShadow: [BoxShadow(color: VyseColors.accent.withValues(alpha: .35), blurRadius: 12)],
                         ),
                       ),
                     ),
@@ -344,7 +342,7 @@ class _Stop extends StatelessWidget {
           child: Center(
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 200),
-              curve: Curves.easeOutBack,
+              curve: Curves.easeOutCubic,
               width: size,
               height: size,
               decoration: BoxDecoration(
@@ -357,7 +355,6 @@ class _Stop extends StatelessWidget {
                             ? watchedGreen.withValues(alpha: hovered ? 1 : .8)
                             : (passed ? VyseColors.accent.withValues(alpha: .55) : VyseColors.ink.withValues(alpha: hovered ? .9 : .35)),
                 border: upcoming && !picked ? Border.all(color: VyseColors.ink.withValues(alpha: .4), width: 1.5) : null,
-                boxShadow: picked ? [BoxShadow(color: VyseColors.accent.withValues(alpha: .7), blurRadius: 14)] : null,
               ),
             ),
           ),
@@ -370,7 +367,7 @@ class _Stop extends StatelessWidget {
             '$number',
             style: TextStyle(
               fontSize: 12,
-              fontWeight: picked ? FontWeight.w800 : FontWeight.w600,
+              fontWeight: picked ? FontWeight.w600 : FontWeight.w500,
               color: picked ? VyseColors.text : VyseColors.textFaint,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),

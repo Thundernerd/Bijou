@@ -145,7 +145,7 @@ class _Details extends StatelessWidget {
       crossAxisAlignment: align,
       children: [
         _Title(media: media, centered: centered, compact: compact),
-        const SizedBox(height: 14),
+        const SizedBox(height: 12),
         _Meta(media: media),
         const SizedBox(height: 12),
         ValueListenableBuilder<bool>(
@@ -188,7 +188,7 @@ class _Title extends StatelessWidget {
       style: TextStyle(
         fontSize: compact ? 32 : (tvLook ? 36 : (centered ? 46 : 48)),
         height: tvLook ? 1.12 : 1.04,
-        fontWeight: tvLook ? FontWeight.w700 : FontWeight.w800,
+        fontWeight: tvLook ? FontWeight.w600 : FontWeight.w800,
         letterSpacing: compact ? -.9 : (tvLook ? -.5 : -1.4),
         shadows: const [Shadow(color: Colors.black45, blurRadius: 24)],
       ),
@@ -224,6 +224,9 @@ class _Meta extends StatelessWidget {
   const _Meta({required this.media});
   final Media media;
 
+  /// As the details page's meta line, so a title reads the same on both.
+  static double get _size => tvLook ? 14 : 13;
+
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<bool>(
     valueListenable: AppSettings.hideSpoilers,
@@ -231,14 +234,15 @@ class _Meta extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (!hide) ...[
-          const Icon(Icons.star_rounded, color: VyseColors.star, size: 15),
-          const SizedBox(width: 3),
+          const Icon(Icons.star_rounded, color: VyseColors.star, size: 16),
+          const SizedBox(width: 4),
           Text(
             media.rating.toStringAsFixed(1),
-            style: const TextStyle(
+            style: TextStyle(
               color: VyseColors.star,
               fontWeight: FontWeight.w600,
-              fontSize: 13,
+              fontSize: _size,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         ],
@@ -246,25 +250,11 @@ class _Meta extends StatelessWidget {
           if (!hide) const SizedBox(width: 12),
           Text(
             media.year!,
-            style: TextStyle(color: VyseColors.textDim, fontSize: 13),
+            style: TextStyle(color: VyseColors.textDim, fontSize: _size),
         ),
       ],
       const SizedBox(width: 12),
-      Container(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(4),
-          border: Border.all(color: VyseColors.ink.withValues(alpha: .3)),
-        ),
-        child: Text(
-          media.kind,
-          style: TextStyle(
-            fontSize: 10.5,
-            fontWeight: FontWeight.w600,
-            color: VyseColors.textDim,
-          ),
-        ),
-      ),
+      Text(media.kind, style: TextStyle(color: VyseColors.textDim, fontSize: _size)),
       ],
     ),
   );

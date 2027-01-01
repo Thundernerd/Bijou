@@ -188,16 +188,9 @@ class _VyseSearchFieldState extends State<VyseSearchField> {
             borderRadius: BorderRadius.circular(16),
             color: VyseColors.ink.withValues(alpha: _focused ? .09 : (_hovered ? .07 : .05)),
             border: Border.all(
-              color: _focused ? VyseColors.accent.withValues(alpha: .55) : VyseColors.ink.withValues(alpha: _hovered ? .14 : .08),
-              width: _focused ? 1.5 : 1,
+              color: _focused ? VyseColors.accent : VyseColors.ink.withValues(alpha: _hovered ? .14 : .08),
+              width: _focused ? 2 : 1,
             ),
-            boxShadow: [
-              BoxShadow(
-                color: _focused ? VyseColors.accent.withValues(alpha: .16) : Colors.black.withValues(alpha: .25),
-                blurRadius: _focused ? 32 : 18,
-                offset: Offset(0, _focused ? 0 : 6),
-              ),
-            ],
           ),
           child: Row(children: [
             AnimatedSwitcher(
@@ -239,8 +232,8 @@ class _VyseSearchFieldState extends State<VyseSearchField> {
             ),
             AnimatedScale(
               scale: hasText ? 1 : 0,
-              duration: const Duration(milliseconds: 220),
-              curve: Curves.easeOutBack,
+              duration: const Duration(milliseconds: 160),
+              curve: Curves.easeOutCubic,
               child: Pressable(
                 onTap: _clear,
                 tooltip: 'Clear (Esc)',

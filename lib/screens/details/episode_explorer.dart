@@ -621,7 +621,7 @@ class _Preview extends StatelessWidget {
     final e = episode;
     final s = season, show = this.show;
     final code = s == null
-        ? 'EPISODE ${e.shownNumber.toString().padLeft(2, '0')}'
+        ? 'Episode ${e.shownNumber.toString().padLeft(2, '0')}'
         : 'S${s.number.toString().padLeft(2, '0')}  ·  E${e.shownNumber.toString().padLeft(2, '0')}';
     final art = e.stillUrl('w780') ?? show?.backdrop() ?? backdrop;
     final still = AspectRatio(
@@ -647,20 +647,6 @@ class _Preview extends StatelessWidget {
                   placeholder: (_, _) => ColoredBox(color: VyseColors.surfaceHi),
                 ),
               ),
-            Positioned(
-              right: 14,
-              bottom: -6,
-              child: Text(
-                e.shownNumber.toString().padLeft(2, '0'),
-                style: TextStyle(
-                  fontSize: compact ? 64 : 96,
-                  height: 1,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: -4,
-                  color: VyseColors.ink.withValues(alpha: .18),
-                ),
-              ),
-            ),
           ],
         ),
       ),
@@ -670,17 +656,17 @@ class _Preview extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(code, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1.6, color: VyseColors.accent)),
+        Text(code, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: VyseColors.textDim, fontFeatures: const [FontFeature.tabularFigures()])),
         const SizedBox(height: 8),
         Text(
           e.name,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: compact ? 22 : 28, fontWeight: FontWeight.w800, letterSpacing: -.8, height: 1.1),
+          style: TextStyle(fontSize: compact ? 22 : 28, fontWeight: FontWeight.w600, letterSpacing: -.4, height: 1.15),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         Wrap(
-          spacing: 14,
+          spacing: 12,
           runSpacing: 4,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
@@ -695,11 +681,11 @@ class _Preview extends StatelessWidget {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.star_rounded, size: 15, color: VyseColors.star),
-                  const SizedBox(width: 3),
+                  const Icon(Icons.star_rounded, size: 16, color: VyseColors.star),
+                  const SizedBox(width: 4),
                   Text(
                     e.rating.toStringAsFixed(1),
-                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: VyseColors.star),
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: VyseColors.star),
                   ),
                 ],
               ),
@@ -716,7 +702,7 @@ class _Preview extends StatelessWidget {
           ),
         ),
         if (show != null && s != null) ...[
-          const SizedBox(height: 18),
+          const SizedBox(height: 16),
           // Listed dates are sometimes wrong and sources may have it already, so a future episode can still be tried.
           _PlayEpisode(
             focusNode: playNode,
@@ -729,12 +715,12 @@ class _Preview extends StatelessWidget {
             ),
           ),
         ] else if (onPlay != null) ...[
-          const SizedBox(height: 18),
+          const SizedBox(height: 16),
           _PlayEpisode(focusNode: playNode, label: e.upcoming ? 'Try E${e.shownNumber}' : 'Play E${e.shownNumber}', enabled: true, onTap: () => onPlay!(e)),
         ],
         // Under Play, not beside it: Left and Right from Play change the episode.
         if (onMark != null) ...[
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           _MarkEpisode(seen: seen, onTap: onMark!, focusNode: markNode),
         ],
       ],
@@ -746,7 +732,7 @@ class _Preview extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           SizedBox(width: math.min(560, c.maxWidth * .52), child: still),
-          const SizedBox(width: 30),
+          const SizedBox(width: 28),
           Expanded(child: info),
         ],
       ),

@@ -200,7 +200,7 @@ class PosterCard extends StatelessWidget {
           onTap: () => openDetails(context, media, heroTag: heroTag),
           image: Stack(fit: StackFit.expand, children: [
             Hero(tag: heroTag, child: _art(media.poster(), title: media.title)),
-            if (rank != null) Positioned(top: 7, left: 7, child: RankTag(rank: rank!)),
+            if (rank != null) Positioned(top: 8, left: 8, child: RankTag(rank: rank!)),
             Positioned(top: 7, right: 7, child: badge ?? WatchedCardBadge(media: media)),
           ]),
         )
@@ -213,7 +213,7 @@ class PosterCard extends StatelessWidget {
       children: [
         Hero(tag: heroTag, child: _cardImage(media.poster(), hovered)),
         _dimmer(hovered),
-        if (rank != null) Positioned(top: 7, left: 7, child: RankTag(rank: rank!)),
+        if (rank != null) Positioned(top: 8, left: 8, child: RankTag(rank: rank!)),
         Positioned(top: 7, right: 7, child: badge ?? WatchedCardBadge(media: media)),
       ],
     ),
@@ -347,9 +347,15 @@ class RankTag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-    decoration: BoxDecoration(color: VyseColors.accent, borderRadius: BorderRadius.circular(4)),
-    child: Text('$rank', style: const TextStyle(fontSize: 12, height: 1.2, fontWeight: FontWeight.w900, color: Colors.black)),
+    // The dark tag My List's posters carry: ten accent ones in a row all asked for the eye.
+    constraints: const BoxConstraints(minWidth: 24),
+    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+    decoration: BoxDecoration(color: Colors.black.withValues(alpha: .7), borderRadius: BorderRadius.circular(6)),
+    child: Text(
+      '$rank',
+      textAlign: TextAlign.center,
+      style: const TextStyle(fontSize: 14, height: 1.15, fontWeight: FontWeight.w600, color: Colors.white, fontFeatures: [FontFeature.tabularFigures()]),
+    ),
   );
 }
 

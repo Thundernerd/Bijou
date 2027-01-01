@@ -117,12 +117,12 @@ class _SeasonNumber extends StatelessWidget {
           final numeral = Text(
             label,
             style: selected
-                ? TextStyle(fontSize: 46, height: 1, fontWeight: FontWeight.w900, letterSpacing: -2, color: VyseColors.text)
+                ? TextStyle(fontSize: 46, height: 1, fontWeight: FontWeight.w600, letterSpacing: -1, color: VyseColors.text)
                 : TextStyle(
                     fontSize: 46,
                     height: 1,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: -2,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: -1,
                     foreground: Paint()
                       ..style = PaintingStyle.stroke
                       // At rest about 5:1 on the page (V1): a thin outline needs the margin.
@@ -138,10 +138,10 @@ class _SeasonNumber extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 // A named season's title, readable from the D-pad rather than only in the tooltip.
-                if (season.named) Text(season.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                if (season.named) Text(season.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
                 Text(
                   season.number == 0 ? 'Specials' : '${season.episodes} episodes',
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
                 ),
                 if (season.year != null)
                   Text(season.year!, style: TextStyle(fontSize: 12, color: VyseColors.textFaint)),

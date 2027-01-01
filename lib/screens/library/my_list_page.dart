@@ -222,7 +222,7 @@ class _MyListPageState extends State<MyListPage> {
       builder: (context) => AlertDialog(
         backgroundColor: VyseColors.bg,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text('Remove ${n == 1 ? 'this title' : '$n titles'} from My List?', style: const TextStyle(fontWeight: FontWeight.w800)),
+        title: Text('Remove ${n == 1 ? 'this title' : '$n titles'} from My List?', style: const TextStyle(fontWeight: FontWeight.w600)),
         content: Text(
           "Your watch progress stays. You can save ${n == 1 ? 'it' : 'them'} again from ${n == 1 ? 'its' : 'their'} page.",
           style: TextStyle(color: VyseColors.textDim, height: 1.4),
@@ -367,7 +367,7 @@ class _MyListPageState extends State<MyListPage> {
                   child: Column(children: [
                     Icon(Icons.filter_alt_off_outlined, size: 34, color: VyseColors.textFaint),
                     SizedBox(height: 12),
-                    Text('Nothing here matches', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                    Text('Nothing here matches', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
                     SizedBox(height: 4),
                     Text('Try another filter or search', style: TextStyle(fontSize: 14, color: VyseColors.textDim)),
                   ]),
@@ -385,7 +385,7 @@ class _MyListPageState extends State<MyListPage> {
                             gridDelegate: PosterGridDelegate(
                               maxCrossAxisExtent: posterMax,
                               extra: named ? CardName.heightOf(context) : 0,
-                              mainAxisSpacing: 14,
+                              mainAxisSpacing: 16,
                               crossAxisSpacing: 12,
                             ),
                             delegate: SliverChildBuilderDelegate(
@@ -419,7 +419,7 @@ class _MyListPageState extends State<MyListPage> {
                           maxCrossAxisExtent: 760,
                           mainAxisExtent: phone ? 118 : 152,
                           mainAxisSpacing: 12,
-                          crossAxisSpacing: 14,
+                          crossAxisSpacing: 12,
                         ),
                         delegate: SliverChildBuilderDelegate(
                           (context, i) {
@@ -494,14 +494,6 @@ class _Empty extends StatelessWidget {
             height: 150,
             width: 230,
             child: Stack(alignment: Alignment.center, clipBehavior: Clip.none, children: [
-              Container(
-                width: 120,
-                height: 120,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  boxShadow: Lean.weak ? null : [BoxShadow(color: VyseColors.accent.withValues(alpha: .18), blurRadius: 50, spreadRadius: 6)],
-                ),
-              ),
               for (final side in const [-1.0, 1.0])
                 Transform.translate(
                   offset: Offset(side * 44, 8),
@@ -512,11 +504,7 @@ class _Empty extends StatelessWidget {
                       height: 108,
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(10),
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [VyseColors.surface, VyseColors.bg],
-                        ),
+                        color: VyseColors.surface,
                         border: Border.all(color: VyseColors.ink.withValues(alpha: .07)),
                         boxShadow: Lean.weak ? null : const [BoxShadow(color: Color(0x99000000), blurRadius: 14, offset: Offset(0, 6))],
                       ),
@@ -528,27 +516,23 @@ class _Empty extends StatelessWidget {
                 height: 126,
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(12),
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Color(0xFF242838), VyseColors.surface],
-                  ),
-                  border: Border.all(color: VyseColors.accent.withValues(alpha: .35)),
+                  color: VyseColors.surfaceHi,
+                  border: Border.all(color: VyseColors.stroke),
                   boxShadow: Lean.weak ? null : const [BoxShadow(color: Color(0xB3000000), blurRadius: 20, offset: Offset(0, 10))],
                 ),
                 child: Icon(Icons.bookmark_add_rounded, color: VyseColors.accent, size: 32),
               ),
             ]),
           ),
-          const SizedBox(height: 22),
-          const Text('Your list is empty', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 6),
+          const SizedBox(height: 24),
+          const Text('Your list is empty', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 8),
           Text(
             'Select + or Save on any film or series and it lands here, ready for later.',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 14, height: 1.4, color: VyseColors.textDim),
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 16),
           const DpadStart(child: PillButton(label: 'Find something', icon: Icons.search_rounded, onTap: openSearchSection)),
         ]),
       ),

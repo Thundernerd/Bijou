@@ -40,12 +40,12 @@ import 'settings/danger_tab.dart';
 export 'profile_avatar.dart' show ProfileAvatar;
 
 enum _Tab {
-  account('Account', 'Signing in, your profiles and sync.', Icons.person_outline_rounded),
-  appearance('Appearance', 'How Bijou looks: the style, Home, title pages, the player and the navbar.', Icons.palette_outlined),
-  playback('Playback', 'How videos play, and their subtitles. Saved on this device.', Icons.play_circle_outline_rounded),
-  sources('Sources', 'Where films and shows come from: your addons, plugins and debrid services.', Icons.dns_outlined),
-  devices('Devices & backup', 'Your other devices on this network, and backups of your settings and libraries.', Icons.devices_rounded),
-  about('About', 'Bijou, its version and where to find us, and resets.', Icons.info_outline_rounded);
+  account('Account', 'Signing in, your profiles and sync', Icons.person_outline_rounded),
+  appearance('Appearance', 'How Bijou looks: the style, Home, title pages, the player and the navbar', Icons.palette_outlined),
+  playback('Playback', 'How videos play, and their subtitles, on this device', Icons.play_circle_outline_rounded),
+  sources('Sources', 'Where films and shows come from: your addons, plugins and debrid services', Icons.dns_outlined),
+  devices('Devices & backup', 'Your other devices on this network, and backups of your settings and libraries', Icons.devices_rounded),
+  about('About', 'Bijou, its version and where to find us, and resets', Icons.info_outline_rounded);
 
   const _Tab(this.label, this.blurb, this.icon);
   final String label;
@@ -132,11 +132,11 @@ class _ProfilePageState extends State<ProfilePage> {
         children: [
           Text(_tab.label,
               style: tvLook
-                  ? Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700)
+                  ? Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w600)
                   : const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: -.8)),
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           Text(_tab.blurb, style: TextStyle(fontSize: 13, color: VyseColors.textDim)),
-          const SizedBox(height: 26),
+          const SizedBox(height: 24),
           switch (_tab) {
             _Tab.account => SettingsParts(tab: 'Account', open: _askedOf(_Tab.account), parts: [
                 SettingsPart('Profile and sign-in', 'Your name and avatar, profiles, signing in, Discord and connected services', Icons.person_outline_rounded, (_) => const AccountTab()),
@@ -195,10 +195,10 @@ class _ProfilePageState extends State<ProfilePage> {
                                 offset: const Offset(-8, 0),
                                 child: BackLink(onTap: () => Navigator.of(context).maybePop()),
                               ),
-                              const SizedBox(height: 14),
+                              const SizedBox(height: 16),
                             ],
                             const _Header(),
-                            const SizedBox(height: 34),
+                            const SizedBox(height: 32),
                             if (phone) ...[
                               SizedBox(
                                 height: 40,
@@ -312,12 +312,12 @@ class _Header extends StatelessWidget {
           children: [
             Text(
               AppSettings.displayName.value,
-              style: TextStyle(fontSize: phone ? 28 : 40, fontWeight: FontWeight.w800, letterSpacing: -1.2, height: 1.05),
+              style: TextStyle(fontSize: phone ? 28 : 36, fontWeight: FontWeight.w600, letterSpacing: -.5, height: 1.12),
             ),
             const SizedBox(height: 8),
             Text(u == null ? 'Local profile  ·  not signed in' : '@${u.username}', style: TextStyle(fontSize: 14, color: VyseColors.textDim)),
-            const SizedBox(height: 3),
-            Text(u == null ? 'Sign in to use your profile on every device' : u.email, style: TextStyle(fontSize: 12.5, color: VyseColors.textFaint)),
+            const SizedBox(height: 4),
+            Text(u == null ? 'Sign in to use your profile on every device' : u.email, style: TextStyle(fontSize: 13, color: VyseColors.textFaint)),
           ],
         );
       },
