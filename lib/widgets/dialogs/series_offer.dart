@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 
 import '../../core/layout.dart';
 import '../../core/theme.dart';
-import '../../data/anime/anilist.dart';
 import '../../data/anime/anime_series.dart';
 import '../../data/catalog/tmdb.dart';
 import '../../data/trackers/tracker_hub.dart';
@@ -39,16 +38,6 @@ Future<void> offerSeries(BuildContext context, {required Media season, required 
     case null:
       break;
   }
-}
-
-/// The one way in for an anime add that has no busy state of its own: looks for the series, then offers it.
-Future<void> saveAnimeOfferingSeries(BuildContext context, Anime a) async {
-  final series = await AnimeSeriesLookup.within(a);
-  if (!context.mounted) {
-    TrackerHub.myListAdd(a.media);
-    return;
-  }
-  await offerSeries(context, season: a.media, seasonTitle: a.title, series: series);
 }
 
 class SeriesOfferDialog extends StatelessWidget {
@@ -86,11 +75,12 @@ class SeriesOfferDialog extends StatelessWidget {
     return Dialog(
       backgroundColor: VyseColors.surface,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: VyseColors.stroke)),
-      insetPadding: const EdgeInsets.all(24),
+      // (narrower margins on a phone: on a 320-wide one the full-width "Save this season only" needs the room)
+      insetPadding: EdgeInsets.all(phone ? 16 : 24),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 600),
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+          padding: EdgeInsets.all(phone ? 20 : 24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,

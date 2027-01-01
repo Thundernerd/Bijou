@@ -2,6 +2,7 @@
 // seasons 1, 2 and 3 are three AniList entries and one TMDB show, tv/205050. On a TV and a phone.
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/core/platform/platform_detector.dart';
@@ -19,6 +20,8 @@ import 'harness.dart';
 void main() {
   setUpAll(() => Bed.boot(as: TargetPlatform.android, route: (method, uri) => seriesRoute(method, uri, () => Bed.http.bodies.last.$2)));
   final both = OnScreens(const [Screens.tv, Screens.phone]);
+  // The offer also on a 320-wide phone: there its buttons stack full width and must not wrap mid-label.
+  final offerScreens = OnScreens(const [Screens.tv, Screens.phone, Screen('small', Size(320, 568))]);
   final tv = OnScreens(const [Screens.tv]);
   final phone = OnScreens(const [Screens.phone]);
   bool onTv() => OnScreens.current == Screens.tv;
@@ -57,6 +60,8 @@ void main() {
       expect(Bed.focused(), contains("'Save'"));
       await t.sendKeyEvent(LogicalKeyboardKey.enter);
     } else {
+      await t.ensureVisible(save()); // (below the fold on the 568-tall phone)
+      await t.pump();
       await t.tap(save());
     }
     await t.pump();
@@ -81,6 +86,13 @@ void main() {
     expect(find.textContaining('is one season of', findRichText: true), findsOneWidget);
     expect(find.text('Save'), findsWidgets, reason: 'the button is back to Save before the dialog opens');
     await Bed.picture(t, 'anime_series/offer');
+    if (!onTv()) {
+      for (final label in const ['Save series', 'Save this season only', 'Cancel']) {
+        final text = t.renderObject<RenderParagraph>(find.descendant(of: dialog(), matching: find.text(label)));
+        expect(text.didExceedMaxLines, isFalse, reason: '$label fits on its button');
+        expect(text.getBoxesForSelection(TextSelection(baseOffset: 0, extentOffset: label.length)).map((b) => b.top).toSet(), hasLength(1), reason: '$label stays on one line');
+      }
+    }
     if (onTv()) {
       expect(Bed.focused(), contains("'Save series'"), reason: 'focus starts on the primary action');
       await Bed.left(t);
@@ -92,7 +104,7 @@ void main() {
     }
     Navigator.of(t.element(dialog())).pop();
     await Bed.settle(t, rounds: 2);
-  }, variant: both);
+  }, variant: offerScreens);
 
   testWidgets('Save series saves the TMDB show, not the season', (t) async {
     await pressSave(t, slf3);
