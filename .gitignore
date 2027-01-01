@@ -63,6 +63,8 @@ packages/torrserver_flutter/ios/TorrServerKit.xcframework/
 # Planning notes, kept on the PC they were written on
 /reports/
 /docs/
+# The pictures scripts/capture.sh leaves for Loveseat's Showcaser
+/captures/
 FRONTEND_PROMPT.md
 
 # The website (its own deliverable, with its video files; published to Cloudflare Pages, not part of the app)

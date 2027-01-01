@@ -1,0 +1,4 @@
+{
+  "run": "./scripts/capture.sh",
+  "dir": "captures"
+}
