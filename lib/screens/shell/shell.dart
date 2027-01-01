@@ -59,7 +59,7 @@ Widget _tabRoot(NavItem item) => switch (item.id) {
           subtitle: 'Series from around the world',
           initial: DiscoverQuery(type: MediaType.tv),
         ),
-      'anime' => const AnimePage(),
+      'anime' => const AnimePage(views: true),
       'top' => const DiscoverPage(
           title: 'Top Rated',
           subtitle: 'The highest-rated titles of all time',

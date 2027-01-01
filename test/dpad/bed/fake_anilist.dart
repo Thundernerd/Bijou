@@ -1,5 +1,7 @@
-// The fake network doesn't read bodies, so every GraphQL request gets one answer holding everything
-// any query reads.
+import 'dart:convert';
+
+// The fake network answers every GraphQL request alike (it only logs their bodies), so one answer holds
+// everything any query reads.
 const _titles = [
   'Paper Lanterns', 'The Ninth Tide', 'Clockwork Garden', 'Ashfall Academy', 'Moonlit Courier', 'Iron Sparrow',
   'Quiet Thunder', 'Glass Orchard', 'Saltwater Saints', 'Lantern Street', 'Winter Atlas', 'The Hollow Crown',
@@ -97,3 +99,22 @@ Map<String, Object?> fakeAniList() => {
     ],
   },
 };
+
+/// The arguments a GraphQL body gave AniList's Page media, by name ({'season': 'FALL', 'seasonYear': 2026, …}): the
+/// request names its variables a0, a1, …, so each `name: $aN` in the query is looked up in its variables.
+Map<String, Object?> aniListArgs(String body) {
+  final json = jsonDecode(body) as Map<String, Object?>;
+  final query = json['query'] as String? ?? '';
+  final variables = (json['variables'] as Map<String, Object?>?) ?? const {};
+  return {
+    for (final m in RegExp(r'(\w+): \$(a\d+)').allMatches(query)) m[1]!: variables[m[2]],
+  };
+}
+
+/// The arguments of the last browse request the fake network was sent (one with a Page of media).
+Map<String, Object?> lastAniListBrowse(List<(Uri, String)> bodies) {
+  for (final (uri, body) in bodies.reversed) {
+    if (uri.host == 'graphql.anilist.co' && body.contains('media(type: ANIME')) return aniListArgs(body);
+  }
+  return const {};
+}

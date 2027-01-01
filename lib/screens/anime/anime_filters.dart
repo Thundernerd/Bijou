@@ -14,9 +14,12 @@ import '../../widgets/voice_search.dart';
 import '../../widgets/section_chrome.dart' show GenreChip, GenreLegend;
 
 class AnimeFilters extends StatefulWidget {
-  const AnimeFilters({super.key, required this.query, required this.onChanged});
+  const AnimeFilters({super.key, required this.query, required this.onChanged, this.showSeasonYear = true});
   final AnimeQuery query;
   final void Function(AnimeQuery q, {bool debounce}) onChanged;
+
+  /// Off in the Seasonal view, whose season stepper owns the season and year.
+  final bool showSeasonYear;
 
   @override
   State<AnimeFilters> createState() => _AnimeFiltersState();
@@ -170,33 +173,35 @@ class _AnimeFiltersState extends State<AnimeFilters> {
         for (final MapEntry(:key, :value) in animeStatuses.entries)
           _Chip(label: value, selected: q.statuses.contains(key), onTap: () => _set(q.copyWith(statuses: _flip(q.statuses, key)))),
       ]),
-      const _Label('Season'),
-      Wrap(spacing: 6, runSpacing: 6, children: [
-        for (final MapEntry(:key, :value) in animeSeasons.entries)
-          _Chip(label: value, selected: q.season == key, onTap: () => _set(q.copyWith(season: q.season == key ? null : key))),
-      ]),
-      const _Label('Year'),
-      Row(children: [
-        Expanded(
-          child: _YearPick(
-            label: q.yearFrom == null ? 'From any year' : 'From ${q.yearFrom}',
-            active: q.yearFrom != null,
-            selected: q.yearFrom,
-            first: year,
-            onPicked: (y) => _set(q.copyWith(yearFrom: y, yearTo: y != null && q.yearTo != null && q.yearTo! < y ? y : q.yearTo)),
+      if (widget.showSeasonYear) ...[
+        const _Label('Season'),
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          for (final MapEntry(:key, :value) in animeSeasons.entries)
+            _Chip(label: value, selected: q.season == key, onTap: () => _set(q.copyWith(season: q.season == key ? null : key))),
+        ]),
+        const _Label('Year'),
+        Row(children: [
+          Expanded(
+            child: _YearPick(
+              label: q.yearFrom == null ? 'From any year' : 'From ${q.yearFrom}',
+              active: q.yearFrom != null,
+              selected: q.yearFrom,
+              first: year,
+              onPicked: (y) => _set(q.copyWith(yearFrom: y, yearTo: y != null && q.yearTo != null && q.yearTo! < y ? y : q.yearTo)),
+            ),
           ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: _YearPick(
-            label: q.yearTo == null ? 'To any year' : 'To ${q.yearTo}',
-            active: q.yearTo != null,
-            selected: q.yearTo,
-            first: year,
-            onPicked: (y) => _set(q.copyWith(yearTo: y, yearFrom: y != null && q.yearFrom != null && q.yearFrom! > y ? y : q.yearFrom)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: _YearPick(
+              label: q.yearTo == null ? 'To any year' : 'To ${q.yearTo}',
+              active: q.yearTo != null,
+              selected: q.yearTo,
+              first: year,
+              onPicked: (y) => _set(q.copyWith(yearTo: y, yearFrom: y != null && q.yearFrom != null && q.yearFrom! > y ? y : q.yearFrom)),
+            ),
           ),
-        ),
-      ]),
+        ]),
+      ],
       const _Label('Streaming on'),
       _Loaded<List<StreamingSite>>(
         load: AniList.streamingSites,

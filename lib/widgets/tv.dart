@@ -412,6 +412,7 @@ class TvTabRow extends StatelessWidget {
     this.selectOnFocus = true,
     this.underline = false,
     this.scroll = false,
+    this.startsPage = true,
   });
   final List<String> tabs;
   final int selected;
@@ -422,6 +423,10 @@ class TvTabRow extends StatelessWidget {
 
   /// Scrolled sideways where the tabs don't fit, from the left of the space given.
   final bool scroll;
+
+  /// Whether the selected tab may be where the page starts (a page with tabs in its header, beside its own sort
+  /// tabs, still starts on the sorts).
+  final bool startsPage;
 
   /// How far past the scroller's box a focused tab may draw: it grows from its middle (TvSurface's
   /// scale), and the scroller's own clip cut the first tab's left end, and every tab's top and bottom, square.
@@ -452,7 +457,7 @@ class TvTabRow extends StatelessWidget {
           for (var i = 0; i < tabs.length; i++)
             Padding(
               padding: const EdgeInsets.only(right: 8),
-              child: tvTab(context, label: tabs[i], selected: i == selected, onSelect: () => onSelect(i), selectOnFocus: selectOnFocus, underline: underline),
+              child: tvTab(context, label: tabs[i], selected: i == selected, onSelect: () => onSelect(i), selectOnFocus: selectOnFocus, underline: underline, startsPage: startsPage),
             ),
         ]),
       );
@@ -479,13 +484,14 @@ Widget tvTab(
   required VoidCallback onSelect,
   bool selectOnFocus = true,
   bool underline = false,
+  bool startsPage = true,
 }) {
   final scheme = Theme.of(context).colorScheme;
   final text = Theme.of(context).textTheme;
   return TvSurface(
     onTap: onSelect,
     onFocusChange: selectOnFocus ? (on) => on && !selected ? onSelect() : null : null,
-    autofocusFallback: selected,
+    autofocusFallback: selected && startsPage,
     railEntry: selected,
     radius: BorderRadius.circular(20),
     height: 36,
