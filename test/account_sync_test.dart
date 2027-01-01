@@ -28,7 +28,10 @@ void main() {
       return answer.future;
     });
   });
-  tearDown(() => AccountSync.debugSignIn(null));
+  tearDown(() {
+    AccountSync.debugSignIn(null);
+    AccountSync.requestTimeout = const Duration(seconds: 20);
+  });
 
   Future<void> wait([int ms = 400]) => Future<void>.delayed(Duration(milliseconds: ms));
 
@@ -132,6 +135,7 @@ void main() {
     late int fetches, subscribes, unsubscribes;
     late RecordSubscriptionFunc? onEvent;
     Completer<void>? holdFetch;
+    Completer<UnsubscribeFunc>? holdSubscribe;
     Object? fetchError, subscribeError;
     void Function()? duringSnapshot;
 
@@ -153,6 +157,7 @@ void main() {
       subscribe: (f) async {
         subscribes++;
         if (subscribeError != null) throw subscribeError!;
+        if (holdSubscribe != null) return holdSubscribe!.future;
         onEvent = f;
         return () async => unsubscribes++;
       },
@@ -166,6 +171,7 @@ void main() {
       fetches = subscribes = unsubscribes = 0;
       onEvent = null;
       holdFetch = null;
+      holdSubscribe = null;
       fetchError = subscribeError = null;
       duringSnapshot = null;
       AccountSync.debugSources([
@@ -355,6 +361,72 @@ void main() {
       AccountSync.debugSignIn(null);
       holdFetch!.complete();
       expect(await done, AccountSyncResult.cancelled);
+    });
+
+    group('a request that never answers', () {
+      setUp(() => AccountSync.requestTimeout = const Duration(milliseconds: 50));
+
+      test('a read gives up as offline, keeps the events that came meanwhile, and the next sync reads again', () async {
+        await AccountSync.syncNow();
+        final old = onEvent!;
+        final stuck = holdFetch = Completer<void>(); // the network went mid-read
+        final done = AccountSync.syncNow();
+        await Future<void>.delayed(Duration.zero);
+        old(RecordSubscriptionEvent(action: 'update', record: row('now_list', 'during', {'a': 700}, 700)));
+        expect(await done, AccountSyncResult.offline);
+        expect(AccountSync.status.value, 'Offline · will sync when back');
+        await Future<void>.delayed(Duration.zero);
+        expect(list.value['during'], {'a': 700}, reason: 'the event held during the stall is applied, not lost');
+        expect((subscribes, unsubscribes), (1, 0), reason: 'realtime is kept');
+        old(RecordSubscriptionEvent(action: 'update', record: row('now_list', 'after', {'a': 800}, 800)));
+        await Future<void>.delayed(Duration.zero);
+        expect(list.value['after'], {'a': 800}, reason: 'and later events apply straight away again');
+
+        holdFetch = null;
+        rows = [row('now_list', 'there', {'a': 900}, 900)];
+        expect(await AccountSync.syncNow(), AccountSyncResult.synced, reason: 'a fresh merge, not the stuck one joined');
+        expect(fetches, 3);
+        expect(list.value.keys, contains('there'));
+        stuck.complete(); // the stalled read answering late changes nothing
+        await wait(50);
+        expect(AccountSync.status.value, 'Synced');
+      });
+
+      test('a send gives up as offline, and is sent again by the next sync', () async {
+        var stall = true;
+        signIn('someone', send: (kind, key, body) {
+          pushed.add((kind, key, Map<String, dynamic>.from(body['data'] as Map)));
+          return stall ? Completer<void>().future : Future<void>.value();
+        });
+        list.value = {'here': {'a': 50}};
+        expect(await AccountSync.syncNow(), AccountSyncResult.offline);
+        final stalled = pushed.single; // sends go one at a time, so the first one stalled the rest
+        stall = false;
+        expect(await AccountSync.syncNow(), AccountSyncResult.synced);
+        final again = pushed.skip(1).map((p) => (p.$1, p.$2));
+        expect(again, contains((stalled.$1, stalled.$2)), reason: 'the stalled one went out again');
+        expect(again, contains(('now_list', 'here')));
+      });
+
+      test('opening realtime keeps the old subscription, and one that opens late closes itself', () async {
+        await AccountSync.syncNow();
+        final old = onEvent!;
+        holdSubscribe = Completer<UnsubscribeFunc>();
+        expect(await AccountSync.syncNow(), AccountSyncResult.synced, reason: 'the data merged, and realtime still runs');
+        expect((subscribes, unsubscribes), (2, 0));
+        old(RecordSubscriptionEvent(action: 'update', record: row('now_list', 'kept', {'a': 900}, 900)));
+        await Future<void>.delayed(Duration.zero);
+        expect(list.value.keys, contains('kept'));
+        var lateCloses = 0;
+        holdSubscribe!.complete(() async => lateCloses++);
+        await Future<void>.delayed(Duration.zero);
+        expect(lateCloses, 1);
+      });
+
+      test('opening realtime with none to keep says offline', () async {
+        holdSubscribe = Completer<UnsubscribeFunc>();
+        expect(await AccountSync.syncNow(), AccountSyncResult.offline);
+      });
     });
   });
 }

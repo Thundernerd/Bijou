@@ -93,6 +93,12 @@ class AccountSync {
   static List<RecordSubscriptionEvent>? _held;
   static SharedPreferences? _prefs;
 
+  /// The longest one request to the account may take: a page of the read, a send, opening realtime.
+  /// The client itself never gives up on a stalled connection, and a merge that never ends holds
+  /// every realtime event and every send behind it, and every Sync now would join it.
+  @visibleForTesting
+  static Duration requestTimeout = const Duration(seconds: 20);
+
   static RecordService get _col => Account.pb.collection('user_items');
 
   static Future<void> initialize(List<SyncSource> sources) async {
@@ -204,8 +210,7 @@ class AccountSync {
     status.value = 'Syncing…';
     final held = _held = <RecordSubscriptionEvent>[];
     try {
-      final fetch = debugFetch;
-      final rows = fetch != null ? await fetch() : await _col.getFullList(batch: 500);
+      final rows = await _fetchAll();
       if (_user != user) return AccountSyncResult.cancelled;
       final remote = <String, Map<String, _Remote>>{};
       for (final r in rows) {
@@ -286,7 +291,20 @@ class AccountSync {
     }
   }
 
-  static bool _offline(Object e) => e is ClientException && e.statusCode == 0;
+  /// A stall counts as offline: the connection is what went, not the account.
+  static bool _offline(Object e) => (e is ClientException && e.statusCode == 0) || e is TimeoutException;
+
+  /// Every row of the account, a page at a time, each page under [requestTimeout].
+  static Future<List<RecordModel>> _fetchAll() async {
+    final fetch = debugFetch;
+    if (fetch != null) return fetch().timeout(requestTimeout);
+    final rows = <RecordModel>[];
+    for (var page = 1; ; page++) {
+      final list = await _col.getList(page: page, perPage: 500, skipTotal: true).timeout(requestTimeout);
+      rows.addAll(list.items);
+      if (list.items.length < list.perPage) return rows;
+    }
+  }
 
   static Future<void> _applyRemote(SyncSource src, String key, _Remote r) async {
     final known = _known[src.kind] ??= {};
@@ -302,19 +320,23 @@ class AccountSync {
   /// dropped just now), the old one, which reconnects by itself, keeps bringing changes. Throws only
   /// when there is no old one to keep.
   static Future<void> _subscribe(String user) async {
-    // Its own listener, not the [_onEvent] tear-off: closing a subscription removes every listener
-    // equal to its own, and tear-offs of one function are equal, so the old close would take the new.
+    // Its own listener with its own [open] flag, so a closed or failed subscription applies nothing
+    // even while pocketbase still calls it.
     var open = true;
     void listener(RecordSubscriptionEvent e) {
       if (open) _onEvent(e);
     }
 
     final UnsubscribeFunc fresh;
+    Future<UnsubscribeFunc>? opening;
     try {
       final subscribe = debugSubscribe;
-      fresh = await (subscribe != null ? subscribe(listener) : _col.subscribe('*', listener));
-    } catch (_) {
+      opening = subscribe != null ? subscribe(listener) : _col.subscribe('*', listener);
+      fresh = await opening.timeout(requestTimeout);
+    } catch (e) {
       open = false; // a listener the failed open left behind never applies anything
+      // one that opens after all, too late, is closed again
+      if (e is TimeoutException) opening?.then((close) => close()).ignore();
       if (_unsub == null) rethrow;
       return;
     }
@@ -479,7 +501,7 @@ class AccountSync {
       final (kind, key, data, t) = up;
       remember(kind, key, data, t);
       try {
-        await _pushOne(body(kind, key, data, t), kind, key);
+        await _pushOne(body(kind, key, data, t), kind, key).timeout(requestTimeout);
       } catch (_) {
         forget(kind, key);
         rethrow;
@@ -506,7 +528,7 @@ class AccountSync {
         }
 
         try {
-          final results = await batch.send();
+          final results = await batch.send().timeout(requestTimeout);
           for (var j = 0; j < chunk.length && j < results.length; j++) {
             final (kind, key, _, _) = chunk[j];
             final b = results[j].body;
