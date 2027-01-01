@@ -201,7 +201,8 @@ use_flutter() {
 }
 export FLUTTER_SUPPRESS_ANALYTICS=true
 use_flutter
-fl() { flutter --suppress-analytics "$@"; }
+# Flutter's own output goes to stderr with ours, so stdout holds only the final list of pictures.
+fl() { flutter --suppress-analytics "$@" >&2; }
 
 # --- The project -------------------------------------------------------------------------------------
 
@@ -214,9 +215,9 @@ fl pub get || die "flutter pub get failed (see above)"
 # One at a time because files share build/dpad_bed, and two files can draw a picture of the same name.
 
 if $have_name; then
-  say "running ${#files[@]} journey file(s), only tests named like \"$name\""
+  say "running ${#files[@]} journey file$([ ${#files[@]} -eq 1 ] || echo s), only tests named like \"$name\""
 else
-  say "running ${#files[@]} journey file(s)"
+  say "running ${#files[@]} journey file$([ ${#files[@]} -eq 1 ] || echo s)"
 fi
 
 : >"$TMP/from" # each picture and the journey file that drew it
@@ -263,5 +264,5 @@ for f in "${written[@]}"; do
   [ "$bytes" -le "$MAX_BYTES" ] || die "${f#"$OUT"/} is $((bytes / 1048576)) MB, over Loveseat's 20 MB limit"
   lines+=("$f  ($(((bytes + 1023) / 1024)) KB)")
 done
-say "wrote ${#written[@]} pictures to $OUT/:"
+if [ ${#written[@]} -eq 1 ]; then say "wrote 1 picture to $OUT/:"; else say "wrote ${#written[@]} pictures to $OUT/:"; fi
 printf '%s\n' "${lines[@]}"
