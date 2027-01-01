@@ -64,6 +64,19 @@ class _Remote {
   );
 }
 
+/// How a full merge with the account ended.
+enum AccountSyncResult {
+  synced,
+  offline,
+  failed,
+
+  /// Not signed in, or paused for a profile switch: nothing was tried.
+  skipped,
+
+  /// The account changed (signed out, or another one) while it ran.
+  cancelled,
+}
+
 /// Newest-wins two-way sync. Removals leave a `deleted` row so other devices don't bring them back.
 class AccountSync {
   static final _sources = <String, SyncSource>{};
@@ -73,7 +86,7 @@ class AccountSync {
   static final _ids = <String, String>{}; // "kind/key" -> record id
   static UnsubscribeFunc? _unsub;
   static final _timers = <String, Timer>{};
-  static Future<void>? _merging;
+  static Future<AccountSyncResult>? _merging;
   static SharedPreferences? _prefs;
 
   static RecordService get _col => Account.pb.collection('user_items');
@@ -113,7 +126,30 @@ class AccountSync {
       return;
     }
     _known = _loadKnown(id);
-    _merging = _merge().whenComplete(() => _merging = null);
+    _startMerge();
+  }
+
+  /// Only the merge that set [_merging] clears it, so an older one ending never hides a newer one.
+  static Future<AccountSyncResult> _startMerge() {
+    final f = _merge();
+    _merging = f;
+    f.whenComplete(() {
+      if (identical(_merging, f)) _merging = null;
+    }).ignore();
+    return f;
+  }
+
+  /// Runs the full two-way merge again (the one sign-in runs), for the changes no realtime event
+  /// brought: while asleep, offline, or after the connection dropped. Joins a merge already running
+  /// instead of starting a second one, and does nothing when signed out or paused.
+  static Future<AccountSyncResult> syncNow() async {
+    if (_paused || _user == null) return AccountSyncResult.skipped;
+    final running = _merging;
+    if (running != null) return running;
+    // sends already on their way land first (they never throw)
+    await Future.wait(_sending.values.toList());
+    if (_paused || _user == null) return AccountSyncResult.skipped;
+    return _merging ?? _startMerge();
   }
 
   static void _stop() {
@@ -158,13 +194,14 @@ class AccountSync {
     });
   }
 
-  static Future<void> _merge() async {
+  static Future<AccountSyncResult> _merge() async {
     final user = _user;
-    if (user == null) return;
+    if (user == null) return AccountSyncResult.skipped;
     status.value = 'Syncing…';
     try {
-      final rows = await _col.getFullList(batch: 500);
-      if (_user != user) return;
+      final fetch = debugFetch;
+      final rows = fetch != null ? await fetch() : await _col.getFullList(batch: 500);
+      if (_user != user) return AccountSyncResult.cancelled;
       final remote = <String, Map<String, _Remote>>{};
       for (final r in rows) {
         final kind = r.getStringValue('kind'), key = r.getStringValue('key');
@@ -226,11 +263,13 @@ class AccountSync {
       }
       await _pushMany(ups);
       _saveKnown();
-      if (_user != user) return;
+      if (_user != user) return AccountSyncResult.cancelled;
       await _subscribe();
       status.value = 'Synced';
+      return AccountSyncResult.synced;
     } catch (e) {
       if (_user == user) status.value = _offline(e) ? 'Offline · will sync when back' : 'Sync paused';
+      return _offline(e) ? AccountSyncResult.offline : AccountSyncResult.failed;
     }
   }
 
@@ -247,19 +286,27 @@ class AccountSync {
   }
 
   static Future<void> _subscribe() async {
-    unawaited(_unsub?.call());
-    _unsub = await _col.subscribe('*', (e) {
-      final r = e.record;
-      if (r == null || _user == null) return;
-      final kind = r.getStringValue('kind'), key = r.getStringValue('key');
-      if (!_sources.containsKey(kind)) return;
-      if (e.action == 'delete') {
-        _ids.remove('$kind/$key');
-        return;
-      }
-      _ids['$kind/$key'] = r.id;
-      _onRemote(kind, key, _Remote.of(r));
-    });
+    // a fresh connection each merge: the old one may have dropped without a word
+    final old = _unsub;
+    _unsub = null;
+    try {
+      await old?.call();
+    } catch (_) {}
+    final subscribe = debugSubscribe;
+    _unsub = await (subscribe != null ? subscribe(_onEvent) : _col.subscribe('*', _onEvent));
+  }
+
+  static void _onEvent(RecordSubscriptionEvent e) {
+    final r = e.record;
+    if (r == null || _user == null) return;
+    final kind = r.getStringValue('kind'), key = r.getStringValue('key');
+    if (!_sources.containsKey(kind)) return;
+    if (e.action == 'delete') {
+      _ids.remove('$kind/$key');
+      return;
+    }
+    _ids['$kind/$key'] = r.id;
+    _onRemote(kind, key, _Remote.of(r));
   }
 
   static void _onRemote(String kind, String key, _Remote remote) {
@@ -281,12 +328,29 @@ class AccountSync {
   static void debugRemote(String kind, String key, Map<String, dynamic> data, int time) => _onRemote(kind, key, _Remote('test', data, time, false));
 
   @visibleForTesting
-  static void debugSignIn(String? user, {Future<void> Function(String kind, String key, Map<String, dynamic> body)? send}) {
+  static void debugSignIn(
+    String? user, {
+    Future<void> Function(String kind, String key, Map<String, dynamic> body)? send,
+    Future<List<RecordModel>> Function()? fetch,
+    Future<UnsubscribeFunc> Function(RecordSubscriptionFunc onEvent)? subscribe,
+  }) {
     _stop();
     _user = user;
     _known = {};
+    _merging = null;
+    _paused = false;
     debugSend = send;
+    debugFetch = fetch;
+    debugSubscribe = subscribe;
   }
+
+  /// Stands in for reading every row of the account.
+  @visibleForTesting
+  static Future<List<RecordModel>> Function()? debugFetch;
+
+  /// Stands in for the realtime subscription.
+  @visibleForTesting
+  static Future<UnsubscribeFunc> Function(RecordSubscriptionFunc onEvent)? debugSubscribe;
 
   @visibleForTesting
   static Future<void> Function(String kind, String key, Map<String, dynamic> body)? debugSend;
@@ -379,7 +443,7 @@ class AccountSync {
       }
     }
 
-    if (ups.length > 3) {
+    if (ups.length > 3 && debugSend == null) {
       for (var i = 0; i < ups.length; i += 100) {
         final chunk = ups.skip(i).take(100).toList();
         final batch = Account.pb.createBatch();
