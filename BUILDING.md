@@ -181,7 +181,7 @@ linux/packaging/       AppImage scripts
 android/.../com/vyse/player/   the Android player
 android/libass/        the subtitle renderer for the Android fallback player
 ios/, macos/           the Apple players (Runner/MpvPlayer)
-scripts/               release helpers
+scripts/               release helpers, and capture.sh (screenshots for Loveseat; see AGENTS.md)
 assets/                fonts, shaders, sounds, logos
 branding/              the icon and other artwork
 ```
