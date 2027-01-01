@@ -43,12 +43,14 @@ need() { command -v "$1" >/dev/null 2>&1 || die "'$1' is needed and isn't instal
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 CACHE_ROOT="${XDG_CACHE_HOME:-$HOME/.cache}/bijou-capture"
 TMP=$(mktemp -d)
+RESTORE_LOCK=false
 
 # Empty the output first, and again on any failure: files in captures/ only after exit 0.
 rm -rf "$OUT" && mkdir -p "$OUT"
 on_exit() {
   local rc=$?
   if [ -n "$TMP" ]; then rm -rf "$TMP"; fi
+  if $RESTORE_LOCK; then git checkout --quiet -- pubspec.lock 2>/dev/null || true; fi
   if [ "$rc" -ne 0 ]; then rm -rf "$OUT"; mkdir -p "$OUT"; fi
 }
 trap on_exit EXIT
@@ -208,6 +210,9 @@ fl() { flutter --suppress-analytics "$@" >&2; }
 
 # The app doesn't compile without its server settings; the tests use the example, as CI does.
 [ -f lib/data/server_config.dart ] || cp lib/data/server_config.example.dart lib/data/server_config.dart
+# pub get can rewrite pubspec.lock (Flutter pins some packages itself). A lock that was clean is put
+# back at the end, so a capture never leaves a change to commit by accident.
+if git diff --quiet -- pubspec.lock 2>/dev/null; then RESTORE_LOCK=true; fi
 say "flutter pub get"
 fl pub get || die "flutter pub get failed (see above)"
 
