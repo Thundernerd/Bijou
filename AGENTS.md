@@ -27,7 +27,7 @@ What is made up: titles, descriptions and numbers come from a fake catalogue, an
 
 - `<test file>`: a `test/dpad/*_test.dart` journey to run, as a path from the repository root. Give one or more. A path that doesn't exist, isn't under `test/dpad/` or doesn't end in `_test.dart` is an error.
 - `--name <text>`: run only the tests whose name contains `<text>` (like `flutter test --plain-name`). A test that runs on several screens has one test per screen, named `<test name> (variant: <screen tag>)`, so a screen tag such as `phone_390x844` picks just that screen. Files with no matching test are skipped; it fails when no file has one.
-- `--changed`: run the journeys this branch adds or changes compared with `mine`, including uncommitted ones. This is the default when no file is given. Changes to `test/dpad/harness.dart` or `test/dpad/bed/` don't count.
+- `--changed`: run the journeys this branch adds or changes compared with `mine`, including uncommitted ones. This is the default when no file is given. With files given, it adds the changed journeys to them, and when it finds none (or can't compare with `mine`) it says so and runs just the named files. Changes to `test/dpad/harness.dart` or `test/dpad/bed/` don't count.
 - A leading `--` is skipped, so `./scripts/capture.sh -- <args>` works as Loveseat calls it. `-h` prints the usage.
 
 Exit codes: **0** means pictures were written and listed; **1** means it failed, and the last line says why; **2** means a wrong argument.

@@ -32,7 +32,7 @@ USAGE='usage: ./scripts/capture.sh [--] [--changed] [--name <text>] [<test file>
   <test file>     a test/dpad/*_test.dart journey to run (one or more)
   --name <text>   run only the tests whose name contains <text>
   --changed       run the journeys this branch adds or changes compared with mine
-                  (the default when no file is given)
+                  (the default when no file is given; with files, runs both)
 Pictures land in captures/. See AGENTS.md.'
 
 say() { echo "capture: $*" >&2; }
@@ -92,6 +92,10 @@ done
 
 # --- The journeys this branch changed ----------------------------------------------------------------
 
+# Prints the journeys this branch changed. When it can't tell, it prints nothing and puts the reason in
+# changed_error instead of dying, so the caller decides: with no named files that fails the run, and with
+# named files it only warns. It returns 0 either way, so set -e still stops it on an unexpected error.
+changed_error=''
 changed_journeys() {
   local ref='' base f
   if ! git rev-parse --verify --quiet refs/remotes/origin/mine >/dev/null; then
@@ -102,15 +106,18 @@ changed_journeys() {
   elif git rev-parse --verify --quiet refs/heads/mine >/dev/null; then
     ref=refs/heads/mine
   else
-    die "can't find the main branch 'mine' to compare with (tried origin/mine and mine). Name the journeys to capture instead."
+    changed_error="can't find the main branch 'mine' to compare with (tried origin/mine and mine)"
+    return 0
   fi
   if ! base=$(git merge-base HEAD "$ref" 2>/dev/null); then
     if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
       say "this clone is shallow: fetching the history to compare with mine"
       git fetch --quiet --unshallow --no-tags origin 2>/dev/null || true
     fi
-    base=$(git merge-base HEAD "$ref" 2>/dev/null) \
-      || die "can't find where this branch left mine, to see which journeys it changed. Name the journeys to capture instead."
+    if ! base=$(git merge-base HEAD "$ref" 2>/dev/null); then
+      changed_error="can't find where this branch left mine, to see which journeys it changed"
+      return 0
+    fi
   fi
   # Against the working tree, so uncommitted edits count too.
   {
@@ -123,14 +130,20 @@ changed_journeys() {
 
 need git
 if $changed; then
+  # Named files plus --changed mean both, so only an empty final list is an error.
   changed_journeys >"$TMP/changed"
   found=()
   while IFS= read -r f; do found+=("$f"); done <"$TMP/changed"
-  if [ ${#found[@]} -eq 0 ]; then
-    die "no test/dpad journey was added or changed on this branch compared with mine (changes to test/dpad/bed/ or harness.dart don't count). Name the journeys to capture, for example: ./scripts/capture.sh -- test/dpad/harness_test.dart"
+  if [ -n "$changed_error" ]; then
+    [ ${#files[@]} -gt 0 ] || die "$changed_error. Name the journeys to capture instead."
+    say "$changed_error; running the named journeys only"
+  elif [ ${#found[@]} -eq 0 ]; then
+    [ ${#files[@]} -gt 0 ] || die "no test/dpad journey was added or changed on this branch compared with mine (changes to test/dpad/bed/ or harness.dart don't count). Name the journeys to capture, for example: ./scripts/capture.sh -- test/dpad/harness_test.dart"
+    say "no journey changed on this branch compared with mine; running the named ones"
+  else
+    say "changed journeys: ${found[*]}"
   fi
-  say "changed journeys: ${found[*]}"
-  for f in "${found[@]}"; do add_file "$f"; done
+  for f in "${found[@]+"${found[@]}"}"; do add_file "$f"; done
 fi
 
 # --- Tools -------------------------------------------------------------------------------------------
