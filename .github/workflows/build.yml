@@ -259,11 +259,15 @@ jobs:
           path: VyseTV-${{ matrix.appimage }}.AppImage
           retention-days: 2 # a private repository has 500 MB for these
 
-  # macos-26-intel: GitHub's Apple-chip Macs (macos-26) were too short to start a job at all
-  # (2026-11-19, cancelled twice after 15 minutes); the Intel ones carry the same macOS 26 and
-  # Xcode 26, and an Intel Mac builds the Apple silicon app just the same (it cannot start it).
-  # macOS 26: the player uses APIs from the Xcode 26 SDK
-  # (CALayer.preferredDynamicRange), the same runner upstream builds on.
+  # macos-15-intel: GitHub's Apple-chip Macs (macos-26) were too short to start a job at all
+  # (2026-11-19, cancelled twice after 15 minutes), and the macos-26-intel ones froze in the middle
+  # of a job ("lost communication with the server", five times on 2027-01-01 and 02;
+  # github.com/actions/runner-images/issues/15596). An Intel Mac builds the Apple silicon app just
+  # the same (it cannot start it).
+  # Xcode 26, which is not this runner's own choice (16.4): the player uses APIs from its SDK
+  # (CALayer.preferredDynamicRange).
+  # The time limit ends a frozen job, which GitHub takes up to an hour to notice; a build takes
+  # 15 to 30 minutes.
   # An app for Apple silicon Macs only (Bijou has no Intel Mac users; a universal build compiled
   # everything twice and took about twice as long), in a disk image you drag to Applications.
   # It is not signed with an Apple developer certificate: the first time, right-click the app
@@ -272,7 +276,10 @@ jobs:
     name: macOS (Apple silicon)
     needs: plan
     if: ${{ needs.plan.outputs.macos == 'true' }}
-    runs-on: macos-26-intel
+    runs-on: macos-15-intel
+    timeout-minutes: 40
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     steps:
       - uses: actions/checkout@v7
       # No cache for the Flutter SDK here: on macOS it is 2.2 GB, saving it took longer than
@@ -345,7 +352,7 @@ jobs:
       # built, in its sandbox: the program, its libraries and the Flutter engine load and its Dart
       # runs. The app reports and quits.
       # Only on an Apple silicon runner: the Intel one cannot start an Apple silicon app (Rosetta
-      # only goes the other way), so on macos-26-intel this check is skipped.
+      # only goes the other way), so on macos-15-intel this check is skipped.
       - name: Check the app starts
         if: ${{ runner.arch == 'ARM64' }}
         run: |
@@ -405,7 +412,11 @@ jobs:
     name: iOS (unsigned .ipa, for sideloading)
     needs: plan
     if: ${{ needs.plan.outputs.ios == 'true' }}
-    runs-on: macos-26-intel
+    # (the runner, Xcode and time limit: see the macos job)
+    runs-on: macos-15-intel
+    timeout-minutes: 40
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     steps:
       - uses: actions/checkout@v7
       - uses: subosito/flutter-action@v2
